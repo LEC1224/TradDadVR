@@ -1,0 +1,21 @@
+# Unreal Engine build products and local editor state
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+/Content/Developers/
+/Content/Collections/
+
+# Generated IDE files
+.vs/
+.vscode/
+.idea/
+*.sln
+*.slnx
+*.suo
+*.VC.db
+*.vcxproj*
+
+# Local operating system files
+Thumbs.db
+.DS_Store
