@@ -25,18 +25,31 @@ If you already cloned the repository, run `git lfs pull` after installing LFS.
 
 ## Run on Steam Frame without a PC
 
-The standalone build uses Android ARM64, Vulkan, OpenXR and ASTC textures. The game runs in [Lepton Development](https://partner.steamgames.com/doc/steamhardware/steamframe/adb_lepton) on the headset.
+On the headset, open **Library → Non-Steam → Devkit Game: TradDadVR** and press **Play**. Close the Steam menu to give the game controller focus. Steam starts the Android runtime for the game automatically. You can leave Lepton Development closed.
 
-1. To build it, install Android support for UE 5.9, Android SDK 36 with build tools 36.0.0, NDK r27c, JDK 21 and Android platform tools. Make sure `adb` is on your path. The headset runtime uses Android API 30.
-2. Enable Developer Mode on the headset and open **Lepton Development** in its Steam Library. Leave the Android home screen running. The PC and headset should be on the same network.
-3. In PowerShell, run the following in the project folder. Substitute your headset's hostname if you changed it.
+### Install or update the library game
+
+1. Install Android support for UE 5.9, Android SDK 36 with build tools 36.0.0, NDK r27c, JDK 21 and Android platform tools. The ARM64 build targets API 30 and uses Vulkan, OpenXR and ASTC textures.
+2. With the PC and headset on the same network, [pair the headset with the SteamOS Devkit Client](https://partner.steamgames.com/doc/steamhardware/steamframe/loadgames). The installer uses Windows OpenSSH and the client's saved key and known hosts.
+3. Exit the game before updating. In PowerShell, use the same address you paired with, then launch the game from the headset library.
+
+```powershell
+$frame = Read-Host 'Paired Steam Frame address'
+.\Build-Frame.ps1 -DevkitHost $frame
+```
+
+To package without uploading, run `.\Build-Frame.ps1`. To install the last packaged build from `Saved\Frame\Android_ASTC` without rebuilding, run `.\Install-Frame.ps1 -DevkitHost $frame`. The installer verifies the uploaded APK before replacing the previous build.
+
+### Debug in Lepton Development
+
+For a separate [ADB debugging session](https://partner.steamgames.com/doc/steamhardware/steamframe/adb_lepton), open **Lepton Development**, leave the Android home screen running and make sure `adb` is on your path. Substitute your headset's hostname if you changed it.
 
 ```powershell
 adb connect frame:5555
 .\Build-Frame.ps1 -InstallTo frame:5555
 ```
 
-Open **Trad Dad VR** in Lepton to play. To build the APK without installing, run `.\Build-Frame.ps1`. The output is under `Saved\Frame`.
+Open **Trad Dad VR** in Lepton Development. This installs a separate copy and leaves the Steam library build unchanged.
 
 ## Stream from a Windows PC
 

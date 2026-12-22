@@ -1,6 +1,10 @@
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Library')]
 param(
+    # Register a persistent Steam library entry on a paired Frame.
+    [Parameter(ParameterSetName='Library')]
+    [string] $DevkitHost,
     # Use an explicit adb serial so an attached phone is never selected by accident.
+    [Parameter(ParameterSetName='Debug')]
     [string] $InstallTo
 )
 
@@ -21,12 +25,12 @@ if ($LASTEXITCODE) { throw 'Editor build failed.' }
     "-AdditionalCookerOptions=-NoRemoteShaderCompile -NoXGE -CoreLimit=4 -NoShaderWorkerDebugInfo -NoCrashDialog -NoHMD -NoSound -NoSplash"
 if ($LASTEXITCODE) { throw 'Android packaging failed.' }
 
-$apk = Get-ChildItem -LiteralPath $archive -Recurse -Filter 'TradDadVR*arm64.apk' |
-    Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (!$apk) { throw 'The packaged ARM64 APK was not found.' }
+$apk = Get-Item -LiteralPath (Join-Path $archive 'Android_ASTC\TradDadVR-arm64.apk')
 Write-Output $apk.FullName
 
-if ($InstallTo) {
+if ($DevkitHost) {
+    & (Join-Path $PSScriptRoot 'Install-Frame.ps1') -DevkitHost $DevkitHost
+} elseif ($InstallTo) {
     $model = & adb -s $InstallTo shell getprop ro.product.model
     if ($LASTEXITCODE -or $model -ne 'Lepton') {
         throw 'Connect adb to Lepton Development on the Steam Frame before installing.'
