@@ -80,8 +80,8 @@ void AClimbingPawn::MoveRig()
 void AClimbingPawn::PlacePlayer(bool bSummit)
 {
 	Motion.Place(bSummit);
-	DesktopPalm[0] = FVector(44., -31., 130.);
-	DesktopPalm[1] = FVector(44., 33., 166.);
+	DesktopPalm[0] = FVector(44., -31., 132.);
+	DesktopPalm[1] = FVector(40., 33., 158.);
 	DesktopDirection[0] = DesktopDirection[1] = 0;
 	PulseTime[0] = PulseTime[1] = 0.f;
 	if (bVR)
@@ -104,6 +104,8 @@ void AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], 
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FVector& Palm = DesktopPalm[I];
+		Palm.X += Axis(I ? EKeys::Period : EKeys::F, I ? EKeys::Comma : EKeys::C) * Speed * .4f;
+		Palm.X = FMath::Clamp(Palm.X, 22., 68.);
 		Palm.Y = FMath::Clamp(Palm.Y, -74., 74.);
 		Palm.Z = FMath::Clamp(Palm.Z, 95., 199.);
 		Input[I] = {Palm, PC.IsInputKeyDown(I ? EKeys::RightMouseButton : EKeys::LeftMouseButton) ? 1.f : 0.f, true};
@@ -114,8 +116,10 @@ void AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], 
 		// In the desktop harness the mouse supplies the twist. Lowering the
 		// hand with the movement keys completes the same lock as in VR.
 		const bool bTwist = Motion.Hands[I].Preview == EClimbGrip::FingerJam && Input[I].Squeeze > .5f;
-		Input[I].Rotation = FRotator(bSideways ? (bTwist ? 30. : 0.) : 59., 0.,
-			Side * (90. * Direction + (bTwist ? 30. : 0.))).Quaternion();
+		const bool bUndercling = PC.IsInputKeyDown(I ? EKeys::RightShift : EKeys::LeftShift);
+		Input[I].Rotation = bUndercling ? FRotator(-45., 0., 180.).Quaternion()
+			: FRotator(bSideways ? (bTwist ? 25. : 0.) : 59., 0.,
+				Side * (90. * Direction + (bTwist ? 30. : 0.))).Quaternion();
 	}
 }
 
@@ -223,21 +227,19 @@ void AClimbingPawn::Tick(float Dt)
 		{
 			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm, quality %.2f, stamina %.2f"),
 				I ? TEXT("right") : TEXT("left"),
-				!Anchor.IsHolding() ? TEXT("release") : Anchor.Contact.bLedge ? TEXT("ledge") :
+				!Anchor.IsHolding() ? TEXT("release") : Anchor.Grip == EClimbGrip::Ledge ? TEXT("ledge") :
+					Anchor.Grip == EClimbGrip::Undercling ? TEXT("undercling") :
+					Anchor.Grip == EClimbGrip::Sidepull ? TEXT("sidepull") :
+					Anchor.Grip == EClimbGrip::Gaston ? TEXT("gaston") :
+					Anchor.Grip == EClimbGrip::ThumbFistStack ? TEXT("thumb-fist stack") :
 					Anchor.Grip == EClimbGrip::Sloper ? TEXT("sloper") :
 					Anchor.Grip == EClimbGrip::FingerJam ? TEXT("finger jam") :
 					Anchor.Grip == EClimbGrip::HandJam ? TEXT("hand jam") :
 					Anchor.Contact.bThumbDown ? TEXT("thumb-down fist jam") : TEXT("thumb-up fist jam"),
 				Anchor.Contact.Point.Z, Motion.Origin.Z, Anchor.Contact.Quality, Anchor.Stamina);
 		}
-		FVector Palm = Motion.Origin + Input[I].Palm + FVector::UpVector * Anchor.ExtraReach;
-		if (!Motion.bOnTop && Palm.Z < FClimbMotion::Height + 8.)
-		{
-			// Stop the leading fingertips passing through solid rock while reaching.
-			const double Reach = 4. + FMath::Max(0., Input[I].Rotation.GetAxisX().X) * 11.;
-			Palm.X = FMath::Min(Palm.X, Wall->SurfaceX(Palm) - Reach);
-		}
 		const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
-		Hands[I].Update(FTransform(Input[I].Rotation, Palm), Anchor.Contact, Pose, Dt, Anchor.Stamina);
+		const FTransform Frame = Motion.bOnTop ? FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm) : Anchor.PalmWorld;
+		Hands[I].Update(Frame, Anchor.Contact, Pose, Dt, Anchor.Stamina);
 	}
 }

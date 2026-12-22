@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "ClimbingHand.h"
 #include "ClimbingCrag.generated.h"
 
 class UMaterialInterface;
@@ -14,14 +15,17 @@ struct FClimbContact
 	FVector Point = FVector::ZeroVector;
 	float Width = 0.f;
 	bool bThumbDown = false;
-	float Insertion = 1.f;
-	float FingerLock = 1.f;
-	bool bLedge = false;
+	float FingerLock = 0.f;
+	float NeckSupport = 1.f;
 	float Quality = 0.f;
-	float TiltDegrees = 0.f;
 	float DepthCm = 0.f;
-	FVector Normal = FVector::ZeroVector; // Outward surface normal for a palm placement.
+	float ThenarDepth = 0.f;
+	int32 FingerCount = 0;
+	float FingerDepth[4] = {};
+	FVector Pads[4] = {};
+	FVector Normal = FVector::ZeroVector;
 	FVector Tangent = FVector::ZeroVector;
+	FVector WristAxis = FVector::ZeroVector;
 };
 
 /** One fixed route in centimetres. The climber faces +X and the base is at the origin. */
@@ -34,9 +38,8 @@ public:
 	AClimbingCrag();
 
 	void Build(UMaterialInterface* Material);
-	bool FindGrip(const FVector& Palm, FClimbContact& Out) const;
-	bool FindSloper(const FVector& Palm, FClimbContact& Out) const;
-	float SurfaceX(const FVector& Palm) const;
+	EClimbGrip FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const;
+	bool FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace = false) const;
 	FVector CrackPoint(float Z) const;
 
 	/** Local Y coordinates of the two faces, including the worn bevel at the mouth. */

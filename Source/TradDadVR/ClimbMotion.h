@@ -19,6 +19,9 @@ struct FClimbInput
 struct FClimbAnchor
 {
 	FClimbContact Contact;
+	// The same world transform drives sampling, display and the planted hand.
+	FTransform PalmWorld = FTransform::Identity;
+	float Purchase = 0.f;
 	EClimbGrip Grip = EClimbGrip::Free;
 	EClimbGrip Preview = EClimbGrip::Free;
 	double ExtraReach = 0.;
@@ -31,8 +34,8 @@ struct FClimbAnchor
 	bool bNeedsRelease = false;
 
 	bool IsHolding() const { return Grip != EClimbGrip::Free; }
-	bool IsHandOrFistJam() const { return Grip == EClimbGrip::FistJam || Grip == EClimbGrip::HandJam; }
-	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bCanGrab);
+	bool IsHandOrFistJam() const { return IsFist(Grip) || Grip == EClimbGrip::HandJam; }
+	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft);
 	void UpdateStamina(bool bSharingLoad, float Dt);
 };
 

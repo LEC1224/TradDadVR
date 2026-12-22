@@ -5,10 +5,12 @@ Climb a ten-metre wall by following a crack or finding edges in the rock. The ga
 ## Climb
 
 - Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse confirms contact. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
-- Look for a shelf deep enough to curl your fingers over. The game measures the ledge under each finger, so moving sideways along the same shelf can turn a fingertip crimp into a resting jug. The fingers and wrist adjust to its depth and angle.
+- Slide your hand along the rock before squeezing. The game keeps the wrist where you place it and checks how far each finger can curl over the actual edge. A shallow crimp can become a resting jug a few centimetres farther along the same shelf.
+- For an undercling, turn your palm up and reach under a projecting lip. For a sidepull or gaston, turn your hand sideways around a vertical flake. Try the flake on the right around 2.2 m. The same edge can be a sidepull with one hand and a gaston with the other.
 - Squeeze against bare rock to plant an open palm. A crack or shelf takes priority. You can change your wrist angle while holding a sloper. At 15° to the surface you'll tire quickly. At 90° you can rest.
-- In cracks below 3.4 cm wide, point your index and middle fingers straight into the slot with the thumb up or down. Twist the controller and lower your wrist below the fingers, then squeeze. You can also squeeze during the twist. Wait for the pulse before pulling. Both orientations take the same effort. Try the narrow sections around 1.15, 4.4 and 7.65 m.
-- Push into the crack and turn the controller before squeezing. For a thumbs-up hand jam, face the right palm left or the left palm right. Reverse those directions for thumbs down. A hand fits from 3.4 cm. From 6 cm you can also face your palm toward the rock for a thumbs-up fist or toward yourself for a thumbs-down fist.
+- In cracks below 3.4 cm, slide your fingers straight in with the thumb up or down. Twist the controller and lower your wrist below the fingers. Squeeze during or after the twist and wait for the pulse before pulling. More fingers and deeper insertion give a better lock. Try four fingers in the 2 cm sections near 1.15 and 7.65 m, or two in the 1.5 cm section near 4.4 m.
+- For a thumbs-up hand jam, face your right palm left or your left palm right. Reverse those directions for thumbs down. A hand fits from 3.4 cm and works best around 4.5 cm. Slide in far enough to bury the muscle at the base of your thumb when the rock allows.
+- From 6 cm, you can also turn your palm toward the rock for a thumbs-up fist or toward yourself for a thumbs-down fist. A fist fits best at 8 cm. In wider flares, the thumb moves outside the fist to span the gap. This thumb-fist stack works best around 9 cm and costs more effort.
 - A hand jam rests the arm like a jug. Fists take more effort, and finger locks tire you like crimps. For hand and fist jams, thumbs down saves stamina when hanging on a straight arm. Thumbs up gives the other hand up to 6 cm more reach overhead.
 - Each cuff has five stamina marks. A crimp drains that arm. Sharing the load slows fatigue. Rest on a deep jug or let an arm hang to recover. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
 - If neither hand holds for 0.32 seconds above the ground, the view fades and you return to the base. Pull the rim below chest height while gripping it or a high edge to reach the summit. To restart there, release both hands, then squeeze both for one second.
@@ -62,7 +64,7 @@ The launcher looks for the standard Epic installation. For a custom location, se
 
 ## Desktop testing
 
-Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
+Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
 
 To test the route without rendering, build the editor target and run this from PowerShell in the project folder.
 

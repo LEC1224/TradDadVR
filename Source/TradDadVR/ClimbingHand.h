@@ -12,10 +12,29 @@ enum class EClimbGrip : uint8
 {
 	Free,
 	Ledge,
+	Undercling,
+	Sidepull,
+	Gaston,
 	Sloper,
 	FingerJam,
 	HandJam,
-	FistJam
+	FistJam,
+	ThumbFistStack
+};
+
+inline bool IsFist(EClimbGrip Grip)
+{
+	return Grip == EClimbGrip::FistJam || Grip == EClimbGrip::ThumbFistStack;
+}
+
+inline bool IsJam(EClimbGrip Grip)
+{
+	return Grip == EClimbGrip::FingerJam || Grip == EClimbGrip::HandJam || IsFist(Grip);
+}
+
+struct FClimbDigit
+{
+	FVector First, Second, Tip, Back;
 };
 
 /** One skinned surface per controller. Local X runs towards the fingers, Z towards the knuckles. */
@@ -23,30 +42,23 @@ class FClimbingHand
 {
 public:
 	static constexpr double WristToPalmCm = 4.75;
+	static FVector FingerBase(int32 I, bool bLeft);
+	static double FingerLength(int32 I);
+	static EClimbGrip MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out);
+	static float JamQuality(EClimbGrip Grip, const FClimbContact& Hit);
 	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft);
-	void Update(const FTransform& FreePalmWorld, const FClimbContact& Contact, EClimbGrip Grip,
+	void Update(const FTransform& PalmWorld, const FClimbContact& Contact, EClimbGrip Grip,
 		float DeltaSeconds, float Stamina = 1.f);
 	void SetVisible(bool bVisible);
 
 private:
 	TWeakObjectPtr<UProceduralMeshComponent> Mesh;
-	FTransform DisplayedWorld = FTransform::Identity;
-	FTransform StartWorld = FTransform::Identity;
-	// Blending joint angles keeps the phalanges at full length even during a tight curl.
-	// Edge, hand, fist, finger. The remaining weight after FlatWeight is free.
-	FVector4 GripWeights{0., 0., 0., 0.};
-	FVector4 StartWeights{0., 0., 0., 0.};
-	float FlatWeight = 0.f;
-	float StartFlat = 0.f;
+	FTransform LastPose = FTransform::Identity;
+	FClimbDigit Digits[5];
 	EClimbGrip ActiveGrip = EClimbGrip::Free;
-	float Transition = 1.f;
-	float Gap = 0.f;
-	float Depth = 9.f;
-	float Tilt = 0.f;
-	float Insertion = 1.f;
-	float FingerLock = 1.f;
+	float BlendTime = 0.f;
 	int32 ChargeBars = 5;
 	bool bLeft = false;
-	bool bThumbDown = false;
 	bool bPlaced = false;
+	bool bTouching = false;
 };

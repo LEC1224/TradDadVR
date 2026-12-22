@@ -41,9 +41,12 @@ float Opening(float Z)
 {
 	// Pinch the seam at three existing constrictions. Both the rock mesh
 	// and grip selection sample this profile, including the transitions.
-	const float Normal = 5.5f + 1.8f * FMath::Sin((Z - 198.f) / 51.f) + .2f * FMath::Sin(Z / 28.f);
+	// Broader pockets in the three flares give room for fists and thumb stacks.
+	const float Wave = .5f + .5f * FMath::Sin((Z - 198.f) / 51.f);
+	const float Normal = 3.65f + 3.7f * Wave + 2.05f * FMath::SmoothStep(.72f, 1.f, Wave)
+		+ .2f * FMath::Sin(Z / 28.f);
 	const float Distance = FMath::Min3(FMath::Abs(Z - 115.f), FMath::Abs(Z - 440.f), FMath::Abs(Z - 765.f));
-	const float Finger = 2.15f + .18f * FMath::Sin(Z / 15.f);
+	const float Finger = 2.04f - .56f * (1.f - FMath::SmoothStep(3.f, 19.f, FMath::Abs(Z - 440.f)));
 	return FMath::Lerp(Finger, Normal, FMath::SmoothStep(4.f, 52.f, Distance));
 }
 
@@ -182,6 +185,7 @@ void WallPoint(FSurface& Mesh, int32 Column, int32 Row)
 	float Z = RegularZ;
 	float Projection = 0.f;
 	float Recess = 0.f;
+	float Undercut = 0.f;
 	// Divide the usable depth between a projecting lower lip and a hollow
 	// behind it. This keeps the shelf continuous with the surrounding slab.
 	const float Hollow = .46f + .23f * Noise(BaseY * .018f, Lower.Z * .047f);
@@ -202,6 +206,18 @@ void WallPoint(FSurface& Mesh, int32 Column, int32 Row)
 		const float Root = .10f + .18f * Noise(.058f * BaseY, .076f * Upper.Z);
 		Projection = FMath::Lerp(-Hollow * Lower.Projection,
 			(1.f - NextHollow) * Upper.Projection, FMath::SmoothStep(Root, .94f, T));
+		// Erode the stone under projecting beds. The last two rows run from
+		// the recess out to the nose, exposing a real downward-facing lip.
+		if (Step >= RowsPerBed - 2)
+		{
+			Undercut = FMath::SmoothStep(2.f, 6.f, Upper.Projection);
+			const bool bBack = Step == RowsPerBed - 2;
+			const float Thickness = FMath::Min(3.8f, .20f * (Upper.Z - Lower.Z));
+			Z = FMath::Lerp(Z, Upper.Z - Thickness - (bBack ? 0.f : .24f), Undercut);
+			Projection = FMath::Lerp(Projection,
+				(1.f - NextHollow - (bBack ? .72f : 0.f)) * Upper.Projection, Undercut);
+			Recess = bBack ? Undercut : 0.f;
+		}
 	}
 
 	const float Wear = Noise(Z * .065f, Side * 3.8f);
@@ -220,7 +236,7 @@ void WallPoint(FSurface& Mesh, int32 Column, int32 Row)
 	const float Y = BaseY + (1.f - Near) * (Seam(Z) + Side * (.5f * Opening(Z) + .6f)) + Side * Wing * Flare;
 	// Evaluate the backing face at a single height across the horizontal part
 	// of each shelf so that the measured lip depth is the actual projection.
-	const float ReliefZ = Step <= 3 ? FMath::Lerp(Z, Lower.Z, Amount) : Z;
+	const float ReliefZ = Step <= 3 ? FMath::Lerp(Z, Lower.Z, Amount) : FMath::Lerp(Z, Upper.Z, Undercut);
 	const float Fold = ReliefZ + .19f * Y + 10.f * Noise(.012f * Y, .014f * ReliefZ);
 	const float Bed = Noise(.008f * Y, .037f * Fold);
 	const float Joint = FMath::Abs(Noise(.015f * Y - .004f * ReliefZ, .009f * Fold));
@@ -230,7 +246,12 @@ void WallPoint(FSurface& Mesh, int32 Column, int32 Row)
 	const float Broad = Noise(.008f * Y + 18.f, .007f * ReliefZ);
 	const float Roughness = FMath::SmoothStep(0.f, 17.f, Distance);
 	const float LedgeRoll = FMath::SmoothStep(992.f, Height, Z);
-	const float Relief = 6.7f * Broad + 3.65f * Bed + 1.7f * Fracture + .73f * Grain;
+	// Vertical flakes interrupt the bedding. Either exposed edge can support
+	// lateral pulls, and both thin back into the slab between outcrops.
+	const float Across = Distance + 2.8f * FMath::Sin(.028f * ReliefZ + Side);
+	const float Flake = FMath::SmoothStep(43.f, 45.f, Across) * (1.f - FMath::SmoothStep(55.f, 57.f, Across))
+		* FMath::SmoothStep(-.2f, .65f, FMath::Sin(.029f * ReliefZ + Side));
+	const float Relief = 6.7f * Broad + 3.65f * Bed + 1.7f * Fracture + .73f * Grain - 5.5f * Flake;
 	const float X = Roughness * (1.f - LedgeRoll) * Relief - Projection +
 		Wing * (46.f * Broad + 9.f * Bed - 18.f - 137.f * FMath::Pow(1.f - Rise, 3.f));
 
@@ -310,44 +331,109 @@ struct FProfile
 		}
 		return Bottom;
 	}
+};
 
-	bool Contact(int32 Layer, FClimbContact& Out) const
+// Intersect the actual rock triangles with the flexion plane of each digit.
+// The resulting segment is a continuous interval of possible pad centres.
+// Clip that interval to the finger's reach without moving the tracked hand.
+struct FFaceProbe
+{
+	FVector Along, Across, Back, Bearing;
+	FVector Base[4];
+	FVector Normals[4];
+	FClimbContact Hit;
+	static constexpr double Pad = .62;
+
+	FFaceProbe(const FTransform& Palm, bool bLeft)
+		: Along(Palm.GetUnitAxis(EAxis::X)), Across(Palm.GetUnitAxis(EAxis::Y)),
+		  Back(Palm.GetUnitAxis(EAxis::Z))
 	{
-		const int32 Row = Layer * RowsPerBed;
-		const FVector Lip = At(Row);
-		const FVector Back = At(Row + 3);
-		const float DepthHere = float(Back.X - Lip.X);
-		if (DepthHere < 1.f || Back.Z - Lip.Z > 1.1) return false;
+		const FVector Direction = Along + Back;
+		Bearing = FMath::Abs(Direction.Y) > FMath::Abs(Direction.Z)
+			? FVector::RightVector * FMath::Sign(Direction.Y)
+			: FVector::UpVector * FMath::Sign(Direction.Z);
+		for (int32 I = 0; I < 4; ++I)
+			Base[I] = Palm.TransformPosition(FClimbingHand::FingerBase(I, bLeft));
+	}
 
-		// The tilted line across the knuckles determines how much purchase
-		// each finger really has. A flake under just one finger won't hold.
-		const FVector Left = FProfile{Surface, Y - 3.f}.At(Row);
-		const FVector Right = FProfile{Surface, Y + 3.f}.At(Row);
-		const float Slope = float(Right.Z - Left.Z) / 6.f;
-		float Supported = 0.f;
-		float Purchase = 0.f;
-		for (float Offset : {-3.f, -1.f, 1.f, 3.f})
+	void Sample(const FVector& A, const FVector& B, const FVector& C, const FVector& Lip0, const FVector& Lip1)
+	{
+		const FVector N = ((C - A) ^ (B - A)).GetSafeNormal();
+		if ((N | Bearing) < .57 || (N | (Along + Back)) < .16) return;
+		const FVector Vertices[] = {A, B, C};
+		for (int32 I = 0; I < 4; ++I)
 		{
-			const FProfile Finger{Surface, Y + Offset};
-			const FVector Edge = Finger.At(Row);
-			const FVector End = Finger.At(Row + 3);
-			const float Behind = float(FMath::Max(Lip.X, Edge.X));
-			const float DepthUnderPad = FMath::Max(0.f, float(End.X) - Behind);
-			const float Deviation = FMath::Abs(float(Edge.Z - Lip.Z) - Slope * Offset);
-			const float Support = (1.f - FMath::SmoothStep(.3f, 1.7f, Deviation))
-				* FMath::SmoothStep(.38f, 1.2f, DepthUnderPad);
-			Supported += Support;
-			Purchase += Support * FMath::Min(10.f, DepthUnderPad);
-		}
-		if (Supported < 2.15f) return false;
+			const FVector Origin = Base[I] - Pad * N;
+			const double D[] = {(A - Origin) | Across, (B - Origin) | Across, (C - Origin) | Across};
+			if (FMath::Min3(D[0], D[1], D[2]) > 0. || FMath::Max3(D[0], D[1], D[2]) < 0.) continue;
+			FVector Cut[2];
+			int32 Count = 0;
+			for (int32 J = 0; J < 3; ++J)
+			{
+				const int32 K = (J + 1) % 3;
+				if ((D[J] > 0.) != (D[K] > 0.))
+					Cut[Count++] = FMath::Lerp(Vertices[J], Vertices[K], D[J] / (D[J] - D[K]));
+			}
+			if (Count != 2) continue;
+			if (Cut[0].X > Cut[1].X) Swap(Cut[0], Cut[1]);
+			const FVector Segment = Cut[1] - Cut[0];
+			const double Length = Segment.Size();
+			if (Segment.X < .001) continue;
+			const FVector Axis = Segment / Length;
+			const double Closest = (Origin - Cut[0]) | Axis;
+			const double OffsetSq = (Origin - Cut[0] - Axis * Closest).SizeSquared();
+			const double Reach = FClimbingHand::FingerLength(I) - .04;
+			if (OffsetSq > Reach * Reach) continue;
+			const double Radius = FMath::Sqrt(Reach * Reach - OffsetSq);
+			if (Closest + Radius <= 0. || Closest - Radius >= Length) continue;
 
-		Out.Point = Lip;
-		Out.Width = 0.f;
-		Out.bLedge = true;
-		Out.DepthCm = DepthHere;
-		Out.TiltDegrees = FMath::RadiansToDegrees(FMath::Atan(Slope));
-		Out.Quality = FMath::SmoothStep(1.f, 8.f, .25f * Purchase);
-		return true;
+			// The finger must clear the lip before it can curl over the edge.
+			// Spend the length needed to get there before measuring purchase.
+			const FVector End = Cut[0] + Axis * FMath::Min(Length, Closest + Radius);
+			const FVector Edge = Lip1 - Lip0;
+			const double Span = Bearing.Y == 0. ? Edge.Y : Edge.Z;
+			if (FMath::Abs(Span) < .001) continue;
+			const double T = (Bearing.Y == 0. ? End.Y - Lip0.Y : End.Z - Lip0.Z) / Span;
+			const FVector Lip = Lip0 + Edge * FMath::Clamp(T, 0., 1.);
+			const double Rise = (Lip - Base[I]) | Bearing;
+			if (Base[I].X > Lip.X - .5 && Rise > -.5) continue;
+			const double ToLip = FMath::Sqrt(FMath::Square(Base[I].X - Lip.X) + FMath::Square(FMath::Max(0., Rise + Pad)));
+			const double Limit = Rise < -Pad ? Length : (Lip.X + Reach - ToLip - Cut[0].X) / Axis.X;
+			if (Limit < FMath::Max(0., Closest - Radius)) continue;
+			const FVector Touch = Cut[0] + Axis * FMath::Min3(Limit, Length, Closest + Radius);
+			const FVector Delta = Touch - Origin;
+			// A fully curled finger still has a minimum length. Reject targets
+			// behind the knuckle or requiring backwards hyperextension.
+			if (Delta.SizeSquared() < FMath::Square(2.73) || (Delta | Along) < -1.7 || (Delta | Back) > .85)
+				continue;
+			const float Purchase = float(Touch.X - Lip.X);
+			if (Purchase <= FMath::Max(.15f, Hit.FingerDepth[I])) continue;
+			Hit.FingerDepth[I] = Purchase;
+			Hit.Pads[I] = Touch + Pad * N;
+			Normals[I] = N;
+		}
+	}
+
+	EClimbGrip Finish(const FTransform& Frame, bool bLeft, FClimbContact& Out) const
+	{
+		Out = Hit;
+		for (int32 I = 0; I < 4; ++I)
+		{
+			if (Hit.FingerDepth[I] <= 0.f) continue;
+			Out.Pads[I] = Frame.TransformPosition(Hit.Pads[I]);
+			Out.Point += Hit.Pads[I] - Pad * Normals[I];
+			Out.Normal += Normals[I];
+			Out.DepthCm += Hit.FingerDepth[I];
+			Out.Quality += .25f * FMath::SmoothStep(0.f, 5.5f, Hit.FingerDepth[I]);
+			++Out.FingerCount;
+		}
+		if (!Out.FingerCount) return EClimbGrip::Free;
+		Out.Point = Frame.TransformPosition(Out.Point / Out.FingerCount);
+		Out.Normal = Frame.TransformVectorNoScale(Out.Normal.GetSafeNormal());
+		Out.Tangent = FVector::VectorPlaneProject(Frame.GetUnitAxis(EAxis::X), Out.Normal).GetSafeNormal();
+		Out.DepthCm /= Out.FingerCount;
+		if (Bearing.Z != 0.) return Bearing.Z > 0. ? EClimbGrip::Ledge : EClimbGrip::Undercling;
+		return (Bearing.Y < 0.) == bLeft ? EClimbGrip::Sidepull : EClimbGrip::Gaston;
 	}
 };
 
@@ -498,100 +584,75 @@ FVector AClimbingCrag::CrackPoint(float Z) const
 	return GetActorTransform().TransformPosition({0.f, Crag::Seam(Z), Z});
 }
 
-float AClimbingCrag::SurfaceX(const FVector& Palm) const
+EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const
 {
-	const FVector Local = GetActorTransform().InverseTransformPosition(Palm);
-	const float Y = float(Local.Y);
-	const float Z = float(Local.Z);
-	const float Datum = float(GetActorLocation().X);
+	using namespace Crag;
+	Out = {};
+	const FTransform Frame = GetActorTransform();
+	const FTransform Local = Palm.GetRelativeTransform(Frame);
+	const FVector P = Local.GetLocation();
 	const FProcMeshSection* Surface = Rock->GetProcMeshSection(0);
-	if (!Surface || FMath::Abs(Y) <= 5.f || Z >= Crag::Height || Z <= 0.f) return Datum;
+	if (!Surface || P.Z < 8. || P.Z > Height + 12. || FMath::Abs(P.Y) > 110. || P.X < -23. || P.X > 14.)
+		return EClimbGrip::Free;
 
-	const float Across = FMath::Clamp(FMath::Abs(Y), Crag::StartY, 110.f);
-	const Crag::FProfile Profile{*Surface, Y < 0.f ? -Across : Across};
-	const int32 Bed = Profile.BedBelow(Z);
-	float X = 0.f;
-	// Sweep the finger reach up the actual face and soften contact around
-	// the ends of the sweep so the hand doesn't pop over a projecting lip.
-	const int32 FirstRow = FMath::Max(0, Bed - 1) * Crag::RowsPerBed;
-	const int32 LastRow = FMath::Min(Crag::Rows, (Bed + 2) * Crag::RowsPerBed);
-	for (int32 Row = FirstRow; Row <= LastRow; ++Row)
+	// Only inspect the local span of the mesh. The summit starts at the same
+	// contour as the final bed and can be sampled with the same finger test.
+	FFaceProbe Probe(Local, bLeft);
+	const auto& V = Surface->ProcVertexBuffer;
+	const bool bLateral = Probe.Bearing.Y != 0.;
+	for (int32 Side : {-1, 1})
 	{
-		const FVector P = Profile.At(Row);
-		const float Delta = float(P.Z) - Z;
-		const float Weight = FMath::SmoothStep(-8.f, -2.f, Delta) * (1.f - FMath::SmoothStep(8.f, 13.f, Delta));
-		X = FMath::Min(X, Weight * float(P.X));
-	}
-	return Datum + X * FMath::SmoothStep(5.f, Crag::StartY, FMath::Abs(Y));
-}
-
-bool AClimbingCrag::FindGrip(const FVector& Palm, FClimbContact& Out) const
-{
-	const FVector Local = GetActorTransform().InverseTransformPosition(Palm);
-	const float X = float(Local.X);
-	const float Y = float(Local.Y);
-	const float Z = float(Local.Z);
-	if (Z < 8.f || Z > Crag::Height + 9.f || FMath::Abs(Y) > 110.f) return false;
-
-	if (Z >= Crag::Height - 9.f && X >= -12.f && X <= 11.f)
-	{
-		const float Center = Crag::Seam(Crag::Height);
-		const float Clear = .5f * Crag::Opening(Crag::Height) + 6.f;
-		const float Side = Y >= Center ? 1.f : -1.f;
-		const float Across = Center + Side * FMath::Max(Clear, FMath::Abs(Y - Center));
-		Out = {};
-		Out.Point = GetActorTransform().TransformPosition({0.f, Across, Crag::Height});
-		Out.bLedge = true;
-		Out.DepthCm = 14.f;
-		Out.Quality = 1.f;
-		return true;
-	}
-
-	const float Width = Crag::Opening(Z);
-	if (X >= -11.f && X <= 14.f && Z < Crag::Height - 9.f
-		&& FMath::Abs(Y - Crag::Seam(Z)) <= .5f * Width + 2.f)
-	{
-		Out = {};
-		Out.Point = CrackPoint(Z);
-		Out.Width = Width;
-		Out.TiltDegrees = FMath::RadiansToDegrees(FMath::Atan((Crag::Seam(Z - 4.f) - Crag::Seam(Z + 4.f)) / 8.f));
-		Out.DepthCm = Crag::Depth;
-		if (Width < FClimbContact::HandWidthCm)
+		const float Y = float(P.Y) * Side;
+		if (Y < -14.f) continue;
+		const int32 First = Y < StartY + 14.f ? MouthColumn : FirstColumn + FMath::FloorToInt((Y - 14.f - StartY) / Pitch);
+		const int32 Last = FirstColumn + FMath::Max(0, FMath::CeilToInt((Y + 14.f - StartY) / Pitch));
+		const FProfile Column{*Surface, Side * FMath::Max(StartY, Y)};
+		const int32 Bed = Column.BedBelow(float(P.Z));
+		const int32 Begin = FMath::Max(0, Bed - 1) * RowsPerBed;
+		const int32 End = FMath::Min(Rows + 3, (Bed + 2) * RowsPerBed + 3);
+		for (int32 Row = Begin; Row < End; ++Row)
 		{
-			// A lock seats best just above a constriction. Wider, flaring
-			// placements need more sustained effort from the forearm.
-			const float Neck = FMath::Clamp((Width - Crag::Opening(Z - 6.f)) / .3f, 0.f, 1.f);
-			Out.Quality = .14f + .08f * Neck - .09f * FMath::SmoothStep(2.4f, FClimbContact::HandWidthCm, Width);
-			return true;
-		}
-		// In a wide slot, quality depends on which jam the player actually sets.
-		return true;
-	}
-
-	const FProcMeshSection* Surface = Rock->GetProcMeshSection(0);
-	if (!Surface || FMath::Abs(Y) < Crag::StartY + 3.f || FMath::Abs(Y) > 106.f) return false;
-	const Crag::FProfile Profile{*Surface, Y};
-	const int32 Below = Profile.BedBelow(Z);
-	float Best = TNumericLimits<float>::Max();
-	for (int32 Layer : {Below, Below + 1})
-	{
-		if (Layer <= 0 || Layer >= Crag::Beds) continue;
-		FClimbContact Candidate;
-		if (!Profile.Contact(Layer, Candidate)) continue;
-		const float DX = X - float(Candidate.Point.X);
-		const float DZ = Z - float(Candidate.Point.Z);
-		const float Distance = DX * DX + DZ * DZ;
-		if (DX >= -12.f && DX <= 11.f && FMath::Abs(DZ) <= 9.f && Distance < Best)
-		{
-			Best = Distance;
-			Out = Candidate;
-			Out.Point = GetActorTransform().TransformPosition(Candidate.Point);
+			const int32 Step = Row % RowsPerBed;
+			if (!bLateral && (Probe.Bearing.Z > 0. ? Step > 2 : Step != RowsPerBed - 2)) continue;
+			for (int32 Strip = First; Strip < Last; ++Strip)
+			{
+				const int32 Index = Row * Stride + HalfColumns + (Side > 0 ? Strip : -Strip - 1);
+				const FVector& A = V[Index].Position;
+				const FVector& B = V[Index + 1].Position;
+				const FVector& C = V[Index + Stride].Position;
+				const FVector& D = V[Index + Stride + 1].Position;
+				if (FMath::Abs(A.Z - P.Z) > 14. && FMath::Abs(D.Z - P.Z) > 14.) continue;
+				const int32 LipIndex = bLateral ? Index + (A.X + C.X > B.X + D.X ? 1 : 0)
+					: Probe.Bearing.Z > 0. ? Index - Step * Stride : Index + Stride;
+				const FVector& Lip0 = V[LipIndex].Position;
+				const FVector& Lip1 = V[LipIndex + (bLateral ? Stride : 1)].Position;
+				Probe.Sample(A, B, D, Lip0, Lip1);
+				Probe.Sample(A, D, C, Lip0, Lip1);
+			}
 		}
 	}
-	return Best < TNumericLimits<float>::Max();
+	const EClimbGrip Grip = Probe.Finish(Frame, bLeft, Out);
+	if (Grip != EClimbGrip::Free) return Grip;
+
+	// FindSloper is also used to query the surface at a distance for collision.
+	// An actual palm placement requires contact within the skin thickness.
+	FClimbContact Patch;
+	if (FindSloper(Palm.GetLocation(), Patch))
+	{
+		const double Clearance = (Palm.GetLocation() - Patch.Point) | Patch.Normal;
+		if (Clearance >= -.5 && Clearance <= 1.8)
+		{
+			Out = Patch;
+			const FVector Wrist = Palm.GetUnitAxis(EAxis::X);
+			Out.Quality = float(FMath::Square(Wrist | Patch.Normal));
+			Out.Tangent = FVector::VectorPlaneProject(Wrist, Patch.Normal).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+			return EClimbGrip::Sloper;
+		}
+	}
+	return EClimbGrip::Free;
 }
 
-bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out) const
+bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace) const
 {
 	using namespace Crag;
 	const FVector Local = GetActorTransform().InverseTransformPosition(Palm);
@@ -636,7 +697,7 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out) const
 			Intersect(V[A], V[A + Stride + 1], V[A + Stride]);
 		}
 	}
-	if (Front - Local.X > 8. || Local.X - Front > 5. || Normal.X >= 0.) return false;
+	if (Normal.X >= 0. || (!bTrace && (Front - Local.X > 8. || Local.X - Front > 5.))) return false;
 	Out = {};
 	Out.Point = GetActorTransform().TransformPosition({Front, Local.Y, Local.Z});
 	Out.Normal = GetActorTransform().TransformVectorNoScale(Normal);
@@ -677,10 +738,44 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 			Cliff->FindSloper(Point - 5. * IntoWall, Hit) && Hit.Point.Equals(Point, .001) &&
 			Hit.Normal.Equals(Expected, .001) && (Hit.Normal | IntoWall) < 0.);
 		TestFalse(TEXT("Cannot palm from too far away"), Cliff->FindSloper(Point - 14. * IntoWall, Hit));
+		TestTrue(TEXT("The collision query can still locate distant rock"),
+			Cliff->FindSloper(Point - 14. * IntoWall, Hit, true) && Hit.Point.Equals(Point, .001));
 		TestFalse(TEXT("Cannot reach back through the rock"), Cliff->FindSloper(Point + 14. * IntoWall, Hit));
 	}
 	TestFalse(TEXT("No palm support in an open crack"), Cliff->FindSloper(Cliff->CrackPoint(260.f), Hit));
 	TestFalse(TEXT("Cannot palm beyond the route"), Cliff->FindSloper(Frame.TransformPosition({0., 120., 150.}), Hit));
+
+	// Slide over the same shelf, moving the wrist only in depth. Check that
+	// each marked digit can actually reach the contact in its flexion plane.
+	float LastQuality = 0.f;
+	for (double X : {-10., -8., -6.})
+	{
+		const FTransform Palm = FTransform(FRotator(59., 0., 0.), FVector(X, -31., 132.)) * Frame;
+		if (!TestTrue(TEXT("Deeper shelf placement improves purchase"),
+			Cliff->FindFaceGrip(Palm, true, Hit) == EClimbGrip::Ledge && Hit.Quality > LastQuality)) return false;
+		LastQuality = Hit.Quality;
+		for (int32 I = 0; I < 4; ++I)
+		{
+			if (Hit.FingerDepth[I] <= 0.f) continue;
+			const FVector Delta = Palm.InverseTransformPosition(Hit.Pads[I]) - FClimbingHand::FingerBase(I, true);
+			TestTrue(TEXT("No unreachable pad targets"),
+				FMath::Abs(Delta.Y) < .001 && Delta.Size() >= 2.73 && Delta.Size() <= FClimbingHand::FingerLength(I));
+		}
+	}
+	TestTrue(TEXT("Four fingers can rest on a deep shelf"), Hit.FingerCount == 4 && Hit.Quality > .68f);
+	const FTransform Under(FRotator(-45., 0., 180.), FVector(-6., -31., 139.));
+	TestTrue(TEXT("Palm up catches the exposed underside of the same shelf"),
+		Cliff->FindFaceGrip(Under * Frame, true, Hit) == EClimbGrip::Undercling &&
+		Hit.FingerCount >= 2 && Hit.Normal.Z < -.5 && Hit.Quality > .3f);
+	TestTrue(TEXT("A distant upturned palm cannot reach the underside"),
+		Cliff->FindFaceGrip(FTransform(Under.GetRotation(), FVector(-20., -31., 139.)) * Frame,
+			true, Hit) == EClimbGrip::Free);
+
+	const FTransform Side = FTransform(FRotator(0., 75., 90.), FVector(-6., 49., 220.)) * Frame;
+	TestTrue(TEXT("The flake supports an inside or outside pull according to the hand used"),
+		Cliff->FindFaceGrip(Side, false, Hit) == EClimbGrip::Sidepull &&
+		Hit.FingerCount >= 2 && Hit.Normal.Y > .5 &&
+		Cliff->FindFaceGrip(Side, true, Hit) == EClimbGrip::Gaston && Hit.FingerCount >= 2);
 	return true;
 }
 #endif
