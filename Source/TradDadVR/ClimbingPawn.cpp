@@ -1,0 +1,223 @@
+#include "ClimbingPawn.h"
+
+#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "EnhancedInputComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "HeadMountedDisplayFunctionLibrary.h"
+#include "InputAction.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
+#include "MotionControllerComponent.h"
+#include "UObject/ConstructorHelpers.h"
+
+AClimbingPawn::AClimbingPawn()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostPhysics;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Playspace")));
+	Eyes = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
+	Eyes->SetupAttachment(RootComponent);
+	Eyes->bUsePawnControlRotation = false;
+	Eyes->FieldOfView = 99.f;
+	for (int32 I = 0; I < 2; ++I)
+	{
+		Controllers[I] = CreateDefaultSubobject<UMotionControllerComponent>(I ? TEXT("RightGrip") : TEXT("LeftGrip"));
+		Controllers[I]->SetupAttachment(RootComponent);
+		Controllers[I]->SetTrackingMotionSource(I ? TEXT("Right") : TEXT("Left"));
+	}
+	Skin = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Hands")).Object;
+	Grab[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftGrab")).Object;
+	Grab[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightGrab")).Object;
+}
+
+void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
+{
+	Super::SetupPlayerInputComponent(Input);
+	UEnhancedInputComponent* Enhanced = CastChecked<UEnhancedInputComponent>(Input);
+	Enhanced->BindActionValue(Grab[0]);
+	Enhanced->BindActionValue(Grab[1]);
+}
+
+void AClimbingPawn::BeginPlay()
+{
+	Super::BeginPlay();
+	Wall = CastChecked<AClimbingCrag>(UGameplayStatics::GetActorOfClass(this, AClimbingCrag::StaticClass()));
+	bVR = UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled();
+	Eyes->bLockToHmd = bVR;
+	if (bVR)
+	{
+		const auto Space = UHeadMountedDisplayFunctionLibrary::GetTrackingOrigin();
+		if (Space != EHMDTrackingOrigin::LocalFloor && Space != EHMDTrackingOrigin::Stage)
+		{
+			UHeadMountedDisplayFunctionLibrary::SetTrackingOrigin(EHMDTrackingOrigin::LocalFloor);
+			bAwaitFloor = true;
+		}
+	}
+	else
+	{
+		Eyes->SetRelativeLocation(FVector(-15., 0., 163.));
+		Eyes->SetRelativeRotation(FRotator(-10., 0., 0.));
+	}
+	for (int32 I = 0; I < 2; ++I)
+	{
+		AddTickPrerequisiteComponent(Controllers[I]);
+		Hands[I].Initialize(this, RootComponent, Skin, I == 0);
+		Hands[I].SetVisible(false);
+	}
+	PlacePlayer(false);
+}
+
+void AClimbingPawn::MoveRig()
+{
+	SetActorLocationAndRotation(Motion.Origin + Calibration.GetLocation(), Calibration.GetRotation());
+}
+
+void AClimbingPawn::PlacePlayer(bool bSummit)
+{
+	Motion.Place(bSummit);
+	DesktopPalm[0] = FVector(39., -24., 138.);
+	DesktopPalm[1] = FVector(39., 26., 161.);
+	if (bVR)
+	{
+		bCalibrated = false;
+	}
+	MoveRig();
+}
+
+// Two independent virtual controllers for testing in the editor without an HMD.
+void AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt)
+{
+	const auto Axis = [&PC](FKey Positive, FKey Negative)
+	{
+		return float(PC.IsInputKeyDown(Positive)) - float(PC.IsInputKeyDown(Negative));
+	};
+	const float Speed = 82.f * Dt;
+	DesktopPalm[0] += FVector(0., Axis(EKeys::D, EKeys::A), Axis(EKeys::W, EKeys::S)) * Speed;
+	DesktopPalm[1] += FVector(0., Axis(EKeys::Right, EKeys::Left), Axis(EKeys::Up, EKeys::Down)) * Speed;
+	for (int32 I = 0; I < 2; ++I)
+	{
+		FVector& Palm = DesktopPalm[I];
+		Palm.X = 39.;
+		Palm.Y = FMath::Clamp(Palm.Y, -54., 54.);
+		Palm.Z = FMath::Clamp(Palm.Z, 95., 199.);
+		Input[I] = {Palm, PC.IsInputKeyDown(I ? EKeys::RightMouseButton : EKeys::LeftMouseButton) ? 1.f : 0.f, true};
+	}
+}
+
+void AClimbingPawn::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController() || !Wall)
+	{
+		return;
+	}
+	if (Transition != EClimbTransition::None)
+	{
+		FadeTime -= Dt;
+		if (FadeTime > 0.f)
+		{
+			return;
+		}
+		PlacePlayer(Transition == EClimbTransition::TopOut);
+		Transition = EClimbTransition::None;
+		PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, .26f, FLinearColor::Black, false, false);
+	}
+
+	FVector Head(0., 0., 163.);
+	FClimbInput Input[2];
+	FQuat Rotation[2];
+	if (bVR)
+	{
+		// OpenXR applies a tracking space change on its next frame.
+		if (bAwaitFloor)
+		{
+			bAwaitFloor = false;
+			return;
+		}
+		if (!UHeadMountedDisplayFunctionLibrary::HasValidTrackingPosition())
+		{
+			for (FClimbAnchor& Anchor : Motion.Hands)
+			{
+				Anchor.MissingTime += Dt;
+			}
+			return;
+		}
+		FRotator Yaw;
+		FVector Position;
+		UHeadMountedDisplayFunctionLibrary::GetOrientationAndPosition(Yaw, Position);
+		if (!bCalibrated)
+		{
+			const FQuat Facing = FRotator(0., -Yaw.Yaw, 0.).Quaternion();
+			FVector Offset = -Facing.RotateVector(Position);
+			// A local-space runtime may report the initial eye as Z=0.
+			Offset.Z = Position.Z < 60. ? 163. - Position.Z : 0.;
+			Calibration = FTransform(Facing, Offset);
+			bCalibrated = true;
+		}
+		Head = Calibration.TransformPosition(Position);
+		const UEnhancedInputComponent* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
+		for (int32 I = 0; I < 2; ++I)
+		{
+			const FTransform Pose = Controllers[I]->GetRelativeTransform() * Calibration;
+			Input[I] = {Pose.GetLocation(), Enhanced->GetBoundActionValue(Grab[I]).Get<float>(), Controllers[I]->IsTracked()};
+			Rotation[I] = Pose.GetRotation() * FRotator(0., 0., I ? 65. : -65.).Quaternion();
+		}
+	}
+	else
+	{
+		ReadDesktop(*PC, Input, Dt);
+		Rotation[0] = FRotator(59., 6., -11.).Quaternion();
+		Rotation[1] = FRotator(59., -6., 11.).Quaternion();
+	}
+
+	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
+	Transition = Motion.Step(*Wall, Input, Head, Dt);
+	if (PC->WasInputKeyJustPressed(EKeys::R))
+	{
+		Transition = EClimbTransition::ReturnToBase;
+	}
+	if (Transition != EClimbTransition::None)
+	{
+		FadeTime = .16f;
+		PC->PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeTime, FLinearColor::Black, false, true);
+	}
+	MoveRig();
+	for (int32 I = 0; I < 2; ++I)
+	{
+		const FClimbAnchor& Anchor = Motion.Hands[I];
+		// A short pulse confirms that the hand has actually caught the rock.
+		if (bVR && Anchor.IsHolding() && !WasHolding[I])
+		{
+			PulseTime[I] = .045f;
+		}
+		if (PulseTime[I] > 0.f)
+		{
+			PC->SetHapticsByValue(0.f, .42f, I ? EControllerHand::Right : EControllerHand::Left);
+			PulseTime[I] -= Dt;
+		}
+		Hands[I].SetVisible(Input[I].bTracked || Anchor.IsHolding());
+		if (!Input[I].bTracked && !Anchor.IsHolding())
+		{
+			continue;
+		}
+		if (Anchor.IsHolding() != WasHolding[I])
+		{
+			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm"),
+				I ? TEXT("right") : TEXT("left"),
+				!Anchor.IsHolding() ? TEXT("release") : Anchor.Contact.bJug ? TEXT("jug") :
+					Anchor.Grip == EClimbGrip::HandJam ? TEXT("hand jam") : TEXT("fist jam"),
+				Anchor.Contact.Point.Z, Motion.Origin.Z);
+		}
+		FVector Palm = Motion.Origin + Input[I].Palm;
+		if (!Motion.bOnTop && Palm.Z < FClimbMotion::Height + 8.)
+		{
+			// Stop the leading fingertips passing through solid rock while reaching.
+			const double Reach = 4. + FMath::Max(0., Rotation[I].GetAxisX().X) * 11.;
+			Palm.X = FMath::Min(Palm.X, Wall->SurfaceX(Palm) - Reach);
+		}
+		Hands[I].Update(FTransform(Rotation[I], Palm), FTransform(Anchor.Contact.Point),
+			Anchor.Grip, Anchor.Contact.Width, Dt);
+	}
+}
