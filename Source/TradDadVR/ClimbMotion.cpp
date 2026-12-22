@@ -1,5 +1,26 @@
 #include "ClimbMotion.h"
 
+void FClimbAnchor::UpdateStamina(bool bSharingLoad, float Dt)
+{
+	// Each forearm recovers independently. Sharing weight lightens a poor hold,
+	// but a pair of small crimps will still tire both hands.
+	float Rate = .24f;
+	if (IsHolding())
+	{
+		const float Quality = Contact.Quality;
+		constexpr float Neutral = .68f;
+		Rate = Quality >= Neutral
+			? .14f * (Quality - Neutral) / (1.f - Neutral)
+			: -.17f * (1.f - Quality / Neutral) * (bSharingLoad ? .57f : 1.f);
+	}
+	Stamina = FMath::Clamp(Stamina + Rate * Dt, 0.f, 1.f);
+	if (IsHolding() && Stamina <= 0.f)
+	{
+		Grip = EClimbGrip::Free;
+		bNeedsRelease = true;
+	}
+}
+
 void FClimbMotion::Place(bool bSummit)
 {
 	*this = FClimbMotion();
@@ -47,6 +68,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		if (!Hand.bSqueezing)
 		{
 			Hand.Grip = EClimbGrip::Free;
+			Hand.bNeedsRelease = false;
 		}
 		if (Hand.IsHolding() && Hand.MissingTime == 0.f)
 		{
@@ -72,7 +94,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FClimbAnchor& Hand = Hands[I];
-		if (!Input[I].bTracked || !Hand.bSqueezing || Hand.IsHolding())
+		if (!Input[I].bTracked || !Hand.bSqueezing || Hand.IsHolding() || Hand.bNeedsRelease || Hand.Stamina < .18f)
 		{
 			continue;
 		}
@@ -88,6 +110,12 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		}
 		Hand.Contact = Hit;
 		Hand.Grip = Hit.bLedge ? EClimbGrip::Ledge : (Hit.Width < FClimbContact::FistWidthCm ? EClimbGrip::HandJam : EClimbGrip::FistJam);
+	}
+
+	const bool bSharingLoad = Hands[0].IsHolding() && Hands[1].IsHolding();
+	for (FClimbAnchor& Hand : Hands)
+	{
+		Hand.UpdateStamina(bSharingLoad, Dt);
 	}
 
 	// The final pull has brought the lip below chest height. Finish the mantle

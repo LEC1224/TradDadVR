@@ -21,7 +21,8 @@ class FClimbingHand
 public:
 	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft);
 	void Update(const FTransform& FreePalmWorld, const FTransform& ContactWorld,
-		EClimbGrip Grip, float CrackWidthCm, float DeltaSeconds, float DepthCm = 9.f, float TiltDegrees = 0.f);
+		EClimbGrip Grip, float CrackWidthCm, float DeltaSeconds, float DepthCm = 9.f, float TiltDegrees = 0.f,
+		float Stamina = 1.f);
 	void SetVisible(bool bVisible);
 
 private:
@@ -36,6 +37,7 @@ private:
 	float Gap = 0.f;
 	float Depth = 9.f;
 	float Tilt = 0.f;
+	int32 ChargeBars = 5;
 	bool bLeft = false;
 	bool bPlaced = false;
 };

@@ -74,7 +74,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			for (int32 Frame = 0; Frame < 15; ++Frame)
 			{
 				Hand.Update(Contact, Contact, Grip, Grip == EClimbGrip::FistJam ? 7.f : 4.f, 1.f / 90.f,
-					2.f, -8.f);
+					2.f, -8.f, float(Frame) / 14.f);
 				Surface = Mesh->GetProcMeshSection(0);
 				if (Surface->ProcVertexBuffer.Num() != VertexCount || Mesh->GetComponentTransform().ContainsNaN() ||
 					Surface->ProcVertexBuffer.ContainsByPredicate([](const FProcMeshVertex& V)
@@ -93,7 +93,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	// Sample the surface used by the game. A blank patch, a crimp and a deep
 	// resting edge must all exist without separate hold actors or triggers.
 	FClimbContact Crimp, Rest, Hit;
-	FVector BlankPalm;
+	FVector BlankPalm, CrimpPalm;
 	bool bFoundBlank = false;
 	for (int32 Z = 40; Z <= 955; Z += 4)
 	{
@@ -110,6 +110,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			if (Hit.bLedge && (!Crimp.bLedge || Hit.Quality < Crimp.Quality))
 			{
 				Crimp = Hit;
+				CrimpPalm = Palm;
 			}
 			if (Hit.bLedge && Hit.Quality > Rest.Quality) Rest = Hit;
 		}
@@ -117,8 +118,27 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("Bare rock and edges with distinct usable depths"), bFoundBlank && Crimp.bLedge &&
 		Crimp.Quality < .25f && Rest.Quality > .85f && Rest.DepthCm > Crimp.DepthCm)) return false;
 	FClimbMotion Motion;
-	FClimbInput Samples[2];
+	FClimbInput Samples[2] = {{CrimpPalm - Motion.Origin, 1.f, true}, {{}, 0.f, true}};
 	auto Step = [&]() { return Motion.Step(**Wall, Samples, FVector(0., 0., 163.), 1.f / 90.f); };
+	for (int32 I = 0; I < 90; ++I) Step();
+	FClimbAnchor& Arm = Motion.Hands[0];
+	TestTrue(TEXT("Crimp tires only the loaded arm"), Arm.Stamina < .9f && Motion.Hands[1].Stamina == 1.f);
+	const float Tired = Arm.Stamina;
+	FClimbAnchor Shared = Arm;
+	Shared.Stamina = 1.f;
+	Shared.UpdateStamina(true, 1.f);
+	TestTrue(TEXT("Sharing load slows fatigue"), Shared.Stamina > Tired && Shared.Stamina < 1.f);
+	Shared.Contact = Rest;
+	Shared.UpdateStamina(false, 1.f);
+	TestTrue(TEXT("A jug restores stamina under load"), Shared.Stamina > .96f && Shared.IsHolding());
+	for (int32 I = 0; I < 1100; ++I) Step();
+	TestTrue(TEXT("An exhausted hand slips and cannot auto-grab"), Arm.bNeedsRelease && !Arm.IsHolding());
+	Samples[0].Squeeze = 0.f;
+	for (int32 I = 0; I < 100; ++I) Step();
+	Samples[0].Squeeze = 1.f;
+	Step();
+	TestTrue(TEXT("Released hand can recover and catch again"), Arm.Stamina >= .18f && Arm.IsHolding());
+	Motion.Place(false);
 	Samples[0] = {{44., -31., 130.}, 1.f, true};
 	Samples[1] = {{44., 33., 166.}, 1.f, true};
 	Step();

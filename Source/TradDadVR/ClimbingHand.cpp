@@ -185,7 +185,7 @@ const FDigit Fingers[] = {
 	{{3.42,  2.75,-.08}, {2.95, 1.93, 1.81}, .82f, 10, {21, 53, 72}, .39f}
 };
 
-void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend)
+void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float Stamina)
 {
 	// Flared forearm, fitted cuff, wrist, heel, metacarpals and finger web.
 	struct FSection
@@ -201,7 +201,6 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend)
 		{-14.8f, 3.42f, 2.58f, .15f, -.3f, Sleeve},
 		{-13.8f, 3.54f, 2.63f, .15f, -.3f, Rib},
 		{-13.2f, 3.27f, 2.40f, .15f, -.3f, Sleeve},
-		{-11.4f, 3.17f, 2.29f, .06f, -.2f, Sleeve},
 		{-10.8f, 3.20f, 2.34f, .05f, -.2f, Rib},
 		{-10.5f, 3.04f, 2.20f, .05f, -.2f, Sleeve},
 		{ -8.7f, 2.98f, 2.19f, 0, -.10f, Rib},
@@ -223,6 +222,30 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend)
 		// Blend the bend across the wrist while keeping the hand and sleeve rigid.
 		const FVector Wrist(-4.75, 0., 0.);
 		const FQuat Bend = FQuat::Slerp(FQuat::Identity, WristBend, FMath::SmoothStep(2.5f, 7.5f, -S.X));
+		if (S.X == -10.8f)
+		{
+			// Five woven marks on each cuff show the remaining grip on that side.
+			// Keep the spacing fixed so the mesh topology survives a colour change.
+			const int32 Bars = FMath::CeilToInt(Stamina * 5.f);
+			const FLinearColor Ink = Bars <= 1 ? FLinearColor(.98f, .075f, .012f)
+				: Bars == 2 ? FLinearColor(.95f, .39f, .08f) : FLinearColor(.52f, .81f, .72f);
+			for (int32 Mark = 0; Mark < 5; ++Mark)
+			{
+				for (float Edge : {0.f, .18f, .72f, .9f})
+				{
+					const float T = (Mark + Edge) / 5.f;
+					Surface.Ring<32>([&](float Y, float Z)
+					{
+						const FVector Point(-13.2f + T * 2.4f, (3.27f - T * .07f) * Y + .15f - T * .1f,
+							(2.40f - T * .06f) * Z - .3f + T * .1f);
+						const bool bStripe = (FMath::Abs(Y) <= .57f || FMath::Abs(Z) < .38f)
+							&& Edge > 0.f && Edge < .9f;
+						Surface.Vertex(Wrist + Bend.RotateVector(Point - Wrist),
+							bStripe ? (Mark < Bars ? Ink : Rib) : Sleeve * .55f);
+					});
+				}
+			}
+		}
 		Surface.Ring<32>([&](float Y, float Z)
 		{
 			const float Flat = FMath::Clamp((S.X + 6.f) / 5.f, 0.f, 1.f);
@@ -375,7 +398,7 @@ FVector LedgeAngles(const FDigit& Finger, double Depth)
 		Pitch - FMath::RadiansToDegrees(TipAngle));
 }
 
-void Shape(FHandSurface& Surface, bool bLeft, const FVector& Weights, float Gap, float Depth)
+void Shape(FHandSurface& Surface, bool bLeft, const FVector& Weights, float Gap, float Depth, float Stamina = 1.f)
 {
 	const double Free = 1. - Weights.X - Weights.Y - Weights.Z;
 	const double Wedge = FMath::Clamp((Gap - 3.5) / 2.5, 0., 1.);
@@ -394,7 +417,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FVector& Weights, float Gap,
 	const FVector Axis = Blend({.98, -.19, -.08}, Forearm(EClimbGrip::Ledge),
 		Forearm(EClimbGrip::HandJam), Forearm(EClimbGrip::FistJam)).GetSafeNormal();
 	const float Curl = float(.12 * Free + (.1 + .58 * Reach) * Weights.X + .25 * Weights.Y + .92 * Weights.Z);
-	Palm(Surface, Curl, FQuat::FindBetweenNormals(FVector::ForwardVector, Axis));
+	Palm(Surface, Curl, FQuat::FindBetweenNormals(FVector::ForwardVector, Axis), Stamina);
 	for (int32 I = 0; I < 4; ++I)
 	{
 		const FDigit& Finger = Fingers[I];
@@ -455,7 +478,7 @@ void FClimbingHand::SetVisible(bool bVisible)
 }
 
 void FClimbingHand::Update(const FTransform& FreePalmWorld, const FTransform& ContactWorld,
-	EClimbGrip Grip, float CrackWidthCm, float DeltaSeconds, float DepthCm, float TiltDegrees)
+	EClimbGrip Grip, float CrackWidthCm, float DeltaSeconds, float DepthCm, float TiltDegrees, float Stamina)
 {
 	using namespace ClimbingHands;
 	if (!Mesh.IsValid())
@@ -467,8 +490,10 @@ void FClimbingHand::Update(const FTransform& FreePalmWorld, const FTransform& Co
 	const float NewDepth = Grip == EClimbGrip::Ledge ? FMath::Max(1.f, DepthCm) : Depth;
 	const float NewGap = bJam ? CrackWidthCm : Gap;
 	const float NewTilt = bFree ? Tilt : TiltDegrees;
-	const bool bResize = !FMath::IsNearlyEqual(Depth, NewDepth, .01f)
+	const int32 Bars = FMath::CeilToInt(Stamina * 5.f);
+	const bool bResize = Bars != ChargeBars || !FMath::IsNearlyEqual(Depth, NewDepth, .01f)
 		|| !FMath::IsNearlyEqual(Gap, NewGap, .01f) || !FMath::IsNearlyEqual(Tilt, NewTilt, .01f);
+	ChargeBars = Bars;
 	Gap = NewGap;
 	Depth = NewDepth;
 	Tilt = NewTilt;
@@ -495,7 +520,7 @@ void FClimbingHand::Update(const FTransform& FreePalmWorld, const FTransform& Co
 			DisplayedWorld.SetRotation(FQuat(FVector::ForwardVector, Twist) * DisplayedWorld.GetRotation());
 		}
 		FHandSurface Surface;
-		Shape(Surface, bLeft, GripWeights, Gap, Depth);
+		Shape(Surface, bLeft, GripWeights, Gap, Depth, Stamina);
 		const double Load = FMath::SmoothStep(.55, 1., GripWeights.Y + GripWeights.Z);
 		if (Load > 0.) Surface.SeatJam(DisplayedWorld, Load);
 		Surface.Upload(*Mesh.Get());

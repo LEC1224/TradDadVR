@@ -17,9 +17,12 @@ struct FClimbAnchor
 	EClimbGrip Grip = EClimbGrip::Free;
 	FVector LastPalm = FVector::ZeroVector;
 	float MissingTime = 0.f;
+	float Stamina = 1.f;
 	bool bSqueezing = false;
+	bool bNeedsRelease = false;
 
 	bool IsHolding() const { return Grip != EClimbGrip::Free; }
+	void UpdateStamina(bool bSharingLoad, float Dt);
 };
 
 enum class EClimbTransition : uint8 { None, ReturnToBase, TopOut };

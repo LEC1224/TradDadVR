@@ -173,6 +173,7 @@ void AClimbingPawn::Tick(float Dt)
 	}
 
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
+	const float PreviousStamina[2] = {Motion.Hands[0].Stamina, Motion.Hands[1].Stamina};
 	Transition = Motion.Step(*Wall, Input, Head, Dt);
 	if (PC->WasInputKeyJustPressed(EKeys::R))
 	{
@@ -192,6 +193,10 @@ void AClimbingPawn::Tick(float Dt)
 		{
 			PulseTime[I] = .045f;
 		}
+		if (bVR && PreviousStamina[I] > .2f && Anchor.Stamina <= .2f)
+		{
+			PulseTime[I] = .13f;
+		}
 		if (PulseTime[I] > 0.f)
 		{
 			PC->SetHapticsByValue(0.f, .42f, I ? EControllerHand::Right : EControllerHand::Left);
@@ -204,11 +209,11 @@ void AClimbingPawn::Tick(float Dt)
 		}
 		if (Anchor.IsHolding() != WasHolding[I])
 		{
-			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm, quality %.2f"),
+			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm, quality %.2f, stamina %.2f"),
 				I ? TEXT("right") : TEXT("left"),
 				!Anchor.IsHolding() ? TEXT("release") : Anchor.Contact.bLedge ? TEXT("ledge") :
 					Anchor.Grip == EClimbGrip::HandJam ? TEXT("hand jam") : TEXT("fist jam"),
-				Anchor.Contact.Point.Z, Motion.Origin.Z, Anchor.Contact.Quality);
+				Anchor.Contact.Point.Z, Motion.Origin.Z, Anchor.Contact.Quality, Anchor.Stamina);
 		}
 		FVector Palm = Motion.Origin + Input[I].Palm;
 		if (!Motion.bOnTop && Palm.Z < FClimbMotion::Height + 8.)
@@ -218,6 +223,6 @@ void AClimbingPawn::Tick(float Dt)
 			Palm.X = FMath::Min(Palm.X, Wall->SurfaceX(Palm) - Reach);
 		}
 		Hands[I].Update(FTransform(Rotation[I], Palm), FTransform(Anchor.Contact.Point),
-			Anchor.Grip, Anchor.Contact.Width, Dt, Anchor.Contact.DepthCm, Anchor.Contact.TiltDegrees);
+			Anchor.Grip, Anchor.Contact.Width, Dt, Anchor.Contact.DepthCm, Anchor.Contact.TiltDegrees, Anchor.Stamina);
 	}
 }
