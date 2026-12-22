@@ -1,5 +1,6 @@
 #include "ClimbingPawn.h"
 
+#include "ClimbAudio.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "EnhancedInputComponent.h"
@@ -205,9 +206,10 @@ void AClimbingPawn::Tick(float Dt)
 	{
 		const FClimbAnchor& Anchor = Motion.Hands[I];
 		// A short pulse confirms that the hand has actually caught the rock.
-		if (bVR && Anchor.IsHolding() && !WasHolding[I])
+		if (Anchor.IsHolding() && !WasHolding[I])
 		{
-			PulseTime[I] = .045f;
+			ClimbAudio::Play(this, Anchor.Contact.Point, Anchor.Contact.Quality);
+			if (bVR) PulseTime[I] = .045f;
 		}
 		if (bVR && PreviousStamina[I] > .2f && Anchor.Stamina <= .2f)
 		{
