@@ -164,9 +164,19 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		const FVector Grip = Sample.Palm + Sample.GripOffset;
 		if (Hand.IsHolding() && Hand.MissingTime == 0.f)
 		{
-			const FVector Delta = Hand.LastGrip - Grip;
+			FVector Delta = Hand.LastGrip - Grip;
 			if (Delta.SizeSquared() < FMath::Square(30.))
 			{
+				// Return to 1:1 tracking at chest height. Short reaches
+				// translate to shorter pulls and vice versa. Use only physical
+				// grip movement so head motion and handoffs cannot cause lift.
+				const auto Fraction = [&Hand](double Z)
+				{
+					return FMath::Clamp((Hand.CatchGripZ - Z) / Hand.PullToChest, 0., 1.);
+				};
+				const double Travel = Fraction(Grip.Z);
+				Delta.Z += Hand.CatchOffset * (Travel - Fraction(Hand.LastGrip.Z));
+				Hand.ReachOffset = Hand.CatchOffset * (1. - Travel);
 				Pull += Delta;
 				++Pullers;
 			}
@@ -183,14 +193,29 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 	Origin.X = FMath::Min(Origin.X, -21. - Head.X);
 
-	// A thumbs-up jam allows a little more extension on the next high reach.
-	// Compute both before placing new grips so simultaneous grabs stay symmetric.
+	// Compute both reaches before placing new grips. Map the free hand and
+	// the contact probe together. Ease changes of support to avoid a sudden
+	// jump if the free hand is already overhead when the other hand catches.
 	for (int32 I = 0; I < 2; ++I)
 	{
+		if (Hands[I].IsHolding()) continue;
 		const FClimbAnchor& Other = Hands[1 - I];
-		const double NearWall = FMath::SmoothStep(-28., -12., Origin.X + Input[I].Palm.X);
-		Hands[I].ExtraReach = Other.IsHandOrFistJam() && !Other.Contact.bThumbDown
-			? 6. * NearWall * FMath::SmoothStep(0., 22., Input[I].Palm.Z - Head.Z) : 0.;
+		const double High = Input[I].Palm.Z - Head.Z;
+		double Offset = 0.;
+		if (Other.Grip == EClimbGrip::Undercling || (Other.IsHandOrFistJam() && !Other.Contact.bThumbDown))
+		{
+			Offset = 6. * FMath::SmoothStep(0., 22., High);
+		}
+		else if (Other.IsHolding() && Other.Grip != EClimbGrip::FingerJam)
+		{
+			// Ease from 1:1 motion to a horizontal tangent at the limit.
+			// A resting jam tops out 6 cm above eye level, a normal edge at 10.
+			const double Ceiling = Other.IsHandOrFistJam() ? 6. : 10.;
+			const double Beyond = FMath::Max(0., High - (Ceiling - 18.));
+			Offset = Beyond < 36. ? -Beyond * Beyond / 72. : Ceiling - High;
+		}
+		const double NearWall = FMath::SmoothStep(-32., -15., Origin.X + Input[I].Palm.X);
+		Hands[I].ReachOffset = FMath::FInterpConstantTo(Hands[I].ReachOffset, NearWall * Offset, Dt, 180.);
 	}
 	for (int32 I = 0; I < 2; ++I)
 	{
@@ -202,7 +227,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			continue;
 		}
 		const FClimbInput& Sample = Input[I];
-		const FVector Palm = Origin + Sample.Palm + FVector::UpVector * Hand.ExtraReach;
+		const FVector Palm = Origin + Sample.Palm + FVector::UpVector * Hand.ReachOffset;
 		Hand.PalmWorld = FTransform(Sample.Rotation, Palm);
 		const bool bTurning = Previous == EClimbGrip::FingerJam && Hand.UpdateFingerLock(Sample, Palm, I == 0);
 		if (bTurning)
@@ -265,6 +290,9 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		Hand.Grip = Hand.Preview;
 		Hand.Preview = EClimbGrip::Free;
 		Hand.Purchase = Hand.Contact.Quality;
+		Hand.CatchGripZ = Hand.LastGrip.Z;
+		Hand.CatchOffset = Hand.ReachOffset;
+		Hand.PullToChest = FMath::Max(24., Sample.Palm.Z - Head.Z + 23.);
 	}
 
 	const bool bSharingLoad = Hands[0].IsHolding() && Hands[1].IsHolding();

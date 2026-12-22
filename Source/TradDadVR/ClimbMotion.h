@@ -24,7 +24,10 @@ struct FClimbAnchor
 	float Purchase = 0.f;
 	EClimbGrip Grip = EClimbGrip::Free;
 	EClimbGrip Preview = EClimbGrip::Free;
-	double ExtraReach = 0.;
+	double ReachOffset = 0.;
+	double CatchGripZ = 0.;
+	double CatchOffset = 0.;
+	double PullToChest = 1.;
 	FQuat EntryRotation = FQuat::Identity;
 	double EntryWristZ = 0.;
 	FVector LastGrip = FVector::ZeroVector;

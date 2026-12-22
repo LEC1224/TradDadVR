@@ -337,6 +337,52 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
+	// Compare actual next placements using identical tracked movement. The
+	// supporting grip is below the reaching hand and remains planted.
+	auto ReachFrom = [&](EClimbGrip Support, bool bDown)
+	{
+		Motion.Place(false);
+		Arm.Grip = Support;
+		Arm.Contact.Point = FVector(0., -25., 122.);
+		Arm.Contact.bThumbDown = bDown;
+		Arm.LastGrip = FVector(46., -25., 122.);
+		Samples[0] = {Arm.LastGrip, 1.f, true};
+		Samples[1] = {{13., 0., 199.}, 0.f, true, FRotator(13., 0., 90.).Quaternion()};
+		Step();
+		TestTrue(TEXT("No reach adjustment in open space"), Motion.Hands[1].PalmWorld.GetLocation().Z == 199.);
+		Samples[1].Palm.X = 54.;
+		Step();
+		TestTrue(TEXT("Support cannot teleport the reaching hand"), FMath::Abs(Motion.Hands[1].ReachOffset) <= 2.01);
+		for (int32 Frame = 0; Frame < 20; ++Frame) Step();
+		const double High = Motion.Hands[1].PalmWorld.GetLocation().Z;
+		Samples[1].Palm.Y = Wall->CrackPoint(float(High)).Y;
+		Samples[1].Squeeze = 1.f;
+		Step();
+		TestTrue(TEXT("Visible reach and acquired placement match"), Motion.Hands[1].IsHolding() &&
+			Motion.Hands[1].PalmWorld.GetLocation().Z == High && Motion.Origin.Z == 0.);
+		Samples[0].Squeeze = 0.f;
+		Step();
+		TestEqual(TEXT("Changing support cannot move the camera"), Motion.Origin.Z, 0.);
+		for (int32 Frame = 0; Frame < 59; ++Frame)
+		{
+			Samples[1].Palm.Z -= 1.;
+			Step();
+		}
+		TestTrue(TEXT("A pull to chest height gains exactly the available reach"),
+			FMath::IsNearlyEqual(Motion.Origin.Z, High - 140., .001));
+		return High;
+	};
+	for (EClimbGrip Jam : {EClimbGrip::HandJam, EClimbGrip::FistJam, EClimbGrip::ThumbFistStack})
+	{
+		const double Down = ReachFrom(Jam, true);
+		TestTrue(TEXT("A resting jam limits the next placement"), Down <= 169. && ReachFrom(Jam, false) > Down + 15.);
+	}
+	TestTrue(TEXT("Finger orientation leaves reach unchanged"),
+		ReachFrom(EClimbGrip::FingerJam, true) == ReachFrom(EClimbGrip::FingerJam, false));
+	const double Over = ReachFrom(EClimbGrip::Ledge, false);
+	TestTrue(TEXT("An undercling extends higher than a normal edge"), Over <= 173. &&
+		ReachFrom(EClimbGrip::Undercling, false) > Over + 12.);
+
 	Motion.Place(false);
 	Samples[0] = Samples[1] = {};
 	bool bFinger = false, bHand = false, bFist = false, bStack = false, bRim = false;
@@ -345,7 +391,11 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	{
 		const int32 I = Move % 2;
 		const double Side = I ? 1. : -1.;
-		const float Z = float(FMath::Min(FClimbMotion::Height - 5., Motion.Origin.Z + 180.));
+		// Choose a crack section at the height the open hand can actually reach.
+		const double Reach = FMath::Min(180., FClimbMotion::Height - 5. - Motion.Origin.Z);
+		Samples[I] = {{45., 32., Reach}, 0.f, true, Overhand};
+		for (int32 Frame = 0; Frame < 20; ++Frame) Step();
+		const float Z = float(Motion.Origin.Z + Reach + Motion.Hands[I].ReachOffset);
 		const FVector2D Edges = Wall->CrackSection(1.5f, Z);
 		const double Gap = Edges.Y - Edges.X;
 		const bool bThin = Gap < FClimbContact::HandWidthCm;
@@ -356,13 +406,17 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		const FRotator Rotation = bTop ? FRotator(70., 0., 0.) : bWide ? FRotator(70., 0., 180.)
 			: FRotator(bThin ? 0. : 18., 0., -90. * Side);
 		Samples[I] = {Target - Motion.Origin, 1.f, true, Rotation.Quaternion()};
+		Samples[I].Palm.Z = Reach;
 		Step();
 		const FClimbAnchor& Anchor = Motion.Hands[I];
 		if (bThin)
 		{
 			Samples[I].Rotation = FRotator(0., 0., -60. * Side).Quaternion();
-			Samples[I].Palm.Z -= 4.5;
-			Step();
+			for (int32 Frame = 0; Frame < 30 && !Anchor.IsHolding(); ++Frame)
+			{
+				Samples[I].Palm.Z -= .5;
+				Step();
+			}
 		}
 		if (!TestTrue(FString::Printf(TEXT("Hand %d attaches at %.1f cm"), I, Z), Anchor.IsHolding())) return false;
 		if (!bTop)
