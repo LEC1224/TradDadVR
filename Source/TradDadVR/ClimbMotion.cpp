@@ -109,7 +109,10 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			continue;
 		}
 		Hand.Contact = Hit;
-		Hand.Grip = Hit.bLedge ? EClimbGrip::Ledge : (Hit.Width < FClimbContact::FistWidthCm ? EClimbGrip::HandJam : EClimbGrip::FistJam);
+		// Choose at placement. Pulling past a locked fist must never flip it over.
+		if (Hit.bLedge) Hand.Grip = EClimbGrip::Ledge;
+		else if (Hit.Width < FClimbContact::FistWidthCm) Hand.Grip = EClimbGrip::HandJam;
+		else Hand.Grip = Hit.Point.Z >= Origin.Z + Head.Z ? EClimbGrip::HighFistJam : EClimbGrip::LowFistJam;
 	}
 
 	const bool bSharingLoad = Hands[0].IsHolding() && Hands[1].IsHolding();

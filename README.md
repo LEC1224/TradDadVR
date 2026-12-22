@@ -6,7 +6,7 @@ Climb a ten-metre wall by following a crack or finding edges in the rock. The ga
 
 - Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse confirms contact. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
 - Look for a shelf deep enough to curl your fingers over. The game measures the ledge under each finger, so moving sideways along the same shelf can turn a fingertip crimp into a resting jug. The fingers and wrist adjust to its depth and angle.
-- The crack narrows and widens between about 3.5 and 7.5 cm. The avatar tucks the thumb and cups the hand in narrower sections, then rolls into a fist at 6 cm. These dimensions are tuned to the model. The poses use controller input and need no finger tracking.
+- The crack narrows and widens between about 3.5 and 7.5 cm. The avatar tucks the thumb and cups the hand in narrower sections, then closes a fist at 6 cm. Grab at eye level or higher to face the thumb toward you, or lower to face it into the crack. The fist stays planted as you pull past it. These dimensions are tuned to the model. The poses use controller input and need no finger tracking.
 - Each cuff has five stamina marks. A crimp drains that arm. Sharing the load slows fatigue. Rest on a deep jug or let an arm hang to recover. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
 - If neither hand holds for 0.32 seconds above the ground, the view fades and you return to the base. Pull the rim below chest height while gripping it or a high edge to reach the summit. To restart there, release both hands, then squeeze both for one second.
 

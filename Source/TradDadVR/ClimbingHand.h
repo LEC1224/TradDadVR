@@ -12,8 +12,14 @@ enum class EClimbGrip : uint8
 	Free,
 	Ledge,
 	HandJam,
-	FistJam
+	HighFistJam,
+	LowFistJam
 };
+
+inline bool IsFistJam(EClimbGrip Grip)
+{
+	return Grip == EClimbGrip::HighFistJam || Grip == EClimbGrip::LowFistJam;
+}
 
 /** One skinned surface per controller. Local X runs towards the fingers, Z towards the knuckles. */
 class FClimbingHand
@@ -39,5 +45,6 @@ private:
 	float Tilt = 0.f;
 	int32 ChargeBars = 5;
 	bool bLeft = false;
+	bool bLowFist = false;
 	bool bPlaced = false;
 };

@@ -69,11 +69,11 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("No out-of-range hand indices"), VertexCount > 0 && !Surface->ProcIndexBuffer.ContainsByPredicate(
 			[VertexCount](uint32 I) { return I >= uint32(VertexCount); }));
 		const FTransform Contact(FVector(0, 0, -1000));
-		for (const auto Grip : {EClimbGrip::Free, EClimbGrip::Ledge, EClimbGrip::HandJam, EClimbGrip::FistJam, EClimbGrip::Free})
+		for (const auto Grip : {EClimbGrip::Free, EClimbGrip::Ledge, EClimbGrip::HandJam, EClimbGrip::HighFistJam, EClimbGrip::LowFistJam, EClimbGrip::Free})
 		{
 			for (int32 Frame = 0; Frame < 15; ++Frame)
 			{
-				Hand.Update(Contact, Contact, Grip, Grip == EClimbGrip::FistJam ? 7.f : 4.f, 1.f / 90.f,
+				Hand.Update(Contact, Contact, Grip, IsFistJam(Grip) ? 7.f : 4.f, 1.f / 90.f,
 					2.f, -8.f, float(Frame) / 14.f);
 				Surface = Mesh->GetProcMeshSection(0);
 				if (Surface->ProcVertexBuffer.Num() != VertexCount || Mesh->GetComponentTransform().ContainsNaN() ||
@@ -169,6 +169,21 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	Samples[0] = {BlankPalm - Motion.Origin, 1.f, true};
 	Step();
 	TestFalse(TEXT("Solid face cannot be gripped"), Motion.Hands[0].IsHolding());
+	for (const double Reach : {180., 128.})
+	{
+		Motion.Place(false);
+		Motion.Origin.Z = 260. - Reach;
+		Samples[0] = {Wall->CrackPoint(260.f) - Motion.Origin - FVector(6, 0, 0), 1.f, true};
+		Samples[1] = {};
+		Step();
+		const auto Expected = Reach > 163. ? EClimbGrip::HighFistJam : EClimbGrip::LowFistJam;
+		TestTrue(TEXT("Fist orientation follows placement height"), Motion.Hands[0].Grip == Expected);
+		Samples[0].Palm.Z -= 24.;
+		Step();
+		TestTrue(TEXT("Pull raised the climber"), Motion.Origin.Z == 260. - Reach + 24.);
+		TestTrue(TEXT("Fist stays planted when pulling past it"), Motion.Hands[0].Grip == Expected);
+	}
+	Motion.Place(false);
 	bool bHand = false, bFist = false, bRim = false;
 	EClimbTransition Result = EClimbTransition::None;
 	for (int32 Move = 0; Move < 30 && Result == EClimbTransition::None; ++Move)
@@ -183,10 +198,10 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		{
 			const float Gap = Anchor.Contact.Width;
 			TestTrue(TEXT("Jam type fits the gap"), Gap >= 3.49f && Gap <= 7.51f &&
-				(Anchor.Grip == EClimbGrip::FistJam) == (Gap >= FClimbContact::FistWidthCm));
+				IsFistJam(Anchor.Grip) == (Gap >= FClimbContact::FistWidthCm));
 		}
 		bHand |= Anchor.Grip == EClimbGrip::HandJam;
-		bFist |= Anchor.Grip == EClimbGrip::FistJam;
+		bFist |= IsFistJam(Anchor.Grip);
 		bRim |= Anchor.Grip == EClimbGrip::Ledge && Anchor.Contact.Point.Z == FClimbMotion::Height;
 		Samples[1-I].Squeeze = 0.f;
 		const FVector Lock = Anchor.Contact.Point;
