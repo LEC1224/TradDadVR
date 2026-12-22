@@ -1,0 +1,36 @@
+@echo off
+setlocal
+if not defined UE_5_9_ROOT set "UE_5_9_ROOT=%ProgramFiles%\Epic Games\UE_5.9"
+set "engine=%UE_5_9_ROOT%\Engine"
+set "project=%~dp0TradDadVR.uproject"
+if not exist "%engine%\Binaries\Win64\UnrealEditor.exe" (
+    echo Set UE_5_9_ROOT to your Unreal Engine 5.9 installation directory.
+    pause
+    exit /b 1
+)
+set "content=%~dp0Content"
+for %%F in (
+    "%content%\Maps\L_Main.umap"
+    "%content%\Input\IA_LeftGrab.uasset" "%content%\Input\IA_RightGrab.uasset" "%content%\Input\IMC_Climb.uasset"
+    "%content%\Materials\M_Hands.uasset" "%content%\Materials\M_Stone.uasset"
+    "%content%\Materials\M_Daylight.uasset" "%content%\Materials\T_Grit.uasset"
+) do (
+    if not exist "%%~fF" goto assets
+    if %%~zF LSS 256 goto assets
+)
+call "%engine%\Build\BatchFiles\Build.bat" TradDadVREditor Win64 Development -Project="%project%" -WaitMutex -NoXGE -MaxParallelActions=3
+if errorlevel 1 (
+    echo Close any running copy of Trad Dad VR and check the build output above.
+    pause
+    exit /b 1
+)
+if /i "%~1"=="build" exit /b 0
+set "mode=-vr"
+if /i "%~1"=="desktop" set "mode=-NoHMD"
+start "Trad Dad VR" "%engine%\Binaries\Win64\UnrealEditor.exe" "%project%" -game %mode% -NoRemoteShaderCompile
+exit /b 0
+
+:assets
+echo Assets are missing. Run git lfs pull in the project folder.
+pause
+exit /b 1
