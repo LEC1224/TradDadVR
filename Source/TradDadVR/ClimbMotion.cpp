@@ -62,8 +62,11 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	const double CosTurn = Swing.RotateVector(EntryRotation.GetAxisZ()) | Sample.Rotation.GetAxisZ();
 	if (CosTurn < -.2) return false;
 	const double Twist = FMath::SmoothStep(6., 24., FMath::RadiansToDegrees(FMath::Acos(CosTurn)));
-	const double WristZ = Palm.Z + Sample.Wrist().Z - Sample.Palm.Z;
-	const double Drop = FMath::SmoothStep(.8, 4., FMath::Min(EntryWristZ, Contact.Point.Z) - WristZ);
+	// A change of support on the other hand can move the rig or remove a
+	// reach bonus. Only a drop measured in tracking space counts as input.
+	const double TrackedZ = Sample.Wrist().Z;
+	const double BelowSlot = Contact.Point.Z - (Palm.Z + TrackedZ - Sample.Palm.Z);
+	const double Drop = FMath::SmoothStep(.8, 4., FMath::Min(EntryWristZ - TrackedZ, BelowSlot));
 	Contact.FingerLock = float(FMath::Min(Twist, Drop));
 	if (bCanGrab && Contact.FingerLock >= .95f)
 	{
@@ -176,8 +179,9 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	for (int32 I = 0; I < 2; ++I)
 	{
 		const FClimbAnchor& Other = Hands[1 - I];
+		const double NearWall = FMath::SmoothStep(-28., -12., Origin.X + Input[I].Palm.X);
 		Hands[I].ExtraReach = Other.IsHandOrFistJam() && !Other.Contact.bThumbDown
-			? 6. * FMath::SmoothStep(0., 22., Input[I].Palm.Z - Head.Z) : 0.;
+			? 6. * NearWall * FMath::SmoothStep(0., 22., Input[I].Palm.Z - Head.Z) : 0.;
 	}
 	for (int32 I = 0; I < 2; ++I)
 	{
@@ -219,7 +223,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			if (bFinger)
 			{
 				Hand.EntryRotation = Input[I].Rotation;
-				Hand.EntryWristZ = Palm.Z + Input[I].Wrist().Z - Input[I].Palm.Z;
+				Hand.EntryWristZ = Input[I].Wrist().Z;
 			}
 			else if (bCanGrab && Hit.Insertion >= .5f)
 			{

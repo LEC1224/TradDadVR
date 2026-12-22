@@ -277,6 +277,9 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 				Step();
 				TestTrue(TEXT("Grip follows preview"), Jam.Grip == Expected && Jam.Contact.bThumbDown == bDown);
 				TestTrue(TEXT("Only thumbs up extends the other high reach"), Motion.Hands[1-I].ExtraReach == (bDown ? 0. : 6.));
+				Samples[1-I].Palm.X = 12.;
+				Step();
+				TestEqual(TEXT("Wrist tracks one-to-one away from rock"), Motion.Hands[1-I].ExtraReach, 0.);
 				TestTrue(TEXT("Hand rests like a jug and fist costs stamina"), bFist ? Jam.Stamina < .7f : Jam.Stamina > .7f);
 				const float Hanging = Jam.Contact.Quality;
 				Samples[I].Rotation = FRotator(75., 0., bDown ? 0. : 180.).Quaternion();
@@ -324,6 +327,9 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			Fingers.Rotation = FRotator(0., 0., Roll + Side * 30.).Quaternion();
 			Step();
 			TestTrue(TEXT("Torque needs a lowered wrist"), Lock.Contact.FingerLock == 0.f && !Lock.IsHolding());
+			FClimbAnchor Shifted = Lock;
+			Shifted.UpdateFingerLock(Fingers, Motion.Origin + Fingers.Palm - FVector(0., 0., 6.), true);
+			TestFalse(TEXT("Losing reach cannot substitute for a physical wrist drop"), Shifted.IsHolding());
 			Fingers.Palm.Z -= 2.;
 			Step();
 			TestTrue(TEXT("Fingers stay planted through a partial turn"), Lock.Contact.Point.Equals(Slot) &&
