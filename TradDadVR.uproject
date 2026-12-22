@@ -3,7 +3,26 @@
 	"EngineAssociation": "5.9",
 	"Category": "Games",
 	"Description": "A VR game about traditional climbing.",
+	"Modules": [
+		{
+			"Name": "TradDadVR",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
 	"Plugins": [
+		{
+			"Name": "ProceduralMeshComponent",
+			"Enabled": true
+		},
+		{
+			"Name": "EnhancedInput",
+			"Enabled": true
+		},
+		{
+			"Name": "XRBase",
+			"Enabled": true
+		},
 		{
 			"Name": "OpenXR",
 			"Enabled": true
