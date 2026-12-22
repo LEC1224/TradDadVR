@@ -17,6 +17,8 @@ struct FClimbContact
 	float Quality = 0.f;
 	float TiltDegrees = 0.f;
 	float DepthCm = 0.f;
+	FVector Normal = FVector::ZeroVector; // Outward surface normal for a palm placement.
+	FVector Tangent = FVector::ZeroVector;
 };
 
 /** One fixed route in centimetres. The climber faces +X and the base is at the origin. */
@@ -30,6 +32,7 @@ public:
 
 	void Build(UMaterialInterface* Material);
 	bool FindGrip(const FVector& Palm, FClimbContact& Out) const;
+	bool FindSloper(const FVector& Palm, FClimbContact& Out) const;
 	float SurfaceX(const FVector& Palm) const;
 	FVector CrackPoint(float Z) const;
 

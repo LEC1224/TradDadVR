@@ -215,6 +215,7 @@ void AClimbingPawn::Tick(float Dt)
 			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm, quality %.2f, stamina %.2f"),
 				I ? TEXT("right") : TEXT("left"),
 				!Anchor.IsHolding() ? TEXT("release") : Anchor.Contact.bLedge ? TEXT("ledge") :
+					Anchor.Grip == EClimbGrip::Sloper ? TEXT("sloper") :
 					Anchor.Grip == EClimbGrip::FingerJam ? TEXT("finger jam") :
 					Anchor.Grip == EClimbGrip::HandJam ? TEXT("hand jam") :
 					Anchor.Grip == EClimbGrip::HighFistJam ? TEXT("high fist jam") : TEXT("low fist jam"),
@@ -227,7 +228,6 @@ void AClimbingPawn::Tick(float Dt)
 			const double Reach = 4. + FMath::Max(0., Input[I].Rotation.GetAxisX().X) * 11.;
 			Palm.X = FMath::Min(Palm.X, Wall->SurfaceX(Palm) - Reach);
 		}
-		Hands[I].Update(FTransform(Input[I].Rotation, Palm), FTransform(Anchor.Contact.Point),
-			Anchor.Grip, Anchor.Contact.Width, Dt, Anchor.Contact.DepthCm, Anchor.Contact.TiltDegrees, Anchor.Stamina);
+		Hands[I].Update(FTransform(Input[I].Rotation, Palm), Anchor.Contact, Anchor.Grip, Dt, Anchor.Stamina);
 	}
 }

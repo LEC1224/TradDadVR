@@ -92,14 +92,19 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		const int32 VertexCount = Surface->ProcVertexBuffer.Num();
 		TestTrue(TEXT("No out-of-range hand indices"), VertexCount > 0 && !Surface->ProcIndexBuffer.ContainsByPredicate(
 			[VertexCount](uint32 I) { return I >= uint32(VertexCount); }));
-		const FTransform Contact(FVector(0, 0, -1000));
-		for (const auto Grip : {EClimbGrip::Free, EClimbGrip::Ledge, EClimbGrip::HandJam,
+		FClimbContact Contact;
+		Contact.Point = FVector(0, 0, -1000);
+		Contact.Normal = -FVector::ForwardVector;
+		Contact.Tangent = FVector::UpVector;
+		Contact.DepthCm = 2.f;
+		Contact.TiltDegrees = -8.f;
+		for (const auto Grip : {EClimbGrip::Free, EClimbGrip::Sloper, EClimbGrip::Ledge, EClimbGrip::HandJam,
 			EClimbGrip::HighFistJam, EClimbGrip::LowFistJam, EClimbGrip::FingerJam, EClimbGrip::Free})
 		{
 			for (int32 Frame = 0; Frame < 15; ++Frame)
 			{
-				Hand.Update(Contact, Contact, Grip, IsFistJam(Grip) ? 7.f : Grip == EClimbGrip::FingerJam ? 2.3f : 4.f, 1.f / 90.f,
-					2.f, -8.f, float(Frame) / 14.f);
+				Contact.Width = IsFistJam(Grip) ? 7.f : Grip == EClimbGrip::FingerJam ? 2.3f : 4.f;
+				Hand.Update(FTransform(Contact.Point), Contact, Grip, 1.f / 90.f, float(Frame) / 14.f);
 				Surface = Mesh->GetProcMeshSection(0);
 				if (Surface->ProcVertexBuffer.Num() != VertexCount || Mesh->GetComponentTransform().ContainsNaN() ||
 					Surface->ProcVertexBuffer.ContainsByPredicate([](const FProcMeshVertex& V)
@@ -128,8 +133,11 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			const FVector Palm(-6, Y, Z);
 			if (!Wall->FindGrip(Palm, Hit))
 			{
-				BlankPalm = Palm;
-				bFoundBlank = true;
+				if (Wall->FindSloper(Palm, Hit))
+				{
+					BlankPalm = Palm;
+					bFoundBlank = true;
+				}
 				continue;
 			}
 			if (Hit.bLedge && (!Crimp.bLedge || Hit.Quality < Crimp.Quality))
@@ -191,9 +199,27 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Missed grab returns to ground"), Step() == EClimbTransition::ReturnToBase);
 
 	Motion.Place(false);
-	Samples[0] = {BlankPalm - Motion.Origin, 1.f, true};
+	Samples[0] = {BlankPalm - Motion.Origin - FVector(25., 0., 0.), 1.f, true};
 	Step();
-	TestFalse(TEXT("Solid face cannot be gripped"), Motion.Hands[0].IsHolding());
+	TestFalse(TEXT("No grip in midair"), Arm.IsHolding());
+	Samples[0].Palm = BlankPalm - Motion.Origin;
+	Step();
+	TestFalse(TEXT("A closed hand moving past the face does not snag"), Arm.IsHolding());
+	Samples[0].Squeeze = 0.f;
+	Step();
+	Samples[0].Squeeze = 1.f;
+	Arm.Stamina = .6f;
+	Step();
+	if (!TestTrue(TEXT("A fresh squeeze on bare rock plants the palm"), Arm.Grip == EClimbGrip::Sloper)) return false;
+	const FVector Patch = Arm.Contact.Point;
+	const FVector Normal = Arm.Contact.Normal;
+	Samples[0].Rotation = (Arm.Contact.Tangent - .268 * Normal).Rotation().Quaternion();
+	for (int32 I = 0; I < 90; ++I) Step();
+	TestTrue(TEXT("15 degrees barely holds"), Arm.Contact.Quality < .08f && Arm.Stamina < .47f);
+	Samples[0].Rotation = (-Normal).Rotation().Quaternion();
+	for (int32 I = 0; I < 90; ++I) Step();
+	TestTrue(TEXT("90 degrees rests like a ledge without slipping across the face"),
+		Arm.Contact.Point == Patch && Arm.Contact.Quality > .99f && Arm.Stamina > .57f);
 	// Similar opening, but only one has a narrowing below the knuckles.
 	FClimbContact Flare, Neck;
 	if (!TestTrue(TEXT("Both finger placements are reachable"),

@@ -6,11 +6,13 @@ class AActor;
 class UMaterialInterface;
 class UProceduralMeshComponent;
 class USceneComponent;
+struct FClimbContact;
 
 enum class EClimbGrip : uint8
 {
 	Free,
 	Ledge,
+	Sloper,
 	FingerJam,
 	HandJam,
 	HighFistJam,
@@ -28,9 +30,8 @@ class FClimbingHand
 public:
 	static constexpr double WristToPalmCm = 4.75;
 	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft);
-	void Update(const FTransform& FreePalmWorld, const FTransform& ContactWorld,
-		EClimbGrip Grip, float CrackWidthCm, float DeltaSeconds, float DepthCm = 9.f, float TiltDegrees = 0.f,
-		float Stamina = 1.f);
+	void Update(const FTransform& FreePalmWorld, const FClimbContact& Contact, EClimbGrip Grip,
+		float DeltaSeconds, float Stamina = 1.f);
 	void SetVisible(bool bVisible);
 
 private:
@@ -41,6 +42,8 @@ private:
 	// Edge, hand, fist, finger. The remaining weight belongs to the free pose.
 	FVector4 GripWeights{0., 0., 0., 0.};
 	FVector4 StartWeights{0., 0., 0., 0.};
+	float FlatWeight = 0.f;
+	float StartFlat = 0.f;
 	EClimbGrip ActiveGrip = EClimbGrip::Free;
 	float Transition = 1.f;
 	float Gap = 0.f;

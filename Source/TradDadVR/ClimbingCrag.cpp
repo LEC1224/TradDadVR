@@ -2,6 +2,12 @@
 
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Misc/AutomationTest.h"
+#endif
 
 namespace Crag
 {
@@ -21,6 +27,7 @@ constexpr int32 RowsPerBed = 10;
 constexpr int32 Rows = Beds * RowsPerBed;
 constexpr int32 HalfColumns = 74;
 constexpr int32 Stride = 2 * HalfColumns + 1;
+constexpr int32 MouthColumn = 6;
 constexpr int32 FirstColumn = 11;
 constexpr float StartY = 15.f;
 constexpr float Pitch = 2.f;
@@ -162,7 +169,7 @@ void WallPoint(FSurface& Mesh, int32 Column, int32 Row)
 	const int32 Index = FMath::Abs(Column);
 	const int32 Layer = FMath::Min(Row / RowsPerBed, Beds - 1);
 	const int32 Step = Row - Layer * RowsPerBed;
-	const float Near = FMath::Clamp((Index - 6.f) / (FirstColumn - 6.f), 0.f, 1.f);
+	const float Near = FMath::Clamp(float(Index - MouthColumn) / (FirstColumn - MouthColumn), 0.f, 1.f);
 	const float Distance = StartY * Near + Pitch * FMath::Max(0, Index - FirstColumn)
 		+ 1.31f * FMath::Square(FMath::Max(0, Index - 59));
 	const float Wing = FMath::SmoothStep(112.f, 417.f, Distance);
@@ -198,12 +205,12 @@ void WallPoint(FSurface& Mesh, int32 Column, int32 Row)
 	}
 
 	const float Wear = Noise(Z * .065f, Side * 3.8f);
-	if (Index <= 6)
+	if (Index <= MouthColumn)
 	{
 		constexpr float X[] = {Depth, Depth, 19, 10, 4, 1.5f, 0};
 		const FVector2D Edges = AClimbingCrag::CrackSection(X[Index], Z);
 		const double Y = Index == 0 ? Seam(Z) : (Side < 0.f ? Edges.X : Edges.Y);
-		const float Ambient = Index == 6 ? 1.f : .085f + .56f * FMath::Square(1.f - X[Index] / Depth);
+		const float Ambient = Index == MouthColumn ? 1.f : .085f + .56f * FMath::Square(1.f - X[Index] / Depth);
 		Mesh.Point({X[Index], Y, Z}, Granite * Ambient * (1.f + .19f * Wear));
 		return;
 	}
@@ -584,3 +591,97 @@ bool AClimbingCrag::FindGrip(const FVector& Palm, FClimbContact& Out) const
 	}
 	return Best < TNumericLimits<float>::Max();
 }
+
+bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out) const
+{
+	using namespace Crag;
+	const FVector Local = GetActorTransform().InverseTransformPosition(Palm);
+	const float Y = float(Local.Y), Z = float(Local.Z);
+	const FProcMeshSection* Surface = Rock->GetProcMeshSection(0);
+	if (!Surface || Z < 8.f || Z >= Height || FMath::Abs(Y) > 110.f) return false;
+
+	// Trace along +X through the visible face only. The first five strips beside
+	// the seam follow its bends, while the rest are uniformly spaced in Y.
+	const int32 Side = Y < Seam(Z) ? -1 : 1;
+	const int32 Column = FirstColumn + FMath::FloorToInt((FMath::Abs(Y) - StartY) / Pitch);
+	const int32 First = Column < FirstColumn ? MouthColumn : Column;
+	const int32 Last = Column < FirstColumn ? FirstColumn : Column + 1;
+	const FProfile Profile{*Surface, Side * FMath::Max(StartY, FMath::Abs(Y))};
+	const int32 Bed = Profile.BedBelow(Z);
+	const int32 FirstRow = FMath::Max(0, Bed - 1) * RowsPerBed;
+	const int32 LastRow = FMath::Min(Beds, Bed + 2) * RowsPerBed;
+
+	double Front = UE_DOUBLE_BIG_NUMBER;
+	FVector Normal = FVector::ZeroVector;
+	auto Intersect = [&](const FProcMeshVertex& A, const FProcMeshVertex& B, const FProcMeshVertex& C)
+	{
+		// Signed areas in YZ reject back faces and give the barycentric weights.
+		const FVector PA = A.Position - Local, PB = B.Position - Local, PC = C.Position - Local;
+		const double WA = (PB ^ PC).X, WB = (PC ^ PA).X, WC = (PA ^ PB).X;
+		const double Area = WA + WB + WC;
+		if (Area < UE_DOUBLE_SMALL_NUMBER || FMath::Min3(WA, WB, WC) < -UE_DOUBLE_SMALL_NUMBER) return;
+		const double X = (WA * A.Position.X + WB * B.Position.X + WC * C.Position.X) / Area;
+		if (X >= Front) return;
+		Front = X;
+		// Each vertex normal already averages the adjacent faces. Interpolating
+		// keeps the palm angle continuous across mesh diagonals.
+		Normal = ((WA * A.Normal + WB * B.Normal + WC * C.Normal) / Area).GetSafeNormal();
+	};
+	const auto& V = Surface->ProcVertexBuffer;
+	for (int32 Row = FirstRow; Row < LastRow; ++Row)
+	{
+		for (int32 Strip = First; Strip < Last; ++Strip)
+		{
+			const int32 A = Row * Stride + HalfColumns + (Side > 0 ? Strip : -Strip - 1);
+			Intersect(V[A], V[A + 1], V[A + Stride + 1]);
+			Intersect(V[A], V[A + Stride + 1], V[A + Stride]);
+		}
+	}
+	if (Front - Local.X > 8. || Local.X - Front > 5. || Normal.X >= 0.) return false;
+	Out = {};
+	Out.Point = GetActorTransform().TransformPosition({Front, Local.Y, Local.Z});
+	Out.Normal = GetActorTransform().TransformVectorNoScale(Normal);
+	return true;
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbSloperTest, "TradDadVR.Climbing.SloperSurface",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbSloperTest::RunTest(const FString& Parameters)
+{
+	using namespace Crag;
+	UWorld* World = nullptr;
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+	{
+		if (Context.WorldType == EWorldType::Game) World = Context.World();
+	}
+	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Cliff(World);
+	if (!TestTrue(TEXT("Crag has spawned"), bool(Cliff))) return false;
+	const auto* Surface = CastChecked<UProceduralMeshComponent>(Cliff->GetRootComponent())->GetProcMeshSection(0);
+	if (!TestNotNull(TEXT("Rock mesh has been built"), Surface)) return false;
+	const auto& V = Surface->ProcVertexBuffer;
+	const FTransform Frame = Cliff->GetActorTransform();
+	const FVector IntoWall = Frame.GetUnitAxis(EAxis::X);
+	FClimbContact Hit;
+	// Probe triangle interiors in the irregular strips beside the seam and the
+	// regular grid. Sample mid-bed to avoid the overhanging folds at a lip.
+	for (int32 Strip : {-32, -9, 8, 31})
+	{
+		const int32 A = (20 * RowsPerBed + 7) * Stride + HalfColumns + Strip;
+		const FVector Point = Frame.TransformPosition(
+			(V[A].Position + V[A + Stride + 1].Position + V[A + Stride].Position) / 3.);
+		const FVector Expected = Frame.TransformVectorNoScale(
+			(V[A].Normal + V[A + Stride + 1].Normal + V[A + Stride].Normal).GetSafeNormal());
+		TestTrue(TEXT("Palm hits the visible triangle and follows its outward normal"),
+			Cliff->FindSloper(Point - 5. * IntoWall, Hit) && Hit.Point.Equals(Point, .001) &&
+			Hit.Normal.Equals(Expected, .001) && (Hit.Normal | IntoWall) < 0.);
+		TestFalse(TEXT("Cannot palm from too far away"), Cliff->FindSloper(Point - 14. * IntoWall, Hit));
+		TestFalse(TEXT("Cannot reach back through the rock"), Cliff->FindSloper(Point + 14. * IntoWall, Hit));
+	}
+	TestFalse(TEXT("No palm support in an open crack"), Cliff->FindSloper(Cliff->CrackPoint(260.f), Hit));
+	TestFalse(TEXT("Cannot palm beyond the route"), Cliff->FindSloper(Frame.TransformPosition({0., 120., 150.}), Hit));
+	return true;
+}
+#endif

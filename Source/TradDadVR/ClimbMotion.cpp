@@ -64,6 +64,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	// Average simultaneous pulls. Releasing either hand leaves the other at zero error.
 	FVector Pull = FVector::ZeroVector;
 	int32 Pullers = 0;
+	bool StartedSqueeze[2] = {};
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FClimbAnchor& Hand = Hands[I];
@@ -78,7 +79,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			}
 			continue;
 		}
-		Hand.bSqueezing = Sample.Squeeze >= (Hand.bSqueezing ? .26f : .56f);
+		StartedSqueeze[I] = !Hand.bSqueezing && Sample.Squeeze >= .56f;
+		Hand.bSqueezing = StartedSqueeze[I] || (Hand.bSqueezing && Sample.Squeeze >= .26f);
 		if (!Hand.bSqueezing)
 		{
 			Hand.Grip = EClimbGrip::Free;
@@ -114,7 +116,9 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			continue;
 		}
 		FClimbContact Hit;
-		if (!Wall.FindGrip(Origin + Input[I].Palm, Hit))
+		const FVector Palm = Origin + Input[I].Palm;
+		const bool bSloper = !Wall.FindGrip(Palm, Hit);
+		if (bSloper && (!StartedSqueeze[I] || !Wall.FindSloper(Palm, Hit)))
 		{
 			continue;
 		}
@@ -124,6 +128,19 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			continue;
 		}
 		Hand.Contact = Hit;
+		if (bSloper)
+		{
+			// Plant an open hand along the surface. Keep it fixed while the
+			// player adjusts the angle of the loaded wrist.
+			FVector Along = FVector::VectorPlaneProject(Input[I].Rotation.GetAxisX(), Hit.Normal);
+			if (Along.SizeSquared() < .04)
+			{
+				Along = FVector::VectorPlaneProject(FVector::UpVector, Hit.Normal);
+			}
+			Hand.Contact.Tangent = Along.GetSafeNormal(UE_SMALL_NUMBER, FVector::RightVector);
+			Hand.Grip = EClimbGrip::Sloper;
+			continue;
+		}
 		// Choose at placement. Pulling past a locked fist must never flip it over.
 		if (Hit.bLedge) Hand.Grip = EClimbGrip::Ledge;
 		else if (Hit.Width < FClimbContact::HandWidthCm) Hand.Grip = EClimbGrip::FingerJam;
@@ -132,8 +149,15 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 
 	const bool bSharingLoad = Hands[0].IsHolding() && Hands[1].IsHolding();
-	for (FClimbAnchor& Hand : Hands)
+	for (int32 I = 0; I < 2; ++I)
 	{
+		FClimbAnchor& Hand = Hands[I];
+		if (Hand.Grip == EClimbGrip::Sloper && Input[I].bTracked)
+		{
+			// The axial load normal to the surface is sin(wrist-to-face angle).
+			// Squaring keeps a shallow 15 degree smear close to a desperate crimp.
+			Hand.Contact.Quality = float(FMath::Square(Input[I].Rotation.GetAxisX() | Hand.Contact.Normal));
+		}
 		Hand.UpdateStamina(bSharingLoad, Dt);
 	}
 
