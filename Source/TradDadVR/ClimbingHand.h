@@ -26,6 +26,7 @@ inline bool IsFistJam(EClimbGrip Grip)
 class FClimbingHand
 {
 public:
+	static constexpr double WristToPalmCm = 4.75;
 	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft);
 	void Update(const FTransform& FreePalmWorld, const FTransform& ContactWorld,
 		EClimbGrip Grip, float CrackWidthCm, float DeltaSeconds, float DepthCm = 9.f, float TiltDegrees = 0.f,

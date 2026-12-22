@@ -27,6 +27,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMotionControllerComponent> Controllers[2];
 	UPROPERTY()
+	TObjectPtr<UMotionControllerComponent> PalmPoses[2];
+	UPROPERTY()
 	TObjectPtr<UInputAction> Grab[2];
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Skin;

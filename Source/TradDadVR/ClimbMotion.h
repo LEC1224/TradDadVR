@@ -9,13 +9,18 @@ struct FClimbInput
 	FVector Palm = FVector::ZeroVector;
 	float Squeeze = 0.f;
 	bool bTracked = false;
+	FQuat Rotation = FQuat::Identity;
+	FVector GripOffset = FVector::ZeroVector;
+
+	FVector Wrist() const { return Palm - Rotation.GetAxisX() * FClimbingHand::WristToPalmCm; }
+	static FClimbInput FromController(const FTransform& Grip, const FTransform& Surface, bool bLeft, float Squeeze);
 };
 
 struct FClimbAnchor
 {
 	FClimbContact Contact;
 	EClimbGrip Grip = EClimbGrip::Free;
-	FVector LastPalm = FVector::ZeroVector;
+	FVector LastGrip = FVector::ZeroVector;
 	float MissingTime = 0.f;
 	float Stamina = 1.f;
 	bool bSqueezing = false;

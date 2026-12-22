@@ -1,5 +1,19 @@
 #include "ClimbMotion.h"
 
+FClimbInput FClimbInput::FromController(const FTransform& Grip, const FTransform& Surface, bool bLeft, float Squeeze)
+{
+	// OpenXR grip_surface points along the extended index finger. When the runtime
+	// only provides grip, UE aliases Palm to it and +X runs along the handle instead.
+	const bool bHandle = Surface.GetRotation().Equals(Grip.GetRotation(), .001);
+	const FVector Fingers = bHandle ? -Grip.GetRotation().GetAxisZ() : Surface.GetRotation().GetAxisX();
+	const FVector Back = Surface.GetRotation().GetAxisY() * (bLeft ? -1. : 1.);
+	const FQuat Rotation = FRotationMatrix::MakeFromXZ(Fingers, Back).ToQuat();
+	// Estimate the wrist from the centre of the palm surface. Allow an extra
+	// handle radius when all we have is the centre of the controller.
+	const FVector Palm = Surface.GetLocation() + Back * (bHandle ? 3. : 1.45);
+	return {Palm, Squeeze, true, Rotation, Grip.GetLocation() - Palm};
+}
+
 void FClimbAnchor::UpdateStamina(bool bSharingLoad, float Dt)
 {
 	// Each forearm recovers independently. Sharing weight lightens a poor hold,
@@ -70,16 +84,17 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			Hand.Grip = EClimbGrip::Free;
 			Hand.bNeedsRelease = false;
 		}
+		const FVector Grip = Sample.Palm + Sample.GripOffset;
 		if (Hand.IsHolding() && Hand.MissingTime == 0.f)
 		{
-			const FVector Delta = Hand.LastPalm - Sample.Palm;
+			const FVector Delta = Hand.LastGrip - Grip;
 			if (Delta.SizeSquared() < FMath::Square(30.))
 			{
 				Pull += Delta;
 				++Pullers;
 			}
 		}
-		Hand.LastPalm = Sample.Palm;
+		Hand.LastGrip = Grip;
 		Hand.MissingTime = 0.f;
 	}
 	if (Pullers)

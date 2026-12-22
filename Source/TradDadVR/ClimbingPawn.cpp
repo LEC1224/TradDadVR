@@ -25,6 +25,9 @@ AClimbingPawn::AClimbingPawn()
 		Controllers[I] = CreateDefaultSubobject<UMotionControllerComponent>(I ? TEXT("RightGrip") : TEXT("LeftGrip"));
 		Controllers[I]->SetupAttachment(RootComponent);
 		Controllers[I]->SetTrackingMotionSource(I ? TEXT("Right") : TEXT("Left"));
+		PalmPoses[I] = CreateDefaultSubobject<UMotionControllerComponent>(I ? TEXT("RightPalm") : TEXT("LeftPalm"));
+		PalmPoses[I]->SetupAttachment(RootComponent);
+		PalmPoses[I]->SetTrackingMotionSource(I ? TEXT("RightPalm") : TEXT("LeftPalm"));
 	}
 	Skin = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Hands")).Object;
 	Grab[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftGrab")).Object;
@@ -62,6 +65,7 @@ void AClimbingPawn::BeginPlay()
 	for (int32 I = 0; I < 2; ++I)
 	{
 		AddTickPrerequisiteComponent(Controllers[I]);
+		AddTickPrerequisiteComponent(PalmPoses[I]);
 		Hands[I].Initialize(this, RootComponent, Skin, I == 0);
 		Hands[I].SetVisible(false);
 	}
@@ -102,6 +106,7 @@ void AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], 
 		Palm.Y = FMath::Clamp(Palm.Y, -74., 74.);
 		Palm.Z = FMath::Clamp(Palm.Z, 95., 199.);
 		Input[I] = {Palm, PC.IsInputKeyDown(I ? EKeys::RightMouseButton : EKeys::LeftMouseButton) ? 1.f : 0.f, true};
+		Input[I].Rotation = FRotator(59., I ? -6. : 6., I ? 11. : -11.).Quaternion();
 	}
 }
 
@@ -127,7 +132,6 @@ void AClimbingPawn::Tick(float Dt)
 
 	FVector Head(0., 0., 163.);
 	FClimbInput Input[2];
-	FQuat Rotation[2];
 	if (bVR)
 	{
 		// OpenXR applies a tracking space change on its next frame.
@@ -160,16 +164,15 @@ void AClimbingPawn::Tick(float Dt)
 		const UEnhancedInputComponent* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
 		for (int32 I = 0; I < 2; ++I)
 		{
-			const FTransform Pose = Controllers[I]->GetRelativeTransform() * Calibration;
-			Input[I] = {Pose.GetLocation(), Enhanced->GetBoundActionValue(Grab[I]).Get<float>(), Controllers[I]->IsTracked()};
-			Rotation[I] = Pose.GetRotation() * FRotator(0., 0., I ? 65. : -65.).Quaternion();
+			if (!Controllers[I]->IsTracked()) continue;
+			const FTransform Grip = Controllers[I]->GetRelativeTransform() * Calibration;
+			const FTransform Surface = PalmPoses[I]->IsTracked() ? PalmPoses[I]->GetRelativeTransform() * Calibration : Grip;
+			Input[I] = FClimbInput::FromController(Grip, Surface, I == 0, Enhanced->GetBoundActionValue(Grab[I]).Get<float>());
 		}
 	}
 	else
 	{
 		ReadDesktop(*PC, Input, Dt);
-		Rotation[0] = FRotator(59., 6., -11.).Quaternion();
-		Rotation[1] = FRotator(59., -6., 11.).Quaternion();
 	}
 
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
@@ -221,10 +224,10 @@ void AClimbingPawn::Tick(float Dt)
 		if (!Motion.bOnTop && Palm.Z < FClimbMotion::Height + 8.)
 		{
 			// Stop the leading fingertips passing through solid rock while reaching.
-			const double Reach = 4. + FMath::Max(0., Rotation[I].GetAxisX().X) * 11.;
+			const double Reach = 4. + FMath::Max(0., Input[I].Rotation.GetAxisX().X) * 11.;
 			Palm.X = FMath::Min(Palm.X, Wall->SurfaceX(Palm) - Reach);
 		}
-		Hands[I].Update(FTransform(Rotation[I], Palm), FTransform(Anchor.Contact.Point),
+		Hands[I].Update(FTransform(Input[I].Rotation, Palm), FTransform(Anchor.Contact.Point),
 			Anchor.Grip, Anchor.Contact.Width, Dt, Anchor.Contact.DepthCm, Anchor.Contact.TiltDegrees, Anchor.Stamina);
 	}
 }

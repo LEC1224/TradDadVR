@@ -228,7 +228,7 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float Stami
 	for (const FSection& S : Sections)
 	{
 		// Blend the bend across the wrist while keeping the hand and sleeve rigid.
-		const FVector Wrist(-4.75, 0., 0.);
+		const FVector Wrist(-FClimbingHand::WristToPalmCm, 0., 0.);
 		const FQuat Bend = FQuat::Slerp(FQuat::Identity, WristBend, FMath::SmoothStep(2.5f, 7.5f, -S.X));
 		if (S.X == -10.8f)
 		{
@@ -431,7 +431,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FVector4& Weights, float Gap
 		const FVector ToWrist = IsFistJam(Grip) ? FVector(.47, -.11, .876) : FVector(.423, -.326, .845);
 		return GripTransform(Grip, false, Gap, Depth).InverseTransformVectorNoScale(ToWrist);
 	};
-	const FVector Axis = Blend({.98, -.19, -.08}, Forearm(EClimbGrip::Ledge),
+	const FVector Axis = Blend(FVector::ForwardVector, Forearm(EClimbGrip::Ledge),
 		Forearm(EClimbGrip::HandJam), Forearm(bLowFist ? EClimbGrip::LowFistJam : EClimbGrip::HighFistJam),
 		Forearm(EClimbGrip::FingerJam)).GetSafeNormal();
 	const float Curl = float(.12 * Free + (.1 + .58 * Reach) * Weights.X + .25 * Weights.Y + .92 * Weights.Z + .18 * Weights.W);

@@ -13,6 +13,30 @@
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbControllerTest, "TradDadVR.Climbing.Controller",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbControllerTest::RunTest(const FString& Parameters)
+{
+	for (const bool bLeft : {false, true})
+	{
+		const double Side = bLeft ? -1. : 1.;
+		const FTransform Rig(FRotator(28., 53., -12.), FVector(39., 17., 145.));
+		const FTransform Grip = FTransform(FRotator(90., 0., 0.), FVector::ZeroVector) * Rig;
+		const FTransform Surface = FTransform(FVector(0., 1.55 * Side, 0.)) * Rig;
+		for (const FTransform& Source : {Surface, Grip})
+		{
+			const FClimbInput Hand = FClimbInput::FromController(Grip, Source, bLeft, .7f);
+			TestTrue(TEXT("Wrist lines up behind the open hand"),
+				Hand.Wrist().Equals(Rig.TransformPosition(FVector(-4.75, Side * 3., 0.)), .001));
+			TestTrue(TEXT("Thumb follows the handle"), (-Side * Hand.Rotation.GetAxisY()).Equals(Grip.GetUnitAxis(EAxis::X)));
+			TestTrue(TEXT("Back of hand faces away from the handle"), Hand.Rotation.GetAxisZ().Equals(Side * Rig.GetUnitAxis(EAxis::Y)));
+			TestTrue(TEXT("Pulls use the tracked grip centre"), (Hand.Palm + Hand.GripOffset).Equals(Grip.GetLocation()));
+		}
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRouteTest, "TradDadVR.Climbing.Route",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
