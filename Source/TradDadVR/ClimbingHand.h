@@ -44,6 +44,7 @@ private:
 	float Depth = 9.f;
 	float Tilt = 0.f;
 	float Insertion = 1.f;
+	float FingerLock = 1.f;
 	int32 ChargeBars = 5;
 	bool bLeft = false;
 	bool bThumbDown = false;

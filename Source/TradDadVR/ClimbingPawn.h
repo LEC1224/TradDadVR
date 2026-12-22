@@ -45,6 +45,7 @@ private:
 	EClimbTransition Transition = EClimbTransition::None;
 	float FadeTime = 0.f;
 	FVector DesktopPalm[2];
+	int32 DesktopDirection[2] = {};
 
 	void PlacePlayer(bool bSummit);
 	void ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt);

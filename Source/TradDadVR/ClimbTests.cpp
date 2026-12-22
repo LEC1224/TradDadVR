@@ -294,6 +294,52 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("Narrow hands reject fists and keep thumb direction"), Jam.Grip == EClimbGrip::HandJam &&
 					Jam.Contact.bThumbDown == bDown);
 			}
+
+			Motion.Place(false);
+			Samples[1-I] = {};
+			const FVector Slot = Wall->CrackPoint(115.f);
+			const double Side = I ? 1. : -1.;
+			const double Roll = Side * (bDown ? -90. : 90.);
+			FClimbInput& Fingers = Samples[I];
+			FClimbAnchor& Lock = Motion.Hands[I];
+			Fingers = {Slot - Motion.Origin - FVector(7., 0., 0.), 1.f, true, FRotator(70., 0., 0.).Quaternion()};
+			Step();
+			TestTrue(TEXT("Cannot force a fist or sloper into a finger crack"),
+				!Lock.IsHolding() && Lock.Preview == EClimbGrip::Free);
+			Fingers.Rotation = FRotator(0., 0., Roll).Quaternion();
+			Fingers.Squeeze = 0.f;
+			Step();
+			TestTrue(TEXT("Straight insertion in either thumb direction"), Lock.Preview == EClimbGrip::FingerJam &&
+				Lock.Contact.bThumbDown == bDown && Lock.Contact.FingerLock == 0.f && !Lock.IsHolding());
+			Fingers.Palm.X -= 10.;
+			Step();
+			TestTrue(TEXT("Pulling out cancels insertion"), Lock.Preview == EClimbGrip::Free && !Lock.IsHolding());
+			Fingers.Palm.X += 10.;
+			Fingers.Squeeze = 1.f;
+			Step();
+			Fingers.Palm.Z -= 5.;
+			Step();
+			TestTrue(TEXT("Squeeze and drop need torque"), Lock.Contact.FingerLock == 0.f && !Lock.IsHolding());
+			Fingers.Palm.Z += 5.;
+			Fingers.Rotation = FRotator(0., 0., Roll + Side * 30.).Quaternion();
+			Step();
+			TestTrue(TEXT("Torque needs a lowered wrist"), Lock.Contact.FingerLock == 0.f && !Lock.IsHolding());
+			Fingers.Palm.Z -= 2.;
+			Step();
+			TestTrue(TEXT("Fingers stay planted through a partial turn"), Lock.Contact.Point.Equals(Slot) &&
+				Lock.Contact.FingerLock > 0.f && Lock.Contact.FingerLock < 1.f && !Lock.IsHolding());
+			Fingers.Rotation = FRotator(45., 0., Roll + Side * 30.).Quaternion();
+			if (bDown) Fingers.Squeeze = 0.f;
+			Step();
+			TestTrue(TEXT("Lock needs a squeeze to take weight"), Lock.IsHolding() == !bDown);
+			Fingers.Squeeze = 1.f;
+			Step();
+			TestTrue(TEXT("Only a set finger lock takes weight, with crimp effort"), Lock.Grip == EClimbGrip::FingerJam &&
+				Lock.Contact.bThumbDown == bDown && Lock.Contact.Quality < .25f && Lock.Contact.Point.Equals(Slot) &&
+				Lock.Contact.FingerLock == 1.f && Motion.Origin.Z == 0.);
+			Fingers.Palm.Z -= 5.;
+			Step();
+			TestTrue(TEXT("Only movement after the lock pulls"), Motion.Origin.Z == 5. && Lock.Contact.Point.Equals(Slot));
 		}
 	}
 	Motion.Place(false);
@@ -308,6 +354,16 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			FRotator(75., 0., 180.).Quaternion()};
 		Step();
 		const FClimbAnchor& Anchor = Motion.Hands[I];
+		if (!Anchor.IsHolding())
+		{
+			// A thin section must be entered straight before taking weight.
+			const double Side = I ? 1. : -1.;
+			Samples[I].Rotation = FRotator(0., 0., -90. * Side).Quaternion();
+			Step();
+			Samples[I].Rotation = FRotator(45., 0., -60. * Side).Quaternion();
+			Samples[I].Palm.Z -= 2.;
+			Step();
+		}
 		if (!TestTrue(FString::Printf(TEXT("Hand %d attaches at %.1f cm"), I, Motion.Origin.Z + Reach), Anchor.IsHolding())) return false;
 		if (!Anchor.Contact.bLedge)
 		{

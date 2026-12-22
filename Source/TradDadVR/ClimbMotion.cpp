@@ -18,15 +18,20 @@ namespace
 {
 EClimbGrip ChooseJam(FClimbContact& Hit, const FQuat& Rotation, bool bLeft, EClimbGrip Previous, bool bWasDown)
 {
-	if (Hit.Width < FClimbContact::HandWidthCm)
-	{
-		Hit.bThumbDown = true;
-		return EClimbGrip::FingerJam;
-	}
 	// +X faces the rock. Mirror sideways palm directions so the actual
 	// thumb and the simulated thumb agree on both hands.
 	const FVector Facing = -Rotation.GetAxisZ();
 	const double Sideways = Facing.Y * (bLeft ? -1. : 1.);
+	if (Hit.Width < FClimbContact::HandWidthCm)
+	{
+		// Slide the first two fingers in edge-on with the wrist straight.
+		const FVector Fingers = Rotation.GetAxisX();
+		if (Fingers.X < .75 || FMath::Abs(Fingers.Z) > .5 || FMath::Abs(Sideways) < .65)
+			return EClimbGrip::Free;
+		Hit.bThumbDown = Sideways > 0.;
+		Hit.FingerLock = 0.f;
+		return EClimbGrip::FingerJam;
+	}
 	const bool bWide = Hit.Width >= FClimbContact::FistWidthCm;
 	const bool bWasFist = Previous == EClimbGrip::FistJam;
 	const bool bHadPreview = bWasFist || Previous == EClimbGrip::HandJam;
@@ -41,6 +46,35 @@ EClimbGrip ChooseJam(FClimbContact& Hit, const FQuat& Rotation, bool bLeft, ECli
 	Hit.bThumbDown = Difference >= 0. ? Facing.X < 0. : Sideways > 0.;
 	return Difference >= 0. && bWide ? EClimbGrip::FistJam : EClimbGrip::HandJam;
 }
+}
+
+bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bCanGrab)
+{
+	// Keep the initial slot fixed as the wrist drops. Withdrawing the hand
+	// or moving beyond finger reach abandons the placement without a pull.
+	const FVector Offset = Palm - Contact.Point;
+	if (Offset.X < -13. || Offset.X > 14. || FMath::Abs(Offset.Y) > 6. || Offset.Z < -13. || Offset.Z > 4.)
+		return false;
+
+	// Remove the swing of the extended fingers to isolate roll about them.
+	// Bending down alone or twisting in place cannot take weight.
+	const FQuat Swing = FQuat::FindBetweenNormals(EntryRotation.GetAxisX(), Sample.Rotation.GetAxisX());
+	const double CosTurn = Swing.RotateVector(EntryRotation.GetAxisZ()) | Sample.Rotation.GetAxisZ();
+	if (CosTurn < -.2) return false;
+	const double Twist = FMath::SmoothStep(6., 24., FMath::RadiansToDegrees(FMath::Acos(CosTurn)));
+	const double WristZ = Palm.Z + Sample.Wrist().Z - Sample.Palm.Z;
+	const double Drop = FMath::SmoothStep(.8, 4., FMath::Min(EntryWristZ, Contact.Point.Z) - WristZ);
+	Contact.FingerLock = float(FMath::Min(Twist, Drop));
+	if (bCanGrab && Contact.FingerLock >= .95f)
+	{
+		Contact.FingerLock = 1.f;
+		Grip = EClimbGrip::FingerJam;
+	}
+	else
+	{
+		Preview = EClimbGrip::FingerJam;
+	}
+	return true;
 }
 
 void FClimbAnchor::UpdateStamina(bool bSharingLoad, float Dt)
@@ -156,25 +190,38 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		}
 		FClimbContact Hit;
 		const FVector Palm = Origin + Input[I].Palm + FVector::UpVector * Hand.ExtraReach;
+		const bool bCanGrab = Hand.bSqueezing && Hand.Stamina >= .18f;
+		const FClimbAnchor& Other = Hands[1 - I];
+		auto Occupied = [&Other](const FVector& Point)
+		{
+			return Other.IsHolding() && FVector::DistSquared(Point, Other.Contact.Point) < 12. * 12.;
+		};
+		if (Previous == EClimbGrip::FingerJam && Hand.Contact.Insertion == 1.f &&
+			!Occupied(Hand.Contact.Point) && Hand.UpdateFingerLock(Input[I], Palm, bCanGrab))
+		{
+			continue;
+		}
 		const bool bSloper = !Wall.FindGrip(Palm, Hit);
 		if (bSloper && (!StartedSqueeze[I] || !Wall.FindSloper(Palm, Hit)))
 		{
 			continue;
 		}
-		const FClimbAnchor& Other = Hands[1 - I];
-		if (Other.IsHolding() && FVector::DistSquared(Hit.Point, Other.Contact.Point) < 12. * 12.)
-		{
-			continue;
-		}
-		const bool bCanGrab = Hand.bSqueezing && Hand.Stamina >= .18f;
+		if (Occupied(Hit.Point)) continue;
 		if (!bSloper && !Hit.bLedge)
 		{
 			Hand.Preview = ChooseJam(Hit, Input[I].Rotation, I == 0, Previous, Hand.Contact.bThumbDown);
+			if (Hand.Preview == EClimbGrip::Free) continue;
 			// Start shaping the hand at the mouth, then follow the controller
 			// into the slot. A preview cannot move the rig or support weight.
 			const double Depth = Palm.X - Hit.Point.X;
-			Hit.Insertion = float(FMath::SmoothStep(-11., -3., Depth));
-			if (bCanGrab && Hit.Insertion >= .5f)
+			const bool bFinger = Hand.Preview == EClimbGrip::FingerJam;
+			Hit.Insertion = float(FMath::SmoothStep(-11., bFinger ? -7.5 : -3., Depth));
+			if (bFinger)
+			{
+				Hand.EntryRotation = Input[I].Rotation;
+				Hand.EntryWristZ = Palm.Z + Input[I].Wrist().Z - Input[I].Palm.Z;
+			}
+			else if (bCanGrab && Hit.Insertion >= .5f)
 			{
 				Hand.Grip = Hand.Preview;
 				Hand.Preview = EClimbGrip::Free;

@@ -82,6 +82,7 @@ void AClimbingPawn::PlacePlayer(bool bSummit)
 	Motion.Place(bSummit);
 	DesktopPalm[0] = FVector(44., -31., 130.);
 	DesktopPalm[1] = FVector(44., 33., 166.);
+	DesktopDirection[0] = DesktopDirection[1] = 0;
 	PulseTime[0] = PulseTime[1] = 0.f;
 	if (bVR)
 	{
@@ -106,7 +107,15 @@ void AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], 
 		Palm.Y = FMath::Clamp(Palm.Y, -74., 74.);
 		Palm.Z = FMath::Clamp(Palm.Z, 95., 199.);
 		Input[I] = {Palm, PC.IsInputKeyDown(I ? EKeys::RightMouseButton : EKeys::LeftMouseButton) ? 1.f : 0.f, true};
-		Input[I].Rotation = FRotator(59., I ? -6. : 6., I ? 11. : -11.).Quaternion();
+		int32& Direction = DesktopDirection[I];
+		if (PC.WasInputKeyJustPressed(I ? EKeys::E : EKeys::Q)) Direction = (Direction + 1) % 4;
+		const double Side = I ? 1. : -1.;
+		const bool bSideways = Direction % 2 != 0;
+		// In the desktop harness the mouse supplies the twist. Lowering the
+		// hand with the movement keys completes the same lock as in VR.
+		const bool bTwist = Motion.Hands[I].Preview == EClimbGrip::FingerJam && Input[I].Squeeze > .5f;
+		Input[I].Rotation = FRotator(bSideways ? (bTwist ? 30. : 0.) : 59., 0.,
+			Side * (90. * Direction + (bTwist ? 30. : 0.))).Quaternion();
 	}
 }
 

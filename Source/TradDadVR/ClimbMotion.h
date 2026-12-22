@@ -22,6 +22,8 @@ struct FClimbAnchor
 	EClimbGrip Grip = EClimbGrip::Free;
 	EClimbGrip Preview = EClimbGrip::Free;
 	double ExtraReach = 0.;
+	FQuat EntryRotation = FQuat::Identity;
+	double EntryWristZ = 0.;
 	FVector LastGrip = FVector::ZeroVector;
 	float MissingTime = 0.f;
 	float Stamina = 1.f;
@@ -30,6 +32,7 @@ struct FClimbAnchor
 
 	bool IsHolding() const { return Grip != EClimbGrip::Free; }
 	bool IsHandOrFistJam() const { return Grip == EClimbGrip::FistJam || Grip == EClimbGrip::HandJam; }
+	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bCanGrab);
 	void UpdateStamina(bool bSharingLoad, float Dt);
 };
 
