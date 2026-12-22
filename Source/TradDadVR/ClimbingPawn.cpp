@@ -218,16 +218,17 @@ void AClimbingPawn::Tick(float Dt)
 					Anchor.Grip == EClimbGrip::Sloper ? TEXT("sloper") :
 					Anchor.Grip == EClimbGrip::FingerJam ? TEXT("finger jam") :
 					Anchor.Grip == EClimbGrip::HandJam ? TEXT("hand jam") :
-					Anchor.Grip == EClimbGrip::HighFistJam ? TEXT("high fist jam") : TEXT("low fist jam"),
+					Anchor.Contact.bThumbDown ? TEXT("thumb-down fist jam") : TEXT("thumb-up fist jam"),
 				Anchor.Contact.Point.Z, Motion.Origin.Z, Anchor.Contact.Quality, Anchor.Stamina);
 		}
-		FVector Palm = Motion.Origin + Input[I].Palm;
+		FVector Palm = Motion.Origin + Input[I].Palm + FVector::UpVector * Anchor.ExtraReach;
 		if (!Motion.bOnTop && Palm.Z < FClimbMotion::Height + 8.)
 		{
 			// Stop the leading fingertips passing through solid rock while reaching.
 			const double Reach = 4. + FMath::Max(0., Input[I].Rotation.GetAxisX().X) * 11.;
 			Palm.X = FMath::Min(Palm.X, Wall->SurfaceX(Palm) - Reach);
 		}
-		Hands[I].Update(FTransform(Input[I].Rotation, Palm), Anchor.Contact, Anchor.Grip, Dt, Anchor.Stamina);
+		const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
+		Hands[I].Update(FTransform(Input[I].Rotation, Palm), Anchor.Contact, Pose, Dt, Anchor.Stamina);
 	}
 }

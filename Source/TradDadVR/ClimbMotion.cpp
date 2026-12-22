@@ -14,6 +14,35 @@ FClimbInput FClimbInput::FromController(const FTransform& Grip, const FTransform
 	return {Palm, Squeeze, true, Rotation, Grip.GetLocation() - Palm};
 }
 
+namespace
+{
+EClimbGrip ChooseJam(FClimbContact& Hit, const FQuat& Rotation, bool bLeft, EClimbGrip Previous, bool bWasDown)
+{
+	if (Hit.Width < FClimbContact::HandWidthCm)
+	{
+		Hit.bThumbDown = true;
+		return EClimbGrip::FingerJam;
+	}
+	// +X faces the rock. Mirror sideways palm directions so the actual
+	// thumb and the simulated thumb agree on both hands.
+	const FVector Facing = -Rotation.GetAxisZ();
+	const double Sideways = Facing.Y * (bLeft ? -1. : 1.);
+	const bool bWide = Hit.Width >= FClimbContact::FistWidthCm;
+	const bool bWasFist = Previous == EClimbGrip::FistJam;
+	const bool bHadPreview = bWasFist || Previous == EClimbGrip::HandJam;
+	// Keep the last direction near a diagonal or when the palm is almost
+	// horizontal. Small tracking errors there can otherwise turn the hand over.
+	const double Difference = FMath::Abs(Facing.X) - FMath::Abs(Sideways);
+	if (bHadPreview && (Facing.SizeSquared2D() < .045 || FMath::Abs(Difference) < .1))
+	{
+		Hit.bThumbDown = bWasDown;
+		return bWasFist && bWide ? EClimbGrip::FistJam : EClimbGrip::HandJam;
+	}
+	Hit.bThumbDown = Difference >= 0. ? Facing.X < 0. : Sideways > 0.;
+	return Difference >= 0. && bWide ? EClimbGrip::FistJam : EClimbGrip::HandJam;
+}
+}
+
 void FClimbAnchor::UpdateStamina(bool bSharingLoad, float Dt)
 {
 	// Each forearm recovers independently. Sharing weight lightens a poor hold,
@@ -108,15 +137,25 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 	Origin.X = FMath::Min(Origin.X, -21. - Head.X);
 
+	// A thumbs-up jam allows a little more extension on the next high reach.
+	// Compute both before placing new grips so simultaneous grabs stay symmetric.
+	for (int32 I = 0; I < 2; ++I)
+	{
+		const FClimbAnchor& Other = Hands[1 - I];
+		Hands[I].ExtraReach = Other.IsHandOrFistJam() && !Other.Contact.bThumbDown
+			? 6. * FMath::SmoothStep(0., 22., Input[I].Palm.Z - Head.Z) : 0.;
+	}
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FClimbAnchor& Hand = Hands[I];
-		if (!Input[I].bTracked || !Hand.bSqueezing || Hand.IsHolding() || Hand.bNeedsRelease || Hand.Stamina < .18f)
+		const EClimbGrip Previous = Hand.Preview;
+		Hand.Preview = EClimbGrip::Free;
+		if (!Input[I].bTracked || Hand.IsHolding() || Hand.bNeedsRelease)
 		{
 			continue;
 		}
 		FClimbContact Hit;
-		const FVector Palm = Origin + Input[I].Palm;
+		const FVector Palm = Origin + Input[I].Palm + FVector::UpVector * Hand.ExtraReach;
 		const bool bSloper = !Wall.FindGrip(Palm, Hit);
 		if (bSloper && (!StartedSqueeze[I] || !Wall.FindSloper(Palm, Hit)))
 		{
@@ -127,6 +166,24 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		{
 			continue;
 		}
+		const bool bCanGrab = Hand.bSqueezing && Hand.Stamina >= .18f;
+		if (!bSloper && !Hit.bLedge)
+		{
+			Hand.Preview = ChooseJam(Hit, Input[I].Rotation, I == 0, Previous, Hand.Contact.bThumbDown);
+			// Start shaping the hand at the mouth, then follow the controller
+			// into the slot. A preview cannot move the rig or support weight.
+			const double Depth = Palm.X - Hit.Point.X;
+			Hit.Insertion = float(FMath::SmoothStep(-11., -3., Depth));
+			if (bCanGrab && Hit.Insertion >= .5f)
+			{
+				Hand.Grip = Hand.Preview;
+				Hand.Preview = EClimbGrip::Free;
+				Hit.Insertion = 1.f;
+			}
+			Hand.Contact = Hit;
+			continue;
+		}
+		if (!bCanGrab) continue;
 		Hand.Contact = Hit;
 		if (bSloper)
 		{
@@ -141,17 +198,23 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			Hand.Grip = EClimbGrip::Sloper;
 			continue;
 		}
-		// Choose at placement. Pulling past a locked fist must never flip it over.
-		if (Hit.bLedge) Hand.Grip = EClimbGrip::Ledge;
-		else if (Hit.Width < FClimbContact::HandWidthCm) Hand.Grip = EClimbGrip::FingerJam;
-		else if (Hit.Width < FClimbContact::FistWidthCm) Hand.Grip = EClimbGrip::HandJam;
-		else Hand.Grip = Hit.Point.Z >= Origin.Z + Head.Z ? EClimbGrip::HighFistJam : EClimbGrip::LowFistJam;
+		Hand.Grip = EClimbGrip::Ledge;
 	}
 
 	const bool bSharingLoad = Hands[0].IsHolding() && Hands[1].IsHolding();
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FClimbAnchor& Hand = Hands[I];
+		if (Hand.IsHandOrFistJam() && Input[I].bTracked)
+		{
+			// Estimate arm extension from the tracked head and wrist. Only an
+			// overhead hang on a straight arm gets the thumbs-down rest bonus.
+			const FVector Shoulder = Head + FVector(0., I ? 18. : -18., -20.);
+			const FVector Arm = Input[I].Wrist() - Shoulder;
+			const float Rest = Hand.Contact.bThumbDown
+				? float(FMath::SmoothStep(48., 66., Arm.Size()) * FMath::SmoothStep(0., 30., Arm.Z)) : 0.f;
+			Hand.Contact.Quality = Hand.Grip == EClimbGrip::HandJam ? .89f + .11f * Rest : .49f + .15f * Rest;
+		}
 		if (Hand.Grip == EClimbGrip::Sloper && Input[I].bTracked)
 		{
 			// The axial load normal to the surface is sin(wrist-to-face angle).

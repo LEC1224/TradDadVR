@@ -15,14 +15,8 @@ enum class EClimbGrip : uint8
 	Sloper,
 	FingerJam,
 	HandJam,
-	HighFistJam,
-	LowFistJam
+	FistJam
 };
-
-inline bool IsFistJam(EClimbGrip Grip)
-{
-	return Grip == EClimbGrip::HighFistJam || Grip == EClimbGrip::LowFistJam;
-}
 
 /** One skinned surface per controller. Local X runs towards the fingers, Z towards the knuckles. */
 class FClimbingHand
@@ -39,7 +33,7 @@ private:
 	FTransform DisplayedWorld = FTransform::Identity;
 	FTransform StartWorld = FTransform::Identity;
 	// Blending joint angles keeps the phalanges at full length even during a tight curl.
-	// Edge, hand, fist, finger. The remaining weight belongs to the free pose.
+	// Edge, hand, fist, finger. The remaining weight after FlatWeight is free.
 	FVector4 GripWeights{0., 0., 0., 0.};
 	FVector4 StartWeights{0., 0., 0., 0.};
 	float FlatWeight = 0.f;
@@ -49,8 +43,9 @@ private:
 	float Gap = 0.f;
 	float Depth = 9.f;
 	float Tilt = 0.f;
+	float Insertion = 1.f;
 	int32 ChargeBars = 5;
 	bool bLeft = false;
-	bool bLowFist = false;
+	bool bThumbDown = false;
 	bool bPlaced = false;
 };

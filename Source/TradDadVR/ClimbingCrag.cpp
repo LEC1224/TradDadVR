@@ -561,11 +561,10 @@ bool AClimbingCrag::FindGrip(const FVector& Palm, FClimbContact& Out) const
 			// A lock seats best just above a constriction. Wider, flaring
 			// placements need more sustained effort from the forearm.
 			const float Neck = FMath::Clamp((Width - Crag::Opening(Z - 6.f)) / .3f, 0.f, 1.f);
-			Out.Quality = .46f + .12f * Neck - .19f * FMath::SmoothStep(2.4f, FClimbContact::HandWidthCm, Width);
+			Out.Quality = .14f + .08f * Neck - .09f * FMath::SmoothStep(2.4f, FClimbContact::HandWidthCm, Width);
 			return true;
 		}
-		const float Fit = Width < FClimbContact::FistWidthCm ? FMath::Abs(Width - 4.5f) / 1.4f : FMath::Abs(Width - 7.f);
-		Out.Quality = .64f - .24f * FMath::SmoothStep(0.f, 1.f, Fit);
+		// In a wide slot, quality depends on which jam the player actually sets.
 		return true;
 	}
 

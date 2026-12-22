@@ -20,6 +20,8 @@ struct FClimbAnchor
 {
 	FClimbContact Contact;
 	EClimbGrip Grip = EClimbGrip::Free;
+	EClimbGrip Preview = EClimbGrip::Free;
+	double ExtraReach = 0.;
 	FVector LastGrip = FVector::ZeroVector;
 	float MissingTime = 0.f;
 	float Stamina = 1.f;
@@ -27,6 +29,7 @@ struct FClimbAnchor
 	bool bNeedsRelease = false;
 
 	bool IsHolding() const { return Grip != EClimbGrip::Free; }
+	bool IsHandOrFistJam() const { return Grip == EClimbGrip::FistJam || Grip == EClimbGrip::HandJam; }
 	void UpdateStamina(bool bSharingLoad, float Dt);
 };
 

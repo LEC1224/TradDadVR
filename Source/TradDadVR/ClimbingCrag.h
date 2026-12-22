@@ -13,6 +13,8 @@ struct FClimbContact
 	static constexpr float FistWidthCm = 6.f;
 	FVector Point = FVector::ZeroVector;
 	float Width = 0.f;
+	bool bThumbDown = false;
+	float Insertion = 1.f;
 	bool bLedge = false;
 	float Quality = 0.f;
 	float TiltDegrees = 0.f;
