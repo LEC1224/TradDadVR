@@ -5,6 +5,15 @@ Intermediate/
 Saved/
 /Content/Developers/
 /Content/Collections/
+/Build/Android*/FileOpenOrder/*.log
+/Build/Android/src/com/epicgames/unreal/DownloadShim.java
+/Build/Android/src/com/lec1224/traddadvr/AlarmReceiver.java
+/Build/Android/src/com/lec1224/traddadvr/DownloaderActivity.java
+/Build/Android/src/com/lec1224/traddadvr/OBB*.java
+
+# Local Android signing keys
+*.keystore
+*.jks
 
 # Generated IDE files
 .vs/

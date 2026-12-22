@@ -22,6 +22,21 @@ cd TradDadVR
 
 If you already cloned the repository, run `git lfs pull` after installing LFS.
 
+## Run on Steam Frame without a PC
+
+The standalone build uses Android ARM64, Vulkan, OpenXR and ASTC textures. The game runs in [Lepton Development](https://partner.steamgames.com/doc/steamhardware/steamframe/adb_lepton) on the headset.
+
+1. To build it, install Android support for UE 5.9, Android SDK 36 with build tools 36.0.0, NDK r27c, JDK 21 and Android platform tools. Make sure `adb` is on your path. The headset runtime uses Android API 30.
+2. Enable Developer Mode on the headset and open **Lepton Development** in its Steam Library. Leave the Android home screen running. The PC and headset should be on the same network.
+3. In PowerShell, run the following in the project folder. Substitute your headset's hostname if you changed it.
+
+```powershell
+adb connect frame:5555
+.\Build-Frame.ps1 -InstallTo frame:5555
+```
+
+Open **Trad Dad VR** in Lepton to play. To build the APK without installing, run `.\Build-Frame.ps1`. The output is under `Saved\Frame`.
+
 ## Stream from a Windows PC
 
 1. Connect Steam Frame to the PC, start SteamVR and make it your active OpenXR runtime.
