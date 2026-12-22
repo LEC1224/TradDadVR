@@ -6,7 +6,8 @@ Climb a ten-metre wall by following a crack or finding edges in the rock. The ga
 
 - Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse confirms contact. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
 - Look for a shelf deep enough to curl your fingers over. The game measures the ledge under each finger, so moving sideways along the same shelf can turn a fingertip crimp into a resting jug. The fingers and wrist adjust to its depth and angle.
-- The crack narrows and widens between about 3.5 and 7.5 cm. The avatar tucks the thumb and cups the hand in narrower sections, then closes a fist at 6 cm. Grab at eye level or higher to face the thumb toward you, or lower to face it into the crack. The fist stays planted as you pull past it. These dimensions are tuned to the model. The poses use controller input and need no finger tracking.
+- Try the finger cracks around 1.15, 4.4 and 7.65 m above the ground. Below 3.4 cm wide, the index and middle fingers enter thumb-down and twist into a lock. Catching just above a narrowing takes less stamina than holding a flare.
+- From 3.4 cm the avatar cups the hand and tucks the thumb. At 6 cm it closes a fist. Grab at eye level or higher to face the thumb toward you, or lower to face it into the crack. The fist stays planted as you pull past it. These dimensions are tuned to the model. The poses use controller input and need no finger tracking.
 - Each cuff has five stamina marks. A crimp drains that arm. Sharing the load slows fatigue. Rest on a deep jug or let an arm hang to recover. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
 - If neither hand holds for 0.32 seconds above the ground, the view fades and you return to the base. Pull the rim below chest height while gripping it or a high edge to reach the summit. To restart there, release both hands, then squeeze both for one second.
 
@@ -55,4 +56,4 @@ $editor = "$env:ProgramFiles\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEdito
 & $editor "$PWD\TradDadVR.uproject" -game -NullRHI -NoHMD -Unattended -NoSound -NoSplash '-ExecCmds=Automation RunTests TradDadVR.Climbing; Quit' '-TestExit=Automation Test Queue Empty'
 ```
 
-The tests check the input mapping, contact against both crack faces, fingertip reach, stamina, fatigue slips, hand transfers, tracking interruptions, a simulated ascent and the summit restart.
+The tests check the input mapping, finger locks, high and low fist placement, contact against both crack faces, fingertip reach, stamina, fatigue slips, hand transfers, tracking interruptions, a simulated ascent and the summit restart.

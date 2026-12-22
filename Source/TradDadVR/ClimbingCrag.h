@@ -9,6 +9,7 @@ class UProceduralMeshComponent;
 
 struct FClimbContact
 {
+	static constexpr float HandWidthCm = 3.4f;
 	static constexpr float FistWidthCm = 6.f;
 	FVector Point = FVector::ZeroVector;
 	float Width = 0.f;

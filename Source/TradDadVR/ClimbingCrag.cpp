@@ -32,7 +32,12 @@ float Seam(float Z)
 
 float Opening(float Z)
 {
-	return 5.5f + 1.8f * FMath::Sin((Z - 198.f) / 51.f) + .2f * FMath::Sin(Z / 28.f);
+	// Pinch the seam at three existing constrictions. Both the rock mesh
+	// and grip selection sample this profile, including the transitions.
+	const float Normal = 5.5f + 1.8f * FMath::Sin((Z - 198.f) / 51.f) + .2f * FMath::Sin(Z / 28.f);
+	const float Distance = FMath::Min3(FMath::Abs(Z - 115.f), FMath::Abs(Z - 440.f), FMath::Abs(Z - 765.f));
+	const float Finger = 2.15f + .18f * FMath::Sin(Z / 15.f);
+	return FMath::Lerp(Finger, Normal, FMath::SmoothStep(4.f, 52.f, Distance));
 }
 
 float Noise(float A, float B)
@@ -544,6 +549,14 @@ bool AClimbingCrag::FindGrip(const FVector& Palm, FClimbContact& Out) const
 		Out.Width = Width;
 		Out.TiltDegrees = FMath::RadiansToDegrees(FMath::Atan((Crag::Seam(Z - 4.f) - Crag::Seam(Z + 4.f)) / 8.f));
 		Out.DepthCm = Crag::Depth;
+		if (Width < FClimbContact::HandWidthCm)
+		{
+			// A lock seats best just above a constriction. Wider, flaring
+			// placements need more sustained effort from the forearm.
+			const float Neck = FMath::Clamp((Width - Crag::Opening(Z - 6.f)) / .3f, 0.f, 1.f);
+			Out.Quality = .46f + .12f * Neck - .19f * FMath::SmoothStep(2.4f, FClimbContact::HandWidthCm, Width);
+			return true;
+		}
 		const float Fit = Width < FClimbContact::FistWidthCm ? FMath::Abs(Width - 4.5f) / 1.4f : FMath::Abs(Width - 7.f);
 		Out.Quality = .64f - .24f * FMath::SmoothStep(0.f, 1.f, Fit);
 		return true;

@@ -111,6 +111,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		Hand.Contact = Hit;
 		// Choose at placement. Pulling past a locked fist must never flip it over.
 		if (Hit.bLedge) Hand.Grip = EClimbGrip::Ledge;
+		else if (Hit.Width < FClimbContact::HandWidthCm) Hand.Grip = EClimbGrip::FingerJam;
 		else if (Hit.Width < FClimbContact::FistWidthCm) Hand.Grip = EClimbGrip::HandJam;
 		else Hand.Grip = Hit.Point.Z >= Origin.Z + Head.Z ? EClimbGrip::HighFistJam : EClimbGrip::LowFistJam;
 	}

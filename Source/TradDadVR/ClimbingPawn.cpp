@@ -212,6 +212,7 @@ void AClimbingPawn::Tick(float Dt)
 			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm, quality %.2f, stamina %.2f"),
 				I ? TEXT("right") : TEXT("left"),
 				!Anchor.IsHolding() ? TEXT("release") : Anchor.Contact.bLedge ? TEXT("ledge") :
+					Anchor.Grip == EClimbGrip::FingerJam ? TEXT("finger jam") :
 					Anchor.Grip == EClimbGrip::HandJam ? TEXT("hand jam") :
 					Anchor.Grip == EClimbGrip::HighFistJam ? TEXT("high fist jam") : TEXT("low fist jam"),
 				Anchor.Contact.Point.Z, Motion.Origin.Z, Anchor.Contact.Quality, Anchor.Stamina);
