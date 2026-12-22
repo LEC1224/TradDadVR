@@ -10,7 +10,7 @@ class USceneComponent;
 enum class EClimbGrip : uint8
 {
 	Free,
-	Jug,
+	Ledge,
 	HandJam,
 	FistJam
 };
@@ -21,7 +21,7 @@ class FClimbingHand
 public:
 	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft);
 	void Update(const FTransform& FreePalmWorld, const FTransform& ContactWorld,
-		EClimbGrip Grip, float CrackWidthCm, float DeltaSeconds);
+		EClimbGrip Grip, float CrackWidthCm, float DeltaSeconds, float DepthCm = 9.f, float TiltDegrees = 0.f);
 	void SetVisible(bool bVisible);
 
 private:
@@ -34,6 +34,8 @@ private:
 	EClimbGrip ActiveGrip = EClimbGrip::Free;
 	float Transition = 1.f;
 	float Gap = 0.f;
+	float Depth = 9.f;
+	float Tilt = 0.f;
 	bool bLeft = false;
 	bool bPlaced = false;
 };

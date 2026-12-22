@@ -87,7 +87,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			continue;
 		}
 		Hand.Contact = Hit;
-		Hand.Grip = Hit.bJug ? EClimbGrip::Jug : (Hit.Width < 8.f ? EClimbGrip::HandJam : EClimbGrip::FistJam);
+		Hand.Grip = Hit.bLedge ? EClimbGrip::Ledge : (Hit.Width < FClimbContact::FistWidthCm ? EClimbGrip::HandJam : EClimbGrip::FistJam);
 	}
 
 	// The final pull has brought the lip below chest height. Finish the mantle

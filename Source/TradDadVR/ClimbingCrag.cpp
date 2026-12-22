@@ -8,20 +8,22 @@ namespace Crag
 constexpr float Height = 1000.f;
 constexpr float Depth = 26.f;
 
-struct FLedge
-{
-	float X, Y, Z, HalfSpan, Tilt;
+// Reference heights of the beds in the stone. Each one can wear away entirely
+// or expose a shelf with a different depth and slope under each fingertip.
+constexpr float Bedding[] = {
+	0, 21, 48, 65, 84, 108, 130, 146, 166, 191, 209, 231, 247, 276, 293, 315,
+	346, 363, 386, 401, 422, 441, 467, 494, 515, 534, 564, 580, 609, 629, 643,
+	671, 695, 719, 736, 752, 783, 803, 826, 844, 864, 883, 912, 940, 961, 978, Height
 };
 
-// The same lip and fissure dimensions drive both the mesh and the hands.
-constexpr FLedge Ledges[] = {
-	{-13, -31, 130, 13, -1.1f}, {-14, 33, 166, 15, 0.6f},
-	{-12, -38, 233, 12, 1.4f},  {-15, 31, 315, 14, -0.5f},
-	{-13, -28, 419, 12, 0.7f},  {-12, 39, 487, 13, -1.4f},
-	{-14, -35, 562, 15, -0.9f}, {-12, 30, 661, 12, 0.6f},
-	{-15, -32, 753, 14, 1.2f},  {-13, 37, 824, 12, -1.1f},
-	{-14, -31, 918, 15, -0.6f}, {-12, 30, 963, 13, 1.3f}
-};
+constexpr int32 Beds = UE_ARRAY_COUNT(Bedding) - 1;
+constexpr int32 RowsPerBed = 10;
+constexpr int32 Rows = Beds * RowsPerBed;
+constexpr int32 HalfColumns = 74;
+constexpr int32 Stride = 2 * HalfColumns + 1;
+constexpr int32 FirstColumn = 11;
+constexpr float StartY = 15.f;
+constexpr float Pitch = 2.f;
 
 float Seam(float Z)
 {
@@ -30,7 +32,7 @@ float Seam(float Z)
 
 float Opening(float Z)
 {
-	return 8.f + 2.55f * FMath::Sin((Z - 198.f) / 51.f) + 0.45f * FMath::Sin(Z / 17.f);
+	return 5.5f + 1.8f * FMath::Sin((Z - 198.f) / 51.f) + .2f * FMath::Sin(Z / 28.f);
 }
 
 float Noise(float A, float B)
@@ -68,10 +70,10 @@ struct FSurface
 
 	// Clockwise front faces in Unreal. The grid normal is dV cross dU.
 	template <typename AddPoint>
-	void Grid(int32 Columns, int32 Rows, AddPoint Emit, bool bFlip = false)
+	void Grid(int32 Columns, int32 RowCount, AddPoint Emit, bool bFlip = false)
 	{
 		const int32 Start = Section.ProcVertexBuffer.Num();
-		for (int32 V = 0; V <= Rows; ++V)
+		for (int32 V = 0; V <= RowCount; ++V)
 		{
 			for (int32 U = 0; U <= Columns; ++U)
 			{
@@ -105,11 +107,6 @@ struct FSurface
 const FLinearColor Granite(.324f, .254f, .192f);
 const FLinearColor Quartz(.58f, .536f, .458f);
 
-// A continuous section from the back of the crack, round the worn arris,
-// then out to the buttresses. Most samples are spent within arm's reach.
-constexpr int32 HalfColumns = 65;
-constexpr int32 Rows = 400;
-
 // Keep the playable rim flat and break up the outer shoulders of the formation.
 float Crest(float Y)
 {
@@ -119,60 +116,119 @@ float Crest(float Y)
 	return Height - Drop + Outcrop * FMath::SmoothStep(116.f, 221.f, Edge);
 }
 
-void WallPoint(FSurface& Mesh, int32 Column, float Z)
+struct FBed
+{
+	float Z;
+	float Projection;
+};
+
+FBed BedAt(float Y, int32 Layer)
+{
+	const float Z = Bedding[Layer];
+	if (Layer == 0 || Layer == Beds)
+	{
+		return {Z, 0.f};
+	}
+
+	// Follow long diagonal fractures. Some beds disappear into the wall
+	// entirely, others run for a metre before tapering to a fingertip edge.
+	const float Fold = 7.3f * FMath::Sin(.028f * Y + .014f * Z)
+		+ 2.4f * FMath::Sin(.067f * Y - .027f * Z) + 1.65f * Noise(.059f * Y, .024f * Z);
+	const float Hardness = .93f * Noise(.018f * Y + .005f * Z, .083f * Z)
+		+ .45f * Noise(.045f * Y, .016f * Z) + .17f * FMath::Sin(.038f * Y - .11f * Z);
+	const float Exposure = FMath::SmoothStep(4.f, 19.f, FMath::Abs(Y))
+		* (1.f - FMath::SmoothStep(100.f, 320.f, FMath::Abs(Y)));
+	float Mass = FMath::SmoothStep(-.26f, .65f, Hardness);
+	// A deeper run of stone across the start gives both hands a place to settle.
+	if (Z == 130.f || Z == 166.f)
+	{
+		Mass = FMath::Max(Mass, .96f - .42f * FMath::SmoothStep(10.f, 72.f,
+			FMath::Abs(Y - (Z == 130.f ? -34.f : 34.f))));
+	}
+	return {Z + Fold, Exposure * (9.f * Mass * Mass + .9f * Mass)};
+}
+
+// Carry each row all the way through the face. Where erosion is strong, rows
+// bunch at the lip and run back into the cliff before rising to the next bed.
+// Where the projection dies away, they spread evenly over the wall again.
+void WallPoint(FSurface& Mesh, int32 Column, int32 Row)
 {
 	const float Side = Column < 0 ? -1.f : 1.f;
 	const int32 Index = FMath::Abs(Column);
-	const float Radius = Opening(Z) * .5f;
-	const float Center = Seam(Z);
-	const float Wear = Noise(Z * .065f, Side * 3.8f);
-	if (Index <= 5)
+	const int32 Layer = FMath::Min(Row / RowsPerBed, Beds - 1);
+	const int32 Step = Row - Layer * RowsPerBed;
+	const float Near = FMath::Clamp((Index - 6.f) / (FirstColumn - 6.f), 0.f, 1.f);
+	const float Distance = StartY * Near + Pitch * FMath::Max(0, Index - FirstColumn)
+		+ 1.31f * FMath::Square(FMath::Max(0, Index - 59));
+	const float Wing = FMath::SmoothStep(112.f, 417.f, Distance);
+	const float BaseY = Side * Distance;
+	const FBed Lower = BedAt(BaseY, Layer);
+	const FBed Upper = BedAt(BaseY, Layer + 1);
+	const float Amount = FMath::SmoothStep(.1f, 1.05f, Lower.Projection);
+	const float RiseFraction = float(Step) / RowsPerBed;
+	const float RegularZ = FMath::Lerp(Lower.Z, Upper.Z, RiseFraction);
+	float Z = RegularZ;
+	float Projection = 0.f;
+	float Recess = 0.f;
+	// Divide the usable depth between a projecting lower lip and a hollow
+	// behind it. This keeps the shelf continuous with the surrounding slab.
+	const float Hollow = .46f + .23f * Noise(BaseY * .018f, Lower.Z * .047f);
+	const float NextHollow = .46f + .23f * Noise(BaseY * .018f, Upper.Z * .047f);
+	if (Step <= 3)
 	{
-		constexpr float X[] = {Depth, Depth, 19, 10, 4, 1};
-		const float Inset = X[Index] / Depth;
-		const float Y = Index == 0 ? Center : Center + Side * (Radius - .38f * Inset);
-		const float Ambient = .085f + .56f * FMath::Square(1.f - Inset);
+		const float Scoop = FMath::SmoothStep(2.f, 10.f, Lower.Projection);
+		const float Roll[] = {0.f, .38f, .65f - .42f * Scoop, .8f - .65f * Scoop};
+		constexpr float Back[] = {0.f, .20f, .62f, 1.f};
+		Z = FMath::Lerp(RegularZ, Lower.Z + Roll[Step], Amount);
+		Projection = Lower.Projection * (1.f - Hollow - Back[Step]);
+		Recess = Amount * Back[Step];
+	}
+	else
+	{
+		const float T = FMath::Lerp(RiseFraction, (Step - 3.f) / (RowsPerBed - 3.f), Amount);
+		Z = FMath::Lerp(Lower.Z, Upper.Z, T);
+		const float Root = .10f + .18f * Noise(.058f * BaseY, .076f * Upper.Z);
+		Projection = FMath::Lerp(-Hollow * Lower.Projection,
+			(1.f - NextHollow) * Upper.Projection, FMath::SmoothStep(Root, .94f, T));
+	}
+
+	const float Wear = Noise(Z * .065f, Side * 3.8f);
+	if (Index <= 6)
+	{
+		constexpr float X[] = {Depth, Depth, 19, 10, 4, 1.5f, 0};
+		const FVector2D Edges = AClimbingCrag::CrackSection(X[Index], Z);
+		const double Y = Index == 0 ? Seam(Z) : (Side < 0.f ? Edges.X : Edges.Y);
+		const float Ambient = Index == 6 ? 1.f : .085f + .56f * FMath::Square(1.f - X[Index] / Depth);
 		Mesh.Point({X[Index], Y, Z}, Granite * Ambient * (1.f + .19f * Wear));
 		return;
 	}
 
-	const float I = Index - 6.f;
-	const float Offset = .58f + 1.82f * I + .48f * FMath::Square(FMath::Max(0.f, I - 34.f));
-	const float Wing = FMath::SmoothStep(65.f, 390.f, Offset);
 	const float Rise = Z / Height;
 	const float Flare = 158.f * FMath::Square(1.f - Rise) - 46.f * Rise + 54.f * Noise(.005f * Z, .7f * Side);
-	const float Y = Center + Side * (Radius + Offset + .32f * Wear + Wing * Flare);
-	const float Fold = Z + .19f * Y + 10.f * Noise(.012f * Y, .014f * Z);
+	const float Y = BaseY + (1.f - Near) * (Seam(Z) + Side * (.5f * Opening(Z) + .6f)) + Side * Wing * Flare;
+	// Evaluate the backing face at a single height across the horizontal part
+	// of each shelf so that the measured lip depth is the actual projection.
+	const float ReliefZ = Step <= 3 ? FMath::Lerp(Z, Lower.Z, Amount) : Z;
+	const float Fold = ReliefZ + .19f * Y + 10.f * Noise(.012f * Y, .014f * ReliefZ);
 	const float Bed = Noise(.008f * Y, .037f * Fold);
-	const float Joint = FMath::Abs(Noise(.015f * Y - .004f * Z, .009f * Fold));
+	const float Joint = FMath::Abs(Noise(.015f * Y - .004f * ReliefZ, .009f * Fold));
 	const float Fracture = 1.f - FMath::SmoothStep(.0f, .085f, Joint);
-	const float Grain = Noise(.15f * Y, .22f * Z);
-	const float Stain = Noise(.025f * Y, .009f * Z + 47.f);
-	const float Broad = Noise(.008f * Y + 18.f, .007f * Z);
-	const float Roughness = FMath::SmoothStep(0.f, 12.f, I);
+	const float Grain = Noise(.15f * Y, .22f * ReliefZ);
+	const float Stain = Noise(.025f * Y, .009f * ReliefZ + 47.f);
+	const float Broad = Noise(.008f * Y + 18.f, .007f * ReliefZ);
+	const float Roughness = FMath::SmoothStep(0.f, 17.f, Distance);
 	const float LedgeRoll = FMath::SmoothStep(992.f, Height, Z);
-	float Relief = 4.f * Broad + 2.7f * Bed + 1.65f * Fracture + .65f * Grain;
-	// Each lip grows from a wider sloping buttress below it.
-	for (const FLedge& L : Ledges)
-	{
-		const float Below = L.Z - Z;
-		if (Below > -8.f && Below < 38.f)
-		{
-			const float Along = (Y - L.Y + .27f * Below * L.Tilt) / (1.7f * L.HalfSpan);
-			const float Footprint = FMath::Square(Along) + FMath::Square((Below - 15.f) / 23.f);
-			Relief -= (4.8f + 2.f * Bed) * (1.f - FMath::SmoothStep(0.f, 1.f, Footprint));
-		}
-	}
-	const float X = Roughness * (1.f - LedgeRoll) * Relief +
-		Wing * (46.f * Broad + 9.f * Bed - 18.f - 137.f * FMath::Pow(1.f - Rise, 3.f)) + .32f * Wear;
+	const float Relief = 6.7f * Broad + 3.65f * Bed + 1.7f * Fracture + .73f * Grain;
+	const float X = Roughness * (1.f - LedgeRoll) * Relief - Projection +
+		Wing * (46.f * Broad + 9.f * Bed - 18.f - 137.f * FMath::Pow(1.f - Rise, 3.f));
 
 	const float Vein = 1.f - FMath::SmoothStep(.0f, .035f, FMath::Abs(Bed - .36f));
 	const float Cooled = FMath::SmoothStep(-.54f, .51f, Stain);
 	const FLinearColor Stone = FMath::Lerp(Granite, FLinearColor(.255f, .239f, .219f), Cooled);
 	const float Lichen = FMath::SmoothStep(.31f, .48f, Stain + .32f * Grain) * Roughness;
 	const FLinearColor Weathered = FMath::Lerp(Stone, FLinearColor(.195f, .188f, .104f), Lichen);
-	const float Polish = (1.f - FMath::SmoothStep(0.f, 4.f, I)) * (.27f + .21f * Wear);
-	const float Light = 1.f + .23f * Grain + .23f * Bed - .31f * Fracture - .13f * Broad;
+	const float Polish = (1.f - Near) * (.27f + .21f * Wear) + .09f * FMath::SmoothStep(1.f, 10.f, Projection);
+	const float Light = 1.f + .23f * Grain + .23f * Bed - .31f * Fracture - .13f * Broad - .22f * Recess;
 	const float FootShade = .63f + .37f * FMath::SmoothStep(0.f, 24.f, Z);
 	Mesh.Point({X, Y, Rise * Crest(Y)}, FMath::Lerp(Weathered, Quartz, Polish + .31f * Vein) * Light * FootShade);
 }
@@ -181,12 +237,11 @@ void Wall(FSurface& Mesh)
 {
 	Mesh.Grid(2 * HalfColumns, Rows, [&](int32 U, int32 V)
 	{
-		WallPoint(Mesh, U - HalfColumns, Height * V / Rows);
+		WallPoint(Mesh, U - HalfColumns, V);
 	});
 
 	// Copy the actual contour to seal the summit, including the notch at the seam.
 	constexpr int32 ShelfRows = 14;
-	constexpr int32 Stride = 2 * HalfColumns + 1;
 	Mesh.Grid(Stride - 1, ShelfRows, [&](int32 U, int32 V)
 	{
 		const FVector Lip = Mesh.Section.ProcVertexBuffer[Rows * Stride + U].Position;
@@ -214,30 +269,75 @@ void Wall(FSurface& Mesh)
 	}
 }
 
-void Jug(FSurface& Mesh, const FLedge& L)
+// Interpolate directly along the rendered row, including its chipped edge.
+// Core columns are two centimetres apart on either side of the crack.
+struct FProfile
 {
-	// Side profile from buried base, up the overhang and into a shallow scoop.
-	// The first two columns are the depth from the lip and height below it.
-	constexpr float Profile[][3] = {
-		{26,-29,.61f}, {12,-19,.72f}, {7,-14,.76f}, {3,-10,.81f},
-		{.35f,-5,.88f}, {-.28f,-1.9f,.99f}, {0,0,1.08f}, {1.25f,.46f,1.16f},
-		{3,.08f,1.04f}, {6,-.69f,.95f}, {10,-.5f,.87f}, {26,2,.76f}
-	};
-	Mesh.Grid(24, UE_ARRAY_COUNT(Profile) - 1, [&](int32 U, int32 V)
+	const FProcMeshSection& Surface;
+	float Y;
+
+	FVector At(int32 Row) const
 	{
-		const float T = (U - 12.f) / 12.f;
-		// Sweep the whole profile into the wall. Compressing the top groove
-		// at the ends would turn its rear edge into a paper-thin fin.
-		const float Chip = Noise(T * 3.4f, .29f * V + L.Z);
-		const float Edge = T * T;
-		const float Recess = Edge * (4.f + 22.f * Edge + 3.6f * T * L.Tilt);
-		const float X = L.X + Profile[V][0] + Recess + 1.17f * Chip * FMath::Abs(T);
-		const float Z = L.Z + Profile[V][1] + L.Tilt * T - 5.2f * Edge + 1.46f * Chip * FMath::Abs(T);
-		const float Chalk = V >= 5 && V <= 8 ? .36f * (1.f - Edge) : 0.f;
-		Mesh.Point({X, L.Y + T * L.HalfSpan, Z},
-			FMath::Lerp(Granite, Quartz, Chalk) * (Profile[V][2] + .17f * Chip));
-	});
-}
+		const float Across = (FMath::Abs(Y) - StartY) / Pitch;
+		const int32 Index = FMath::FloorToInt(Across);
+		const int32 Side = Y >= 0.f ? 1 : -1;
+		const int32 A = Row * Stride + HalfColumns + Side * (FirstColumn + Index);
+		return FMath::Lerp(Surface.ProcVertexBuffer[A].Position, Surface.ProcVertexBuffer[A + Side].Position,
+			Across - Index);
+	}
+
+	// Lip heights are ordered even when the lip itself rolls down into a scoop.
+	int32 BedBelow(float Z) const
+	{
+		int32 Bottom = 0, Top = Beds;
+		while (Top - Bottom > 1)
+		{
+			const int32 Middle = (Bottom + Top) / 2;
+			if (At(Middle * RowsPerBed).Z <= Z) Bottom = Middle;
+			else Top = Middle;
+		}
+		return Bottom;
+	}
+
+	bool Contact(int32 Layer, FClimbContact& Out) const
+	{
+		const int32 Row = Layer * RowsPerBed;
+		const FVector Lip = At(Row);
+		const FVector Back = At(Row + 3);
+		const float DepthHere = float(Back.X - Lip.X);
+		if (DepthHere < 1.f || Back.Z - Lip.Z > 1.1) return false;
+
+		// The tilted line across the knuckles determines how much purchase
+		// each finger really has. A flake under just one finger won't hold.
+		const FVector Left = FProfile{Surface, Y - 3.f}.At(Row);
+		const FVector Right = FProfile{Surface, Y + 3.f}.At(Row);
+		const float Slope = float(Right.Z - Left.Z) / 6.f;
+		float Supported = 0.f;
+		float Purchase = 0.f;
+		for (float Offset : {-3.f, -1.f, 1.f, 3.f})
+		{
+			const FProfile Finger{Surface, Y + Offset};
+			const FVector Edge = Finger.At(Row);
+			const FVector End = Finger.At(Row + 3);
+			const float Behind = float(FMath::Max(Lip.X, Edge.X));
+			const float DepthUnderPad = FMath::Max(0.f, float(End.X) - Behind);
+			const float Deviation = FMath::Abs(float(Edge.Z - Lip.Z) - Slope * Offset);
+			const float Support = (1.f - FMath::SmoothStep(.3f, 1.7f, Deviation))
+				* FMath::SmoothStep(.38f, 1.2f, DepthUnderPad);
+			Supported += Support;
+			Purchase += Support * FMath::Min(10.f, DepthUnderPad);
+		}
+		if (Supported < 2.15f) return false;
+
+		Out.Point = Lip;
+		Out.Width = 0.f;
+		Out.bLedge = true;
+		Out.DepthCm = DepthHere;
+		Out.TiltDegrees = FMath::RadiansToDegrees(FMath::Atan(Slope));
+		Out.Quality = FMath::SmoothStep(1.f, 8.f, .25f * Purchase);
+		return true;
+	}
+};
 
 // A talus shelf falls away into an alpine valley. Overlapping ridges get
 // progressively bluer and less saturated to retain depth without volumetrics.
@@ -364,10 +464,6 @@ void AClimbingCrag::Build(UMaterialInterface* Material)
 {
 	Crag::FSurface Cliff;
 	Crag::Wall(Cliff);
-	for (const Crag::FLedge& Ledge : Crag::Ledges)
-	{
-		Crag::Jug(Cliff, Ledge);
-	}
 	Crag::GroundCover(Cliff);
 	Cliff.Upload(Rock, Material);
 
@@ -376,24 +472,45 @@ void AClimbingCrag::Build(UMaterialInterface* Material)
 	Terrain.Upload(Landscape, Material);
 }
 
+FVector2D AClimbingCrag::CrackSection(float X, float Z)
+{
+	const float Bevel = .6f * FMath::Clamp(1.f - X / 1.5f, 0.f, 1.f);
+	const float Taper = .2f * FMath::Clamp((X - 1.5f) / (Crag::Depth - 1.5f), 0.f, 1.f);
+	const float Half = .5f * Crag::Opening(Z) + Bevel - Taper;
+	const float Center = Crag::Seam(Z);
+	return {Center - Half, Center + Half};
+}
+
+FVector AClimbingCrag::CrackPoint(float Z) const
+{
+	return GetActorTransform().TransformPosition({0.f, Crag::Seam(Z), Z});
+}
+
 float AClimbingCrag::SurfaceX(const FVector& Palm) const
 {
 	const FVector Local = GetActorTransform().InverseTransformPosition(Palm);
-	for (const Crag::FLedge& L : Crag::Ledges)
+	const float Y = float(Local.Y);
+	const float Z = float(Local.Z);
+	const float Datum = float(GetActorLocation().X);
+	const FProcMeshSection* Surface = Rock->GetProcMeshSection(0);
+	if (!Surface || FMath::Abs(Y) <= 5.f || Z >= Crag::Height || Z <= 0.f) return Datum;
+
+	const float Across = FMath::Clamp(FMath::Abs(Y), Crag::StartY, 110.f);
+	const Crag::FProfile Profile{*Surface, Y < 0.f ? -Across : Across};
+	const int32 Bed = Profile.BedBelow(Z);
+	float X = 0.f;
+	// Sweep the finger reach up the actual face and soften contact around
+	// the ends of the sweep so the hand doesn't pop over a projecting lip.
+	const int32 FirstRow = FMath::Max(0, Bed - 1) * Crag::RowsPerBed;
+	const int32 LastRow = FMath::Min(Crag::Rows, (Bed + 2) * Crag::RowsPerBed);
+	for (int32 Row = FirstRow; Row <= LastRow; ++Row)
 	{
-		const float Across = float(Local.Y) - L.Y;
-		const float Below = L.Z + L.Tilt * Across / L.HalfSpan - float(Local.Z);
-		if (Below < -9.f || Below > 23.f || FMath::Abs(Across) > L.HalfSpan + 3.f)
-		{
-			continue;
-		}
-		// Reserve room for the fingers just below the lip. Use a softer outline
-		// than the actual stone so that a grazing hand doesn't catch at an edge.
-		const float Side = 1.f - FMath::SmoothStep(.38f * L.HalfSpan, L.HalfSpan + 3.f, FMath::Abs(Across));
-		const float Vertical = FMath::SmoothStep(-9.f, -1.f, Below) * (1.f - FMath::SmoothStep(8.f, 23.f, Below));
-		return float(GetActorLocation().X) + L.X * Side * Vertical;
+		const FVector P = Profile.At(Row);
+		const float Delta = float(P.Z) - Z;
+		const float Weight = FMath::SmoothStep(-8.f, -2.f, Delta) * (1.f - FMath::SmoothStep(8.f, 13.f, Delta));
+		X = FMath::Min(X, Weight * float(P.X));
 	}
-	return float(GetActorLocation().X);
+	return Datum + X * FMath::SmoothStep(5.f, Crag::StartY, FMath::Abs(Y));
 }
 
 bool AClimbingCrag::FindGrip(const FVector& Palm, FClimbContact& Out) const
@@ -402,38 +519,55 @@ bool AClimbingCrag::FindGrip(const FVector& Palm, FClimbContact& Out) const
 	const float X = float(Local.X);
 	const float Y = float(Local.Y);
 	const float Z = float(Local.Z);
-	auto Contact = [&](float Lip, float Across, float Up, float Width)
-	{
-		Out.Point = GetActorTransform().TransformPosition({Lip, Across, Up});
-		Out.Width = Width;
-		Out.bJug = Width == 0.f;
-		return true;
-	};
+	if (Z < 8.f || Z > Crag::Height + 9.f || FMath::Abs(Y) > 110.f) return false;
 
-	// Grip a solid stretch of the rim, even when reaching over the seam.
-	if (Z >= Crag::Height - 10.f && Z <= Crag::Height + 15.f && FMath::Abs(X) <= 16.f && FMath::Abs(Y) <= 110.f)
+	if (Z >= Crag::Height - 9.f && X >= -12.f && X <= 11.f)
 	{
 		const float Center = Crag::Seam(Crag::Height);
 		const float Clear = .5f * Crag::Opening(Crag::Height) + 6.f;
 		const float Side = Y >= Center ? 1.f : -1.f;
-		return Contact(0.f, Center + Side * FMath::Max(Clear, FMath::Abs(Y - Center)), Crag::Height, 0.f);
-	}
-
-	for (const Crag::FLedge& Ledge : Crag::Ledges)
-	{
-		if (FMath::Abs(X - Ledge.X) <= 15.f && FMath::Abs(Y - Ledge.Y) <= Ledge.HalfSpan
-			&& FMath::Abs(Z - Ledge.Z) <= 11.f)
-		{
-			return Contact(Ledge.X, Ledge.Y, Ledge.Z, 0.f);
-		}
+		const float Across = Center + Side * FMath::Max(Clear, FMath::Abs(Y - Center));
+		Out = {};
+		Out.Point = GetActorTransform().TransformPosition({0.f, Across, Crag::Height});
+		Out.bLedge = true;
+		Out.DepthCm = 14.f;
+		Out.Quality = 1.f;
+		return true;
 	}
 
 	const float Width = Crag::Opening(Z);
-	const float Center = Crag::Seam(Z);
-	if (X >= -15.f && X <= Crag::Depth && Z >= 8.f && Z < Crag::Height - 10.f
-		&& FMath::Abs(Y - Center) <= .5f * Width + 7.f)
+	if (X >= -11.f && X <= 14.f && Z < Crag::Height - 9.f
+		&& FMath::Abs(Y - Crag::Seam(Z)) <= .5f * Width + 2.f)
 	{
-		return Contact(0.f, Center, Z, Width);
+		Out = {};
+		Out.Point = CrackPoint(Z);
+		Out.Width = Width;
+		Out.TiltDegrees = FMath::RadiansToDegrees(FMath::Atan((Crag::Seam(Z - 4.f) - Crag::Seam(Z + 4.f)) / 8.f));
+		Out.DepthCm = Crag::Depth;
+		const float Fit = Width < FClimbContact::FistWidthCm ? FMath::Abs(Width - 4.5f) / 1.4f : FMath::Abs(Width - 7.f);
+		Out.Quality = .64f - .24f * FMath::SmoothStep(0.f, 1.f, Fit);
+		return true;
 	}
-	return false;
+
+	const FProcMeshSection* Surface = Rock->GetProcMeshSection(0);
+	if (!Surface || FMath::Abs(Y) < Crag::StartY + 3.f || FMath::Abs(Y) > 106.f) return false;
+	const Crag::FProfile Profile{*Surface, Y};
+	const int32 Below = Profile.BedBelow(Z);
+	float Best = TNumericLimits<float>::Max();
+	for (int32 Layer : {Below, Below + 1})
+	{
+		if (Layer <= 0 || Layer >= Crag::Beds) continue;
+		FClimbContact Candidate;
+		if (!Profile.Contact(Layer, Candidate)) continue;
+		const float DX = X - float(Candidate.Point.X);
+		const float DZ = Z - float(Candidate.Point.Z);
+		const float Distance = DX * DX + DZ * DZ;
+		if (DX >= -12.f && DX <= 11.f && FMath::Abs(DZ) <= 9.f && Distance < Best)
+		{
+			Best = Distance;
+			Out = Candidate;
+			Out.Point = GetActorTransform().TransformPosition(Candidate.Point);
+		}
+	}
+	return Best < TNumericLimits<float>::Max();
 }

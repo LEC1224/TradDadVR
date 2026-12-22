@@ -69,11 +69,12 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("No out-of-range hand indices"), VertexCount > 0 && !Surface->ProcIndexBuffer.ContainsByPredicate(
 			[VertexCount](uint32 I) { return I >= uint32(VertexCount); }));
 		const FTransform Contact(FVector(0, 0, -1000));
-		for (const auto Grip : {EClimbGrip::Free, EClimbGrip::Jug, EClimbGrip::HandJam, EClimbGrip::FistJam, EClimbGrip::Free})
+		for (const auto Grip : {EClimbGrip::Free, EClimbGrip::Ledge, EClimbGrip::HandJam, EClimbGrip::FistJam, EClimbGrip::Free})
 		{
 			for (int32 Frame = 0; Frame < 15; ++Frame)
 			{
-				Hand.Update(Contact, Contact, Grip, Grip == EClimbGrip::FistJam ? 10.f : 6.f, 1.f / 90.f);
+				Hand.Update(Contact, Contact, Grip, Grip == EClimbGrip::FistJam ? 7.f : 4.f, 1.f / 90.f,
+					2.f, -8.f);
 				Surface = Mesh->GetProcMeshSection(0);
 				if (Surface->ProcVertexBuffer.Num() != VertexCount || Mesh->GetComponentTransform().ContainsNaN() ||
 					Surface->ProcVertexBuffer.ContainsByPredicate([](const FProcMeshVertex& V)
@@ -89,11 +90,39 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		Probe->Destroy();
 	}
 
+	// Sample the surface used by the game. A blank patch, a crimp and a deep
+	// resting edge must all exist without separate hold actors or triggers.
+	FClimbContact Crimp, Rest, Hit;
+	FVector BlankPalm;
+	bool bFoundBlank = false;
+	for (int32 Z = 40; Z <= 955; Z += 4)
+	{
+		for (int32 Y = -73; Y <= 73; Y += 4)
+		{
+			if (FMath::Abs(Y) < 16) continue;
+			const FVector Palm(-6, Y, Z);
+			if (!Wall->FindGrip(Palm, Hit))
+			{
+				BlankPalm = Palm;
+				bFoundBlank = true;
+				continue;
+			}
+			if (Hit.bLedge && (!Crimp.bLedge || Hit.Quality < Crimp.Quality))
+			{
+				Crimp = Hit;
+			}
+			if (Hit.bLedge && Hit.Quality > Rest.Quality) Rest = Hit;
+		}
+	}
+	if (!TestTrue(TEXT("Bare rock and edges with distinct usable depths"), bFoundBlank && Crimp.bLedge &&
+		Crimp.Quality < .25f && Rest.Quality > .85f && Rest.DepthCm > Crimp.DepthCm)) return false;
 	FClimbMotion Motion;
-	FClimbInput Samples[2] = {{{37., -31., 130.}, 1.f, true}, {{36., 33., 166.}, 1.f, true}};
+	FClimbInput Samples[2];
 	auto Step = [&]() { return Motion.Step(**Wall, Samples, FVector(0., 0., 163.), 1.f / 90.f); };
+	Samples[0] = {{44., -31., 130.}, 1.f, true};
+	Samples[1] = {{44., 33., 166.}, 1.f, true};
 	Step();
-	TestTrue(TEXT("Both initial jugs engage"), Motion.Hands[0].Grip == EClimbGrip::Jug && Motion.Hands[1].Grip == EClimbGrip::Jug);
+	TestTrue(TEXT("Both initial edges engage"), Motion.Hands[0].Grip == EClimbGrip::Ledge && Motion.Hands[1].Grip == EClimbGrip::Ledge);
 	Samples[0].Palm.Z -= 7.;
 	Samples[1].Palm.Z -= 7.;
 	Step();
@@ -117,7 +146,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Missed grab returns to ground"), Step() == EClimbTransition::ReturnToBase);
 
 	Motion.Place(false);
-	Samples[0] = {{40., 52., 172.}, 1.f, true};
+	Samples[0] = {BlankPalm - Motion.Origin, 1.f, true};
 	Step();
 	TestFalse(TEXT("Solid face cannot be gripped"), Motion.Hands[0].IsHolding());
 	bool bHand = false, bFist = false, bRim = false;
@@ -126,13 +155,19 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	{
 		const int32 I = Move % 2;
 		const double Reach = FMath::Min(180., FClimbMotion::Height - Motion.Origin.Z);
-		Samples[I] = {{41., 0., Reach}, 1.f, true};
+		Samples[I] = {Wall->CrackPoint(float(Motion.Origin.Z + Reach)) - Motion.Origin - FVector(6, 0, 0), 1.f, true};
 		Step();
 		const FClimbAnchor& Anchor = Motion.Hands[I];
 		if (!TestTrue(FString::Printf(TEXT("Hand %d attaches at %.1f cm"), I, Motion.Origin.Z + Reach), Anchor.IsHolding())) return false;
+		if (!Anchor.Contact.bLedge)
+		{
+			const float Gap = Anchor.Contact.Width;
+			TestTrue(TEXT("Jam type fits the gap"), Gap >= 3.49f && Gap <= 7.51f &&
+				(Anchor.Grip == EClimbGrip::FistJam) == (Gap >= FClimbContact::FistWidthCm));
+		}
 		bHand |= Anchor.Grip == EClimbGrip::HandJam;
 		bFist |= Anchor.Grip == EClimbGrip::FistJam;
-		bRim |= Anchor.Grip == EClimbGrip::Jug && Anchor.Contact.Point.Z == FClimbMotion::Height;
+		bRim |= Anchor.Grip == EClimbGrip::Ledge && Anchor.Contact.Point.Z == FClimbMotion::Height;
 		Samples[1-I].Squeeze = 0.f;
 		const FVector Lock = Anchor.Contact.Point;
 		for (int32 Frame = 0; Frame < 40 && Result == EClimbTransition::None; ++Frame)

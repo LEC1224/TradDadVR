@@ -1,6 +1,13 @@
 # Trad Dad VR
 
-Climb a ten-metre rock wall using a continuous crack and 12 protruding holds. The game starts facing the rock. The hands, cliff and surrounding valley are generated when play starts, so the level looks empty in the editor until you press Play.
+Climb a ten-metre wall by following a crack or finding edges in the rock. The game starts at the base facing the cliff. The hands, cliff and valley are generated when play starts, so the level looks empty in the editor until you press Play.
+
+## Climb
+
+- Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse confirms contact. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
+- Look for a shelf deep enough to curl your fingers over. The game measures the ledge under each finger, so moving sideways along the same shelf can turn a fingertip crimp into a resting jug. The fingers and wrist adjust to its depth and angle.
+- The crack narrows and widens between about 3.5 and 7.5 cm. The avatar tucks the thumb and cups the hand in narrower sections, then rolls into a fist at 6 cm. These dimensions are tuned to the model. The poses use controller input and need no finger tracking.
+- If neither hand holds for 0.32 seconds above the ground, the view fades and you return to the base. Pull the rim below chest height while gripping it or a high edge to reach the summit. To restart there, release both hands, then squeeze both for one second.
 
 ## Set up the project
 
@@ -14,20 +21,12 @@ cd TradDadVR
 
 If you already cloned the repository, run `git lfs pull` after installing LFS.
 
-## Play on Steam Frame
+## Stream from a Windows PC
 
 1. Connect Steam Frame to the PC, start SteamVR and make it your active OpenXR runtime.
 2. Stand facing the direction you want to climb and open **Play.cmd**. It builds the project and starts the game in VR. The first launch can take several minutes while Unreal compiles shaders.
 
 The launcher looks for the standard Epic installation. For a custom location, set `UE_5_9_ROOT` to the directory containing the `Engine` folder. You can also run `Play.cmd build`, open `TradDadVR.uproject` and choose **VR Preview**.
-
-## Climb
-
-- Reach for a hold or into the crack and squeeze the grip or trigger. The hand locks to the rock and the controller gives a short pulse. A jug curls the fingers over its lip. The crack uses a hand jam below 8 cm wide and a fist jam in wider sections.
-- Keep squeezing and pull your controller down to raise yourself. Grab higher with the other hand before releasing. If both hands let go for longer than 0.32 seconds, the view fades and you return to the base.
-- Pull until the rim is below your chest while holding the rim or the last high hold. The view fades onto the summit. To climb again, release both hands, then squeeze both for one second.
-
-The poses animate from controller input and local rock shape. No finger-tracking hardware is required. This prototype targets PC streaming through SteamVR using DirectX 11, forward shading, instanced stereo and MSAA. Standalone play is untested. [Valve's Unreal Engine guide](https://partner.steamgames.com/doc/steamhardware/steamframe/engines/unreal) covers packaging for the headset.
 
 ## Desktop testing
 
@@ -40,4 +39,4 @@ $editor = "$env:ProgramFiles\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEdito
 & $editor "$PWD\TradDadVR.uproject" -game -NullRHI -NoHMD -Unattended -NoSound -NoSplash '-ExecCmds=Automation RunTests TradDadVR.Climbing; Quit' '-TestExit=Automation Test Queue Empty'
 ```
 
-The test checks the live input mapping, two-hand transfers, tracking interruptions, missed catches, a simulated ascent using both jam poses, the rim and the summit restart.
+The tests check the input mapping, contact against both crack faces, fingertip reach, hand transfers, tracking interruptions, a simulated ascent and the summit restart.

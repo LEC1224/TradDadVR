@@ -9,9 +9,13 @@ class UProceduralMeshComponent;
 
 struct FClimbContact
 {
+	static constexpr float FistWidthCm = 6.f;
 	FVector Point = FVector::ZeroVector;
 	float Width = 0.f;
-	bool bJug = false;
+	bool bLedge = false;
+	float Quality = 0.f;
+	float TiltDegrees = 0.f;
+	float DepthCm = 0.f;
 };
 
 /** One fixed route in centimetres. The climber faces +X and the base is at the origin. */
@@ -26,6 +30,10 @@ public:
 	void Build(UMaterialInterface* Material);
 	bool FindGrip(const FVector& Palm, FClimbContact& Out) const;
 	float SurfaceX(const FVector& Palm) const;
+	FVector CrackPoint(float Z) const;
+
+	/** Local Y coordinates of the two faces, including the worn bevel at the mouth. */
+	static FVector2D CrackSection(float X, float Z);
 
 private:
 	UPROPERTY()

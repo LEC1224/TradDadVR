@@ -76,8 +76,9 @@ void AClimbingPawn::MoveRig()
 void AClimbingPawn::PlacePlayer(bool bSummit)
 {
 	Motion.Place(bSummit);
-	DesktopPalm[0] = FVector(39., -24., 138.);
-	DesktopPalm[1] = FVector(39., 26., 161.);
+	DesktopPalm[0] = FVector(44., -31., 130.);
+	DesktopPalm[1] = FVector(44., 33., 166.);
+	PulseTime[0] = PulseTime[1] = 0.f;
 	if (bVR)
 	{
 		bCalibrated = false;
@@ -98,8 +99,7 @@ void AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], 
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FVector& Palm = DesktopPalm[I];
-		Palm.X = 39.;
-		Palm.Y = FMath::Clamp(Palm.Y, -54., 54.);
+		Palm.Y = FMath::Clamp(Palm.Y, -74., 74.);
 		Palm.Z = FMath::Clamp(Palm.Z, 95., 199.);
 		Input[I] = {Palm, PC.IsInputKeyDown(I ? EKeys::RightMouseButton : EKeys::LeftMouseButton) ? 1.f : 0.f, true};
 	}
@@ -204,11 +204,11 @@ void AClimbingPawn::Tick(float Dt)
 		}
 		if (Anchor.IsHolding() != WasHolding[I])
 		{
-			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm"),
+			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm, quality %.2f"),
 				I ? TEXT("right") : TEXT("left"),
-				!Anchor.IsHolding() ? TEXT("release") : Anchor.Contact.bJug ? TEXT("jug") :
+				!Anchor.IsHolding() ? TEXT("release") : Anchor.Contact.bLedge ? TEXT("ledge") :
 					Anchor.Grip == EClimbGrip::HandJam ? TEXT("hand jam") : TEXT("fist jam"),
-				Anchor.Contact.Point.Z, Motion.Origin.Z);
+				Anchor.Contact.Point.Z, Motion.Origin.Z, Anchor.Contact.Quality);
 		}
 		FVector Palm = Motion.Origin + Input[I].Palm;
 		if (!Motion.bOnTop && Palm.Z < FClimbMotion::Height + 8.)
@@ -218,6 +218,6 @@ void AClimbingPawn::Tick(float Dt)
 			Palm.X = FMath::Min(Palm.X, Wall->SurfaceX(Palm) - Reach);
 		}
 		Hands[I].Update(FTransform(Rotation[I], Palm), FTransform(Anchor.Contact.Point),
-			Anchor.Grip, Anchor.Contact.Width, Dt);
+			Anchor.Grip, Anchor.Contact.Width, Dt, Anchor.Contact.DepthCm, Anchor.Contact.TiltDegrees);
 	}
 }
