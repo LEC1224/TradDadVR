@@ -183,6 +183,17 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			Hand.Grip = EClimbGrip::Free;
 			Hand.bNeedsRelease = false;
 		}
+		// A wrist which flattens or rolls off the patch loses support before
+		// the controller can contribute even one more frame of lift.
+		if (Hand.Grip == EClimbGrip::Sloper)
+		{
+			Hand.Contact.Quality = Hand.Contact.SloperQuality(Sample.Rotation);
+			if (Hand.Contact.Quality <= 0.f)
+			{
+				Hand.Grip = EClimbGrip::Free;
+				Hand.bNeedsRelease = true;
+			}
+		}
 		const FVector Grip = Sample.Palm + Sample.GripOffset;
 		if (Hand.IsHolding() && Hand.MissingTime == 0.f && !bRebaseGrips)
 		{
@@ -296,8 +307,15 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 				{
 					Hand.Contact = Surface;
 				}
-				if (Hand.Preview == EClimbGrip::Sloper || (Hand.Preview == EClimbGrip::Free &&
-					!Hand.Contact.Normal.IsNearlyZero()))
+				if (Hand.Preview == EClimbGrip::Sloper)
+				{
+					// Lay the actual palm on the measured patch. Keep the sleeve
+					// pointing along the wrist that supplies the pressure.
+					Hand.Contact.WristAxis = Sample.Rotation.GetAxisX();
+					const FQuat Flat = FRotationMatrix::MakeFromZX(Hand.Contact.Normal, Hand.Contact.Tangent).ToQuat();
+					Hand.PalmWorld = FTransform(Flat, Hand.Contact.Point + 1.3 * Hand.Contact.Normal);
+				}
+				else if (Hand.Preview == EClimbGrip::Free && !Hand.Contact.Normal.IsNearlyZero())
 				{
 					Brace(Hand.PalmWorld, Hand.Contact);
 				}
@@ -339,12 +357,6 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			const float Rest = Hand.Contact.bThumbDown
 				? float(FMath::SmoothStep(48., 66., Arm.Size()) * FMath::SmoothStep(0., 30., Arm.Z)) : 0.f;
 			Hand.Contact.Quality = FMath::Min(1.f, Hand.Purchase * (1.f + .14f * Rest));
-		}
-		if (Hand.Grip == EClimbGrip::Sloper && Input[I].bTracked)
-		{
-			// The axial load normal to the surface is sin(wrist-to-face angle).
-			// Squaring keeps a shallow 15 degree smear close to a desperate crimp.
-			Hand.Contact.Quality = float(FMath::Square(Input[I].Rotation.GetAxisX() | Hand.Contact.Normal));
 		}
 		Hand.UpdateStamina(bSharingLoad, Dt);
 	}

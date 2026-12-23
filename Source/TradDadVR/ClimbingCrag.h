@@ -27,6 +27,8 @@ struct FClimbContact
 	FVector Normal = FVector::ZeroVector;
 	FVector Tangent = FVector::ZeroVector;
 	FVector WristAxis = FVector::ZeroVector;
+
+	float SloperQuality(const FQuat& Orientation) const;
 };
 
 /** One fixed route in centimetres. The climber faces +X and the base is at the origin. */
@@ -48,6 +50,8 @@ public:
 	static FVector2D CrackSection(float X, float Z);
 
 private:
+	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
+
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Rock;
 

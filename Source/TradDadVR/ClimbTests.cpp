@@ -193,6 +193,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	// Locate actual catches on the rendered stone instead of using hold actors.
 	FClimbContact Crimp, Rest, Hit;
 	FVector BlankPalm, CrimpPalm;
+	FQuat Press = FQuat::Identity;
 	bool bFoundBlank = false;
 	const FQuat Overhand = FRotator(59., 0., 0.).Quaternion();
 	for (int32 Z = 40; Z <= 955; Z += 7)
@@ -204,12 +205,18 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			FClimbContact Patch;
 			if (!Wall->FindSloper(Palm, Patch, true)) continue;
 			Palm.X = Patch.Point.X - 1.5;
-			const EClimbGrip Found = Wall->FindFaceGrip(FTransform(Overhand, Palm), true, Hit);
-			if (Found == EClimbGrip::Sloper)
+			if (!bFoundBlank)
 			{
-				BlankPalm = Palm;
-				bFoundBlank = true;
+				FTransform Flat((-Patch.Normal).Rotation(), Palm);
+				Press = Flat.GetRotation();
+				if (Wall->SeatFaceGrip(Flat, true, Hit) == EClimbGrip::Sloper)
+				{
+					BlankPalm = Palm;
+					bFoundBlank = true;
+				}
 			}
+			FTransform Search(Overhand, Palm);
+			const EClimbGrip Found = Wall->SeatFaceGrip(Search, true, Hit);
 			if (Found != EClimbGrip::Ledge) continue;
 			if (Crimp.FingerCount == 0 || Hit.Quality < Crimp.Quality)
 			{
@@ -288,7 +295,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Missed grab returns to ground"), Step() == EClimbTransition::ReturnToBase);
 
 	Motion.Place(false);
-	Samples[0] = {BlankPalm - Motion.Origin - FVector(25., 0., 0.), 1.f, true, Overhand};
+	Samples[0] = {BlankPalm - Motion.Origin - FVector(25., 0., 0.), 1.f, true, Press};
 	Step();
 	TestFalse(TEXT("No grip in midair"), Arm.IsHolding());
 	Samples[0].Palm = BlankPalm - Motion.Origin;
@@ -302,13 +309,37 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("A fresh squeeze on bare rock plants the palm"), Arm.Grip == EClimbGrip::Sloper)) return false;
 	const FVector Patch = Arm.Contact.Point;
 	const FVector Normal = Arm.Contact.Normal;
-	Samples[0].Rotation = (Arm.Contact.Tangent - .268 * Normal).Rotation().Quaternion();
+	const FVector Tangent = Arm.Contact.Tangent;
+	TestTrue(TEXT("The palm lies against the supporting rock"),
+		(Arm.PalmWorld.GetUnitAxis(EAxis::Z) | Normal) > .999 &&
+		FVector::Dist(Arm.PalmWorld.GetLocation(), Patch) <= 1.31);
+	TestEqual(TEXT("An outward wrist supplies no pressure"),
+		Arm.Contact.SloperQuality(Normal.Rotation().Quaternion()), 0.f);
+	TestEqual(TEXT("Rolling onto the blade of the hand loses purchase"),
+		Arm.Contact.SloperQuality(FRotationMatrix::MakeFromXY(Tangent - Normal, Normal).ToQuat()), 0.f);
+	Samples[0].Rotation = FRotationMatrix::MakeFromXY(-Normal, Normal ^ Tangent).ToQuat();
 	for (int32 I = 0; I < 90; ++I) Step();
-	TestTrue(TEXT("15 degrees barely holds"), Arm.Contact.Quality < .08f && Arm.Stamina < .47f);
-	Samples[0].Rotation = (-Normal).Rotation().Quaternion();
-	for (int32 I = 0; I < 90; ++I) Step();
-	TestTrue(TEXT("90 degrees rests like a ledge without slipping across the face"),
-		Arm.Contact.Point == Patch && Arm.Contact.Quality > .99f && Arm.Stamina > .57f);
+	TestTrue(TEXT("Normal pressure rests on a supported slope"),
+		Arm.IsHolding() && Arm.Contact.Point == Patch && Arm.Contact.Quality > .99f && Arm.Stamina > .70f);
+	Samples[0].Rotation = FRotationMatrix::MakeFromXZ(Tangent - .268 * Normal, Normal).ToQuat();
+	Samples[0].Palm.Z -= 6.;
+	Step();
+	TestTrue(TEXT("A 15 degree wrist slips before the same frame can lift the climber"),
+		!Arm.IsHolding() && Arm.bNeedsRelease && Motion.Origin.Z == 0.);
+	Samples[0].Palm = BlankPalm - Motion.Origin;
+	Samples[0].Rotation = Press;
+	Step();
+	TestFalse(TEXT("Sliding off needs a fresh squeeze"), Arm.IsHolding());
+	// The playtest showed the blade of the hand resting beside the crack.
+	// Even a forceful press on one lip cannot take weight as a sloper.
+	for (double Side : {-1., 1.})
+	{
+		Motion.Place(false);
+		const FVector Rim = Wall->CrackPoint(156.f) + FVector(-1., Side * 3.2, 0.);
+		Samples[0] = {Rim - Motion.Origin, 1.f, true, FRotator(60., 0., Side * 90.).Quaternion()};
+		Step();
+		TestFalse(TEXT("One side of an open crack cannot carry a grip"), Arm.IsHolding());
+	}
 	// Trace a continuous approach and a lateral adjustment. Grab and release
 	// at several non-integer positions with the same input as the preview.
 	for (int32 I : {0, 1})

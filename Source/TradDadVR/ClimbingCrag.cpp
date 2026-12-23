@@ -643,22 +643,47 @@ EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClim
 	const EClimbGrip Grip = Probe.Finish(Frame, bLeft, Out);
 	if (Grip != EClimbGrip::Free) return Grip;
 
-	// FindSloper is also used to query the surface at a distance for collision.
-	// An actual palm placement requires contact within the skin thickness.
+	return FindPalmSupport(Palm, Out) ? EClimbGrip::Sloper : EClimbGrip::Free;
+}
+
+// A palm needs a broad patch which can push upward. The vertex normal
+// is smoothed for lighting, so measure the slope on both sides of the
+// heel and across the width of the palm on the actual wall instead.
+bool AClimbingCrag::FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const
+{
 	FClimbContact Patch;
-	if (FindSloper(Palm.GetLocation(), Patch))
+	if (!FindSloper(Palm.GetLocation(), Patch)) return false;
+	const FTransform Frame = GetActorTransform();
+	const FVector Up = Frame.GetUnitAxis(EAxis::Z);
+	const FVector Across = Frame.GetUnitAxis(EAxis::Y);
+	FClimbContact Above, Below, Left, Right;
+	if (!FindSloper(Patch.Point + 2. * Up, Above) || !FindSloper(Patch.Point - 2. * Up, Below) ||
+		!FindSloper(Patch.Point + 2.3 * Across, Right) || !FindSloper(Patch.Point - 2.3 * Across, Left))
+		return false;
+	const FVector N = ((Above.Point - Below.Point) ^ (Right.Point - Left.Point)).GetSafeNormal();
+	if ((N | Up) < .30 || (N | Patch.Normal) < .8) return false;
+	for (const FVector& P : {Above.Point, Below.Point, Left.Point, Right.Point})
 	{
-		const double Clearance = (Palm.GetLocation() - Patch.Point) | Patch.Normal;
-		if (Clearance >= -.5 && Clearance <= 1.8)
-		{
-			Out = Patch;
-			const FVector Wrist = Palm.GetUnitAxis(EAxis::X);
-			Out.Quality = float(FMath::Square(Wrist | Patch.Normal));
-			Out.Tangent = FVector::VectorPlaneProject(Wrist, Patch.Normal).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
-			return EClimbGrip::Sloper;
-		}
+		if (FMath::Abs((P - Patch.Point) | N) > .6) return false;
 	}
-	return EClimbGrip::Free;
+	const double Clearance = (Palm.GetLocation() - Patch.Point) | N;
+	if (Clearance < -.5 || Clearance > 1.8) return false;
+
+	Patch.Normal = N;
+	Patch.Tangent = (Palm.GetUnitAxis(EAxis::Y) ^ N).GetSafeNormal();
+	Patch.Quality = Patch.SloperQuality(Palm.GetRotation());
+	if (Patch.Quality <= 0.f) return false;
+	Out = Patch;
+	return true;
+}
+
+float FClimbContact::SloperQuality(const FQuat& Orientation) const
+{
+	const double Press = -(Orientation.GetAxisX() | Normal);
+	// A glancing wrist, the back of the hand and a karate chop all slip.
+	if (Press < .36 || (Orientation.GetAxisZ() | Normal) < -.05 ||
+		FMath::Abs(Orientation.GetAxisY() | Normal) > .55) return 0.f;
+	return float(Press * Press);
 }
 
 // Try a small amount of wrist flexion, keeping the wrist and the chosen
