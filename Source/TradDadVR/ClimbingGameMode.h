@@ -19,6 +19,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Stone;
 	UPROPERTY()
+	TObjectPtr<UMaterialInterface> Granite;
+	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Sky;
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> Dome;

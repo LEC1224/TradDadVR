@@ -49,7 +49,7 @@ class TRADDADVR_API AClimbingCrag : public AActor
 public:
 	AClimbingCrag();
 
-	void Build(UMaterialInterface* Material);
+	void Build(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial);
 	EClimbGrip FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	EClimbGrip SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	bool FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace = false) const;

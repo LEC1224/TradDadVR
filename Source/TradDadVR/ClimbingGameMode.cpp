@@ -15,6 +15,7 @@ AClimbingGameMode::AClimbingGameMode()
 {
 	DefaultPawnClass = AClimbingPawn::StaticClass();
 	Stone = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Stone")).Object;
+	Granite = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Granite")).Object;
 	Sky = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Daylight")).Object;
 	Dome = ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Engine/BasicShapes/Sphere")).Object;
 }
@@ -22,7 +23,7 @@ AClimbingGameMode::AClimbingGameMode()
 void AClimbingGameMode::StartPlay()
 {
 	AClimbingCrag* Crag = GetWorld()->SpawnActor<AClimbingCrag>();
-	Crag->Build(Stone);
+	Crag->Build(Granite, Stone);
 
 	UStaticMeshComponent* SkyMesh = NewObject<UStaticMeshComponent>(Crag);
 	SkyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -34,9 +35,9 @@ void AClimbingGameMode::StartPlay()
 
 	UDirectionalLightComponent* Sun = NewObject<UDirectionalLightComponent>(Crag);
 	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetWorldRotation(FVector(.69, .47, -.72).Rotation());
+	Sun->SetWorldRotation(FVector(.53, .65, -.75).Rotation());
 	Sun->SetIntensity(3.35f);
-	Sun->SetLightColor(FLinearColor(1.f, .91f, .8f));
+	Sun->SetLightColor(FLinearColor(1.f, .95f, .89f));
 	Sun->DynamicShadowDistanceMovableLight = 1800.f;
 	Sun->DynamicShadowCascades = 3;
 	Sun->RegisterComponent();

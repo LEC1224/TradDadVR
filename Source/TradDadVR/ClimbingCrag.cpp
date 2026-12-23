@@ -674,7 +674,7 @@ AClimbingCrag::AClimbingCrag()
 	Landscape->SetCastShadow(false);
 }
 
-void AClimbingCrag::Build(UMaterialInterface* Material)
+void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial)
 {
 	Crag::FSurface Cliff;
 	Crag::Wall(Cliff);
@@ -684,7 +684,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material)
 
 	Crag::FSurface Terrain;
 	Crag::Valley(Terrain);
-	Terrain.Upload(Landscape, Material);
+	Terrain.Upload(Landscape, TerrainMaterial);
 }
 
 FVector2D AClimbingCrag::CrackSection(float X, float Z)
