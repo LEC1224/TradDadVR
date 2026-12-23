@@ -280,7 +280,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 					Constrained.X = FMath::Min(Palm.X, Surface.Point.X - 1.5);
 					Hand.PalmWorld.SetLocation(Constrained);
 				}
-				Hand.Preview = Wall.FindFaceGrip(Hand.PalmWorld, I == 0, Hand.Contact);
+				Hand.Preview = Wall.SeatFaceGrip(Hand.PalmWorld, I == 0, Hand.Contact);
 				const bool bApproaching = bMouth && Palm.X < -8. && Sample.Rotation.GetAxisX().X > .6 &&
 					FMath::Abs(Sample.Rotation.GetAxisZ().Y) > .6;
 				if (Hand.Preview == EClimbGrip::Free && (bRock || bMouth) && !bApproaching && Palm.X > Surface.Point.X - 14.)

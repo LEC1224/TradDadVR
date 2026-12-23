@@ -376,7 +376,10 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FTransform& Frame, const FClimb
 	}
 	if (Hit.FingerDepth[I] > 0.f)
 	{
-		const FVector Goal = Mirror(Frame.InverseTransformPosition(Hit.Pads[I]), bLeft) - Finger.Base;
+		// Hover just above the rock while exploring, then settle the pad
+		// onto its measured contact. Inserted fingers stay pinned throughout.
+		const FVector Target = Hit.Pads[I] + (Hit.bLoaded ? 0. : .45) * Hit.Normal;
+		const FVector Goal = Mirror(Frame.InverseTransformPosition(Target), bLeft) - Finger.Base;
 		const FVector Direction = Grip == EClimbGrip::FingerJam ? FVector::ForwardVector : Hit.Tangent;
 		const FVector Pad = Mirror(Frame.InverseTransformVectorNoScale(Direction), bLeft);
 		FClimbDigit D;
@@ -423,6 +426,8 @@ FClimbDigit PoseThumb(EClimbGrip Grip, const FClimbContact& Hit)
 		return {{-.56, -4.46, -1.86}, {.84, -5.02, -3.84}, {2.30, -4.88, -5.49}, {0., -1., .2}};
 	if (Grip == EClimbGrip::Free)
 		return {{.1, -4.63, -1.39}, {2.28, -5.78, -2.02}, {4.48, -6.06, -2.51}, {0., -1., .34}};
+	if (Hit.bLoaded && Grip != EClimbGrip::Sloper)
+		return {{-.06, -4.2, -1.08}, {2.1, -4.76, -2.35}, {3.94, -4.24, -3.64}, {0., -1., -.2}};
 	return {{.1, -4.63, -.56}, {2.28, -5.78, -.64}, {4.48, -6.06, -.87}, {0., -1., .34}};
 }
 

@@ -661,6 +661,43 @@ EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClim
 	return EClimbGrip::Free;
 }
 
+// Try a small amount of wrist flexion, keeping the wrist and the chosen
+// side of the edge fixed. Every candidate must pass the same rock and
+// finger-length tests as the player's original pose.
+EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const
+{
+	EClimbGrip Best = FindFaceGrip(Palm, bLeft, Out);
+	const FTransform Raw = Palm;
+	if (Raw.GetLocation().X < -17. || (Best != EClimbGrip::Sloper && Out.Quality > .91f)) return Best;
+	const bool bOnEdge = Best != EClimbGrip::Free && Best != EClimbGrip::Sloper;
+	const FVector Wrist = Raw.GetLocation() - Raw.GetUnitAxis(EAxis::X) * FClimbingHand::WristToPalmCm;
+	const FVector Bearing = Crag::FFaceProbe(Raw, bLeft).Bearing;
+	const FVector Original = Out.Point;
+	float Score = bOnEdge ? Out.Quality : .12f;
+	for (double Degrees : {-7., 7., -14., 14.})
+	{
+		const FQuat Q = Raw.GetRotation() * FQuat(FVector::RightVector, FMath::DegreesToRadians(Degrees));
+		const FTransform Candidate(Q, Wrist + Q.GetAxisX() * FClimbingHand::WristToPalmCm);
+		if (Crag::FFaceProbe(Candidate, bLeft).Bearing != Bearing) continue;
+		FClimbContact Test;
+		const EClimbGrip Grip = FindFaceGrip(Candidate, bLeft, Test);
+		if (Grip == EClimbGrip::Free || Grip == EClimbGrip::Sloper || Test.FingerCount < 2) continue;
+		// Reject another shelf, a different flake, or a palm inside stone.
+		if (bOnEdge && FMath::Abs((Test.Point - Original) | Bearing) > 3.) continue;
+		const float Value = Test.Quality - .006f * float(FMath::Abs(Degrees));
+		if (Value <= Score) continue;
+		FClimbContact Surface;
+		if (FindSloper(Candidate.GetLocation(), Surface, true) &&
+			Candidate.GetLocation().X > Surface.Point.X - .7) continue;
+		Score = Value;
+		Best = Grip;
+		Palm = Candidate;
+		Out = Test;
+		Out.WristAxis = Raw.GetUnitAxis(EAxis::X);
+	}
+	return Best;
+}
+
 bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace) const
 {
 	using namespace Crag;
@@ -772,6 +809,28 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		}
 	}
 	TestTrue(TEXT("Four fingers can rest on a deep shelf"), Hit.FingerCount == 4 && Hit.Quality > .68f);
+	// Sweep across the starting jug with realistic differences in wrist
+	// flexion, height and reach. Count rest-quality grips on the same rock.
+	int32 Before = 0, After = 0;
+	for (double PitchAngle : {38., 47., 56., 65., 74., 83.})
+	for (double HeightOffset = -4.; HeightOffset <= 4.; HeightOffset += 1.)
+	for (double X : {-9., -7.5, -6.})
+	{
+		FTransform Palm(FRotator(PitchAngle, 0., 0.), FVector(X, -31., 132. + HeightOffset));
+		const FVector Wrist(-FClimbingHand::WristToPalmCm, 0., 0.);
+		const FVector Fixed = Palm.TransformPosition(Wrist);
+		const auto RawGrip = Cliff->FindFaceGrip(Palm, true, Hit);
+		const float RawQuality = Hit.Quality;
+		Before += RawGrip == EClimbGrip::Ledge && Hit.Quality >= .68f;
+		const auto Grip = Cliff->SeatFaceGrip(Palm, true, Hit);
+		After += Grip == EClimbGrip::Ledge && Hit.Quality >= .68f;
+		TestTrue(TEXT("Wrist stays put while the hand closes"), Palm.TransformPosition(Wrist).Equals(Fixed, .001));
+		if (RawGrip == EClimbGrip::Ledge)
+			TestTrue(TEXT("An existing ledge grip cannot get worse"), Grip == RawGrip && Hit.Quality >= RawQuality);
+	}
+	AddInfo(FString::Printf(TEXT("Resting grips on the starting shelf: %d before, %d assisted out of 162"), Before, After));
+	TestTrue(TEXT("Local wrist flexion widens the usable jug"), After >= Before + 8);
+
 	const FTransform Under(FRotator(-45., 0., 180.), FVector(-6., -31., 139.));
 	for (int32 Z = 124; Z <= 144; ++Z)
 	{

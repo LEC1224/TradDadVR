@@ -40,6 +40,7 @@ public:
 
 	void Build(UMaterialInterface* Material);
 	EClimbGrip FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const;
+	EClimbGrip SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	bool FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace = false) const;
 	FVector CrackPoint(float Z) const;
 
