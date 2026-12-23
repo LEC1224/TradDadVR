@@ -15,6 +15,35 @@ double Clearance(const FVector& P)
 	return FMath::Min(P.Y - Edges.X, Edges.Y - P.Y);
 }
 
+// Flex at the wrist as the fingers meet the slot. Aim the middle of the
+// inserted digits along the local seam, leaving the player in control of
+// depth and height. The individual fingers still have to clear both lips.
+FTransform GuideFingers(const FTransform& Palm)
+{
+	const FVector Forward = Palm.GetUnitAxis(EAxis::X);
+	const FVector Wrist = Palm.GetLocation() - Forward * FClimbingHand::WristToPalmCm;
+	constexpr double ToDigits = 11.5;
+	FRotator Angle = Palm.Rotator();
+	// A steep approach can straighten slightly as the pads enter the slot.
+	Angle.Pitch += FMath::Clamp(FMath::Clamp(Angle.Pitch, -36., 36.) - Angle.Pitch, -12., 12.);
+	const FVector Aim = Wrist + Angle.Vector() * ToDigits;
+	const FVector2D Edges = AClimbingCrag::CrackSection(1.5f, float(Aim.Z));
+	const double Offset = .5 * (Edges.X + Edges.Y) - Aim.Y;
+	if (FMath::Abs(Offset) > .35)
+	{
+		const double Y = Aim.Y + Offset - FMath::Sign(Offset) * .35;
+		const double SinYaw = (Y - Wrist.Y) / (Aim - Wrist).Size2D();
+		const double Target = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(SinYaw, -1., 1.)));
+		Angle.Yaw += FMath::Clamp(Target - Angle.Yaw, -17., 17.);
+	}
+	const double EdgeOn = FMath::Sign(Angle.Roll) * 90.;
+	Angle.Roll += FMath::Clamp(.8 * (EdgeOn - Angle.Roll), -28., 28.);
+	const FQuat Q = Angle.Quaternion();
+	FVector P = Wrist + Q.GetAxisX() * FClimbingHand::WristToPalmCm;
+	P.X = FMath::Min(P.X, -4.7 * Q.GetAxisX().X);
+	return FTransform(Q, P);
+}
+
 // Probe a straight digit from the mouth to the tip. Test the narrowest part
 // of its path so a fingertip cannot pass through a lip to reach a wider pocket.
 bool InsertFinger(const FTransform& Palm, int32 I, bool bLeft, FVector& Tip)
@@ -78,7 +107,7 @@ EClimbGrip FClimbingHand::MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Pr
 	const FVector Forward = Palm.GetUnitAxis(EAxis::X);
 	const double Across = Side * Facing.Y;
 	const double Offset = P.Y - .5 * (Section.X + Section.Y);
-	if (FMath::Abs(Offset) > .5 * Width + (Width < FClimbContact::HandWidthCm ? 1. : .6)) return EClimbGrip::Free;
+	if (FMath::Abs(Offset) > .5 * Width + (Width < FClimbContact::HandWidthCm ? 2. : .6)) return EClimbGrip::Free;
 
 	// Width gates the technique, never a target position. Approaching a thin
 	// crack stops the web at the mouth, leaving the full finger lengths free.
@@ -87,9 +116,11 @@ EClimbGrip FClimbingHand::MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Pr
 	EClimbGrip Grip;
 	if (Width < FClimbContact::HandWidthCm)
 	{
-		if (Forward.X < .65 || FMath::Abs(Across) < .6) return EClimbGrip::Free;
-		P.X = FMath::Min(P.X, -4.7 * Forward.X);
-		const FTransform Entry(Palm.GetRotation(), P);
+		// Read the real thumb axis before any assistance. Palm facing alone
+		// becomes ambiguous when approaching the crack uphill and sideways.
+		const double ThumbZ = -Side * Palm.GetUnitAxis(EAxis::Y).Z;
+		if (Forward.X < .55 || FMath::Abs(ThumbZ) < .64 * Forward.Size2D()) return EClimbGrip::Free;
+		const FTransform Entry = GuideFingers(Palm);
 		for (int32 I = 0; I < 4; ++I)
 		{
 			if (!InsertFinger(Entry, I, bLeft, Hit.Pads[I])) continue;
@@ -101,7 +132,10 @@ EClimbGrip FClimbingHand::MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Pr
 		if (Hit.FingerCount < 2) return EClimbGrip::Free;
 		Hit.Point /= Hit.FingerCount;
 		Hit.DepthCm /= Hit.FingerCount;
-		Hit.bThumbDown = Across > 0.;
+		Hit.bThumbDown = ThumbZ < 0.;
+		Hit.WristAxis = Forward;
+		Palm.SetRotation(Entry.GetRotation());
+		P = Entry.GetLocation();
 		Grip = EClimbGrip::FingerJam;
 	}
 	else

@@ -46,8 +46,8 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	// An untwisted hand slides freely. Once turned, keep the inserted pads
 	// on the rock and solve back to the moving wrist, never to a preset palm.
 	const FQuat EntryRotation = FingerEntry.GetRotation();
-	const FQuat Swing = FQuat::FindBetweenNormals(EntryRotation.GetAxisX(), Sample.Rotation.GetAxisX());
-	const double CosTurn = Swing.RotateVector(EntryRotation.GetAxisZ()) | Sample.Rotation.GetAxisZ();
+	const FQuat Swing = FQuat::FindBetweenNormals(EntryController.GetAxisX(), Sample.Rotation.GetAxisX());
+	const double CosTurn = Swing.RotateVector(EntryController.GetAxisZ()) | Sample.Rotation.GetAxisZ();
 	const double Turn = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(CosTurn, -1., 1.)));
 	const FVector Entry = FingerEntry.GetLocation();
 	const FVector Travel = Palm - Entry;
@@ -66,7 +66,8 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	const double Set = Contact.FingerLock;
 	const double Angle = FMath::DegreesToRadians(19. * Set);
 	const FQuat Pivot(-FVector::RightVector, Angle);
-	const FQuat Rotation = Pivot * FQuat::Slerp(EntryRotation, Sample.Rotation, .3 - .2 * Set);
+	const FQuat Tracked = Sample.Rotation * EntryController.Inverse() * EntryRotation;
+	const FQuat Rotation = Pivot * FQuat::Slerp(EntryRotation, Tracked, .3 - .2 * Set);
 	const FVector Lever = EntryRotation.GetAxisX() * 4.;
 	FVector P = Entry + Lever - Pivot.RotateVector(Lever);
 	P.X += FMath::Min(0., Travel.X + .35);
@@ -77,7 +78,7 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 
 	// Torque seats the upper and lower pads against opposing faces. Keep
 	// their height and limit the sideways travel to what the twist permits.
-	const FVector TwistAxis = Swing.RotateVector(EntryRotation.GetAxisZ()) ^ Sample.Rotation.GetAxisZ();
+	const FVector TwistAxis = Swing.RotateVector(EntryController.GetAxisZ()) ^ Sample.Rotation.GetAxisZ();
 	const bool bUpperRight = (TwistAxis | Sample.Rotation.GetAxisX()) < 0.;
 	FVector Sum = FVector::ZeroVector;
 	Contact.FingerCount = 0;
@@ -277,8 +278,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			{
 				// Accumulate small per-frame turns against the initial roll.
 				if (Previous != EClimbGrip::FingerJam || Hand.EntryPads.bThumbDown != Hand.Contact.bThumbDown)
-					Hand.FingerEntry.SetRotation(Sample.Rotation);
-				Hand.FingerEntry.SetLocation(Hand.PalmWorld.GetLocation());
+					Hand.EntryController = Sample.Rotation;
+				Hand.FingerEntry = Hand.PalmWorld;
 				Hand.EntryPads = Hand.Contact;
 				Hand.EntryWristZ = Sample.Wrist().Z;
 			}

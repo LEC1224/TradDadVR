@@ -46,6 +46,60 @@ static UWorld* ClimbTestWorld()
 	return nullptr;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFingerEntryTest, "TradDadVR.Climbing.FingerEntry",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbFingerEntryTest::RunTest(const FString& Parameters)
+{
+	// Sweep real two- and four-finger sections, including an uphill approach
+	// and a controller that is not quite edge-on to the slot.
+	for (bool bLeft : {false, true})
+	for (bool bDown : {false, true})
+	{
+		const double Side = bLeft ? -1. : 1.;
+		const double Roll = Side * (bDown ? -90. : 90.);
+		int32 Entered = 0, Attempts = 0;
+		for (float Z : {115.f, 440.f, 765.f})
+		for (double Pitch : {-10., 12., 32.})
+		for (double Yaw : {-20., 0., 20.})
+		for (double Tilt : {-24., 0., 24.})
+		for (double Across : {-.9, 0., .9})
+		{
+			++Attempts;
+			const FVector2D Edges = AClimbingCrag::CrackSection(1.5f, Z);
+			const FVector Start(-6., .5 * (Edges.X + Edges.Y) + Across, Z);
+			const FTransform Raw(FRotator(Pitch, Yaw, Roll + Tilt), Start);
+			FTransform Palm = Raw;
+			FClimbContact Hit;
+			if (FClimbingHand::MeasureJam(Palm, bLeft, EClimbGrip::Free, Hit) != EClimbGrip::FingerJam) continue;
+			const FVector Wrist(-FClimbingHand::WristToPalmCm, 0., 0.);
+			TestTrue(TEXT("Insertion preserves the tracked wrist and thumb direction"),
+				Palm.TransformPosition(Wrist).Equals(Raw.TransformPosition(Wrist), .001) &&
+				Hit.bThumbDown == bDown && Hit.FingerCount >= 2 && Hit.DepthCm > 0.f);
+			++Entered;
+		}
+		AddInfo(FString::Printf(TEXT("Finger entry left %d down %d: %d / %d"), bLeft, bDown, Entered, Attempts));
+		TestTrue(TEXT("Most angled approaches can feed at least two fingers"), Entered >= Attempts * .95);
+		const FVector2D Gap = AClimbingCrag::CrackSection(1.5f, 115.f);
+		const FVector Centre(-6., .5 * (Gap.X + Gap.Y), 115.);
+		FClimbContact Hit;
+		FTransform Steep(FRotator(53., 5., Roll), Centre);
+		TestTrue(TEXT("The wrist can flex into an uphill insertion"),
+			FClimbingHand::MeasureJam(Steep, bLeft, EClimbGrip::Free, Hit) == EClimbGrip::FingerJam &&
+			Hit.bThumbDown == bDown);
+		for (FTransform Miss : {FTransform(FRotator(0., 0., 0.), Centre),
+			FTransform(FRotator(0., 65., Roll), Centre),
+			FTransform(FRotator(5., 0., Roll), Centre + FVector(0., 5., 0.)),
+			FTransform(FRotator(5., 0., Roll), Centre - FVector(8., 0., 0.))})
+		{
+			const FTransform Raw = Miss;
+			TestTrue(TEXT("A flat palm, sideways hand or distant miss cannot get drawn into the crack"),
+				FClimbingHand::MeasureJam(Miss, bLeft, EClimbGrip::Free, Hit) == EClimbGrip::Free && Miss.Equals(Raw));
+		}
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRecenterTest, "TradDadVR.Climbing.Recenter",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

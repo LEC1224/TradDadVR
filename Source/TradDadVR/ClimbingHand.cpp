@@ -480,9 +480,9 @@ void Shape(FHandSurface& Surface, bool bLeft, const FTransform& Frame, const FCl
 	const bool bFist = IsFist(Grip);
 	const float Fold = bFist ? .92f : Grip == EClimbGrip::HandJam ? .25f : .12f;
 	const FVector Upright = Mirror(Frame.InverseTransformVectorNoScale(FVector::UpVector), bLeft);
-	const FVector Axis = Hit.WristAxis.IsNearlyZero()
-		? FMath::Lerp(FVector::ForwardVector, Upright, Hit.FingerLock).GetSafeNormal()
+	const FVector Arm = Hit.WristAxis.IsNearlyZero() ? FVector::ForwardVector
 		: Mirror(Frame.InverseTransformVectorNoScale(Hit.WristAxis), bLeft);
+	const FVector Axis = FMath::Lerp(Arm, Upright, Hit.FingerLock).GetSafeNormal();
 	if (!Surface.bProbe) Palm(Surface, Fold, FQuat::FindBetweenNormals(FVector::ForwardVector, Axis), Stamina);
 	double Arch = 0.;
 	if (Grip == EClimbGrip::HandJam && Hit.bLoaded)
