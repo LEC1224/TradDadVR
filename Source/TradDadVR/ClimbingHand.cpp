@@ -281,6 +281,8 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float Stami
 	Surface.EndStrip<32>();
 }
 
+constexpr float PadHeight = .67f;
+
 // Sweep a tapered profile along the joint chain. The cross sections bisect
 // the bends at each joint, including the thumb's rotated plane of flexion.
 void Digit(FHandSurface& Surface, const FVector& Base, const FVector& First, const FVector& Second,
@@ -328,7 +330,7 @@ void Digit(FHandSurface& Surface, const FVector& Base, const FVector& First, con
 	Slice(FMath::Lerp(Second, Tip, .17), C, .78f, .74f, Skin, .48f);
 	Slice(FMath::Lerp(Second, Tip, .26), C, .79f, .77f, Skin, .53f, .78f);
 	Slice(FMath::Lerp(Second, Tip, .55), C, .76f, .76f, Skin, .59f, 1.f);
-	Slice(FMath::Lerp(Second, Tip, .76), C, .70f, .67f, Skin, .67f, 1.f);
+	Slice(FMath::Lerp(Second, Tip, FClimbingHand::PadFraction), C, .70f, PadHeight, Skin, .67f, 1.f);
 	Slice(FMath::Lerp(Second, Tip, .83), C, .63f, .59f, Skin, .7f, 1.f, true);
 	Slice(FMath::Lerp(Second, Tip, .94), C, .44f, .39f, Skin, .74f);
 	Slice(Tip, C, .19f, .17f, Skin, .79f);
@@ -408,8 +410,7 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FTransform& Frame, const FClimb
 			return D;
 		}
 		const FVector Pad = Mirror(Frame.InverseTransformVectorNoScale(Hit.Tangent), bLeft);
-		FingerIK::Solve(Finger.Lengths, Goal, Pad, D.First, D.Second, D.Tip, D.Back);
-		return D;
+		return FClimbingHand::CurlToPad(I, Goal, Pad);
 	}
 	if (Grip == EClimbGrip::FingerJam)
 	{
@@ -602,6 +603,27 @@ double FClimbingHand::FingerLength(int32 I)
 {
 	const FVector& L = ClimbingHands::Fingers[I].Lengths;
 	return L.X + L.Y + L.Z;
+}
+
+double FClimbingHand::PadRadius(int32 I)
+{
+	return ClimbingHands::PadHeight * ClimbingHands::Fingers[I].Radius;
+}
+
+double FClimbingHand::PadReach(int32 I)
+{
+	return FingerLength(I) - (1. - PadFraction) * ClimbingHands::Fingers[I].Lengths.Z;
+}
+
+FClimbDigit FClimbingHand::CurlToPad(int32 I, const FVector& Goal, const FVector& Direction)
+{
+	FVector L = ClimbingHands::Fingers[I].Lengths;
+	L.Z *= PadFraction;
+	FClimbDigit D;
+	FingerIK::Solve(L, Goal, Direction, D.First, D.Second, D.Tip, D.Back);
+	// The contact is the centre of the pad. Continue to the end of the nail.
+	D.Tip = D.Second + (D.Tip - D.Second) / PadFraction;
+	return D;
 }
 
 void FClimbingHand::Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft)

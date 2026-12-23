@@ -349,7 +349,7 @@ struct FFaceProbe
 	FVector Base[4];
 	FVector Normals[4];
 	FClimbContact Hit;
-	static constexpr double Pad = .62;
+	static constexpr double Pad = .45; // Compressed thickness under the distal bone, in cm.
 
 	FFaceProbe(const FTransform& Palm, bool bLeft)
 		: Along(Palm.GetUnitAxis(EAxis::X)), Across(Palm.GetUnitAxis(EAxis::Y)),
@@ -389,7 +389,7 @@ struct FFaceProbe
 			const FVector Axis = Segment / Length;
 			const double Closest = (Origin - Cut[0]) | Axis;
 			const double OffsetSq = (Origin - Cut[0] - Axis * Closest).SizeSquared();
-			const double Reach = FClimbingHand::FingerLength(I) - .04;
+			const double Reach = FClimbingHand::PadReach(I) - .04;
 			if (OffsetSq > Reach * Reach) continue;
 			const double Radius = FMath::Sqrt(Reach * Reach - OffsetSq);
 			if (Closest + Radius <= 0. || Closest - Radius >= Length) continue;
@@ -414,7 +414,7 @@ struct FFaceProbe
 			if (Delta.SizeSquared() < FMath::Square(2.73) || (Delta | Along) < -1.7 || (Delta | Back) > .85)
 				continue;
 			const float Purchase = float(Touch.X - Lip.X);
-			if (Purchase <= FMath::Max(.15f, Hit.FingerDepth[I])) continue;
+			if (Purchase <= FMath::Max(.65f, Hit.FingerDepth[I])) continue;
 			Hit.FingerDepth[I] = Purchase;
 			Hit.Pads[I] = Touch + Pad * N;
 			Normals[I] = N;
@@ -423,21 +423,43 @@ struct FFaceProbe
 
 	EClimbGrip Finish(const FTransform& Frame, bool bLeft, FClimbContact& Out) const
 	{
-		Out = Hit;
+		// Check the actual curl before accepting a triangle intersection.
+		// A tip grazed against the rim, or a nail facing into the surface,
+		// cannot support a pull. Use the same joint solve as the visible hand.
+		FVector Average = FVector::ZeroVector;
+		for (int32 I = 0; I < 4; ++I)
+			if (Hit.FingerDepth[I] > 0.f) Average += Normals[I];
+		const FVector Tangent = FVector::VectorPlaneProject(FVector::ForwardVector, Average.GetSafeNormal()).GetSafeNormal();
+		auto Local = [&](const FVector& V)
+		{
+			return FVector(V | Along, (V | Across) * (bLeft ? -1. : 1.), V | Back);
+		};
+		Out = {};
 		for (int32 I = 0; I < 4; ++I)
 		{
 			if (Hit.FingerDepth[I] <= 0.f) continue;
+			const FVector Goal = Local(Hit.Pads[I] - Base[I]);
+			const FClimbDigit D = FClimbingHand::CurlToPad(I, Goal, Local(Tangent));
+			const FVector Centre = FMath::Lerp(D.Second, D.Tip, FClimbingHand::PadFraction);
+			const double Thickness = FClimbingHand::PadRadius(I) * (D.Back | Local(Normals[I]));
+			if (!Centre.Equals(Goal, .01) || Thickness < Pad) continue;
+			Out.FingerDepth[I] = Hit.FingerDepth[I];
 			Out.Pads[I] = Frame.TransformPosition(Hit.Pads[I]);
 			Out.Point += Hit.Pads[I] - Pad * Normals[I];
 			Out.Normal += Normals[I];
 			Out.DepthCm += Hit.FingerDepth[I];
-			Out.Quality += .25f * FMath::SmoothStep(0.f, 5.5f, Hit.FingerDepth[I]);
+			// A fully buried pad sits about half a centimetre short of the fingertip.
+			Out.Quality += .25f * FMath::SmoothStep(0.f, 5.f, Hit.FingerDepth[I]);
 			++Out.FingerCount;
 		}
-		if (!Out.FingerCount) return EClimbGrip::Free;
+		if (Out.FingerCount < 2)
+		{
+			Out = {};
+			return EClimbGrip::Free;
+		}
 		Out.Point = Frame.TransformPosition(Out.Point / Out.FingerCount);
 		Out.Normal = Frame.TransformVectorNoScale(Out.Normal.GetSafeNormal());
-		Out.Tangent = FVector::VectorPlaneProject(Frame.GetUnitAxis(EAxis::X), Out.Normal).GetSafeNormal();
+		Out.Tangent = Frame.TransformVectorNoScale(Tangent);
 		Out.DepthCm /= Out.FingerCount;
 		if (Bearing.Z != 0.) return Bearing.Z > 0. ? EClimbGrip::Ledge : EClimbGrip::Undercling;
 		return (Bearing.Y < 0.) == bLeft ? EClimbGrip::Sidepull : EClimbGrip::Gaston;
@@ -776,6 +798,39 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbEdgeTest, "TradDadVR.Climbing.EdgePurchase",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbEdgeTest::RunTest(const FString& Parameters)
+{
+	using namespace Crag;
+	// Trim the same horizontal shelf until it can only catch the tip of
+	// the middle finger, then until no pad can get far enough over the lip.
+	for (bool bLeft : {false, true})
+	{
+		const FTransform Palm(FRotator(60., 0., 0.), FVector(-5., 0., 0.));
+		FClimbContact Hit;
+		auto Shelf = [&](double HalfWidth, double ShelfDepth)
+		{
+			FFaceProbe Probe(Palm, bLeft);
+			const double Y = Probe.Base[1].Y;
+			const FVector A(0., Y - HalfWidth, 4.), B(0., Y + HalfWidth, 4.);
+			const FVector C(ShelfDepth, A.Y, 4.), D(ShelfDepth, B.Y, 4.);
+			Probe.Sample(A, B, D, A, B);
+			Probe.Sample(A, D, C, A, B);
+			if (HalfWidth < 1.) TestTrue(TEXT("Middle finger can reach the chip"), Probe.Hit.FingerDepth[1] > 0.f);
+			return Probe.Finish(FTransform::Identity, bLeft, Hit);
+		};
+		TestTrue(TEXT("A broad shelf supports multiple loaded pads"),
+			Shelf(5., 4.) == EClimbGrip::Ledge && Hit.FingerCount >= 2 && Hit.Quality > 0.f);
+		TestTrue(TEXT("One finger alone cannot anchor the climber"),
+			Shelf(.6, 4.) == EClimbGrip::Free && Hit.FingerCount == 0 && Hit.Quality == 0.f);
+		TestTrue(TEXT("Brushing the rim with all four tips gives no leverage"),
+			Shelf(5., .4) == EClimbGrip::Free && Hit.FingerCount == 0 && Hit.Quality == 0.f);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbSloperTest, "TradDadVR.Climbing.SloperSurface",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -830,7 +885,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 			if (Hit.FingerDepth[I] <= 0.f) continue;
 			const FVector Delta = Palm.InverseTransformPosition(Hit.Pads[I]) - FClimbingHand::FingerBase(I, true);
 			TestTrue(TEXT("No unreachable pad targets"),
-				FMath::Abs(Delta.Y) < .001 && Delta.Size() >= 2.73 && Delta.Size() <= FClimbingHand::FingerLength(I));
+				FMath::Abs(Delta.Y) < .001 && Delta.Size() >= 2.73 && Delta.Size() <= FClimbingHand::PadReach(I));
 		}
 	}
 	TestTrue(TEXT("Four fingers can rest on a deep shelf"), Hit.FingerCount == 4 && Hit.Quality > .68f);

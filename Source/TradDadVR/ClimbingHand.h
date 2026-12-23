@@ -44,6 +44,11 @@ public:
 	static constexpr double WristToPalmCm = 4.75;
 	static FVector FingerBase(int32 I, bool bLeft);
 	static double FingerLength(int32 I);
+	// The bearing surface is on the pad, partway along the last bone.
+	static constexpr double PadFraction = .76;
+	static double PadRadius(int32 I);
+	static double PadReach(int32 I);
+	static FClimbDigit CurlToPad(int32 I, const FVector& Goal, const FVector& Direction);
 	static EClimbGrip MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out);
 	static float JamQuality(EClimbGrip Grip, const FClimbContact& Hit);
 	static bool HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit);
