@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbCrack.h"
 #include "ClimbingPawn.h"
+#include "Components/WidgetComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -14,6 +15,7 @@
 #include "Misc/ScopeExit.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInterface.h"
+#include "Tests/AutomationCommon.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbControllerTest, "TradDadVR.Climbing.Controller",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
@@ -897,6 +899,90 @@ bool FClimbLevelTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Respawn at the same wall with free hands"), Wall->GetClimbLevel() == Level &&
 			Motion.Origin.Equals(FClimbMotion::Base) && !Motion.bOnTop &&
 			!Motion.Hands[0].IsHolding() && !Motion.Hands[1].IsHolding());
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbMenuTest, "TradDadVR.Climbing.Menu",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbMenuTest::RunTest(const FString& Parameters)
+{
+	FClimbMenu Menu;
+	const auto Level = EClimbLevel::RavensEdge;
+	Menu.Update(Level, true, 0.f, false);
+	Menu.Update(Level, true, -1.f, false);
+	Menu.Update(Level, false, -.8f, false);
+	TestTrue(TEXT("A held button and stick give a single step"), Menu.bOpen && Menu.Selection == 1);
+	TestTrue(TEXT("Cancel preserves the climb"), !Menu.Update(Level, true, 0.f, false) && !Menu.bOpen);
+	Menu.Update(Level, false, 0.f, false);
+	Menu.Update(Level, true, 0.f, false);
+	TestTrue(TEXT("Resume closes without respawning"), !Menu.Update(Level, false, 0.f, true) && !Menu.bOpen);
+
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
+	TActorIterator<AClimbingPawn> Player(World);
+	if (!TestTrue(TEXT("Climber has spawned"), bool(Player))) return false;
+	AClimbingPawn* Pawn = *Player;
+	auto* Input = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(World->GetFirstLocalPlayerFromController());
+	const auto* Context = LoadObject<UInputMappingContext>(nullptr, TEXT("/Game/Input/IMC_Menu.IMC_Menu"));
+	if (!TestTrue(TEXT("Menu inputs active"), Input && Context && Input->HasMappingContext(Context))) return false;
+	for (const TCHAR* Profile : {TEXT("ValveIndex"), TEXT("OculusTouch")})
+	{
+		auto CheckKey = [&](const TCHAR* Button, const UInputAction* Action)
+		{
+			const FKey Key(*FString::Printf(TEXT("%s_Right_%s"), Profile, Button));
+			TestTrue(Key.ToString(), Context->GetMappings().ContainsByPredicate([&](const FEnhancedActionKeyMapping& M)
+			{
+				return M.Key == Key && M.Action == Action;
+			}));
+		};
+		CheckKey(TEXT("B_Click"), Pawn->ToggleMenu);
+		CheckKey(TEXT("A_Click"), Pawn->SelectMenu);
+		CheckKey(TEXT("Thumbstick_Y"), Pawn->NavigateMenu);
+	}
+
+	// Drive the pawn through Enhanced Input. Leave a neutral frame between
+	// presses and wait for the real fade before checking each destination.
+	auto Press = [Input](UInputAction* Action, FInputActionValue Value = true)
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Input, Action, Value]()
+		{
+			Input->InjectInputForAction(Action, Value, {}, {});
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	};
+	Press(Pawn->ToggleMenu);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+	{
+		TestTrue(TEXT("Menu opens with Resume selected"), Pawn->MenuPanel->IsVisible() && Pawn->Menu.Selection == 0);
+		Pawn->Motion.Origin.Z = 350.;
+		Pawn->Motion.Hands[0].Grip = EClimbGrip::Ledge;
+		Pawn->Motion.Hands[0].Stamina = .42f;
+	}, 0.f));
+	Press(Pawn->NavigateMenu, -1.f);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+	{
+		TestTrue(TEXT("Navigation freezes grip, height and stamina"), Pawn->Menu.Selection == 1 &&
+			Pawn->Motion.Hands[0].IsHolding() && Pawn->Motion.Hands[0].Stamina == .42f && Pawn->Motion.Origin.Z == 350.);
+	}, 0.f));
+	auto Confirm = [this, Pawn, Press](EClimbLevel Expected)
+	{
+		Press(Pawn->SelectMenu);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, Expected]()
+		{
+			TestTrue(TEXT("Back at the selected base with fresh hands"), !Pawn->MenuPanel->IsVisible() &&
+				Pawn->Wall->GetClimbLevel() == Expected && Pawn->Motion.Origin.Equals(FClimbMotion::Base) &&
+				!Pawn->Motion.bOnTop && !Pawn->Motion.Hands[0].IsHolding() && Pawn->Motion.Hands[0].Stamina == 1.f);
+		}, .5f));
+	};
+	Confirm(EClimbLevel::Hallinden);
+	for (EClimbLevel Destination : {EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Hallinden})
+	{
+		Press(Pawn->ToggleMenu);
+		Press(Pawn->NavigateMenu, 1.f);
+		if (Destination != EClimbLevel::RavensEdge) Press(Pawn->NavigateMenu, 1.f);
+		Confirm(Destination);
 	}
 	return true;
 }

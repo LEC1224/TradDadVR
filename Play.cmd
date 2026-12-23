@@ -12,8 +12,11 @@ set "content=%~dp0Content"
 for %%F in (
     "%content%\Maps\L_Main.umap"
     "%content%\Input\IA_LeftGrab.uasset" "%content%\Input\IA_RightGrab.uasset" "%content%\Input\IMC_Climb.uasset"
+    "%content%\Input\IA_Menu.uasset" "%content%\Input\IA_Select.uasset"
+    "%content%\Input\IA_Navigate.uasset" "%content%\Input\IMC_Menu.uasset"
     "%content%\Materials\M_Hands.uasset" "%content%\Materials\M_Stone.uasset"
     "%content%\Materials\M_Granite.uasset" "%content%\Materials\T_Granite.uasset"
+    "%content%\Materials\M_ClimbMenu.uasset"
     "%content%\Materials\M_Daylight.uasset" "%content%\Materials\T_Grit.uasset"
 ) do (
     if not exist "%%~fF" goto assets

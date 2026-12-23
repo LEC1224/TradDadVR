@@ -12,6 +12,16 @@ The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslä
 
 You can also traverse either way across each face and finish on a lower shoulder.
 
+## Pause, respawn or change level
+
+Press **B** on the right controller to pause. Move the **right stick** up or down and press **A** to select. On desktop, press **M** or **Esc**, use **Up/Down** or **W/S**, then press **Enter**.
+
+- **Resume** continues the climb. Keep squeezing your holds as you resume. Pressing the menu button again also resumes.
+- **Respawn** returns you to the base of the current level with full stamina.
+- Under **Change level**, select another climb to start at its base. This ends your current attempt.
+
+On Vive and Windows Mixed Reality controllers, use the left menu button and move and click the right trackpad or stick.
+
 ## Find a line at Hallinden
 
 Five main cracks cross the face. From the start, look left for a thin seam that opens into hand-sized pockets before pinching out near the top. Farther left, a stepped crack widens behind its lip. To the right, a hand crack opens above the base. The far-right crack flares out to fist and thumb-stack widths.
@@ -94,4 +104,4 @@ $editor = "$env:ProgramFiles\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEdito
 & $editor "$PWD\TradDadVR.uproject" -game -NullRHI -NoHMD -Unattended -NoSound -NoSplash '-ExecCmds=Automation RunTests TradDadVR.Climbing; Quit' '-TestExit=Automation Test Queue Empty'
 ```
 
-The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, simulated ascents of all three levels and the summit restart.
+The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, simulated ascents of all three levels, the summit restart and menu controls.

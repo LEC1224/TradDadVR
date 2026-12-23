@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ClimbMenu.h"
 #include "ClimbMotion.h"
 #include "GameFramework/Pawn.h"
 #include "ClimbingPawn.generated.h"
@@ -38,6 +39,8 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class FClimbMenuTest;
+
 	UPROPERTY()
 	TObjectPtr<UCameraComponent> Eyes;
 	UPROPERTY()
@@ -47,11 +50,21 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInputAction> Grab[2];
 	UPROPERTY()
+	TObjectPtr<UInputAction> ToggleMenu;
+	UPROPERTY()
+	TObjectPtr<UInputAction> NavigateMenu;
+	UPROPERTY()
+	TObjectPtr<UInputAction> SelectMenu;
+	UPROPERTY()
+	TObjectPtr<UWidgetComponent> MenuPanel;
+	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Skin;
 	UPROPERTY()
 	TObjectPtr<AClimbingCrag> Wall;
 
 	FClimbMotion Motion;
+	FClimbMenu Menu;
+	TOptional<EClimbLevel> PendingLevel;
 	FClimbingHand Hands[2];
 	float PulseTime[2] = {};
 	float PulseStrength[2] = {};
@@ -66,6 +79,8 @@ private:
 	int32 DesktopDirection[2] = {};
 
 	void PlacePlayer(bool bSummit);
+	bool HandleMenu(APlayerController& PC);
+	void StartTransition(APlayerController& PC, EClimbTransition Next);
 	void ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt);
 	void MoveRig();
 };

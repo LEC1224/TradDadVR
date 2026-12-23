@@ -3,6 +3,7 @@
 #include "ClimbAudio.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/WidgetComponent.h"
 #include "EnhancedInputComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HeadMountedDisplayFunctionLibrary.h"
@@ -35,6 +36,18 @@ AClimbingPawn::AClimbingPawn()
 	Skin = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Hands")).Object;
 	Grab[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftGrab")).Object;
 	Grab[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightGrab")).Object;
+	ToggleMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Menu")).Object;
+	NavigateMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Navigate")).Object;
+	SelectMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Select")).Object;
+	MenuPanel = CreateDefaultSubobject<UWidgetComponent>(TEXT("ClimbMenu"));
+	MenuPanel->SetupAttachment(RootComponent);
+	MenuPanel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	MenuPanel->SetCastShadow(false);
+	MenuPanel->SetVisibility(false);
+	MenuPanel->SetManuallyRedraw(true);
+	// The eyes can be only 21 cm from the wall. Draw over it so the panel
+	// can stay at a comfortable stereo distance, even inside a corner.
+	MenuPanel->SetMaterial(0, ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_ClimbMenu")).Object);
 }
 
 void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
@@ -43,6 +56,9 @@ void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	UEnhancedInputComponent* Enhanced = CastChecked<UEnhancedInputComponent>(Input);
 	Enhanced->BindActionValue(Grab[0]);
 	Enhanced->BindActionValue(Grab[1]);
+	Enhanced->BindActionValue(ToggleMenu);
+	Enhanced->BindActionValue(NavigateMenu);
+	Enhanced->BindActionValue(SelectMenu);
 }
 
 void AClimbingPawn::BeginPlay()
@@ -167,6 +183,64 @@ void AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], 
 	}
 }
 
+void AClimbingPawn::StartTransition(APlayerController& PC, EClimbTransition Next)
+{
+	Transition = Next;
+	FadeTime = .16f;
+	PC.PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeTime, FLinearColor::Black, false, true);
+}
+
+bool AClimbingPawn::HandleMenu(APlayerController& PC)
+{
+	const auto* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
+	const bool bToggle = PC.IsInputKeyDown(EKeys::M) || PC.IsInputKeyDown(EKeys::Escape)
+		|| Enhanced->GetBoundActionValue(ToggleMenu).Get<bool>();
+	const bool bAccept = PC.IsInputKeyDown(EKeys::Enter) || Enhanced->GetBoundActionValue(SelectMenu).Get<bool>();
+	float Axis = Enhanced->GetBoundActionValue(NavigateMenu).Get<float>();
+	if (PC.IsInputKeyDown(EKeys::Up) || PC.IsInputKeyDown(EKeys::W)) Axis = 1.f;
+	if (PC.IsInputKeyDown(EKeys::Down) || PC.IsInputKeyDown(EKeys::S)) Axis = -1.f;
+
+	const bool bWasOpen = Menu.bOpen;
+	const int32 Previous = Menu.Selection;
+	PendingLevel = Menu.Update(Wall->GetClimbLevel(), bToggle, Axis, bAccept);
+	if (PC.WasInputKeyJustPressed(EKeys::R))
+	{
+		Menu.bOpen = false;
+		PendingLevel = Wall->GetClimbLevel();
+	}
+	if (Menu.bOpen != bWasOpen)
+	{
+		MenuPanel->SetVisibility(Menu.bOpen);
+		// Controllers may move a long way during a pause. Resume with
+		// fresh pull deltas while keeping the original anchors in place.
+		Motion.bRebaseGrips = true;
+		if (Menu.bOpen)
+		{
+			FVector Eye;
+			FRotator View;
+			PC.GetPlayerViewPoint(Eye, View);
+			const FQuat Facing = View.Quaternion() * FRotator(0., 180., 0.).Quaternion();
+			MenuPanel->SetWorldLocationAndRotation(Eye + View.Vector() * 120., Facing);
+			int32 Width, Height;
+			PC.GetViewportSize(Width, Height);
+			const double Aspect = Width > 0 && Height > 0 ? double(Width) / Height : 1.;
+			MenuPanel->SetWorldScale3D(FVector(bVR ? .115 : FMath::Min(.128, .24 / Aspect)));
+			for (int32 I = 0; I < 2; ++I)
+			{
+				Hands[I].SetVisible(false);
+				PulseTime[I] = 0.f;
+				if (bVR) PC.SetHapticsByValue(0.f, 0.f, I ? EControllerHand::Right : EControllerHand::Left);
+			}
+		}
+	}
+	if (Menu.bOpen && (!bWasOpen || Previous != Menu.Selection))
+	{
+		Menu.Draw(*MenuPanel, Wall->GetClimbLevel(), bVR);
+	}
+	if (PendingLevel) StartTransition(PC, EClimbTransition::ReturnToBase);
+	return Menu.bOpen || PendingLevel.IsSet();
+}
+
 void AClimbingPawn::Tick(float Dt)
 {
 	Super::Tick(Dt);
@@ -182,19 +256,29 @@ void AClimbingPawn::Tick(float Dt)
 		{
 			return;
 		}
+		if (PendingLevel)
+		{
+			Wall->SetClimbLevel(*PendingLevel);
+			PendingLevel.Reset();
+		}
 		PlacePlayer(Transition == EClimbTransition::TopOut);
 		Transition = EClimbTransition::None;
 		PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, .26f, FLinearColor::Black, false, false);
 	}
 
+	if (bVR && FApp::UseVRFocus() && !FApp::HasVRFocus())
+	{
+		Motion.bRebaseGrips = true;
+		return;
+	}
+	if (HandleMenu(*PC)) return;
 	FVector Head;
 	FClimbInput Input[2];
 	if (bVR)
 	{
 		FRotator Orientation = FRotator::ZeroRotator;
 		FVector Position = FVector::ZeroVector;
-		const bool bValid = (!FApp::UseVRFocus() || FApp::HasVRFocus()) &&
-			UHeadMountedDisplayFunctionLibrary::HasValidTrackingPosition();
+		const bool bValid = UHeadMountedDisplayFunctionLibrary::HasValidTrackingPosition();
 		if (bValid)
 		{
 			UHeadMountedDisplayFunctionLibrary::GetOrientationAndPosition(Orientation, Position);
@@ -219,16 +303,8 @@ void AClimbingPawn::Tick(float Dt)
 
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
 	const float PreviousStamina[2] = {Motion.Hands[0].Stamina, Motion.Hands[1].Stamina};
-	Transition = Motion.Step(*Wall, Input, Head, Dt);
-	if (PC->WasInputKeyJustPressed(EKeys::R))
-	{
-		Transition = EClimbTransition::ReturnToBase;
-	}
-	if (Transition != EClimbTransition::None)
-	{
-		FadeTime = .16f;
-		PC->PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeTime, FLinearColor::Black, false, true);
-	}
+	const EClimbTransition Next = Motion.Step(*Wall, Input, Head, Dt);
+	if (Next != EClimbTransition::None) StartTransition(*PC, Next);
 	MoveRig();
 	for (int32 I = 0; I < 2; ++I)
 	{
