@@ -37,20 +37,81 @@ bool FClimbControllerTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+static UWorld* ClimbTestWorld()
+{
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+	{
+		if (Context.WorldType == EWorldType::Game) return Context.World();
+	}
+	return nullptr;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRecenterTest, "TradDadVR.Climbing.Recenter",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRecenterTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
+
+	constexpr float Dt = 1.f / 90.f;
+	FClimbMotion Motion;
+	FClimbTracking Tracking;
+	const FVector OldPose(36., -24., 171.);
+	TestFalse(TEXT("The dashboard cannot set the starting pose"), Tracking.Update(Motion, false, {}, 0.));
+	Tracking.Update(Motion, true, OldPose, -33.);
+	Motion.Origin = FVector(-74., 17., 0.);
+	Motion.Hands[1].Preview = EClimbGrip::FingerJam;
+	for (int32 I = 0; I < 3; ++I) Tracking.RequestRecenter();
+	TestFalse(TEXT("Ignore the pose from the pending reset"), Tracking.Update(Motion, true, OldPose, -33.));
+	TestFalse(TEXT("Wait for tracking to return"), Tracking.Update(Motion, false, {}, 0.));
+	const FVector NewPose(-110., 20., 169.);
+	TestTrue(TEXT("One fresh pose completes all resets"), Tracking.Update(Motion, true, NewPose, 90.));
+	TestTrue(TEXT("Center at the base at actual eye height, facing the wall"),
+		(Motion.Origin + Tracking.Head).Equals(FVector(-50., 0., 169.)) &&
+		Tracking.Calibration.TransformVector(FVector::RightVector).Equals(FVector::ForwardVector));
+	TestTrue(TEXT("No stale finger insertion in the new space"), Motion.Hands[1].Preview == EClimbGrip::Free);
+	Tracking.Update(Motion, true, NewPose + FVector(-3., 5., -4.), 110.);
+	TestTrue(TEXT("Leaning and turning do not move the wall"), Tracking.Head.Equals(FVector(5., 3., 165.)));
+
+	const FQuat Overhand = FRotator(59., 0., 0.).Quaternion();
+	FClimbInput Samples[2] = {{{44., -31., 132.}, 1.f, true, Overhand}, {}};
+	Motion.Step(**Wall, Samples, Tracking.Head, Dt);
+	if (!TestTrue(TEXT("Left hand caught the starting shelf"), Motion.Hands[0].IsHolding())) return false;
+	Samples[0].Palm += FVector(10., 4., -12.);
+	Motion.Step(**Wall, Samples, Tracking.Head, Dt);
+	const FVector Eye = Motion.Origin + Tracking.Head;
+	const FTransform Palm = Motion.Hands[0].PalmWorld;
+	Tracking.RequestRecenter();
+	Tracking.Update(Motion, true, NewPose, 110.);
+	for (int32 I = 0; I < 90; ++I) Tracking.Update(Motion, false, {}, 0.);
+	Tracking.Update(Motion, true, OldPose, -33.);
+	// A small space change would pass the normal 30 cm tracking jump filter.
+	Samples[0].Palm += FVector(9., 4., -3.);
+	Motion.Step(**Wall, Samples, Tracking.Head, Dt);
+	TestTrue(TEXT("Reset while hanging keeps the eye and loaded hand in place"),
+		(Motion.Origin + Tracking.Head).Equals(Eye) && Motion.Hands[0].IsHolding() &&
+		Motion.Hands[0].PalmWorld.Equals(Palm));
+	Samples[0].Palm.X -= 8.;
+	Motion.Step(**Wall, Samples, Tracking.Head, Dt);
+	TestTrue(TEXT("The next pull uses the new grip baseline"),
+		(Motion.Origin + Tracking.Head).Equals(Eye + FVector(8., 0., 0.)));
+	for (int32 I = 0; I < 90; ++I) Tracking.Update(Motion, false, {}, 0.);
+	Tracking.Update(Motion, true, OldPose, -33.);
+	Samples[0].bTracked = false;
+	Motion.Step(**Wall, Samples, Tracking.Head, Dt);
+	TestTrue(TEXT("A controller can return a frame after dashboard focus"), Motion.Hands[0].IsHolding());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRouteTest, "TradDadVR.Climbing.Route",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
 bool FClimbRouteTest::RunTest(const FString& Parameters)
 {
-	UWorld* World = nullptr;
-	for (const FWorldContext& Context : GEngine->GetWorldContexts())
-	{
-		if (Context.WorldType == EWorldType::Game)
-		{
-			World = Context.World();
-			break;
-		}
-	}
+	UWorld* World = ClimbTestWorld();
 	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
 	TActorIterator<AClimbingCrag> Wall(World);
 	TActorIterator<AClimbingPawn> Player(World);

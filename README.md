@@ -62,6 +62,8 @@ Open **Trad Dad VR** in Lepton Development. This installs a separate copy and le
 1. Connect Steam Frame to the PC, start SteamVR and make it your active OpenXR runtime.
 2. Stand facing the direction you want to climb and open **Play.cmd**. It builds the project and starts the game in VR. The first launch can take several minutes while Unreal compiles shaders.
 
+To reposition the wall, release both hands at the base, face where you want the wall and reset your view in SteamVR. Keep facing that way as you close the dashboard. The crack will be centered about 50 cm in front of you. During a climb, resetting turns you toward the wall without moving your holds or changing your height.
+
 The launcher looks for the standard Epic installation. For a custom location, set `UE_5_9_ROOT` to the directory containing the `Engine` folder. You can also run `Play.cmd build`, open `TradDadVR.uproject` and choose **VR Preview**.
 
 ## Desktop testing

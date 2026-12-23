@@ -8,6 +8,21 @@ class UCameraComponent;
 class UInputAction;
 class UMotionControllerComponent;
 
+// Map the HMD and both controllers into the same wall-facing playspace.
+struct FClimbTracking
+{
+	FTransform Calibration = FTransform::Identity;
+	FVector Head = FVector::ZeroVector;
+
+	void RequestRecenter() { State = EState::AwaitSpace; }
+	void OnPlacement() { if (State == EState::Tracking) State = EState::Calibrate; }
+	bool Update(FClimbMotion& Motion, bool bValid, const FVector& Position, double Yaw);
+
+private:
+	enum class EState { AwaitSpace, Calibrate, Tracking };
+	EState State = EState::Calibrate;
+};
+
 UCLASS()
 class TRADDADVR_API AClimbingPawn : public APawn
 {
@@ -20,6 +35,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	UPROPERTY()
@@ -41,9 +57,7 @@ private:
 	float PulseStrength[2] = {};
 	float FeelCooldown[2] = {};
 	bool Felt[2] = {};
-	FTransform Calibration = FTransform::Identity;
-	bool bCalibrated = false;
-	bool bAwaitFloor = false;
+	FClimbTracking Tracking;
 	bool bVR = false;
 	EClimbTransition Transition = EClimbTransition::None;
 	float FadeTime = 0.f;

@@ -48,12 +48,14 @@ enum class EClimbTransition : uint8 { None, ReturnToBase, TopOut };
 struct FClimbMotion
 {
 	static constexpr double Height = 1000.;
-	FVector Origin = FVector(-50., 0., 0.);
+	inline static const FVector Base = FVector(-50., 0., 0.);
+	FVector Origin = Base;
 	FClimbAnchor Hands[2];
 	float UnheldTime = 0.f;
 	float RestartTime = 0.f;
 	bool bOnTop = false;
 	bool bRestartArmed = false;
+	bool bRebaseGrips = false;
 
 	EClimbTransition Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt);
 	void Place(bool bSummit);

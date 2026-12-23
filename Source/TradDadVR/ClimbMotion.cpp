@@ -177,7 +177,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			Hand.bNeedsRelease = false;
 		}
 		const FVector Grip = Sample.Palm + Sample.GripOffset;
-		if (Hand.IsHolding() && Hand.MissingTime == 0.f)
+		if (Hand.IsHolding() && Hand.MissingTime == 0.f && !bRebaseGrips)
 		{
 			FVector Delta = Hand.LastGrip - Grip;
 			if (Delta.SizeSquared() < FMath::Square(30.))
@@ -199,6 +199,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		Hand.LastGrip = Grip;
 		Hand.MissingTime = 0.f;
 	}
+	bRebaseGrips = false;
 	if (Pullers)
 	{
 		Origin += Pull / Pullers;

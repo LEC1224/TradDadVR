@@ -9,6 +9,8 @@
 #include "InputAction.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/App.h"
+#include "Misc/CoreDelegates.h"
 #include "MotionControllerComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -51,11 +53,12 @@ void AClimbingPawn::BeginPlay()
 	Eyes->bLockToHmd = bVR;
 	if (bVR)
 	{
+		FCoreDelegates::VRHeadsetRecenter.AddWeakLambda(this, [this]() { Tracking.RequestRecenter(); });
 		const auto Space = UHeadMountedDisplayFunctionLibrary::GetTrackingOrigin();
 		if (Space != EHMDTrackingOrigin::LocalFloor && Space != EHMDTrackingOrigin::Stage)
 		{
 			UHeadMountedDisplayFunctionLibrary::SetTrackingOrigin(EHMDTrackingOrigin::LocalFloor);
-			bAwaitFloor = true;
+			Tracking.RequestRecenter();
 		}
 	}
 	else
@@ -73,8 +76,48 @@ void AClimbingPawn::BeginPlay()
 	PlacePlayer(false);
 }
 
+void AClimbingPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	FCoreDelegates::VRHeadsetRecenter.RemoveAll(this);
+	Super::EndPlay(EndPlayReason);
+}
+
+bool FClimbTracking::Update(FClimbMotion& Motion, bool bValid, const FVector& Position, double Yaw)
+{
+	// SteamVR can announce the same reset for Local, Stage and LocalFloor
+	// before the new poses are available. Sample once on a later frame.
+	if (State == EState::AwaitSpace || !bValid)
+	{
+		if (State == EState::AwaitSpace) State = EState::Calibrate;
+		// Ignore movement across spaces without counting time in the
+		// dashboard against either controller's tracking grace period.
+		Motion.bRebaseGrips = true;
+		return false;
+	}
+	if (State == EState::Calibrate)
+	{
+		const bool bClimbing = !Motion.bOnTop &&
+			(Motion.Origin.Z > .01 || Motion.Hands[0].IsHolding() || Motion.Hands[1].IsHolding());
+		// At the base, undo any previous push or sidestep. On the wall,
+		// turn around the last tracked head without moving either anchor.
+		if (!bClimbing)
+		{
+			if (!Motion.bOnTop) Motion.Origin = FClimbMotion::Base;
+			// A local-space runtime may report the initial eye as Z=0.
+			Head = FVector(0., 0., Position.Z < 60. ? 163. : Position.Z);
+		}
+		const FQuat Facing = FRotator(0., -Yaw, 0.).Quaternion();
+		Calibration = FTransform(Facing, Head - Facing.RotateVector(Position));
+		for (FClimbAnchor& Hand : Motion.Hands) Hand.Preview = EClimbGrip::Free;
+		State = EState::Tracking;
+	}
+	Head = Calibration.TransformPosition(Position);
+	return true;
+}
+
 void AClimbingPawn::MoveRig()
 {
+	const FTransform& Calibration = Tracking.Calibration;
 	SetActorLocationAndRotation(Motion.Origin + Calibration.GetLocation(), Calibration.GetRotation());
 }
 
@@ -87,10 +130,7 @@ void AClimbingPawn::PlacePlayer(bool bSummit)
 	PulseTime[0] = PulseTime[1] = 0.f;
 	FeelCooldown[0] = FeelCooldown[1] = 0.f;
 	Felt[0] = Felt[1] = false;
-	if (bVR)
-	{
-		bCalibrated = false;
-	}
+	Tracking.OnPlacement();
 	MoveRig();
 }
 
@@ -150,33 +190,17 @@ void AClimbingPawn::Tick(float Dt)
 	FClimbInput Input[2];
 	if (bVR)
 	{
-		// OpenXR applies a tracking space change on its next frame.
-		if (bAwaitFloor)
+		FRotator Orientation = FRotator::ZeroRotator;
+		FVector Position = FVector::ZeroVector;
+		const bool bValid = (!FApp::UseVRFocus() || FApp::HasVRFocus()) &&
+			UHeadMountedDisplayFunctionLibrary::HasValidTrackingPosition();
+		if (bValid)
 		{
-			bAwaitFloor = false;
-			return;
+			UHeadMountedDisplayFunctionLibrary::GetOrientationAndPosition(Orientation, Position);
 		}
-		if (!UHeadMountedDisplayFunctionLibrary::HasValidTrackingPosition())
-		{
-			for (FClimbAnchor& Anchor : Motion.Hands)
-			{
-				Anchor.MissingTime += Dt;
-			}
-			return;
-		}
-		FRotator Yaw;
-		FVector Position;
-		UHeadMountedDisplayFunctionLibrary::GetOrientationAndPosition(Yaw, Position);
-		if (!bCalibrated)
-		{
-			const FQuat Facing = FRotator(0., -Yaw.Yaw, 0.).Quaternion();
-			FVector Offset = -Facing.RotateVector(Position);
-			// A local-space runtime may report the initial eye as Z=0.
-			Offset.Z = Position.Z < 60. ? 163. - Position.Z : 0.;
-			Calibration = FTransform(Facing, Offset);
-			bCalibrated = true;
-		}
-		Head = Calibration.TransformPosition(Position);
+		if (!Tracking.Update(Motion, bValid, Position, Orientation.Yaw)) return;
+		Head = Tracking.Head;
+		const FTransform& Calibration = Tracking.Calibration;
 		const UEnhancedInputComponent* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
 		for (int32 I = 0; I < 2; ++I)
 		{
