@@ -57,7 +57,7 @@ public:
 	double FaceDepth(const FVector& Position) const;
 	FVector CrackPoint(float Z) const;
 
-	/** Local Y coordinates of the two faces, including the worn bevel at the mouth. */
+	/** Cross-section of the starting crack. Use FClimbCrack for the other seams. */
 	static FVector2D CrackSection(float X, float Z);
 
 private:

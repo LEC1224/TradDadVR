@@ -2,6 +2,10 @@
 
 The game starts at the foot of a ten-metre cliff. Climb straight up or traverse either way across the face. The hands, cliff and valley are generated when play starts, so the level looks empty in the editor until you press Play.
 
+## Find a line
+
+The five cracks run from the base to the rim. From the starting crack, look left for a thin seam with occasional hand-sized openings. Farther left, a crack changes direction twice and widens behind its lip. To the right, a mostly parallel hand crack narrows in places. The far-right crack flares out to fist and thumb-stack widths. Look for ledges, flakes and undercuts between cracks to switch lines at any height.
+
 ## Climb
 
 - Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse and the sound of your hand hitting stone confirm the catch. Better placements ring higher and longer. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
@@ -10,7 +14,7 @@ The game starts at the foot of a ten-metre cliff. Climb straight up or traverse 
 - For an undercling, look for a hollow with an overhanging lip that slopes back into the wall above it. Reach under it with your palm up. Ordinary shelves only take grips from above. For a sidepull or gaston, turn your hand sideways around a vertical flake. Try the flake on the right around 2.2 m.
 - Plant your palm on a broad, upward-sloping patch and squeeze. Pressure straight into the rock gives the most friction. A flat wall or the side of your hand against a crack gives no support. If your wrist flattens to about 20° from the surface, you slip off. Release and squeeze again to replant.
 - In cracks below 3.4 cm, slide your fingers in with the thumb up or down. A light tick marks insertion. Roll the controller about 25° in either direction until you feel a second tick. Lower your wrist a few centimetres below the fingers and squeeze. You can also squeeze throughout the move. Wait for the stronger pulse and sound before pulling.
-- More fingers and deeper insertion give a better lock. Try four fingers in the 2 cm sections near 1.15 and 7.65 m, or two in the 1.5 cm section near 4.4 m.
+- More fingers and deeper insertion give a better lock. In the starting crack, try four fingers in the 2 cm sections near 1.15 and 7.65 m, or two in the 1.5 cm section near 4.4 m.
 - For a thumbs-up hand jam, face your right palm left or your left palm right. Reverse those directions for thumbs down. A hand fits from 3.4 cm and works best around 4.5 cm. Bury the base of your thumb when the rock allows. Squeeze to tuck your thumb toward your pinky and press your fingertips and knuckles against opposite faces.
 - From 6 cm, you can also turn your palm toward the rock for a thumbs-up fist or toward yourself for a thumbs-down fist. A fist fits best at 8 cm. In wider flares, the thumb moves outside the fist to span the gap. This thumb-fist stack works best around 9 cm and costs more effort.
 - A jam holds only when the hand presses against both faces inside the crack. A well-seated hand jam rests the arm like a jug. Fists take more effort, and finger locks tire you like crimps.
@@ -78,4 +82,4 @@ $editor = "$env:ProgramFiles\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEdito
 & $editor "$PWD\TradDadVR.uproject" -game -NullRHI -NoHMD -Unattended -NoSound -NoSplash '-ExecCmds=Automation RunTests TradDadVR.Climbing; Quit' '-TestExit=Automation Test Queue Empty'
 ```
 
-The tests check controller alignment, mirrored palm directions, crack entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, a simulated ascent and the summit restart.
+The tests check controller alignment, mirrored palm directions, all five crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, a simulated ascent and the summit restart.

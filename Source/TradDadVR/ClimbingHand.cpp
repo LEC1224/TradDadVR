@@ -1,5 +1,6 @@
 #include "ClimbingHand.h"
 
+#include "ClimbCrack.h"
 #include "ClimbingCrag.h"
 #include "FingerIK.h"
 #include "GameFramework/Actor.h"
@@ -24,6 +25,17 @@ double CompressedY(double Y, const FVector2D& Edges, double Spread)
 	const double Across = FMath::Clamp((2. * Y - Edges.X - Edges.Y) / (Edges.Y - Edges.X), -1., 1.);
 	return Y + Spread * Across;
 }
+
+// Choose the crack once at the palm. Both the pressure probe and the skin
+// use its world-space walls for every joint and vertex of the hand.
+struct FHandPlacement
+{
+	const FTransform& Frame;
+	const FClimbCrack& Crack;
+
+	FHandPlacement(const FTransform& Palm)
+		: Frame(Palm), Crack(FClimbCrack::Nearest(Palm.GetLocation().Y)) {}
+};
 
 struct FHandSurface
 {
@@ -100,8 +112,10 @@ struct FHandSurface
 
 	// Resolve skin against the two rock faces in world space. This never
 	// translates or rotates the hand, even in an off-centre placement.
-	void Conform(const FTransform& PalmWorld, const FClimbContact& Hit, EClimbGrip Grip)
+	void Conform(const FHandPlacement& Placement, const FClimbContact& Hit, EClimbGrip Grip)
 	{
+		const FTransform& PalmWorld = Placement.Frame;
+		const FClimbCrack& Crack = Placement.Crack;
 		const bool bFinger = Grip == EClimbGrip::FingerJam;
 		int32 DigitIndex = -1;
 		for (int32 I = 0; I < Positions.Num(); ++I)
@@ -116,17 +130,17 @@ struct FHandSurface
 			}
 			else
 			{
-				if (P.X < 0.) continue;
+				if (P.X < Crack.X || P.Z < 0. || P.Z >= Crack.Height) continue;
 				if (bFinger && (DigitIndex < 0 || DigitIndex == 4 || Hit.FingerDepth[DigitIndex] <= 0.f))
 				{
-					P.X = -.01;
+					P.X = Crack.X - .01;
 				}
 				else
 				{
-					const FVector2D Edges = AClimbingCrag::CrackSection(float(P.X), float(P.Z));
+					const FVector2D Edges = Crack.Section(P.X, P.Z);
 					const double Spread = bFinger ? .12 * Hit.FingerLock : .22;
 					P.Y = FMath::Clamp(CompressedY(P.Y, Edges, Spread), Edges.X + .01, Edges.Y - .01);
-					P.X = FMath::Min(P.X, 25.99);
+					P.X = FMath::Min(P.X, Crack.X + FClimbCrack::Depth - .01);
 				}
 			}
 			Positions[I] = PalmWorld.InverseTransformPosition(P);
@@ -356,15 +370,16 @@ FClimbDigit Curl(const FDigit& Finger, FVector Angles, double Splay)
 }
 
 // Distance across the slot in the direction of the back of this hand.
-double FaceDistance(const FTransform& Frame, const FVector& P, bool bDorsal)
+double FaceDistance(const FHandPlacement& Placement, const FVector& P, bool bDorsal)
 {
-	const FVector2D Edges = AClimbingCrag::CrackSection(float(P.X), float(P.Z));
-	const double Y = Frame.GetUnitAxis(EAxis::Z).Y * (bDorsal ? 1. : -1.);
+	const FVector2D Edges = Placement.Crack.Section(P.X, P.Z);
+	const double Y = Placement.Frame.GetUnitAxis(EAxis::Z).Y * (bDorsal ? 1. : -1.);
 	return (Y > 0. ? Edges.Y - P.Y : P.Y - Edges.X) / FMath::Max(.5, FMath::Abs(Y));
 }
 
-FClimbDigit PoseDigit(int32 I, bool bLeft, const FTransform& Frame, const FClimbContact& Hit, EClimbGrip Grip, double Arch)
+FClimbDigit PoseDigit(int32 I, bool bLeft, const FHandPlacement& Placement, const FClimbContact& Hit, EClimbGrip Grip, double Arch)
 {
+	const FTransform& Frame = Placement.Frame;
 	const FDigit& Finger = Fingers[I];
 	if (IsFist(Grip))
 	{
@@ -384,7 +399,7 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FTransform& Frame, const FClimb
 			const double T = (Lo + Hi) * .5;
 			D = Curl(Finger, FVector(36. * T), 0.);
 			const FVector Pad = Frame.TransformPosition(Base + Mirror(FMath::Lerp(D.Second, D.Tip, .66), bLeft));
-			if (FaceDistance(Frame, Pad, false) > .85 * Finger.Radius) Lo = T;
+			if (FaceDistance(Placement, Pad, false) > .85 * Finger.Radius) Lo = T;
 			else Hi = T;
 		}
 		return D;
@@ -474,9 +489,10 @@ FClimbDigit Bend(const FClimbDigit& A, const FClimbDigit& B, double T)
 	return Result;
 }
 
-void Shape(FHandSurface& Surface, bool bLeft, const FTransform& Frame, const FClimbContact& Hit, EClimbGrip Grip,
+void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, const FClimbContact& Hit, EClimbGrip Grip,
 	float Stamina, FClimbDigit (&Digits)[5], double Blend)
 {
+	const FTransform& Frame = Placement.Frame;
 	const bool bFist = IsFist(Grip);
 	const float Fold = bFist ? .92f : Grip == EClimbGrip::HandJam ? .25f : .12f;
 	const FVector Upright = Mirror(Frame.InverseTransformVectorNoScale(FVector::UpVector), bLeft);
@@ -488,7 +504,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FTransform& Frame, const FCl
 	if (Grip == EClimbGrip::HandJam && Hit.bLoaded)
 	{
 		const FVector Web = Frame.TransformPosition(FVector(4., 0., 0.));
-		Arch = FMath::Clamp(FaceDistance(Frame, Web, true) - .88, 0., 1.95);
+		Arch = FMath::Clamp(FaceDistance(Placement, Web, true) - .88, 0., 1.95);
 		for (FVector& P : Surface.Positions)
 			P.Z += Arch * FMath::SmoothStep(-3.2, 3.5, P.X);
 	}
@@ -496,7 +512,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FTransform& Frame, const FCl
 	{
 		const FDigit& F = Fingers[I];
 		FClimbDigit& D = Digits[I];
-		const FClimbDigit Goal = PoseDigit(I, bLeft, Frame, Hit, Grip, Arch);
+		const FClimbDigit Goal = PoseDigit(I, bLeft, Placement, Hit, Grip, Arch);
 		D = Blend >= 1. ? Goal : Bend(D, Goal, Blend);
 		Surface.DigitStart[I] = Surface.Positions.Num();
 		const FVector Base = F.Base + FVector::UpVector * Arch;
@@ -520,7 +536,8 @@ void Shape(FHandSurface& Surface, bool bLeft, const FTransform& Frame, const FCl
 		// The knuckles may settle by a few millimetres relative to the
 		// planted wrist. Measure the flare where they actually enter.
 		const FVector Web = Frame.TransformPosition(FVector(3.8, 0., -.65));
-		const FVector2D Slot = AClimbingCrag::CrackSection(float(FMath::Max(Web.X, 1.5)), float(Web.Z));
+		const FClimbCrack& Crack = Placement.Crack;
+		const FVector2D Slot = Crack.Section(FMath::Max(Web.X, Crack.X + 1.5), Web.Z);
 		const double Gap = Slot.Y - Slot.X;
 		const double Across = Frame.GetUnitAxis(EAxis::Y).Y * (bLeft ? -1. : 1.);
 		const double Settle = FMath::Clamp((.5 * (Slot.X + Slot.Y) - Web.Y) * Across, -.48, .48);
@@ -535,7 +552,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FTransform& Frame, const FCl
 	if (bLeft) Surface.Mirror();
 	if (Surface.bProbe) return;
 	if (IsJam(Grip) || Grip == EClimbGrip::Sloper || (Grip == EClimbGrip::Free && !Hit.Normal.IsNearlyZero()))
-		Surface.Conform(Frame, Hit, Grip);
+		Surface.Conform(Placement, Hit, Grip);
 }
 }
 
@@ -547,6 +564,9 @@ bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip
 	if (bFinger && Hit.FingerLock < .95f) return false;
 	const FVector Back = Palm.GetUnitAxis(EAxis::Z);
 	if (Grip == EClimbGrip::HandJam && FMath::Abs(Back.Y) < .65) return false;
+	const FHandPlacement Placement(Palm);
+	const FClimbCrack& Crack = Placement.Crack;
+	if (Palm.GetLocation().Z < 0. || Palm.GetLocation().Z >= Crack.Height) return false;
 
 	// Sample alternate vertices on the very same loaded digit rings as the
 	// renderer, before any skin is projected back out of solid stone.
@@ -554,7 +574,7 @@ bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip
 	Loaded.bLoaded = true;
 	FClimbDigit D[5];
 	FHandSurface Probe(true);
-	Shape(Probe, bLeft, Palm, Loaded, Grip, 1.f, D, 1.);
+	Shape(Probe, bLeft, Placement, Loaded, Grip, 1.f, D, 1.);
 	uint32 Touch[2] = {};
 	for (int32 I = 0; I < 5; ++I)
 	{
@@ -566,8 +586,9 @@ bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip
 			const FVector Local = Probe.Positions[J];
 			const FVector P = Palm.TransformPosition(Local);
 			// A touch on the outer bevel, wrist or back wall cannot wedge.
-			if (P.X < 1. || P.X > 26.) continue;
-			const FVector2D Edges = AClimbingCrag::CrackSection(float(P.X), float(P.Z));
+			if (P.X < Crack.X + 1. || P.X > Crack.X + FClimbCrack::Depth || P.Z < 0. || P.Z >= Crack.Height)
+				continue;
+			const FVector2D Edges = Crack.Section(P.X, P.Z);
 			const double Y = CompressedY(P.Y, Edges, bFinger ? .12 * Hit.FingerLock : .22);
 			const int32 Side = Y >= Edges.Y ? 1 : 0;
 			const double Pressure = Side ? Y - Edges.Y : Edges.X - Y;

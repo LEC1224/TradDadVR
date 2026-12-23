@@ -1,6 +1,7 @@
 #include "ClimbMotion.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ClimbCrack.h"
 #include "ClimbingPawn.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
@@ -181,6 +182,78 @@ bool FClimbFingerLockTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Finishing the twist while low can set the same fingers"),
 			Hand.Grip == EClimbGrip::FingerJam && Hand.Contact.bThumbDown == bDown);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbOffRouteJamTest, "TradDadVR.Climbing.OffRouteJams",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbOffRouteJamTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
+
+	int32 Cracks[2] = {};
+	bool bLocked = false;
+	for (const FClimbCrack& Crack : FClimbCrack::All())
+	{
+		if (Crack.Y == 0.f) continue;
+		const int32 I = Crack.Y < 0.f ? 0 : 1;
+		++Cracks[I];
+		const double Side = I ? 1. : -1.;
+		bool bJammed = false;
+		// Choose the technique from the local width and start each placement
+		// at arm's length, even when the mouth is far from the original slab.
+		for (double Z = 100.; Z < Crack.Height - 20. && !(bJammed && bLocked); Z += 5.)
+		{
+			const FVector Mouth = Crack.Point(Z);
+			const FVector2D Edges = Crack.Section(Mouth.X + 1.5, Z);
+			const double Width = Edges.Y - Edges.X;
+			const bool bThin = Width < FClimbContact::HandWidthCm;
+			if (bThin ? bLocked : bJammed) continue;
+			const bool bWide = Width >= FClimbContact::FistWidthCm;
+			const FRotator Pose = bWide ? FRotator(73., 0., 0.) : FRotator(bThin ? 0. : 19., 0., Side * 90.);
+			FClimbMotion Motion;
+			Motion.Origin = Mouth - FVector(50., 0., FMath::Min(Z, 150.));
+			FClimbInput Samples[2] = {};
+			Samples[I] = {Mouth - Motion.Origin + FVector(bThin ? -6. : 6., 0., 0.), 1.f, true, Pose.Quaternion()};
+			const FClimbAnchor& Hand = Motion.Hands[I];
+			auto Step = [&]() { Motion.Step(**Wall, Samples, FVector(0., 0., 163.), 1.f / 90.f); };
+			Step();
+			if (bThin)
+			{
+				if (Hand.Preview != EClimbGrip::FingerJam) continue;
+				Samples[I].Rotation = FRotator(0., 0., Side * 120.).Quaternion();
+				Step();
+				Samples[I].Palm.Z -= 4.;
+				Step();
+			}
+			if (bThin ? Hand.Grip != EClimbGrip::FingerJam : !Hand.IsHandOrFistJam()) continue;
+			const FClimbContact& Hit = Hand.Contact;
+			const FVector2D Faces = Crack.Section(Hit.Point.X, Hit.Point.Z);
+			TestTrue(TEXT("A loaded jam measures insertion from its own mouth"),
+				Hit.bLoaded && Hit.FingerCount >= 2 && Hit.DepthCm > 0.f &&
+				FMath::IsNearlyEqual(Hit.Point.X - Mouth.X, double(Hit.DepthCm), .001) &&
+				Hit.Point.Y >= Faces.X && Hit.Point.Y <= Faces.Y);
+			const FVector Contact = Hit.Point;
+			const double Start = Motion.Origin.Z;
+			Samples[I].Palm.Z -= 8.;
+			Step();
+			TestTrue(TEXT("Pulling on the local crack lifts the climber without moving the jam"),
+				Hand.IsHolding() && Hit.Point.Equals(Contact) && Motion.Origin.Z == Start + 8.);
+			Samples[I].Squeeze = 0.f;
+			Samples[I].Palm.Y -= Side * 24.;
+			Step();
+			TestFalse(TEXT("The rock between cracks cannot accept a jam"), IsJam(Hand.Preview));
+			if (bThin) bLocked = true;
+			else bJammed = true;
+		}
+		TestTrue(FString::Printf(TEXT("Hand or fist can take weight at Y %.0f cm"), Crack.Y), bJammed);
+	}
+	TestTrue(TEXT("Both wings have multiple cracks"), Cracks[0] >= 2 && Cracks[1] >= 2);
+	TestTrue(TEXT("An off-centre finger lock supports a pull"), bLocked);
 	return true;
 }
 
@@ -761,37 +834,61 @@ bool FClimbTraverseTest::RunTest(const FString& Parameters)
 	TActorIterator<AClimbingCrag> Wall(World);
 	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
 	const FVector Head(0., 0., 163.);
+	for (double Floor : {0., 300., 540.})
 	for (int32 I : {0, 1})
 	{
 		const double Side = I ? 1. : -1.;
 		FClimbMotion Motion;
+		Motion.Origin.Z = Floor;
 		FClimbInput Samples[2] = {};
 		const FClimbAnchor& Hand = Motion.Hands[I];
 		auto Step = [&]() { return Motion.Step(**Wall, Samples, Head, 1.f / 90.f); };
 
-		// Catch an actual shelf with the leading hand, then move the body
-		// across the old route boundary without moving the planted hand.
-		for (double Y = 116.; Y <= 146. && !Hand.IsHolding(); Y += 3.)
-		for (double Z = 110.; Z <= 165. && !Hand.IsHolding(); Z += 1.)
+		// Traverse from the centre to the far shoulder by alternating real
+		// ledges. Require reachable handoffs without resetting the rig.
+		const FQuat Overhand = FRotator(59., 0., 0.).Quaternion();
+		int32 Moves = 0;
+		while (Side * Motion.Origin.Y < 420.)
 		{
-			FClimbContact Surface;
-			if (!Wall->FindSloper({0., Side * Y, Z}, Surface, true)) continue;
-			Motion.Place(false);
-			Motion.Origin = {Surface.Point.X - 50., Side * 84., 0.};
-			Samples[I] = {Surface.Point - Motion.Origin - FVector(4., 0., 0.), 1.f, true,
-				FRotator(59., 0., 0.).Quaternion()};
+			const int32 Next = (I + Moves) % 2;
+			const FClimbAnchor& Anchor = Motion.Hands[Next];
+			FClimbInput& Reach = Samples[Next];
+			bool bFound = false;
+			for (double Y = 49.; Y >= 19. && !bFound; Y -= 3.)
+			for (double Z = 155.; Z >= 100. && !bFound; Z -= 1.)
+			{
+				FClimbContact Patch;
+				if (!Wall->FindSloper(Motion.Origin + FVector(0., Y * Side, Z), Patch, true)) continue;
+				const FVector Palm = Patch.Point - FVector(4., 0., 0.);
+				const FVector Local = Palm - Motion.Origin;
+				if (Local.X < 22. || Local.X > 68. || Local.Size2D() > 73.) continue;
+				FTransform Pose(Overhand, Palm);
+				if (Wall->SeatFaceGrip(Pose, Next == 0, Patch) != EClimbGrip::Ledge || Patch.Quality < .15f) continue;
+				Reach = {Local, 1.f, true, Overhand};
+				bFound = true;
+			}
+			if (!TestTrue(FString::Printf(TEXT("Edge reachable from Y %.0f, floor %.0f"),
+				Motion.Origin.Y, Motion.Origin.Z), bFound)) return false;
 			Step();
-			if (Hand.Grip != EClimbGrip::Ledge) Motion.Place(false);
+			if (!TestTrue(TEXT("Next edge takes weight before release"), Anchor.Grip == EClimbGrip::Ledge)) return false;
+			const FVector Planted = Anchor.Contact.Point;
+			const FVector Pull = (Reach.Palm - FVector(46., 0., Reach.Palm.Z - 3.)) / 5.;
+			const double EndY = Motion.Origin.Y + Reach.Palm.Y;
+			Samples[1 - Next].Squeeze = 0.f;
+			for (int32 Move = 0; Move < 5; ++Move)
+			{
+				Reach.Palm -= Pull;
+				Step();
+			}
+			if (!TestTrue(TEXT("Full lateral pull leaves the anchor in place"),
+				FMath::IsNearlyEqual(Motion.Origin.Y, EndY, .001) && Anchor.IsHolding() &&
+				Anchor.Contact.Point.Equals(Planted))) return false;
+			++Moves;
 		}
-		if (!TestTrue(TEXT("A real ledge catches beyond the old corridor"), Hand.Grip == EClimbGrip::Ledge)) return false;
-		const FVector Planted = Hand.Contact.Point;
-		for (int32 Pull = 0; Pull < 4; ++Pull)
-		{
-			Samples[I].Palm.Y -= Side * 10.;
-			Step();
-		}
-		TestTrue(TEXT("Full lateral pull leaves the anchor in place"),
-			Motion.Origin.Y == Side * 124. && Hand.IsHolding() && Hand.Contact.Point.Equals(Planted));
+		AddInfo(FString::Printf(TEXT("Traversed to Y %.0f cm in %d handoffs from floor %.0f cm"),
+			Motion.Origin.Y, Moves, Floor));
+		if (Floor != 0.) continue;
+		Samples[1 - I] = {};
 
 		// The outer rim is lower than the central summit on both sides.
 		for (double Y = 340.; Y >= 150.; Y -= 4.)

@@ -1,4 +1,5 @@
 #include "ClimbMotion.h"
+#include "ClimbCrack.h"
 
 namespace
 {
@@ -50,8 +51,9 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	const double Turn = FMath::Abs(Roll);
 	const FQuat EntryRotation = FingerEntry.GetRotation();
 	const FVector Entry = FingerEntry.GetLocation();
+	const FClimbCrack& Crack = FClimbCrack::Nearest(Entry.Y);
 	const FVector Travel = Palm + Sample.GripOffset - EntryGrip;
-	if (Turn < 6. || Turn > 115. || Palm.X < -13. || Palm.X > 26. ||
+	if (Turn < 6. || Turn > 115. || Palm.X < Crack.X - 13. || Palm.X > Crack.X + FClimbCrack::Depth ||
 		FMath::Abs(Travel.Y) > 4. || FMath::Abs(Travel.Z) > 11.) return false;
 	// A little roll while feeding the fingers must not pin the first few
 	// millimetres of insertion. Keep measuring until the pads start to bite.
@@ -78,7 +80,7 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	P.X += FMath::Min(0., Travel.X + .35);
 	P.Y += .18 * Travel.Y;
 	P.Z += FMath::Clamp(Travel.Z * .18, -1., 1.);
-	P.X = FMath::Min(P.X, -4.7 * FMath::Max(0., Rotation.GetAxisX().X));
+	P.X = FMath::Min(P.X, Crack.X - 4.7 * FMath::Max(0., Rotation.GetAxisX().X));
 	PalmWorld = FTransform(Rotation, P);
 
 	// Torque seats the upper and lower pads against opposing faces. Keep
@@ -91,7 +93,7 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 		float& Depth = Contact.FingerDepth[I];
 		if (Depth <= 0.f) continue;
 		FVector& Pad = Contact.Pads[I];
-		const FVector2D Slot = AClimbingCrag::CrackSection(float(Pad.X), float(Pad.Z));
+		const FVector2D Slot = Crack.Section(Pad.X, Pad.Z);
 		const bool bRight = (Pad.Z > EntryPads.Point.Z) == bUpperRight;
 		const double Edge = bRight ? Slot.Y - .46 : Slot.X + .46;
 		const double Arc = FMath::Min(2., Depth * .4) * Twist;
@@ -100,18 +102,18 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 		const FVector Delta = Pad - Base;
 		const double Run = FMath::Square(FClimbingHand::FingerLength(I)) - Delta.Y * Delta.Y - Delta.Z * Delta.Z;
 		Pad.X = FMath::Min(Pad.X, Base.X + FMath::Sqrt(FMath::Max(0., Run)));
-		if (Run <= 0. || Pad.X < .25)
+		if (Run <= 0. || Pad.X < Crack.X + .25)
 		{
 			Depth = 0.f;
 			continue;
 		}
-		Depth = float(Pad.X);
+		Depth = float(Pad.X - Crack.X);
 		Sum += Pad;
 		++Contact.FingerCount;
 	}
 	if (Contact.FingerCount < 2) return false;
 	Contact.Point = Sum / Contact.FingerCount;
-	Contact.DepthCm = float(Contact.Point.X);
+	Contact.DepthCm = float(Contact.Point.X - Crack.X);
 	Contact.Quality = FClimbingHand::JamQuality(EClimbGrip::FingerJam, Contact);
 	return true;
 }
@@ -291,12 +293,14 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			{
 				FClimbContact Surface;
 				const bool bRock = Wall.FindSloper(Palm, Surface, true);
-				const bool bMouth = !bRock && Palm.X > -20. && Palm.Z > 0. && Palm.Z < Height && FMath::Abs(Palm.Y) < 14.;
+				const FClimbCrack& Crack = FClimbCrack::Nearest(Palm.Y);
+				const bool bMouth = !bRock && Palm.X > Crack.X - 20. && Palm.Z > 0. && Palm.Z < Crack.Height &&
+					FMath::Abs(Palm.Y - Crack.Point(Palm.Z).Y) < 14.;
 				if (bMouth)
 				{
 					// The ray can pass between the two faces even when the
 					// hand is too wide to enter in its current orientation.
-					Surface.Point = FVector(0., Palm.Y, Palm.Z);
+					Surface.Point = FVector(Crack.X, Palm.Y, Palm.Z);
 					Surface.Normal = -FVector::ForwardVector;
 				}
 				if (bRock || bMouth)
@@ -306,7 +310,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 					Hand.PalmWorld.SetLocation(Constrained);
 				}
 				Hand.Preview = Wall.SeatFaceGrip(Hand.PalmWorld, I == 0, Hand.Contact);
-				const bool bApproaching = bMouth && Palm.X < -8. && Sample.Rotation.GetAxisX().X > .6 &&
+				const bool bApproaching = bMouth && Palm.X < Crack.X - 8. && Sample.Rotation.GetAxisX().X > .6 &&
 					FMath::Abs(Sample.Rotation.GetAxisZ().Y) > .6;
 				if (Hand.Preview == EClimbGrip::Free && (bRock || bMouth) && !bApproaching && Palm.X > Surface.Point.X - 14.)
 				{
