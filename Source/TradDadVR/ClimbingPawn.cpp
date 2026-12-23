@@ -85,6 +85,8 @@ void AClimbingPawn::PlacePlayer(bool bSummit)
 	DesktopPalm[1] = FVector(40., 33., 158.);
 	DesktopDirection[0] = DesktopDirection[1] = 0;
 	PulseTime[0] = PulseTime[1] = 0.f;
+	FeelCooldown[0] = FeelCooldown[1] = 0.f;
+	Felt[0] = Felt[1] = false;
 	if (bVR)
 	{
 		bCalibrated = false;
@@ -205,19 +207,43 @@ void AClimbingPawn::Tick(float Dt)
 	for (int32 I = 0; I < 2; ++I)
 	{
 		const FClimbAnchor& Anchor = Motion.Hands[I];
+		// A light tick while exploring distinguishes a useful edge or a
+		// finger insertion from the stronger pulse that confirms weight.
+		if (bVR)
+		{
+			FeelCooldown[I] = FMath::Max(0.f, FeelCooldown[I] - Dt);
+			const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
+			const bool bFingers = Pose == EClimbGrip::FingerJam;
+			const bool bEdge = Pose != EClimbGrip::Free && Pose != EClimbGrip::Sloper && !IsFist(Pose);
+			const bool bReady = bFingers ? Anchor.Contact.DepthCm >= (Felt[I] ? 1.f : 2.5f)
+				: bEdge && Anchor.Contact.Quality >= (Felt[I] ? .51f : .68f);
+			if (bReady && !Felt[I] && !Anchor.IsHolding() && !WasHolding[I] &&
+				PulseTime[I] <= 0.f && FeelCooldown[I] <= 0.f)
+			{
+				PulseTime[I] = .024f;
+				PulseStrength[I] = .16f;
+				FeelCooldown[I] = .35f;
+			}
+			Felt[I] = bReady;
+		}
 		// A short pulse confirms that the hand has actually caught the rock.
 		if (Anchor.IsHolding() && !WasHolding[I])
 		{
 			ClimbAudio::Play(this, Anchor.Contact.Point, Anchor.Contact.Quality);
-			if (bVR) PulseTime[I] = .045f;
+			if (bVR)
+			{
+				PulseTime[I] = .045f;
+				PulseStrength[I] = .42f;
+			}
 		}
 		if (bVR && PreviousStamina[I] > .2f && Anchor.Stamina <= .2f)
 		{
 			PulseTime[I] = .13f;
+			PulseStrength[I] = .42f;
 		}
 		if (PulseTime[I] > 0.f)
 		{
-			PC->SetHapticsByValue(0.f, .42f, I ? EControllerHand::Right : EControllerHand::Left);
+			PC->SetHapticsByValue(0.f, PulseStrength[I], I ? EControllerHand::Right : EControllerHand::Left);
 			PulseTime[I] -= Dt;
 		}
 		Hands[I].SetVisible(Input[I].bTracked || Anchor.IsHolding());

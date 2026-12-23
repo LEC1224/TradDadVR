@@ -38,6 +38,9 @@ private:
 	FClimbMotion Motion;
 	FClimbingHand Hands[2];
 	float PulseTime[2] = {};
+	float PulseStrength[2] = {};
+	float FeelCooldown[2] = {};
+	bool Felt[2] = {};
 	FTransform Calibration = FTransform::Identity;
 	bool bCalibrated = false;
 	bool bAwaitFloor = false;
