@@ -52,6 +52,7 @@ struct FClimbMotion
 	static constexpr double Height = 1000.;
 	inline static const FVector Base = FVector(-50., 0., 0.);
 	FVector Origin = Base;
+	FVector Summit = FVector(110., 0., Height);
 	FClimbAnchor Hands[2];
 	float UnheldTime = 0.f;
 	float RestartTime = 0.f;

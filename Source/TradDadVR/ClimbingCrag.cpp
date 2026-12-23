@@ -288,7 +288,8 @@ void Wall(FSurface& Mesh)
 		const float X = FMath::Lerp(float(Lip.X), 460.f, FMath::Square(float(V) / ShelfRows));
 		const float Y = float(Lip.Y);
 		const float N = Noise(.022f * X, .032f * Y);
-		const float Z = float(Lip.Z) + 12.f * N * FMath::SmoothStep(115.f, 330.f, FMath::Abs(Y));
+		// Keep the first metre and the mantle landing level with the lip.
+		const float Z = float(Lip.Z) + 12.f * N * FMath::SmoothStep(150.f, 330.f, X - float(Lip.X));
 		Mesh.Point({X, Y, V == 0 ? Lip.Z : Z}, Granite * (1.11f + .32f * N));
 	});
 
@@ -309,36 +310,51 @@ void Wall(FSurface& Mesh)
 	}
 }
 
-// Interpolate directly along the rendered row, including its chipped edge.
-// Core columns are two centimetres apart on either side of the crack.
-struct FProfile
+// Index the generated rock once. The wider shoulders skew in all three
+// axes, so neither the nearest column nor the bed can be inferred from
+// distance to the crack. Leave the slot interior to the jam solver.
+void IndexFace(const FProcMeshSection& Surface, TArray<FClimbStrip>& Face)
 {
-	const FProcMeshSection& Surface;
-	float Y;
-
-	FVector At(int32 Row) const
+	Face.Reset();
+	const auto& V = Surface.ProcVertexBuffer;
+	for (int32 U = 0; U < Stride - 1; ++U)
 	{
-		const float Across = (FMath::Abs(Y) - StartY) / Pitch;
-		const int32 Index = FMath::FloorToInt(Across);
-		const int32 Side = Y >= 0.f ? 1 : -1;
-		const int32 A = Row * Stride + HalfColumns + Side * (FirstColumn + Index);
-		return FMath::Lerp(Surface.ProcVertexBuffer[A].Position, Surface.ProcVertexBuffer[A + Side].Position,
-			Across - Index);
-	}
-
-	// Lip heights are ordered even when the lip itself rolls down into a scoop.
-	int32 BedBelow(float Z) const
-	{
-		int32 Bottom = 0, Top = Beds;
-		while (Top - Bottom > 1)
+		if (U >= HalfColumns - MouthColumn && U < HalfColumns + MouthColumn) continue;
+		FClimbStrip& Strip = Face.AddDefaulted_GetRef();
+		Strip.Column = U;
+		Strip.Beds.Reserve(Beds + 1);
+		for (int32 Bed = 0; Bed <= Beds; ++Bed)
 		{
-			const int32 Middle = (Bottom + Top) / 2;
-			if (At(Middle * RowsPerBed).Z <= Z) Bottom = Middle;
-			else Top = Middle;
+			// The horizontal cap duplicates the very last wall row for a sharp rim.
+			const int32 Start = Bed == Beds ? Rows + 1 : Bed * RowsPerBed;
+			const int32 Count = Bed == Beds ? 3 : RowsPerBed;
+			FBox& Box = Strip.Beds.Emplace_GetRef(ForceInit);
+			for (int32 Row = Start; Row <= Start + Count; ++Row)
+			{
+				const int32 A = Row * Stride + U;
+				Box += V[A].Position;
+				Box += V[A + 1].Position;
+			}
+			Strip.Bounds += Box;
 		}
-		return Bottom;
 	}
-};
+}
+
+// Visit nearby patches without allocating or scanning the whole mesh.
+template <typename Visitor>
+void VisitFace(const TArray<FClimbStrip>& Face, const FBox& Search, bool bIncludeRim, Visitor Visit)
+{
+	for (const FClimbStrip& Strip : Face)
+	{
+		if (!Strip.Bounds.Intersect(Search)) continue;
+		for (int32 Bed = 0; Bed < Beds + int32(bIncludeRim); ++Bed)
+		{
+			if (!Strip.Beds[Bed].Intersect(Search)) continue;
+			const int32 Row = Bed == Beds ? Rows + 1 : Bed * RowsPerBed;
+			Visit(Row * Stride + Strip.Column, Bed == Beds ? 3 : RowsPerBed);
+		}
+	}
+}
 
 // Intersect the actual rock triangles with the flexion plane of each digit.
 // The resulting segment is a continuous interval of possible pad centres.
@@ -591,6 +607,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material)
 {
 	Crag::FSurface Cliff;
 	Crag::Wall(Cliff);
+	Crag::IndexFace(Cliff.Section, Face);
 	Crag::GroundCover(Cliff);
 	Cliff.Upload(Rock, Material);
 
@@ -613,6 +630,32 @@ FVector AClimbingCrag::CrackPoint(float Z) const
 	return GetActorTransform().TransformPosition({0.f, Crag::Seam(Z), Z});
 }
 
+// Interpolate the actual lip, including the lower, irregular shoulders.
+FVector AClimbingCrag::RimAt(double Y) const
+{
+	using namespace Crag;
+	const auto& V = Rock->GetProcMeshSection(0)->ProcVertexBuffer;
+	int32 Lo = Rows * Stride, Hi = Lo + Stride - 1;
+	while (Hi - Lo > 1)
+	{
+		const int32 Mid = (Lo + Hi) / 2;
+		if (V[Mid].Position.Y < Y) Lo = Mid;
+		else Hi = Mid;
+	}
+	const FVector& A = V[Lo].Position;
+	const FVector& B = V[Hi].Position;
+	return FMath::Lerp(A, B, FMath::Clamp((Y - A.Y) / (B.Y - A.Y), 0., 1.));
+}
+
+double AClimbingCrag::FaceDepth(const FVector& Position) const
+{
+	FClimbContact Surface;
+	if (FindSloper(Position, Surface, true)) return Surface.Point.X;
+	// Keep the eyes in front of the crack even when the ray goes inside.
+	if (FMath::Abs(Position.Y) < 14.) return 0.;
+	return RimAt(Position.Y).X;
+}
+
 EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const
 {
 	using namespace Crag;
@@ -621,47 +664,33 @@ EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClim
 	const FTransform Local = Palm.GetRelativeTransform(Frame);
 	const FVector P = Local.GetLocation();
 	const FProcMeshSection* Surface = Rock->GetProcMeshSection(0);
-	if (!Surface || P.Z < 8. || P.Z > Height + 12. || FMath::Abs(P.Y) > 110. || P.X < -23. || P.X > 14.)
-		return EClimbGrip::Free;
+	if (!Surface || P.Z < 8.) return EClimbGrip::Free;
 
-	// Only inspect the local span of the mesh. The summit starts at the same
-	// contour as the final bed and can be sampled with the same finger test.
 	FFaceProbe Probe(Local, bLeft);
 	const auto& V = Surface->ProcVertexBuffer;
 	const bool bLateral = Probe.Bearing.Y != 0.;
-	for (int32 Side : {-1, 1})
+	const FBox Reach = FBox::BuildAABB(P, FVector(14.));
+	VisitFace(Face, Reach, true, [&](int32 Start, int32 Count)
 	{
-		const float Y = float(P.Y) * Side;
-		if (Y < -14.f) continue;
-		const int32 First = Y < StartY + 14.f ? MouthColumn : FirstColumn + FMath::FloorToInt((Y - 14.f - StartY) / Pitch);
-		const int32 Last = FirstColumn + FMath::Max(0, FMath::CeilToInt((Y + 14.f - StartY) / Pitch));
-		const FProfile Column{*Surface, Side * FMath::Max(StartY, Y)};
-		const int32 Bed = Column.BedBelow(float(P.Z));
-		const int32 Begin = FMath::Max(0, Bed - 1) * RowsPerBed;
-		const int32 End = FMath::Min(Rows + 3, (Bed + 2) * RowsPerBed + 3);
-		for (int32 Row = Begin; Row < End; ++Row)
+		for (int32 Step = 0; Step < Count; ++Step)
 		{
-			const int32 Step = Row % RowsPerBed;
-			if (Probe.Bearing.Z < 0. && Step == RowsPerBed - 2 &&
-				BedAt(float(P.Y), Row / RowsPerBed + 1).Roof < 1.f) continue;
 			if (!bLateral && (Probe.Bearing.Z > 0. ? Step > 2 : Step != RowsPerBed - 2)) continue;
-			for (int32 Strip = First; Strip < Last; ++Strip)
-			{
-				const int32 Index = Row * Stride + HalfColumns + (Side > 0 ? Strip : -Strip - 1);
-				const FVector& A = V[Index].Position;
-				const FVector& B = V[Index + 1].Position;
-				const FVector& C = V[Index + Stride].Position;
-				const FVector& D = V[Index + Stride + 1].Position;
-				if (FMath::Abs(A.Z - P.Z) > 14. && FMath::Abs(D.Z - P.Z) > 14.) continue;
-				const int32 LipIndex = bLateral ? Index + (A.X + C.X > B.X + D.X ? 1 : 0)
-					: Probe.Bearing.Z > 0. ? Index - Step * Stride : Index + Stride;
-				const FVector& Lip0 = V[LipIndex].Position;
-				const FVector& Lip1 = V[LipIndex + (bLateral ? Stride : 1)].Position;
-				Probe.Sample(A, B, D, Lip0, Lip1);
-				Probe.Sample(A, D, C, Lip0, Lip1);
-			}
+			const int32 Index = Start + Step * Stride;
+			const FVector& A = V[Index].Position;
+			const FVector& B = V[Index + 1].Position;
+			const FVector& C = V[Index + Stride].Position;
+			const FVector& D = V[Index + Stride + 1].Position;
+			// An undercut slopes down from the recess to the nose. A steep
+			// section of slab below an ordinary shelf has no underside.
+			if (Probe.Bearing.Z < 0. && C.Z >= A.Z && D.Z >= B.Z) continue;
+			const int32 LipIndex = bLateral ? Index + (A.X + C.X > B.X + D.X ? 1 : 0)
+				: Probe.Bearing.Z > 0. ? Start : Index + Stride;
+			const FVector& Lip0 = V[LipIndex].Position;
+			const FVector& Lip1 = V[LipIndex + (bLateral ? Stride : 1)].Position;
+			Probe.Sample(A, B, D, Lip0, Lip1);
+			Probe.Sample(A, D, C, Lip0, Lip1);
 		}
-	}
+	});
 	const EClimbGrip Grip = Probe.Finish(Frame, bLeft, Out);
 	if (Grip != EClimbGrip::Free) return Grip;
 
@@ -715,7 +744,7 @@ EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbConta
 {
 	EClimbGrip Best = FindFaceGrip(Palm, bLeft, Out);
 	const FTransform Raw = Palm;
-	if (Raw.GetLocation().X < -17. || (Best != EClimbGrip::Sloper && Out.Quality > .91f)) return Best;
+	if (Best != EClimbGrip::Sloper && Out.Quality > .91f) return Best;
 	const bool bOnEdge = Best != EClimbGrip::Free && Best != EClimbGrip::Sloper;
 	const FVector Wrist = Raw.GetLocation() - Raw.GetUnitAxis(EAxis::X) * FClimbingHand::WristToPalmCm;
 	const FVector Bearing = Crag::FFaceProbe(Raw, bLeft).Bearing;
@@ -749,20 +778,8 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 {
 	using namespace Crag;
 	const FVector Local = GetActorTransform().InverseTransformPosition(Palm);
-	const float Y = float(Local.Y), Z = float(Local.Z);
 	const FProcMeshSection* Surface = Rock->GetProcMeshSection(0);
-	if (!Surface || Z < 8.f || Z >= Height || FMath::Abs(Y) > 110.f) return false;
-
-	// Trace along +X through the visible face only. The first five strips beside
-	// the seam follow its bends, while the rest are uniformly spaced in Y.
-	const int32 Side = Y < Seam(Z) ? -1 : 1;
-	const int32 Column = FirstColumn + FMath::FloorToInt((FMath::Abs(Y) - StartY) / Pitch);
-	const int32 First = Column < FirstColumn ? MouthColumn : Column;
-	const int32 Last = Column < FirstColumn ? FirstColumn : Column + 1;
-	const FProfile Profile{*Surface, Side * FMath::Max(StartY, FMath::Abs(Y))};
-	const int32 Bed = Profile.BedBelow(Z);
-	const int32 FirstRow = FMath::Max(0, Bed - 1) * RowsPerBed;
-	const int32 LastRow = FMath::Min(Beds, Bed + 2) * RowsPerBed;
+	if (!Surface || Local.Z < 8.) return false;
 
 	double Front = UE_DOUBLE_BIG_NUMBER;
 	FVector Normal = FVector::ZeroVector;
@@ -781,15 +798,16 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 		Normal = ((WA * A.Normal + WB * B.Normal + WC * C.Normal) / Area).GetSafeNormal();
 	};
 	const auto& V = Surface->ProcVertexBuffer;
-	for (int32 Row = FirstRow; Row < LastRow; ++Row)
+	const FBox Ray = FBox::BuildAABB(Local, FVector(UE_BIG_NUMBER, 0., 0.));
+	VisitFace(Face, Ray, false, [&](int32 Start, int32 Count)
 	{
-		for (int32 Strip = First; Strip < Last; ++Strip)
+		for (int32 Step = 0; Step < Count; ++Step)
 		{
-			const int32 A = Row * Stride + HalfColumns + (Side > 0 ? Strip : -Strip - 1);
+			const int32 A = Start + Step * Stride;
 			Intersect(V[A], V[A + 1], V[A + Stride + 1]);
 			Intersect(V[A], V[A + Stride + 1], V[A + Stride]);
 		}
-	}
+	});
 	if (Normal.X >= 0. || (!bTrace && (Front - Local.X > 8. || Local.X - Front > 5.))) return false;
 	Out = {};
 	Out.Point = GetActorTransform().TransformPosition({Front, Local.Y, Local.Z});
@@ -853,7 +871,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 	FClimbContact Hit;
 	// Probe triangle interiors in the irregular strips beside the seam and the
 	// regular grid. Sample mid-bed to avoid the overhanging folds at a lip.
-	for (int32 Strip : {-32, -9, 8, 31})
+	for (int32 Strip : {-73, -64, -32, -9, 8, 31, 63, 72})
 	{
 		const int32 A = (20 * RowsPerBed + 7) * Stride + HalfColumns + Strip;
 		const FVector Point = Frame.TransformPosition(
@@ -869,7 +887,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Cannot reach back through the rock"), Cliff->FindSloper(Point + 14. * IntoWall, Hit));
 	}
 	TestFalse(TEXT("No palm support in an open crack"), Cliff->FindSloper(Cliff->CrackPoint(260.f), Hit));
-	TestFalse(TEXT("Cannot palm beyond the route"), Cliff->FindSloper(Frame.TransformPosition({0., 120., 150.}), Hit));
+	TestFalse(TEXT("No rock beyond the cliff"), Cliff->FindSloper(Frame.TransformPosition({0., 800., 150.}), Hit, true));
 
 	// Slide over the same shelf, moving the wrist only in depth. Check that
 	// each marked digit can actually reach the contact in its flexion plane.
@@ -922,8 +940,11 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 	for (int32 Layer = 3; Layer < Beds; Layer += 4)
 	{
 		const double Y = (Layer % 8 == 3 ? -1. : 1.) * (37. + 11. * FMath::Sin(Bedding[Layer] * .04));
-		const FProfile Column{*Surface, float(Y)};
-		const FVector Nose = Column.At(Layer * RowsPerBed - 1);
+		const double Across = (FMath::Abs(Y) - StartY) / Pitch;
+		const int32 Index = FMath::FloorToInt(Across);
+		const int32 Side = Y >= 0. ? 1 : -1;
+		const int32 A = (Layer * RowsPerBed - 1) * Stride + HalfColumns + Side * (FirstColumn + Index);
+		const FVector Nose = FMath::Lerp(V[A].Position, V[A + Side].Position, Across - Index);
 		bool bCaught = false;
 		for (int32 HeightOffset = 0; HeightOffset <= 10; ++HeightOffset)
 		{

@@ -32,7 +32,15 @@ struct FClimbContact
 	float SloperQuality(const FQuat& Orientation) const;
 };
 
-/** One fixed route in centimetres. The climber faces +X and the base is at the origin. */
+// Bounds of one vertical strip of quads, subdivided at the bedding planes.
+struct FClimbStrip
+{
+	int32 Column;
+	FBox Bounds{ForceInit};
+	TArray<FBox> Beds;
+};
+
+/** The climber faces +X and the base is at the origin. Distances are in cm. */
 UCLASS()
 class TRADDADVR_API AClimbingCrag : public AActor
 {
@@ -45,6 +53,8 @@ public:
 	EClimbGrip FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	EClimbGrip SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	bool FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace = false) const;
+	FVector RimAt(double Y) const;
+	double FaceDepth(const FVector& Position) const;
 	FVector CrackPoint(float Z) const;
 
 	/** Local Y coordinates of the two faces, including the worn bevel at the mouth. */
@@ -52,6 +62,7 @@ public:
 
 private:
 	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
+	TArray<FClimbStrip> Face;
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Rock;

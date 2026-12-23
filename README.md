@@ -1,11 +1,11 @@
 # Trad Dad VR
 
-Climb a ten-metre wall by following a crack or finding edges in the rock. The game starts at the base facing the cliff. The hands, cliff and valley are generated when play starts, so the level looks empty in the editor until you press Play.
+The game starts at the foot of a ten-metre cliff. Climb straight up or traverse either way across the face. The hands, cliff and valley are generated when play starts, so the level looks empty in the editor until you press Play.
 
 ## Climb
 
 - Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse and the sound of your hand hitting stone confirm the catch. Better placements ring higher and longer. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
-- While gripping, extend your arm to push away from the wall or bend it to pull closer. With both hands planted, move them together. Your view stops 21 cm from the wall.
+- While gripping, extend your arm to push away from the wall or bend it to pull closer. To traverse, reach sideways, catch a hold and pull it toward your chest. With both hands planted, move them together. Your view stops 21 cm from the wall.
 - Slide your hand along the rock before squeezing. At least two finger pads must curl over the edge. The hand can flex slightly around your wrist to help them catch. A light tick signals a resting grip or fingers entering a thin crack. Wait for the stronger pulse before pulling.
 - For an undercling, look for a hollow with an overhanging lip that slopes back into the wall above it. Reach under it with your palm up. Ordinary shelves only take grips from above. For a sidepull or gaston, turn your hand sideways around a vertical flake. Try the flake on the right around 2.2 m.
 - Plant your palm on a broad, upward-sloping patch and squeeze. Pressure straight into the rock gives the most friction. A flat wall or the side of your hand against a crack gives no support. If your wrist flattens to about 20° from the surface, you slip off. Release and squeeze again to replant.
@@ -16,7 +16,7 @@ Climb a ten-metre wall by following a crack or finding edges in the rock. The ga
 - A jam holds only when the hand presses against both faces inside the crack. A well-seated hand jam rests the arm like a jug. Fists take more effort, and finger locks tire you like crimps.
 - Thumbs down saves stamina when hanging on a straight arm but limits the opposite palm to about 6 cm above eye level at the wall. A normal edge allows about 10 cm. Thumbs-up hand and fist jams and underclings give full overhead extension and up to 6 cm of extra reach. Catching higher gains you more height when you pull down to your chest. Finger locks keep the same reach in either orientation.
 - Each cuff has five stamina marks. A crimp drains that arm. Sharing the load slows fatigue. Rest on a deep jug or let an arm hang to recover. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
-- If neither hand holds for 0.32 seconds above the ground, the view fades and you return to the base. Pull the rim below chest height while gripping it or a high edge to reach the summit. To restart there, release both hands, then squeeze both for one second.
+- If neither hand holds for 0.32 seconds above the ground, the view fades and you return to the base. Pull the rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. To restart there, release both hands, then squeeze both for one second.
 
 ## Set up the project
 

@@ -750,4 +750,70 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Two grips restart on the summit"), Result == EClimbTransition::ReturnToBase);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbTraverseTest, "TradDadVR.Climbing.Traverse",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbTraverseTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
+	const FVector Head(0., 0., 163.);
+	for (int32 I : {0, 1})
+	{
+		const double Side = I ? 1. : -1.;
+		FClimbMotion Motion;
+		FClimbInput Samples[2] = {};
+		const FClimbAnchor& Hand = Motion.Hands[I];
+		auto Step = [&]() { return Motion.Step(**Wall, Samples, Head, 1.f / 90.f); };
+
+		// Catch an actual shelf with the leading hand, then move the body
+		// across the old route boundary without moving the planted hand.
+		for (double Y = 116.; Y <= 146. && !Hand.IsHolding(); Y += 3.)
+		for (double Z = 110.; Z <= 165. && !Hand.IsHolding(); Z += 1.)
+		{
+			FClimbContact Surface;
+			if (!Wall->FindSloper({0., Side * Y, Z}, Surface, true)) continue;
+			Motion.Place(false);
+			Motion.Origin = {Surface.Point.X - 50., Side * 84., 0.};
+			Samples[I] = {Surface.Point - Motion.Origin - FVector(4., 0., 0.), 1.f, true,
+				FRotator(59., 0., 0.).Quaternion()};
+			Step();
+			if (Hand.Grip != EClimbGrip::Ledge) Motion.Place(false);
+		}
+		if (!TestTrue(TEXT("A real ledge catches beyond the old corridor"), Hand.Grip == EClimbGrip::Ledge)) return false;
+		const FVector Planted = Hand.Contact.Point;
+		for (int32 Pull = 0; Pull < 4; ++Pull)
+		{
+			Samples[I].Palm.Y -= Side * 10.;
+			Step();
+		}
+		TestTrue(TEXT("Full lateral pull leaves the anchor in place"),
+			Motion.Origin.Y == Side * 124. && Hand.IsHolding() && Hand.Contact.Point.Equals(Planted));
+
+		// The outer rim is lower than the central summit on both sides.
+		for (double Y = 340.; Y >= 150.; Y -= 4.)
+		{
+			Motion.Place(false);
+			const FVector Rim = Wall->RimAt(Side * Y);
+			Motion.Origin = Rim - FVector(50., 0., 163.);
+			Samples[I] = {{46., 0., 158.}, 1.f, true, FRotator(70., 0., 0.).Quaternion()};
+			Step();
+			if (Hand.Grip == EClimbGrip::Ledge && Hand.Contact.Point.Z > Rim.Z - 5.) break;
+			Motion.Place(false);
+		}
+		if (!TestTrue(TEXT("The outer rim takes weight"), Hand.Grip == EClimbGrip::Ledge)) return false;
+		const FVector Exit = Wall->RimAt(Hand.Contact.Point.Y);
+		Samples[I].Palm.Z -= 19.;
+		TestTrue(TEXT("Stay on the wall until chest clears the lip"), Step() == EClimbTransition::None);
+		Samples[I].Palm.Z -= 19.;
+		TestTrue(TEXT("Mantle at the local rim"), Step() == EClimbTransition::TopOut);
+		Motion.Place(true);
+		TestTrue(TEXT("Stand above the climb on the same shoulder"),
+			Motion.Origin.Y == Exit.Y && Motion.Origin.Z == Exit.Z && Exit.Z < FClimbMotion::Height);
+	}
+	return true;
+}
 #endif

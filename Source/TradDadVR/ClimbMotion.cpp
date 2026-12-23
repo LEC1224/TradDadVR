@@ -139,12 +139,10 @@ void FClimbAnchor::UpdateStamina(bool bSharingLoad, float Dt)
 
 void FClimbMotion::Place(bool bSummit)
 {
+	const FVector Destination = bSummit ? Summit : Base;
 	*this = FClimbMotion();
 	bOnTop = bSummit;
-	if (bSummit)
-	{
-		Origin = FVector(110., 0., Height);
-	}
+	Origin = Destination;
 }
 
 EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt)
@@ -226,12 +224,11 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	if (Pullers)
 	{
 		Origin += Pull / Pullers;
-		Origin.Y = FMath::Clamp(Origin.Y, -90., 90.);
 		Origin.Z = FMath::Clamp(Origin.Z, 0., Height);
 	}
 	// Arm extension sets the distance to the wall. Only the eyes need
 	// clearance, regardless of where the player stands in the playspace.
-	Origin.X = FMath::Min(Origin.X, -21. - Head.X);
+	Origin.X = FMath::Min(Origin.X, Wall.FaceDepth(Origin + Head) - 21. - Head.X);
 
 	// Compute both reaches before placing new grips. Map the free hand and
 	// the contact probe together. Ease changes of support to avoid a sudden
@@ -254,7 +251,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			const double Beyond = FMath::Max(0., High - (Ceiling - 18.));
 			Offset = Beyond < 36. ? -Beyond * Beyond / 72. : Ceiling - High;
 		}
-		const double NearWall = FMath::SmoothStep(-32., -15., Origin.X + Input[I].Palm.X);
+		const FVector Palm = Origin + Input[I].Palm;
+		const double NearWall = FMath::SmoothStep(-32., -15., Palm.X - Wall.FaceDepth(Palm));
 		Hands[I].ReachOffset = FMath::FInterpConstantTo(Hands[I].ReachOffset, NearWall * Offset, Dt, 180.);
 	}
 	for (int32 I = 0; I < 2; ++I)
@@ -292,7 +290,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			else if (Hand.Preview == EClimbGrip::Free)
 			{
 				FClimbContact Surface;
-				const bool bRock = Palm.X > -20. && Wall.FindSloper(Palm, Surface, true);
+				const bool bRock = Wall.FindSloper(Palm, Surface, true);
 				const bool bMouth = !bRock && Palm.X > -20. && Palm.Z > 0. && Palm.Z < Height && FMath::Abs(Palm.Y) < 14.;
 				if (bMouth)
 				{
@@ -372,8 +370,11 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	// behind a brief fade, rather than animating the user's head through the rock.
 	for (const FClimbAnchor& Hand : Hands)
 	{
-		if (Hand.IsHolding() && Hand.Contact.Point.Z >= Height - 38. && Origin.Z + Head.Z >= Height + 31.)
+		if (!Hand.IsHolding()) continue;
+		const FVector Rim = Wall.RimAt(Hand.Contact.Point.Y);
+		if (Hand.Contact.Point.Z >= Rim.Z - 38. && Origin.Z + Head.Z >= Rim.Z + 31.)
 		{
+			Summit = FVector(Rim.X + 110., Rim.Y, Rim.Z);
 			return EClimbTransition::TopOut;
 		}
 	}
