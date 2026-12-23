@@ -41,7 +41,8 @@ struct FClimbAnchor
 
 	bool IsHolding() const { return Grip != EClimbGrip::Free; }
 	bool IsHandOrFistJam() const { return IsFist(Grip) || Grip == EClimbGrip::HandJam; }
-	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft);
+	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft,
+		EClimbLevel Level = EClimbLevel::Hallinden);
 	void UpdateStamina(bool bSharingLoad, float Dt);
 };
 

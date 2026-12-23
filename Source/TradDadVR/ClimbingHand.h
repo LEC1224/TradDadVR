@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ClimbCrack.h"
 
 class AActor;
 class UMaterialInterface;
@@ -49,12 +50,14 @@ public:
 	static double PadRadius(int32 I);
 	static double PadReach(int32 I);
 	static FClimbDigit CurlToPad(int32 I, const FVector& Goal, const FVector& Direction);
-	static EClimbGrip MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out);
+	static EClimbGrip MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out,
+		EClimbLevel Level = EClimbLevel::Hallinden);
 	static float JamQuality(EClimbGrip Grip, const FClimbContact& Hit);
-	static bool HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit);
+	static bool HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit,
+		EClimbLevel Level);
 	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft);
 	void Update(const FTransform& PalmWorld, const FClimbContact& Contact, EClimbGrip Grip,
-		float DeltaSeconds, float Stamina = 1.f);
+		float DeltaSeconds, float Stamina = 1.f, EClimbLevel Level = EClimbLevel::Hallinden);
 	void SetVisible(bool bVisible);
 
 private:
@@ -62,6 +65,7 @@ private:
 	FTransform LastPose = FTransform::Identity;
 	FClimbDigit Digits[5];
 	EClimbGrip ActiveGrip = EClimbGrip::Free;
+	EClimbLevel ActiveLevel = EClimbLevel::Hallinden;
 	float BlendTime = 0.f;
 	int32 ChargeBars = 5;
 	bool bLeft = false;

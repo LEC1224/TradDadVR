@@ -1,6 +1,6 @@
 #include "ClimbCrack.h"
 
-TConstArrayView<FClimbCrack> FClimbCrack::All()
+TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 {
 	// Survey stations in cm give height, lateral offset and aperture just
 	// behind the mouth. Closely spaced changes put necks between wider pods.
@@ -60,24 +60,85 @@ TConstArrayView<FClimbCrack> FClimbCrack::All()
 		{-66.f,  352.f, 983.f, EProfile::Branch, Shield, 301, 722},
 		{-38.f,  524.f, 1034.f, EProfile::Flare, East}
 	};
-	return Cracks;
+
+	// Birch Slab. An open hand crack arcs right past the low steps.
+	// The narrower left line and a flake above it offer a shorter exit.
+	static constexpr FStation Birch[] = {
+		{0, -21, 3}, {91, -6, 4.4f}, {152, 0, 4.8f}, {204, 2, 4.1f},
+		{271, 17, 5.2f}, {324, 21, 4.3f}, {389, 40, 4.7f}, {442, 52, 4.1f},
+		{493, 52, 5.2f}, {556, 39, 4.3f}, {632, 41, 5}, {700, 46, 4.5f}
+	};
+	static constexpr FStation Ramp[] = {
+		{0, 26, 6}, {112, 9, 4.4f}, {211, -8, 3.8f}, {257, -6, 2},
+		{333, 19, 3.6f}, {391, 24, 4.8f}, {445, 14, 2}, {519, 38, 4}, {663, 42, 4.5f}
+	};
+	static constexpr FStation Spur[] = {
+		{262, -34, 1}, {313, -22, 3.8f}, {377, -16, 5}, {417, 3, 2},
+		{428, 7, 4.1f}, {505, 13, 4}, {578, 31, 1}
+	};
+	static const FClimbCrack Slab[] = {
+		{ 52, -640, 518, EProfile::Stepped, West},
+		{ 31, -474, 556, EProfile::Branch, LowFlake, 139, 437},
+		{-24, -285, 637, EProfile::Slab, Ramp},
+		{-11, -142, 663, EProfile::Branch, Spur, 262, 578},
+		{  0,    0, 700, EProfile::Slab, Birch},
+		{ 49,  228, 676, EProfile::Stepped, West},
+		{ 61,  411, 642, EProfile::Branch, Spur, 262, 578},
+		{-15,  570, 595, EProfile::Flare, East}
+	};
+
+	// Raven's Edge. Follow a shallow overhang left onto the projecting
+	// rib, then work back right through two bands of fist-sized openings.
+	static constexpr FStation Raven[] = {
+		{0, 20, 7}, {94, 3, 5}, {191, 0, 4.3f}, {248, -10, 4.9f},
+		{298, -24, 7.7f}, {411, -29, 8.4f}, {464, -41, 4.6f}, {523, -57, 4.2f},
+		{606, -61, 5.1f}, {669, -45, 4.5f}, {722, -43, 7.8f}, {813, -18, 8.6f},
+		{901, -9, 7.6f}, {954, -12, 4.4f}, {1027, -32, 4.8f}, {1109, -33, 4.2f},
+		{1170, -17, 5.1f}, {1246, -6, 4.4f}, {1300, -6, 5}
+	};
+	static constexpr FStation Crest[] = {
+		{0, -17, 2}, {195, 4, 4.2f}, {256, 21, 4.8f}, {318, 7, 2},
+		{425, -34, 5}, {575, -35, 7}, {684, -9, 3}, {780, 16, 4.5f},
+		{890, 4, 1.8f}, {975, -30, 4.8f}, {1032, -37, 4}, {1195, -12, 4.6f}
+	};
+	static constexpr FStation Feather[] = {
+		{708, -48, 1}, {799, -22, 4}, {834, -16, 2}, {870, 1, 4.7f},
+		{936, -5, 4.2f}, {991, 21, 1.8f}, {1128, 43, 2}
+	};
+	static const FClimbCrack Edge[] = {
+		{-84, -668,  954, EProfile::Flare, East},
+		{-23, -450, 1060, EProfile::Branch, Shield, 301, 722},
+		{ 37, -318, 1138, EProfile::Splitter, Crest},
+		{ 55, -184, 1214, EProfile::Branch, Feather, 708, 1128},
+		{  0,    0, 1300, EProfile::Arete, Raven},
+		{ 82,  154, 1195, EProfile::Stepped, Crest},
+		{ 34,  324, 1031, EProfile::Branch, LowFlake, 139, 437},
+		{-36,  502,  891, EProfile::Fingers, Thin}
+	};
+	switch (Level)
+	{
+	case EClimbLevel::BirchSlab: return Slab;
+	case EClimbLevel::RavensEdge: return Edge;
+	default: return Cracks;
+	}
 }
 
-const FClimbCrack& FClimbCrack::Nearest(double WorldY)
+const FClimbCrack& FClimbCrack::Nearest(double WorldY, EClimbLevel Level)
 {
-	const FClimbCrack* Best = &All()[0];
-	for (const FClimbCrack& Crack : All())
+	const auto Cracks = All(Level);
+	const FClimbCrack* Best = &Cracks[0];
+	for (const FClimbCrack& Crack : Cracks)
 	{
 		if (FMath::Abs(WorldY - Crack.Y) < FMath::Abs(WorldY - Best->Y)) Best = &Crack;
 	}
 	return *Best;
 }
 
-const FClimbCrack& FClimbCrack::NearestAt(const FVector& P)
+const FClimbCrack& FClimbCrack::NearestAt(const FVector& P, EClimbLevel Level)
 {
 	const FClimbCrack* Best = nullptr;
 	double Closest = UE_DOUBLE_BIG_NUMBER;
-	for (const FClimbCrack& Crack : All())
+	for (const FClimbCrack& Crack : All(Level))
 	{
 		if (!Crack.IsOpen(P.Z)) continue;
 		const double Distance = FMath::Abs(P.Y - Crack.Point(P.Z).Y);
@@ -114,6 +175,8 @@ double FClimbCrack::MouthX(double Z) const
 	const double H = FMath::Clamp(Z, 0., double(Height));
 	switch (Profile)
 	{
+	case EProfile::Slab: return X + .105 * FMath::Max(0., H - 185.);
+	case EProfile::Arete: return X - 29. * FMath::SmoothStep(175., 535., H) + 52. * FMath::SmoothStep(675., 1140., H);
 	case EProfile::Stepped: return X + .105 * H - 18. * FMath::SmoothStep(348., 459., H);
 	case EProfile::Fingers: return X + .061 * H + 17. * FMath::SmoothStep(710., 922., H);
 	case EProfile::Splitter: return X - .035 * H + 29. * FMath::SmoothStep(425., 682., H);

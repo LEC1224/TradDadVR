@@ -11,6 +11,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 
@@ -67,7 +68,7 @@ bool FClimbFingerEntryTest::RunTest(const FString& Parameters)
 		for (double Across : {-.9, 0., .9})
 		{
 			++Attempts;
-			const FVector2D Edges = AClimbingCrag::CrackSection(1.5f, Z);
+			const FVector2D Edges = FClimbCrack::Nearest(0.).Section(1.5f, Z);
 			const FVector Start(-6., .5 * (Edges.X + Edges.Y) + Across, Z);
 			const FTransform Raw(FRotator(Pitch, Yaw, Roll + Tilt), Start);
 			FTransform Palm = Raw;
@@ -81,7 +82,7 @@ bool FClimbFingerEntryTest::RunTest(const FString& Parameters)
 		}
 		AddInfo(FString::Printf(TEXT("Finger entry left %d down %d: %d / %d"), bLeft, bDown, Entered, Attempts));
 		TestTrue(TEXT("Most angled approaches can feed at least two fingers"), Entered >= Attempts * .95);
-		const FVector2D Gap = AClimbingCrag::CrackSection(1.5f, 115.f);
+		const FVector2D Gap = FClimbCrack::Nearest(0.).Section(1.5f, 115.f);
 		const FVector Centre(-6., .5 * (Gap.X + Gap.Y), 115.);
 		FClimbContact Hit;
 		FTransform Steep(FRotator(53., 5., Roll), Centre);
@@ -767,7 +768,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		Samples[I] = {{45., 32., Reach}, 0.f, true, Overhand};
 		for (int32 Frame = 0; Frame < 20; ++Frame) Step();
 		const float Z = float(Motion.Origin.Z + Reach + Motion.Hands[I].ReachOffset);
-		const FVector2D Edges = Wall->CrackSection(1.5f, Z);
+		const FVector2D Edges = FClimbCrack::Nearest(0., Wall->GetClimbLevel()).Section(1.5f, Z);
 		const double Gap = Edges.Y - Edges.X;
 		const bool bThin = Gap < FClimbContact::HandWidthCm;
 		const bool bWide = Gap >= FClimbContact::FistWidthCm;
@@ -821,6 +822,82 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	Samples[0].Squeeze = Samples[1].Squeeze = 1.f;
 	for (int32 Frame = 0; Frame < 92; ++Frame) Result = Step();
 	TestTrue(TEXT("Two grips restart on the summit"), Result == EClimbTransition::ReturnToBase);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbLevelTest, "TradDadVR.Climbing.Levels",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbLevelTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(EClimbLevel::Hallinden); };
+
+	const FVector Head(0., 0., 163.);
+	for (const EClimbLevel Level : {EClimbLevel::BirchSlab, EClimbLevel::RavensEdge})
+	{
+		Wall->SetClimbLevel(Level);
+		const FClimbCrack& Crack = FClimbCrack::Nearest(0., Level);
+		const double Height = Level == EClimbLevel::BirchSlab ? 700. : 1300.;
+		if (!TestTrue(TEXT("The selected wall and its seam reach the same summit"),
+			Wall->GetClimbLevel() == Level && Crack.Height == Height &&
+			FMath::IsNearlyEqual(Wall->RimAt(Crack.Point(Height).Y).Z, Height, .01))) return false;
+
+		// Follow the leaning crack with alternating pulls until the rim is at eye level.
+		FClimbMotion Motion;
+		FClimbInput Samples[2] = {};
+		const int32 Moves = FMath::CeilToInt((Height - Head.Z) / 40.);
+		EClimbTransition Result = EClimbTransition::None;
+		for (int32 Move = 0; Move <= Moves; ++Move)
+		{
+			const int32 I = Move % 2;
+			const double Side = I ? 1. : -1.;
+			const bool bRim = Move == Moves;
+			FClimbInput& Reach = Samples[I];
+			const FClimbAnchor& Hand = Motion.Hands[I];
+			// Try nearby jams, then reach over the lip beside the crack on the last move.
+			for (int32 Offset = 0; Offset <= 22; ++Offset)
+			{
+				const double Z = Motion.Origin.Z + 160. - Offset;
+				const FVector Mouth = Crack.Point(Z);
+				const FVector2D Edges = Crack.Section(Mouth.X + 1.5, Z);
+				const bool bFist = Edges.Y - Edges.X >= FClimbContact::FistWidthCm;
+				const FVector Target = bRim
+					? Wall->RimAt(Crack.Point(Height).Y + Side * (14. + Offset)) - FVector(4., 0., 5.)
+					: Mouth + FVector(5., 0., 0.);
+				const FVector Local = Target - Motion.Origin;
+				if (Local.X < 22. || Local.X > 68. || Local.Size2D() > 73.) continue;
+				const FRotator Pose = bRim || bFist ? FRotator(70., 0., 0.) : FRotator(19., 0., Side * 90.);
+				Reach = {Local, 1.f, true, Pose.Quaternion()};
+				FClimbMotion Trial = Motion;
+				Trial.Step(**Wall, Samples, Head, 1.f / 90.f);
+				if (bRim ? Trial.Hands[I].Grip != EClimbGrip::Ledge : !Trial.Hands[I].IsHandOrFistJam()) continue;
+				Motion = Trial;
+				break;
+			}
+			if (!TestTrue(FString::Printf(TEXT("Reachable handoff at floor %.1f on %.0f cm wall"),
+				Motion.Origin.Z, Height), Hand.IsHolding())) return false;
+			Samples[1 - I].Squeeze = 0.f;
+			const double Rise = bRim ? 40. : (Height - Head.Z) / Moves;
+			const FVector Pull = (Reach.Palm - FVector(55., 0., Reach.Palm.Z - Rise)) / 40.;
+			for (int32 Frame = 0; Frame < 40 && Result == EClimbTransition::None; ++Frame)
+			{
+				Reach.Palm -= Pull;
+				Result = Motion.Step(**Wall, Samples, Head, 1.f / 90.f);
+			}
+			if (!TestTrue(TEXT("The new hand supports the full pull"), Hand.IsHolding())) return false;
+		}
+		if (!TestTrue(TEXT("Mantle completes the ascent"), Result == EClimbTransition::TopOut)) return false;
+		Motion.Place(true);
+		TestTrue(TEXT("Standing at the selected summit"), FMath::IsNearlyEqual(Motion.Origin.Z, Height, .01));
+		Motion.Place(false);
+		TestTrue(TEXT("Respawn at the same wall with free hands"), Wall->GetClimbLevel() == Level &&
+			Motion.Origin.Equals(FClimbMotion::Base) && !Motion.bOnTop &&
+			!Motion.Hands[0].IsHolding() && !Motion.Hands[1].IsHolding());
+	}
 	return true;
 }
 

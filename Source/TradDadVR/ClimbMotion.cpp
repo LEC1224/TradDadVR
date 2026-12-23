@@ -42,7 +42,7 @@ FClimbInput FClimbInput::FromController(const FTransform& Grip, const FTransform
 	return {Palm, Squeeze, true, Rotation, Grip.GetLocation() - Palm};
 }
 
-bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft)
+bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft, EClimbLevel Level)
 {
 	// Extract signed twist about the finger axis from the raw controller
 	// delta. Swinging the elbow or flexing the virtual wrist adds no roll.
@@ -52,7 +52,7 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	const FQuat EntryRotation = FingerEntry.GetRotation();
 	const FVector Entry = FingerEntry.GetLocation();
 	// Follow the original slot as the wrist turns past nearby branches.
-	const FClimbCrack& Crack = FClimbCrack::NearestAt(Entry);
+	const FClimbCrack& Crack = FClimbCrack::NearestAt(Entry, Level);
 	if (!Crack.IsOpen(Entry.Z)) return false;
 	const FVector Travel = Palm + Sample.GripOffset - EntryGrip;
 	const double PalmDepth = Crack.Inset(Palm);
@@ -234,10 +234,11 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		Hand.MissingTime = 0.f;
 	}
 	bRebaseGrips = false;
+	const EClimbLevel Level = Wall.GetClimbLevel();
 	if (Pullers)
 	{
 		Origin += Pull / Pullers;
-		Origin.Z = FMath::Clamp(Origin.Z, 0., Height);
+		Origin.Z = FMath::Clamp(Origin.Z, 0., double(FClimbCrack::Nearest(0., Level).Height));
 	}
 	// Arm extension sets the distance to the wall. Only the eyes need
 	// clearance, regardless of where the player stands in the playspace.
@@ -282,8 +283,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		Hand.PalmWorld = FTransform(Sample.Rotation, Palm);
 		// Moving to a different slot starts a fresh insertion and twist.
 		const bool bSameEntry = Previous == EClimbGrip::FingerJam &&
-			&FClimbCrack::NearestAt(Hand.FingerEntry.GetLocation()) == &FClimbCrack::NearestAt(Palm);
-		const bool bTurning = bSameEntry && Hand.UpdateFingerLock(Sample, Palm, I == 0);
+			&FClimbCrack::NearestAt(Hand.FingerEntry.GetLocation(), Level) == &FClimbCrack::NearestAt(Palm, Level);
+		const bool bTurning = bSameEntry && Hand.UpdateFingerLock(Sample, Palm, I == 0, Level);
 		if (bTurning)
 		{
 			Hand.Preview = EClimbGrip::FingerJam;
@@ -291,7 +292,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		else
 		{
 			Hand.Contact = {};
-			Hand.Preview = FClimbingHand::MeasureJam(Hand.PalmWorld, I == 0, Previous, Hand.Contact);
+			Hand.Preview = FClimbingHand::MeasureJam(Hand.PalmWorld, I == 0, Previous, Hand.Contact, Level);
 			if (Hand.Preview == EClimbGrip::FingerJam)
 			{
 				// Accumulate small per-frame turns against the initial roll.
@@ -307,7 +308,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			{
 				FClimbContact Surface;
 				const bool bRock = Wall.FindSloper(Palm, Surface, true);
-				const FClimbCrack& Crack = FClimbCrack::NearestAt(Palm);
+				const FClimbCrack& Crack = FClimbCrack::NearestAt(Palm, Level);
 				const bool bMouth = !bRock && Palm.Z > 0. && Palm.Z < Crack.Height &&
 					Crack.IsOpen(Palm.Z) && Crack.Inset(Palm) > -20. && FMath::Abs(Palm.Y - Crack.Point(Palm.Z).Y) < 14.;
 				if (bMouth)
@@ -350,7 +351,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		const bool bFinger = Hand.Preview == EClimbGrip::FingerJam;
 		if (bFinger && Hand.Contact.FingerLock < .95f) continue;
 		if (IsJam(Hand.Preview) && Hand.Contact.Quality > 0.f &&
-			!FClimbingHand::HasOpposition(Hand.PalmWorld, I == 0, Hand.Preview, Hand.Contact))
+			!FClimbingHand::HasOpposition(Hand.PalmWorld, I == 0, Hand.Preview, Hand.Contact, Level))
 			Hand.Contact.Quality = 0.f;
 		if (Hand.Preview == EClimbGrip::Free || !Hand.bSqueezing || Hand.bNeedsRelease ||
 			Hand.Stamina < .18f || Hand.Contact.Quality <= 0.f) continue;

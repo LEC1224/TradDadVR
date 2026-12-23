@@ -102,10 +102,11 @@ float FClimbingHand::JamQuality(EClimbGrip Grip, const FClimbContact& Hit)
 	return (.3f + .7f * Buried) * (bStack ? .43f * Fit(Hit.Width, 9.f, 1.4f) : .59f * Fit(Hit.Width, 8.f, 2.45f));
 }
 
-EClimbGrip FClimbingHand::MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out)
+EClimbGrip FClimbingHand::MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out,
+	EClimbLevel Level)
 {
 	FVector P = Palm.GetLocation();
-	const FClimbCrack& Crack = FClimbCrack::NearestAt(P);
+	const FClimbCrack& Crack = FClimbCrack::NearestAt(P, Level);
 	if (P.Z < 8. || P.Z >= Crack.Height - 2. || !Crack.IsOpen(P.Z)) return EClimbGrip::Free;
 	const double MouthX = Crack.MouthX(P.Z);
 	if (P.X < MouthX - 13. || P.X > MouthX + FClimbCrack::Depth) return EClimbGrip::Free;

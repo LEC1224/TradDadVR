@@ -35,8 +35,8 @@ struct FHandPlacement
 	const FTransform& Frame;
 	const FClimbCrack& Crack;
 
-	FHandPlacement(const FTransform& Palm)
-		: Frame(Palm), Crack(FClimbCrack::NearestAt(Palm.GetLocation())) {}
+	FHandPlacement(const FTransform& Palm, EClimbLevel Level = EClimbLevel::Hallinden)
+		: Frame(Palm), Crack(FClimbCrack::NearestAt(Palm.GetLocation(), Level)) {}
 };
 
 struct FHandSurface
@@ -561,7 +561,8 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 }
 }
 
-bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit)
+bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit,
+	EClimbLevel Level)
 {
 	using namespace ClimbingHands;
 	if (Hit.FingerCount < 2 || !IsJam(Grip)) return false;
@@ -569,7 +570,7 @@ bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip
 	if (bFinger && Hit.FingerLock < .95f) return false;
 	const FVector Back = Palm.GetUnitAxis(EAxis::Z);
 	if (Grip == EClimbGrip::HandJam && FMath::Abs(Back.Y) < .65) return false;
-	const FHandPlacement Placement(Palm);
+	const FHandPlacement Placement(Palm, Level);
 	const FClimbCrack& Crack = Placement.Crack;
 	const double Z = Palm.GetLocation().Z;
 	if (Z < 0. || Z >= Crack.Height || !Crack.IsOpen(Z)) return false;
@@ -683,7 +684,7 @@ void FClimbingHand::SetVisible(bool bVisible)
 }
 
 void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Contact,
-	EClimbGrip Grip, float DeltaSeconds, float Stamina)
+	EClimbGrip Grip, float DeltaSeconds, float Stamina, EClimbLevel Level)
 {
 	using namespace ClimbingHands;
 	if (!Mesh.IsValid()) return;
@@ -691,6 +692,7 @@ void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 	const int32 Bars = FMath::CeilToInt(Stamina * 5.f);
 	const bool bChanged = Grip != ActiveGrip || Contact.bLoaded != bLoaded;
 	if (bChanged) BlendTime = Contact.bLoaded ? .045f : .065f;
+	if (Level != ActiveLevel) bPlaced = false;
 	if (!bPlaced) BlendTime = 0.f;
 	const bool bContact = Grip != EClimbGrip::Free || !Contact.Normal.IsNearlyZero();
 	const bool bMoved = bContact != bTouching || (bContact && !LastPose.Equals(PalmWorld, .001));
@@ -699,9 +701,10 @@ void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 		const double Blend = BlendTime > DeltaSeconds ? double(DeltaSeconds / BlendTime) : 1.;
 		BlendTime = FMath::Max(0.f, BlendTime - DeltaSeconds);
 		FHandSurface Surface;
-		Shape(Surface, bLeft, PalmWorld, Contact, Grip, Stamina, Digits, Blend);
+		Shape(Surface, bLeft, FHandPlacement(PalmWorld, Level), Contact, Grip, Stamina, Digits, Blend);
 		Surface.Upload(*Mesh.Get());
 		ActiveGrip = Grip;
+		ActiveLevel = Level;
 		bLoaded = Contact.bLoaded;
 		ChargeBars = Bars;
 		LastPose = PalmWorld;
@@ -726,7 +729,7 @@ bool FClimbHandFitTest::RunTest(const FString& Parameters)
 		// Check the visible pressure points on a seated hand in both directions.
 		for (double Roll : {-90., 90.})
 		{
-			const FVector2D Gap = AClimbingCrag::CrackSection(1.5f, 180.f);
+			const FVector2D Gap = FClimbCrack::Nearest(0.).Section(1.5f, 180.f);
 			FTransform Frame(FRotator(14., 0., Roll), FVector(5., .5 * (Gap.X + Gap.Y), 180.));
 			FClimbContact Hit;
 			if (!TestTrue(TEXT("Hand fits"), FClimbingHand::MeasureJam(Frame, bLeft, EClimbGrip::Free, Hit)
@@ -756,7 +759,7 @@ bool FClimbHandFitTest::RunTest(const FString& Parameters)
 		int32 Placed = 0;
 		for (float Z = 20.f; Z <= 980.f; Z += 1.f)
 		{
-			const FVector2D Edges = AClimbingCrag::CrackSection(1.5f, Z);
+			const FVector2D Edges = FClimbCrack::Nearest(0.).Section(1.5f, Z);
 			const double Width = Edges.Y - Edges.X;
 			const bool bThin = Width < FClimbContact::HandWidthCm;
 			const bool bWide = Width >= FClimbContact::FistWidthCm;
@@ -788,7 +791,7 @@ bool FClimbHandFitTest::RunTest(const FString& Parameters)
 					if (Index < 4 && I == Hand.DigitStart[Index + 1]) ++Index;
 					const FVector V = Frame.TransformPosition(Hand.Positions[I]);
 					if (V.X <= 0.) continue;
-					const FVector2D Slot = AClimbingCrag::CrackSection(float(V.X), float(V.Z));
+					const FVector2D Slot = FClimbCrack::Nearest(0.).Section(float(V.X), float(V.Z));
 					if (V.ContainsNaN() || V.Y < Slot.X || V.Y > Slot.Y || V.X > 26.)
 					{
 						AddError(FString::Printf(TEXT("Skin crossed the face at %.1f cm, digit %d"), Z, Index));

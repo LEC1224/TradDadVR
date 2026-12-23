@@ -1,8 +1,18 @@
 # Trad Dad VR
 
-The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-content/uploads/2022/12/Uppdatering-till-Klattring-i-Bohuslan-V1.pdf#page=28). The central line is ten metres high. Climb straight up or traverse either way across the face. The hands, cliff and valley are generated when play starts, so the level looks empty in the editor until you press Play.
+The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-content/uploads/2022/12/Uppdatering-till-Klattring-i-Bohuslan-V1.pdf#page=28). The hands, cliff and valley are generated when play starts, so the level looks empty in the editor until you press Play.
 
-## Find a line
+## Levels
+
+| Level | Central height | Starting line |
+| --- | ---: | --- |
+| Hallinden | 10 m | Switch between finger locks, hand jams and fists as the crack changes width. |
+| Birch Slab | 7 m | Follow a hand crack to the right on a gently sloping face. Broad steps on alternating sides offer rests. |
+| Raven's Edge | 13 m | Pull left past a mild overhang and back right along the rib. Look for two wide sections that take fists. |
+
+You can also traverse either way across each face and finish on a lower shoulder.
+
+## Find a line at Hallinden
 
 Five main cracks cross the face. From the start, look left for a thin seam that opens into hand-sized pockets before pinching out near the top. Farther left, a stepped crack widens behind its lip. To the right, a hand crack opens above the base. The far-right crack flares out to fist and thumb-stack widths.
 
@@ -84,4 +94,4 @@ $editor = "$env:ProgramFiles\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEdito
 & $editor "$PWD\TradDadVR.uproject" -game -NullRHI -NoHMD -Unattended -NoSound -NoSplash '-ExecCmds=Automation RunTests TradDadVR.Climbing; Quit' '-TestExit=Automation Test Queue Empty'
 ```
 
-The tests check controller alignment, mirrored palm directions, all five crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, a simulated ascent and the summit restart.
+The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, simulated ascents of all three levels and the summit restart.

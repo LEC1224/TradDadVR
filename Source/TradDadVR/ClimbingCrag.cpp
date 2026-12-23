@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #endif
 
 namespace Crag
@@ -49,8 +50,38 @@ struct FColumn
 
 // Plan view and skyline, before the joints lean. The long flat centre meets
 // a recessed corner on the left and a projecting pillar on the right.
-FVector SlabAt(float Y)
+FVector SlabAt(float Y, EClimbLevel Level)
 {
+	if (Level != EClimbLevel::Hallinden)
+	{
+		// Each seam pins the plan and crest at the same station. Extend the
+		// central landing across the lip before dropping into the shoulders.
+		const auto Cracks = FClimbCrack::All(Level);
+		const bool bSlab = Level == EClimbLevel::BirchSlab;
+		FVector Left(385., -ExtentY, 119.);
+		FVector Right(427., ExtentY, 151.);
+		auto SpanTo = [&](const FVector& End)
+		{
+			return FMath::Lerp(Left, End, (Y - Left.Y) / (End.Y - Left.Y));
+		};
+		if (Y < Cracks[0].Y)
+		{
+			const FVector Shoulder = bSlab ? FVector(-94, -911, 482) : FVector(161, -1080, 488);
+			if (Y < Shoulder.Y) return SpanTo(Shoulder);
+			Left = Shoulder;
+		}
+		for (const FClimbCrack& Joint : Cracks)
+		{
+			const float Flat = Joint.Y == 0.f ? 66.f : 0.f;
+			if (Y <= Joint.Y - Flat) return SpanTo({Joint.X, Joint.Y - Flat, Joint.Height});
+			if (Y <= Joint.Y + Flat) return {Joint.X, Y, Joint.Height};
+			Left = {Joint.X, Joint.Y + Flat, Joint.Height};
+		}
+		const FVector Shoulder = bSlab ? FVector(163, 1064, 346) : FVector(-157, 855, 795);
+		if (Y < Shoulder.Y) return SpanTo(Shoulder);
+		Left = Shoulder;
+		return SpanTo(Right);
+	}
 	struct FStation { float Y, X, Top; };
 	constexpr FStation Stations[] = {
 		{-ExtentY, 432, 134}, {-1560, 225, 251}, {-1490, 118, 373}, {-1360, 80, 457},
@@ -77,9 +108,9 @@ FVector SlabAt(float Y)
 	return {};
 }
 
-FColumn ColumnAt(int32 Column)
+FColumn ColumnAt(int32 Column, EClimbLevel Level)
 {
-	const auto Cracks = FClimbCrack::All();
+	const auto Cracks = FClimbCrack::All(Level);
 	check(Cracks.Num() == UE_ARRAY_COUNT(Seams));
 	int32 Left = -HalfColumns;
 	float LeftY = -ExtentY;
@@ -95,8 +126,8 @@ FColumn ColumnAt(int32 Column)
 		if (bEnd || Column < Right)
 		{
 			const float Y = FMath::Lerp(LeftY, RightY, float(Column - Left) / (Right - Left));
-			const FClimbCrack& Crack = FClimbCrack::Nearest(Y);
-			const FVector Slab = SlabAt(Y);
+			const FClimbCrack& Crack = FClimbCrack::Nearest(Y, Level);
+			const FVector Slab = SlabAt(Y, Level);
 			return {&Crack, Y < Crack.Y ? -FirstColumn : FirstColumn, Y, float(Slab.X), float(Slab.Z)};
 		}
 		const int32 Offset = Column - Seams[I];
@@ -105,7 +136,7 @@ FColumn ColumnAt(int32 Column)
 			const int32 Index = FMath::Abs(Offset);
 			const float Near = FMath::Clamp(float(Index - MouthColumn) / (FirstColumn - MouthColumn), 0.f, 1.f);
 			const float Y = Cracks[I].Y + FMath::Sign(Offset) * (Near * Fan + Pitch * FMath::Max(0, Index - FirstColumn));
-			const FVector Slab = SlabAt(Y);
+			const FVector Slab = SlabAt(Y, Level);
 			return {&Cracks[I], Offset, Y, float(Slab.X), float(Slab.Z)};
 		}
 		Left = Seams[I] + Radius;
@@ -125,6 +156,7 @@ float Noise(float A, float B)
 struct FSurface
 {
 	FProcMeshSection Section;
+	FLinearColor Tint = FLinearColor::White;
 
 	void Point(const FVector& Position, FLinearColor Color)
 	{
@@ -132,7 +164,7 @@ struct FSurface
 		V.Position = Position;
 		V.Normal = FVector::ZeroVector;
 		Color.A = 1.f;
-		V.Color = Color.QuantizeRound();
+		V.Color = (Color * Tint).QuantizeRound();
 		Section.SectionLocalBox += Position;
 	}
 
@@ -199,7 +231,7 @@ struct FJoint
 	float Split;
 };
 
-FJoint JointAt(const FColumn& Column, int32 Layer)
+FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level)
 {
 	const float Y = Column.Y;
 	const float Z = Levels[Layer];
@@ -212,16 +244,35 @@ FJoint JointAt(const FColumn& Column, int32 Layer)
 	const float Crown = FMath::Clamp(.27f * (Y - 520.f), -56.f, 49.f);
 	const float Dip = East * Span(Z, 285, 303, 107) + West * Span(Z, 531, 555, 90)
 		+ Crown * Span(Z, 812, 851, 104);
-	const float Weather = Noise(.016f * Y, .041f * Z);
+	const float Weather = Noise(.016f * Y, .041f * Z + 7.f * int32(Level));
 	const float Drift = FMath::Clamp(.053f * Y, -9.f, 9.f) * Noise(.01f * Z, 8.27f);
 	const float H = Z + Dip + Drift + 4.1f * Weather + 1.33f * Noise(Y * .097f, Z + .31f);
 
 	const float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
-	const float Fresh = Noise(.012f * Y + .021f * Z, .113f * Z + 14.4f);
+	const float Fresh = Noise(.012f * Y + .021f * Z, .113f * Z + 14.4f + 3.f * int32(Level));
 	float Shelf = 4.7f * FMath::SmoothStep(.28f, .56f, Fresh + .24f * Weather);
 	float Split = 0.f;
 	float Roof = 0.f;
-	switch (int32(Z))
+	if (Level == EClimbLevel::BirchSlab)
+	{
+		// Broad, offset steps to either side of the hand crack.
+		const float Bank = Layer % 2 ? -1.f : 1.f;
+		Shelf = FMath::Max(Shelf, (6.f + Weather) * Span(Bank * Y, 20, 92, 24));
+		if (Z == 357 || Z == 658) Split = Span(Y, -371, 142, 53);
+		if (Z == 480 || Z == 827) Split = Span(Y, -85, 438, 83);
+		if (Z == 265 || Z == 736) Roof = Span(Y, 145, 268, 35);
+	}
+	else if (Level == EClimbLevel::RavensEdge)
+	{
+		// Most of the rib is bare. Recesses under the two bands of wide
+		// jams and ledges at the reversals provide alternative handoffs.
+		Shelf *= .68f;
+		if (Z == 200 || Z == 516) Roof = Span(Y, -83, 72, 32);
+		if (Z == 357 || Z == 707) Split = Span(Y, -224, 46, 26);
+		if (Z == 456 || Z == 861) Shelf = FMath::Max(Shelf, 6.f * Span(Y, -41, 186, 36));
+		if (Z == 584 || Z == 931) Roof = Span(Y, 119, 314, 42);
+	}
+	else switch (int32(Z))
 	{
 	// Broad, offset plates. Recess the crack behind the lower lip.
 	case 299: Split = Span(Y, -97, 865, 82); break;
@@ -271,14 +322,14 @@ FJoint JointAt(const FColumn& Column, int32 Layer)
 
 // Shear whole panels along with the inclined openings. Attenuate the
 // displacement only between seams, never across the inside of a jam.
-FVector2D Shear(float Y, float Z)
+FVector2D Shear(float Y, float Z, EClimbLevel Level)
 {
 	auto Displacement = [Z](const FClimbCrack& Joint)
 	{
 		const FVector Mouth = Joint.Point(Z);
 		return FVector2D(Mouth.X - Joint.X, Mouth.Y - Joint.Y);
 	};
-	const auto Joints = FClimbCrack::All();
+	const auto Joints = FClimbCrack::All(Level);
 	for (int32 I = 1; I < Joints.Num(); ++I)
 	{
 		const auto& A = Joints[I - 1];
@@ -347,7 +398,7 @@ void FractureRock(float Y, float Z, float Weather, float& Relief, float& Shade)
 
 // Cross-section of a ledge. Sample the lip finely where fingers can curl
 // over it. In blank rock the same rows spread evenly across the slab.
-void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row)
+void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row, EClimbLevel Level)
 {
 	const FClimbCrack& Crack = *Column.Crack;
 	const float Side = Column.Offset < 0 ? -1.f : 1.f;
@@ -356,8 +407,8 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row)
 	const int32 Step = Row - Layer * RowsPerBed;
 	const float BaseY = Column.Y;
 	const float Distance = FMath::Abs(BaseY - Crack.Y);
-	const FJoint Lower = JointAt(Column, Layer);
-	const FJoint Upper = JointAt(Column, Layer + 1);
+	const FJoint Lower = JointAt(Column, Layer, Level);
+	const FJoint Upper = JointAt(Column, Layer + 1, Level);
 	const float Amount = FMath::SmoothStep(.06f, .85f, Lower.Shelf);
 	const float Fraction = float(Step) / RowsPerBed;
 	float Z = FMath::Lerp(Lower.Z, Upper.Z, Fraction);
@@ -395,7 +446,10 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row)
 		}
 	}
 
-	const float WorldZ = Z * Column.Top / Height;
+	// At the starts keep the first two holds at the same physical height
+	// on every wall. Distribute the height difference above them.
+	const float Foot = Level == EClimbLevel::Hallinden ? 0.f : 162.f * Span(BaseY, -61, 55, 60);
+	const float WorldZ = Z <= Foot ? Z : Foot + (Z - Foot) * (Column.Top - Foot) / (Height - Foot);
 	if (Index <= MouthColumn)
 	{
 		constexpr float Inset[] = {Depth, Depth, 19, 10, 4, 1.5f, 0};
@@ -408,7 +462,7 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row)
 		return;
 	}
 
-	const FVector2D Shift = Shear(BaseY, WorldZ);
+	const FVector2D Shift = Shear(BaseY, WorldZ, Level);
 	float Y = BaseY + float(Shift.Y);
 	if (Index < FirstColumn)
 	{
@@ -421,13 +475,13 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row)
 	const float Wing = FMath::SmoothStep(665.f, 1130.f, FMath::Abs(BaseY));
 	const float Core = Span(BaseY, -61, 55, 29) * (1.f - FMath::SmoothStep(240.f, 337.f, Z));
 	const float Round = FMath::Square(FMath::SmoothStep(879.f, 1040.f, Z));
-	const float Block = Noise(Y * .0049f, Z * .0041f);
+	const float Block = Noise(Y * .0049f, Z * .0041f + 2.7f * int32(Level));
 	const float Grain = Noise(Y * .092f, Z * .105f);
-	const float Weather = Noise(Y * .019f, Z * .015f);
+	const float Weather = Noise(Y * .019f, Z * .015f + 8.3f * int32(Level));
 	const float Rough = 1.14f * Grain + 4.1f * Weather + 12.8f * Block;
 	float Abrasion = 0.f;
 	float Shade = 1.f;
-	FractureRock(Y, Z, Weather, Abrasion, Shade);
+	FractureRock(Level == EClimbLevel::BirchSlab ? -Y : Y, Z, Weather, Abrasion, Shade);
 	const float Flake = Span(Y + .072f * (Z - 220.f), 33, 53, 2) * Span(Z, 197, 250, 32);
 	// The secondary slots bound short, offset blocks. Keep their side
 	// faces steep and the upper surfaces broken where the joints meet.
@@ -449,13 +503,13 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row)
 	Mesh.Point({X, Y, WorldZ}, Stone * Light * Shade * Ground * (1.f - Recess));
 }
 
-void Wall(FSurface& Mesh)
+void Wall(FSurface& Mesh, EClimbLevel Level)
 {
 	FColumn Columns[Stride];
-	for (int32 U = 0; U < Stride; ++U) Columns[U] = ColumnAt(U - HalfColumns);
+	for (int32 U = 0; U < Stride; ++U) Columns[U] = ColumnAt(U - HalfColumns, Level);
 	Mesh.Grid(Stride - 1, Rows, [&](int32 U, int32 V)
 	{
-		WallPoint(Mesh, Columns[U], V);
+		WallPoint(Mesh, Columns[U], V, Level);
 	});
 
 	// Copy the actual contour to seal the summit, including the notch at the seam.
@@ -491,13 +545,13 @@ void Wall(FSurface& Mesh)
 // Index the generated rock once. The wider shoulders skew in all three
 // axes, so neither the nearest column nor the bed can be inferred from
 // distance to the crack. Leave the slot interior to the jam solver.
-void IndexFace(const FProcMeshSection& Surface, TArray<FClimbStrip>& Face)
+void IndexFace(const FProcMeshSection& Surface, TArray<FClimbStrip>& Face, EClimbLevel Level)
 {
 	Face.Reset();
 	const auto& V = Surface.ProcVertexBuffer;
 	for (int32 U = 0; U < Stride - 1; ++U)
 	{
-		const int32 Offset = ColumnAt(U - HalfColumns).Offset;
+		const int32 Offset = ColumnAt(U - HalfColumns, Level).Offset;
 		if (Offset >= -MouthColumn && Offset < MouthColumn) continue;
 		FClimbStrip& Strip = Face.AddDefaulted_GetRef();
 		Strip.Column = U;
@@ -679,7 +733,7 @@ float Elevation(float X, float Y)
 	return Apron * (63.f * Gravel + 348.f * RidgeLine) - 1470.f * Drop + R * Ridge * Peaks;
 }
 
-void Valley(FSurface& Mesh)
+void Valley(FSurface& Mesh, EClimbLevel Level)
 {
 	constexpr int32 Sectors = 144;
 	Mesh.Grid(Sectors, 116, [&](int32 U, int32 V)
@@ -689,7 +743,8 @@ void Valley(FSurface& Mesh)
 		const float Radius = 2.f + 22.f * V + .14f * Distance * Distance * Distance;
 		const float X = Radius * FMath::Cos(Angle);
 		const float Y = Radius * FMath::Sin(Angle);
-		const float Z = Elevation(X, Y);
+		const float Rise = Level == EClimbLevel::BirchSlab ? .55f : Level == EClimbLevel::RavensEdge ? 1.65f : 1.f;
+		const float Z = Rise * Elevation(X, Y);
 		const FLinearColor Soil = FMath::Lerp(FLinearColor(.178f, .156f, .137f),
 			FLinearColor(.106f, .102f, .088f), FMath::SmoothStep(-.2f, .44f, Noise(X * .009f, Y * .013f)));
 		const float Haze = FMath::SmoothStep(2400.f, 42000.f, Radius);
@@ -745,9 +800,9 @@ void Scree(FSurface& Mesh, const FVector& Origin, float Size, FRandomStream& Ran
 
 // Jointed blocks weather off the outside buttresses. Keep the central
 // landing open, with only loose fragments close to the starts.
-void GroundCover(FSurface& Mesh)
+void GroundCover(FSurface& Mesh, EClimbLevel Level)
 {
-	FRandomStream Random(271);
+	FRandomStream Random(271 + 103 * int32(Level));
 	for (int32 I = 0; I < 295; ++I)
 	{
 		const float Y = Random.FRandRange(92.f, 1410.f) * ((I & 1) ? 1.f : -1.f);
@@ -784,24 +839,28 @@ AClimbingCrag::AClimbingCrag()
 void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial)
 {
 	Crag::FSurface Cliff;
-	Crag::Wall(Cliff);
-	Crag::IndexFace(Cliff.Section, Face);
-	Crag::GroundCover(Cliff);
+	if (ClimbLevel == EClimbLevel::BirchSlab) Cliff.Tint = FLinearColor(1.23f, 1.38f, 1.2f);
+	if (ClimbLevel == EClimbLevel::RavensEdge) Cliff.Tint = FLinearColor(.57f, .8f, 1.03f);
+	Crag::Wall(Cliff, ClimbLevel);
+	Crag::IndexFace(Cliff.Section, Face, ClimbLevel);
+	Crag::GroundCover(Cliff, ClimbLevel);
 	Cliff.Upload(Rock, Material);
 
 	Crag::FSurface Terrain;
-	Crag::Valley(Terrain);
+	Crag::Valley(Terrain, ClimbLevel);
 	Terrain.Upload(Landscape, TerrainMaterial);
 }
 
-FVector2D AClimbingCrag::CrackSection(float X, float Z)
+void AClimbingCrag::SetClimbLevel(EClimbLevel NewLevel)
 {
-	return FClimbCrack::Nearest(0.).Section(X, Z);
+	if (NewLevel == ClimbLevel) return;
+	ClimbLevel = NewLevel;
+	Build(Rock->GetMaterial(0), Landscape->GetMaterial(0));
 }
 
 FVector AClimbingCrag::CrackPoint(float Z) const
 {
-	return GetActorTransform().TransformPosition(FClimbCrack::Nearest(0.).Point(Z));
+	return GetActorTransform().TransformPosition(FClimbCrack::Nearest(0., ClimbLevel).Point(Z));
 }
 
 // Interpolate the actual lip, including the lower, irregular shoulders.
@@ -826,7 +885,7 @@ double AClimbingCrag::FaceDepth(const FVector& Position) const
 	FClimbContact Surface;
 	if (FindSloper(Position, Surface, true)) return Surface.Point.X;
 	// Keep the eyes in front of the crack even when the ray goes inside.
-	const FClimbCrack& Crack = FClimbCrack::NearestAt(Position);
+	const FClimbCrack& Crack = FClimbCrack::NearestAt(Position, ClimbLevel);
 	if (FMath::Abs(Position.Y - Crack.Point(Position.Z).Y) < 14.) return Crack.MouthX(Position.Z);
 	return RimAt(Position.Y).X;
 }
@@ -1053,48 +1112,55 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
 	TActorIterator<AClimbingCrag> Cliff(World);
 	if (!TestTrue(TEXT("Crag has spawned"), bool(Cliff))) return false;
-	const auto* Surface = CastChecked<UProceduralMeshComponent>(Cliff->GetRootComponent())->GetProcMeshSection(0);
-	if (!TestNotNull(TEXT("Rock mesh has been built"), Surface)) return false;
-	const auto& V = Surface->ProcVertexBuffer;
 	const FTransform Frame = Cliff->GetActorTransform();
 	const FVector IntoWall = Frame.GetUnitAxis(EAxis::X);
 	FClimbContact Hit;
-	const auto Cracks = FClimbCrack::All();
-	for (int32 U = 1; U < Stride; ++U)
+	auto* Rock = CastChecked<UProceduralMeshComponent>(Cliff->GetRootComponent());
+	ON_SCOPE_EXIT { Cliff->SetClimbLevel(EClimbLevel::Hallinden); };
+	for (EClimbLevel Level : {EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Hallinden})
 	{
-		const int32 Top = Rows * Stride + U;
-		if (!TestTrue(FString::Printf(TEXT("The rim never folds across a crack at column %d"), U), V[Top].Position.Y > V[Top - 1].Position.Y ||
-			V[Top].Position.Equals(V[Top - 1].Position, .001)))
-			return false;
-	}
-	for (int32 I = 0; I < Cracks.Num(); ++I)
-	{
-		const FClimbCrack& Crack = Cracks[I];
-		for (int32 Row = 0; Row <= Rows; Row += 7)
+		Cliff->SetClimbLevel(Level);
+		const auto* Surface = Rock->GetProcMeshSection(0);
+		if (!TestNotNull(TEXT("Rock mesh has been built"), Surface)) return false;
+		const auto& V = Surface->ProcVertexBuffer;
+		const auto Cracks = FClimbCrack::All(Level);
+		for (int32 U = 1; U < Stride; ++U)
 		{
-			const int32 Centre = Row * Stride + HalfColumns + Seams[I];
-			const FVector Mouth = Crack.Point(V[Centre].Position.Z);
-			if (!TestTrue(TEXT("Crack entrance follows the 3D seam"),
-				FMath::IsNearlyEqual(V[Centre + MouthColumn].Position.X, Mouth.X, .001))) return false;
-			for (int32 Offset = 1; Offset <= MouthColumn; ++Offset)
+			const int32 Top = Rows * Stride + U;
+			if (!TestTrue(FString::Printf(TEXT("The rim never folds across a crack at column %d"), U), V[Top].Position.Y > V[Top - 1].Position.Y ||
+				V[Top].Position.Equals(V[Top - 1].Position, .001)))
+				return false;
+		}
+		for (int32 I = 0; I < Cracks.Num(); ++I)
+		{
+			const FClimbCrack& Crack = Cracks[I];
+			for (int32 Row = 0; Row <= Rows; Row += 7)
 			{
-				const FVector& A = V[Centre - Offset].Position;
-				const FVector& B = V[Centre + Offset].Position;
-				const FVector2D Edges = Crack.Section(A.X, Mouth.Z);
-				if (!TestTrue(TEXT("Both visible walls agree with the physical crack through its full depth"),
-					A.Equals({B.X, Edges.X, Mouth.Z}, .001) && B.Equals({A.X, Edges.Y, Mouth.Z}, .001)))
-					return false;
+				const int32 Centre = Row * Stride + HalfColumns + Seams[I];
+				const FVector Mouth = Crack.Point(V[Centre].Position.Z);
+				if (!TestTrue(TEXT("Crack entrance follows the 3D seam"),
+					FMath::IsNearlyEqual(V[Centre + MouthColumn].Position.X, Mouth.X, .001))) return false;
+				for (int32 Offset = 1; Offset <= MouthColumn; ++Offset)
+				{
+					const FVector& A = V[Centre - Offset].Position;
+					const FVector& B = V[Centre + Offset].Position;
+					const FVector2D Edges = Crack.Section(A.X, Mouth.Z);
+					if (!TestTrue(TEXT("Both visible walls agree with the physical crack through its full depth"),
+						A.Equals({B.X, Edges.X, Mouth.Z}, .001) && B.Equals({A.X, Edges.Y, Mouth.Z}, .001)))
+						return false;
+				}
+				if (!Crack.IsOpen(Mouth.Z))
+				{
+					if (!TestTrue(TEXT("The two lips join where a branch ends"),
+						V[Centre - MouthColumn].Position.Equals(V[Centre + MouthColumn].Position, .001))) return false;
+					continue;
+				}
+				if (!TestFalse(TEXT("Open seams give no false palm support"),
+					Cliff->FindSloper(Frame.TransformPosition(Mouth), Hit, true))) return false;
 			}
-			if (!Crack.IsOpen(Mouth.Z))
-			{
-				if (!TestTrue(TEXT("The two lips join where a branch ends"),
-					V[Centre - MouthColumn].Position.Equals(V[Centre + MouthColumn].Position, .001))) return false;
-				continue;
-			}
-			if (!TestFalse(TEXT("Open seams give no false palm support"),
-				Cliff->FindSloper(Frame.TransformPosition(Mouth), Hit, true))) return false;
 		}
 	}
+	const auto& V = Rock->GetProcMeshSection(0)->ProcVertexBuffer;
 	// Probe triangle interiors in the irregular strips beside the seam and the
 	// regular grid. Sample mid-bed to avoid the overhanging folds at a lip.
 	for (int32 Strip : {-205, -164, -116, -73, -68, -32, -9, 8, 31, 63, 85, 110, 150, 195})

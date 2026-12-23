@@ -50,6 +50,8 @@ public:
 	AClimbingCrag();
 
 	void Build(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial);
+	void SetClimbLevel(EClimbLevel NewLevel);
+	EClimbLevel GetClimbLevel() const { return ClimbLevel; }
 	EClimbGrip FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	EClimbGrip SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	bool FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace = false) const;
@@ -57,10 +59,8 @@ public:
 	double FaceDepth(const FVector& Position) const;
 	FVector CrackPoint(float Z) const;
 
-	/** Cross-section of the starting crack. Use FClimbCrack for the other seams. */
-	static FVector2D CrackSection(float X, float Z);
-
 private:
+	EClimbLevel ClimbLevel = EClimbLevel::Hallinden;
 	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
 	TArray<FClimbStrip> Face;
 

@@ -304,6 +304,6 @@ void AClimbingPawn::Tick(float Dt)
 		}
 		const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
 		const FTransform Frame = Motion.bOnTop ? FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm) : Anchor.PalmWorld;
-		Hands[I].Update(Frame, Anchor.Contact, Pose, Dt, Anchor.Stamina);
+		Hands[I].Update(Frame, Anchor.Contact, Pose, Dt, Anchor.Stamina, Wall->GetClimbLevel());
 	}
 }
