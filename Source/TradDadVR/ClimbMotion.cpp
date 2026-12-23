@@ -51,9 +51,12 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	const double Turn = FMath::Abs(Roll);
 	const FQuat EntryRotation = FingerEntry.GetRotation();
 	const FVector Entry = FingerEntry.GetLocation();
-	const FClimbCrack& Crack = FClimbCrack::Nearest(Entry.Y);
+	// Follow the original slot as the wrist turns past nearby branches.
+	const FClimbCrack& Crack = FClimbCrack::NearestAt(Entry);
+	if (!Crack.IsOpen(Entry.Z)) return false;
 	const FVector Travel = Palm + Sample.GripOffset - EntryGrip;
-	if (Turn < 6. || Turn > 115. || Palm.X < Crack.X - 13. || Palm.X > Crack.X + FClimbCrack::Depth ||
+	const double PalmDepth = Crack.Inset(Palm);
+	if (Turn < 6. || Turn > 115. || PalmDepth < -13. || PalmDepth > FClimbCrack::Depth ||
 		FMath::Abs(Travel.Y) > 4. || FMath::Abs(Travel.Z) > 11.) return false;
 	// A little roll while feeding the fingers must not pin the first few
 	// millimetres of insertion. Keep measuring until the pads start to bite.
@@ -80,7 +83,9 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	P.X += FMath::Min(0., Travel.X + .35);
 	P.Y += .18 * Travel.Y;
 	P.Z += FMath::Clamp(Travel.Z * .18, -1., 1.);
-	P.X = FMath::Min(P.X, Crack.X - 4.7 * FMath::Max(0., Rotation.GetAxisX().X));
+	if (!Crack.IsOpen(P.Z)) return false;
+	const FVector Web = 4.7 * Rotation.GetAxisX();
+	P.X = FMath::Min(P.X, Crack.MouthX(P.Z + Web.Z) - FMath::Max(0., Web.X));
 	PalmWorld = FTransform(Rotation, P);
 
 	// Torque seats the upper and lower pads against opposing faces. Keep
@@ -93,6 +98,11 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 		float& Depth = Contact.FingerDepth[I];
 		if (Depth <= 0.f) continue;
 		FVector& Pad = Contact.Pads[I];
+		if (!Crack.IsOpen(Pad.Z))
+		{
+			Depth = 0.f;
+			continue;
+		}
 		const FVector2D Slot = Crack.Section(Pad.X, Pad.Z);
 		const bool bRight = (Pad.Z > EntryPads.Point.Z) == bUpperRight;
 		const double Edge = bRight ? Slot.Y - .46 : Slot.X + .46;
@@ -102,18 +112,19 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 		const FVector Delta = Pad - Base;
 		const double Run = FMath::Square(FClimbingHand::FingerLength(I)) - Delta.Y * Delta.Y - Delta.Z * Delta.Z;
 		Pad.X = FMath::Min(Pad.X, Base.X + FMath::Sqrt(FMath::Max(0., Run)));
-		if (Run <= 0. || Pad.X < Crack.X + .25)
+		const double Inset = Crack.Inset(Pad);
+		if (Run <= 0. || Inset < .25)
 		{
 			Depth = 0.f;
 			continue;
 		}
-		Depth = float(Pad.X - Crack.X);
+		Depth = float(Inset);
 		Sum += Pad;
 		++Contact.FingerCount;
 	}
 	if (Contact.FingerCount < 2) return false;
 	Contact.Point = Sum / Contact.FingerCount;
-	Contact.DepthCm = float(Contact.Point.X - Crack.X);
+	Contact.DepthCm = float(Crack.Inset(Contact.Point));
 	Contact.Quality = FClimbingHand::JamQuality(EClimbGrip::FingerJam, Contact);
 	return true;
 }
@@ -269,7 +280,10 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		const FClimbInput& Sample = Input[I];
 		const FVector Palm = Origin + Sample.Palm + FVector::UpVector * Hand.ReachOffset;
 		Hand.PalmWorld = FTransform(Sample.Rotation, Palm);
-		const bool bTurning = Previous == EClimbGrip::FingerJam && Hand.UpdateFingerLock(Sample, Palm, I == 0);
+		// Moving to a different slot starts a fresh insertion and twist.
+		const bool bSameEntry = Previous == EClimbGrip::FingerJam &&
+			&FClimbCrack::NearestAt(Hand.FingerEntry.GetLocation()) == &FClimbCrack::NearestAt(Palm);
+		const bool bTurning = bSameEntry && Hand.UpdateFingerLock(Sample, Palm, I == 0);
 		if (bTurning)
 		{
 			Hand.Preview = EClimbGrip::FingerJam;
@@ -281,7 +295,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			if (Hand.Preview == EClimbGrip::FingerJam)
 			{
 				// Accumulate small per-frame turns against the initial roll.
-				if (Previous != EClimbGrip::FingerJam || Hand.EntryPads.bThumbDown != Hand.Contact.bThumbDown ||
+				if (!bSameEntry || Hand.EntryPads.bThumbDown != Hand.Contact.bThumbDown ||
 					(Hand.EntryPads.DepthCm < 1.5f && Hand.Contact.DepthCm >= 1.5f))
 					Hand.EntryController = Sample.Rotation;
 				Hand.FingerEntry = Hand.PalmWorld;
@@ -293,15 +307,16 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			{
 				FClimbContact Surface;
 				const bool bRock = Wall.FindSloper(Palm, Surface, true);
-				const FClimbCrack& Crack = FClimbCrack::Nearest(Palm.Y);
-				const bool bMouth = !bRock && Palm.X > Crack.X - 20. && Palm.Z > 0. && Palm.Z < Crack.Height &&
-					FMath::Abs(Palm.Y - Crack.Point(Palm.Z).Y) < 14.;
+				const FClimbCrack& Crack = FClimbCrack::NearestAt(Palm);
+				const bool bMouth = !bRock && Palm.Z > 0. && Palm.Z < Crack.Height &&
+					Crack.IsOpen(Palm.Z) && Crack.Inset(Palm) > -20. && FMath::Abs(Palm.Y - Crack.Point(Palm.Z).Y) < 14.;
 				if (bMouth)
 				{
 					// The ray can pass between the two faces even when the
 					// hand is too wide to enter in its current orientation.
-					Surface.Point = FVector(Crack.X, Palm.Y, Palm.Z);
-					Surface.Normal = -FVector::ForwardVector;
+					Surface.Point = FVector(Crack.MouthX(Palm.Z), Palm.Y, Palm.Z);
+					const double Slope = Crack.MouthX(Palm.Z + .5) - Crack.MouthX(Palm.Z - .5);
+					Surface.Normal = FVector(-1., 0., Slope).GetSafeNormal();
 				}
 				if (bRock || bMouth)
 				{
@@ -310,7 +325,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 					Hand.PalmWorld.SetLocation(Constrained);
 				}
 				Hand.Preview = Wall.SeatFaceGrip(Hand.PalmWorld, I == 0, Hand.Contact);
-				const bool bApproaching = bMouth && Palm.X < Crack.X - 8. && Sample.Rotation.GetAxisX().X > .6 &&
+				const bool bApproaching = bMouth && Palm.X < Surface.Point.X - 8. && Sample.Rotation.GetAxisX().X > .6 &&
 					FMath::Abs(Sample.Rotation.GetAxisZ().Y) > .6;
 				if (Hand.Preview == EClimbGrip::Free && (bRock || bMouth) && !bApproaching && Palm.X > Surface.Point.X - 14.)
 				{

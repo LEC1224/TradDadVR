@@ -32,7 +32,7 @@ struct FClimbContact
 	float SloperQuality(const FQuat& Orientation) const;
 };
 
-// Bounds of one vertical strip of quads, subdivided at the bedding planes.
+// Bounds of one vertical strip of quads, subdivided at potential joint heights.
 struct FClimbStrip
 {
 	int32 Column;

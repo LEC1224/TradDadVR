@@ -15,27 +15,28 @@ namespace Crag
 constexpr float Height = 1000.f;
 constexpr float Depth = FClimbCrack::Depth;
 
-// Reference heights of the beds in the stone. Each one can wear away entirely
-// or expose a shelf with a different depth and slope under each fingertip.
-constexpr float Bedding[] = {
-	0, 21, 48, 65, 84, 108, 130, 146, 166, 191, 209, 231, 247, 276, 293, 315,
-	346, 363, 386, 401, 422, 441, 467, 494, 515, 534, 564, 580, 609, 629, 643,
-	671, 695, 719, 736, 752, 783, 803, 826, 844, 864, 883, 912, 940, 961, 978, Height
+// Row landmarks in centimetres. Most are just samples of a continuous slab.
+// Only the exposed parts of a joint turn back into the cliff to form an edge.
+constexpr float Levels[] = {
+	0, 42, 75, 107, 136, 162, 200, 234, 265, 299, 320, 357, 382, 411, 435,
+	456, 480, 516, 552, 584, 611, 635, 658, 681, 707, 736, 770, 795, 827,
+	861, 892, 931, 962, 980, Height
 };
 
-constexpr int32 Beds = UE_ARRAY_COUNT(Bedding) - 1;
+constexpr int32 Beds = UE_ARRAY_COUNT(Levels) - 1;
 constexpr int32 RowsPerBed = 10;
 constexpr int32 Rows = Beds * RowsPerBed;
-constexpr int32 HalfColumns = 168;
+constexpr int32 HalfColumns = 252;
 constexpr int32 Stride = 2 * HalfColumns + 1;
 constexpr int32 MouthColumn = 6;
 constexpr int32 FirstColumn = 11;
 constexpr float StartY = 15.f;
 constexpr float Pitch = 2.f;
+constexpr float ExtentY = 1740.f;
 
-// Extra vertices at each seam describe the actual depth of the slot,
-// the bevel at the mouth, then a short fan back to the surrounding rock.
-constexpr int32 Seams[] = {-138, -82, 0, 82, 138};
+// The same grid runs the full width of the outcrop, including its returns.
+// The jam slots and the small starting flake need denser sampling.
+constexpr int32 Seams[] = {-177, -133, -91, -58, 0, 74, 120, 166};
 
 struct FColumn
 {
@@ -46,42 +47,51 @@ struct FColumn
 	float Top;
 };
 
-// Blend the slabs between cracks. Leave the mouth and its adjacent fan
-// at the same depth and height as the physical jam profile.
+// Plan view and skyline, before the joints lean. The long flat centre meets
+// a recessed corner on the left and a projecting pillar on the right.
 FVector SlabAt(float Y)
 {
-	const auto Cracks = FClimbCrack::All();
-	for (int32 I = 1; I < Cracks.Num(); ++I)
+	struct FStation { float Y, X, Top; };
+	constexpr FStation Stations[] = {
+		{-ExtentY, 432, 134}, {-1560, 225, 251}, {-1490, 118, 373}, {-1360, 80, 457},
+		{-1250, 142, 480}, {-1200, 63, 649}, {-1086, -64, 695}, {-974, -45, 742},
+		{-926, 54, 714}, {-874, -43, 777}, {-737, -152, 824}, {-676, -135, 891},
+		{-621, -113, 917}, {-561, -76, 905}, {-458, -102, 941}, {-414, -81, 957},
+		{-301, -7, 982}, {-258, 24, 982}, {-207, 1, 978}, {-158, -11, 999},
+		{-76, 0, 1000}, {65, 0, 1000}, {138, -27, 979}, {189, -32, 956},
+		{211, -39, 949}, {295, -77, 971}, {352, -66, 983}, {455, -9, 1008},
+		{524, -38, 1034}, {588, -66, 1040}, {671, -92, 1026}, {738, -34, 960},
+		{794, 103, 806}, {819, 84, 861}, {937, -20, 851}, {1019, 5, 808},
+		{1085, 107, 608}, {1180, 31, 606}, {1267, 82, 563}, {1389, 200, 347},
+		{1517, 167, 319}, {ExtentY, 467, 95}
+	};
+	for (int32 I = 1; I < UE_ARRAY_COUNT(Stations); ++I)
 	{
-		const FClimbCrack& A = Cracks[I - 1];
-		const FClimbCrack& B = Cracks[I];
-		if (Y < A.Y || Y > B.Y) continue;
-		const float T = FMath::SmoothStep(A.Y + (A.Y == 0.f ? 86.f : 22.f),
-			B.Y - (B.Y == 0.f ? 86.f : 22.f), Y);
-		return {FMath::Lerp(A.X, B.X, T), Y, FMath::Lerp(A.Height, B.Height, T)};
+		const auto& A = Stations[I - 1];
+		const auto& B = Stations[I];
+		if (Y > B.Y) continue;
+		const float T = (Y - A.Y) / (B.Y - A.Y);
+		return {FMath::Lerp(A.X, B.X, T), Y, FMath::Lerp(A.Top, B.Top, T)};
 	}
-	const FClimbCrack& End = FClimbCrack::Nearest(Y);
-	const float T = FMath::SmoothStep(22.f, 106.f, FMath::Abs(Y - End.Y));
-	return {End.X + 32.f * T, Y, End.Height - 58.f * T};
+	checkNoEntry();
+	return {};
 }
 
 FColumn ColumnAt(int32 Column)
 {
 	const auto Cracks = FClimbCrack::All();
 	check(Cracks.Num() == UE_ARRAY_COUNT(Seams));
-	// Interpolate only the gaps between crack fans. The original slab keeps
-	// its fine grid through the two vertical flakes and the starting jugs.
 	int32 Left = -HalfColumns;
-	float LeftY = -472.f;
+	float LeftY = -ExtentY;
 	for (int32 I = 0; I <= Cracks.Num(); ++I)
 	{
 		const bool bEnd = I == Cracks.Num();
 		const bool bCentral = !bEnd && Cracks[I].Y == 0.f;
-		const int32 Radius = bCentral ? 56 : FirstColumn;
+		const int32 Radius = bCentral ? 36 : FirstColumn;
 		const float Fan = bCentral ? StartY : 22.f;
 		const float Extent = Fan + Pitch * (Radius - FirstColumn);
 		const int32 Right = bEnd ? HalfColumns : Seams[I] - Radius;
-		const float RightY = bEnd ? 472.f : Cracks[I].Y - Extent;
+		const float RightY = bEnd ? ExtentY : Cracks[I].Y - Extent;
 		if (bEnd || Column < Right)
 		{
 			const float Y = FMath::Lerp(LeftY, RightY, float(Column - Left) / (Right - Left));
@@ -174,60 +184,169 @@ struct FSurface
 	}
 };
 
-const FLinearColor Granite(.324f, .254f, .192f);
-const FLinearColor Quartz(.58f, .536f, .458f);
+const FLinearColor Granite(.246f, .185f, .164f);
 
-struct FBed
+float Span(float Y, float Start, float End, float Taper)
 {
-	float Z;
-	float Projection;
-	float Roof = 0.f;
-};
-
-FBed BedAt(const FColumn& Column, int32 Layer)
-{
-	const float Y = Column.Y;
-	const float LocalY = Y - Column.Crack->Y;
-	const float Z = Bedding[Layer];
-	if (Layer == 0 || Layer == Beds)
-	{
-		return {Z, 0.f};
-	}
-
-	// Follow long diagonal fractures. Some beds disappear into the wall
-	// entirely, others run for a metre before tapering to a fingertip edge.
-	const float Fold = 7.3f * FMath::Sin(.028f * Y + .014f * Z)
-		+ 2.4f * FMath::Sin(.067f * Y - .027f * Z) + 1.65f * Noise(.059f * Y, .024f * Z);
-	const float Hardness = .93f * Noise(.018f * Y + .005f * Z, .083f * Z)
-		+ .45f * Noise(.045f * Y, .016f * Z) + .17f * FMath::Sin(.038f * Y - .11f * Z);
-	const float Exposure = FMath::SmoothStep(4.f, 19.f, FMath::Abs(LocalY));
-	float Mass = FMath::SmoothStep(-.26f, .65f, Hardness);
-	// A deeper run of stone across the start gives both hands a place to settle.
-	if (Z == 130.f || Z == 166.f)
-	{
-		Mass = FMath::Max(Mass, .96f - .42f * FMath::SmoothStep(10.f, 72.f,
-			FMath::Abs(Y - (Z == 130.f ? -34.f : 34.f))));
-	}
-	// Long, staggered shelves link otherwise blank patches. Blend them
-	// out around the original starting holds and the first vertical flake.
-	const float Coverage = FMath::Max(FMath::SmoothStep(59.f, 85.f, FMath::Abs(Y)),
-		FMath::SmoothStep(230.f, 320.f, Z));
-	const float Run = FMath::Sin(.029f * Y + .083f * Z) + .4f * FMath::Sin(.054f * Y - .12f * Z);
-	Mass = FMath::Max(Mass, .81f * Coverage * FMath::SmoothStep(.3f, .95f, Run));
-	// A broken band of overhanging stone every few beds. Its nose
-	// blends back into the slab above, leaving no horizontal shelf there.
-	const float Phase = Column.Crack->Y * .047f;
-	const int32 Sequence = Layer + 24 + FMath::RoundToInt(Phase);
-	const float Centre = (Sequence % 8 == 3 ? -1.f : 1.f) * (37.f + 11.f * FMath::Sin(Z * .04f + Phase));
-	const float Band = Sequence % 4 == 3 ? 1.f - FMath::SmoothStep(9.f, 24.f, FMath::Abs(LocalY - Centre)) : 0.f;
-	const float Roof = Band * Exposure * (7.4f + 1.3f * Noise(Y * .09f, Z * .031f));
-	return {Z + Fold, Exposure * (9.f * Mass * Mass + .9f * Mass) *
-		(1.f - FMath::SmoothStep(0.f, .3f, Band)), Roof};
+	return FMath::SmoothStep(Start - Taper, Start, Y) * (1.f - FMath::SmoothStep(End, End + Taper, Y));
 }
 
-// Carry each row all the way through the face. Where erosion is strong, rows
-// bunch at the lip and run back into the cliff before rising to the next bed.
-// Where the projection dies away, they spread evenly over the wall again.
+struct FJoint
+{
+	float Z;
+	float Shelf;
+	float Roof;
+	float Split;
+};
+
+FJoint JointAt(const FColumn& Column, int32 Layer)
+{
+	const float Y = Column.Y;
+	const float Z = Levels[Layer];
+	if (Layer == 0 || Layer == Beds) return {Z, 0, 0, 0};
+
+	// Cross joints change dip and terminate against different upright blocks.
+	// Carry the dip into adjacent rows so the intervening rock never folds.
+	const float East = FMath::Clamp(.21f * (Y - 113.f), -43.f, 51.f);
+	const float West = FMath::Clamp(-.32f * (Y + 347.f), -52.f, 44.f);
+	const float Crown = FMath::Clamp(.27f * (Y - 520.f), -56.f, 49.f);
+	const float Dip = East * Span(Z, 285, 303, 107) + West * Span(Z, 531, 555, 90)
+		+ Crown * Span(Z, 812, 851, 104);
+	const float Weather = Noise(.016f * Y, .041f * Z);
+	const float Drift = FMath::Clamp(.053f * Y, -9.f, 9.f) * Noise(.01f * Z, 8.27f);
+	const float H = Z + Dip + Drift + 4.1f * Weather + 1.33f * Noise(Y * .097f, Z + .31f);
+
+	const float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
+	const float Fresh = Noise(.012f * Y + .021f * Z, .113f * Z + 14.4f);
+	float Shelf = 4.7f * FMath::SmoothStep(.28f, .56f, Fresh + .24f * Weather);
+	float Split = 0.f;
+	float Roof = 0.f;
+	switch (int32(Z))
+	{
+	// Broad, offset plates. Recess the crack behind the lower lip.
+	case 299: Split = Span(Y, -97, 865, 82); break;
+	case 552: Split = Span(Y, -1029, -190, 104); break;
+	case 827: Split = Span(Y, 352, 1160, 90); break;
+	case 200: Split = Span(Y, -747, -398, 45); break;
+	case 736: Split = Span(Y, -639, -429, 64); break;
+	// Broken edges across the lower, middle and upper face.
+	case 707:
+		Roof = Span(Y, 569, 753, 39);
+		Shelf = FMath::Max(Shelf, 4.f * Span(Y, 173, 268, 22));
+		break;
+	case 136: case 435: case 681:
+		Shelf = FMath::Max(Shelf, 3.6f + 2.6f * Weather);
+		break;
+	case 456:
+		Shelf = FMath::Max(Shelf, 5.f * Span(Y, -420, -312, 44));
+		[[fallthrough]];
+	case 162: case 658:
+		Shelf = FMath::Max(Shelf, 4.6f * FMath::SmoothStep(-.16f, .23f, Fresh));
+		break;
+	// Discontinuous undercuts on the underside of individual blocks.
+	case 107: Roof = Span(Y, 241, 321, 29); break;
+	case 234: Roof = Span(Y, -143, -78, 20); break;
+	case 265: Roof = Span(Y, -504, -378, 39); break;
+	case 357: Roof = Span(Y, 61, 93, 17); break;
+	case 411: Roof = Span(Y, 415, 479, 23); break;
+	case 480:
+		Roof = Span(Y, -242, -135, 14);
+		Shelf = FMath::Max(Shelf, 6.f * Span(Y, -479, -405, 20));
+		break;
+	case 516: Roof = Span(Y, 223, 284, 28); break;
+	case 611: Roof = Span(Y, -93, -20, 33); break;
+	case 770: Roof = Span(Y, 42, 89, 15); break;
+	case 861: Roof = Span(Y, -412, -306, 30); break;
+	case 931: Roof = Span(Y, 294, 338, 21); break;
+	}
+
+	// The outer blocks have much larger features and fewer small breaks.
+	Shelf *= 1.f - FMath::SmoothStep(465.f, 578.f, FMath::Abs(Y));
+	const float Start = Z == 136 ? Span(Y, -39, -23, 18) : Z == 162 ? Span(Y, 22, 43, 16) : 0.f;
+	Shelf = FMath::Lerp(Shelf, 6.05f, Start);
+	Shelf = FMath::Max(Shelf, Split * (11.f + 4.f * Weather));
+	return {FMath::Lerp(H, Z, Start), Exposed * Shelf * (1.f - Roof),
+		Exposed * Roof * (8.5f + 2.f * Weather), Split * Exposed};
+}
+
+// Shear whole panels along with the inclined openings. Attenuate the
+// displacement only between seams, never across the inside of a jam.
+FVector2D Shear(float Y, float Z)
+{
+	auto Displacement = [Z](const FClimbCrack& Joint)
+	{
+		const FVector Mouth = Joint.Point(Z);
+		return FVector2D(Mouth.X - Joint.X, Mouth.Y - Joint.Y);
+	};
+	const auto Joints = FClimbCrack::All();
+	for (int32 I = 1; I < Joints.Num(); ++I)
+	{
+		const auto& A = Joints[I - 1];
+		const auto& B = Joints[I];
+		if (Y < A.Y || Y > B.Y) continue;
+		const float T = (Y - A.Y) / (B.Y - A.Y);
+		const FVector2D Left = Displacement(A), Right = Displacement(B);
+		// In the first two metres the starting slab stays flush with its crack.
+		const float Foot = Span(Y, -60, 60, 41) * (1.f - FMath::SmoothStep(234.f, 318.f, Z));
+		const FVector2D Shift = FMath::Lerp(Left, Right, T);
+		if (Foot <= 0.f) return Shift;
+		return FMath::Lerp(Shift, Y < 0.f ? Right : Left, Foot);
+	}
+	const auto& Edge = Y < 0.f ? Joints[0] : Joints.Last();
+	return Displacement(Edge) * (1.f - FMath::SmoothStep(0.f, 245.f, FMath::Abs(Y - Edge.Y)));
+}
+
+// A second family of oblique breaks cuts across the principal cracks.
+// Each has a narrow shadowed root and a displaced plate on one side.
+// The throw feathers out across that plate and terminates at the next joint.
+struct FFracture
+{
+	float StartY, StartZ, EndY, EndZ, Throw;
+};
+
+void FractureRock(float Y, float Z, float Weather, float& Relief, float& Shade)
+{
+	constexpr FFracture Breaks[] = {
+		{-1630, 60, -1162, 915, 71}, {-1352, 0, -1310, 610, -52},
+		{-1208, 159, -999, 579, -36}, {-1207, 507, -874, 799, 36},
+		{-956, 407, -891, 1040, -82}, {-862, -40, -741, 640, 52},
+		{-924, 534, -650, 761, -48}, {-826, 956, -618, 712, 48},
+		{-663, 13, -602, 520, -42}, {-581, 435, -459, 1031, 25},
+		{-529, 204, -333, 479, -12}, {-489, -58, -413, 234, 11},
+		{-429, 570, -355, 918, -11}, {-403, 796, -278, 1019, 15},
+		{-382, 517, -260, 774, 19}, {-241, 252, -166, 612, 12},
+		{-231, 357, -12, 949, -14}, {-184, 555, -39, 753, 7},
+		{-200, 190, -27, 269, 9}, {-123, 14, -52, 200, -9},
+		{3, 293, 113, 442, 6}, {4, 475, 74, 769, 6},
+		{21, 672, 188, 883, -8}, {86, -15, 151, 338, -11},
+		{117, 656, 160, 978, 12}, {228, 683, 278, 1060, -17},
+		{278, 823, 461, 1026, 14}, {292, 626, 456, 134, 11},
+		{345, 412, 479, 665, -14}, {472, 244, 548, 620, 12},
+		{537, 519, 709, 867, -34}, {583, 135, 724, 555, 22},
+		{663, -93, 762, 349, -29}, {635, 771, 716, 1064, 16},
+		{773, 91, 938, 664, -64}, {822, 601, 1143, 790, 36},
+		{970, 215, 1086, 1037, 68}, {1121, 920, 1172, 124, -38},
+		{1205, 147, 1512, 790, 75}, {1340, 562, 1581, 932, -52}
+	};
+	for (const FFracture& F : Breaks)
+	{
+		if (Y < F.StartY - 140 || Y > F.EndY + 140) continue;
+		const float T = (Z - F.StartZ) / (F.EndZ - F.StartZ);
+		if (T <= 0.f || T >= 1.f) continue;
+		const float D = Y - FMath::Lerp(F.StartY, F.EndY, T) + 4.7f * Weather;
+		if (FMath::Abs(D) > 140.f) continue;
+		const float Cut = Span(T, .14f, .8f, .14f);
+		const float Size = FMath::Abs(F.Throw);
+		const float Width = 2.8f + Size * .13f;
+		const float Crease = 1.f - FMath::SmoothStep(0.f, 1.9f * Width, FMath::Abs(D));
+		const float Plate = FMath::SmoothStep(-Width, Width, D) * (1.f - FMath::SmoothStep(0.f, 140.f, D));
+		Relief += Cut * (Crease * (.42f * Size + 2.1f) - Plate * F.Throw);
+		Shade *= 1.f - Cut * (.71f * Crease + .079f * Plate);
+	}
+}
+
+// Cross-section of a ledge. Sample the lip finely where fingers can curl
+// over it. In blank rock the same rows spread evenly across the slab.
 void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row)
 {
 	const FClimbCrack& Crack = *Column.Crack;
@@ -235,110 +354,99 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row)
 	const int32 Index = FMath::Abs(Column.Offset);
 	const int32 Layer = FMath::Min(Row / RowsPerBed, Beds - 1);
 	const int32 Step = Row - Layer * RowsPerBed;
-	const float Near = FMath::Clamp(float(Index - MouthColumn) / (FirstColumn - MouthColumn), 0.f, 1.f);
 	const float BaseY = Column.Y;
 	const float Distance = FMath::Abs(BaseY - Crack.Y);
-	const FBed Lower = BedAt(Column, Layer);
-	const FBed Upper = BedAt(Column, Layer + 1);
-	const float Amount = FMath::SmoothStep(.1f, 1.05f, Lower.Projection);
-	const float RiseFraction = float(Step) / RowsPerBed;
-	const float RegularZ = FMath::Lerp(Lower.Z, Upper.Z, RiseFraction);
-	float Z = RegularZ;
+	const FJoint Lower = JointAt(Column, Layer);
+	const FJoint Upper = JointAt(Column, Layer + 1);
+	const float Amount = FMath::SmoothStep(.06f, .85f, Lower.Shelf);
+	const float Fraction = float(Step) / RowsPerBed;
+	float Z = FMath::Lerp(Lower.Z, Upper.Z, Fraction);
 	float Projection = 0.f;
 	float Recess = 0.f;
-	float Undercut = 0.f;
-	// Divide the usable depth between a projecting lower lip and a hollow
-	// behind it. This keeps the shelf continuous with the surrounding slab.
-	const float Hollow = .46f + .23f * Noise(BaseY * .018f, Lower.Z * .047f);
-	const float NextHollow = .46f + .23f * Noise(BaseY * .018f, Upper.Z * .047f);
+	const float Nose = .44f * Lower.Shelf + .58f * Lower.Roof;
 	if (Step <= 3)
 	{
-		const float Scoop = FMath::SmoothStep(2.f, 10.f, Lower.Projection);
-		const float Roll[] = {0.f, .38f, .65f - .42f * Scoop, .8f - .65f * Scoop};
-		constexpr float Back[] = {0.f, .20f, .62f, 1.f};
-		Z = FMath::Lerp(RegularZ, Lower.Z + Roll[Step], Amount);
-		Projection = Lower.Projection * (1.f - Hollow - Back[Step]) + .58f * Lower.Roof * (1.f - RiseFraction);
-		Recess = Amount * Back[Step];
+		constexpr float Roll[] = {0, .38f, .28f, .19f};
+		constexpr float Back[] = {0, .2f, .62f, 1};
+		Z = FMath::Lerp(Z, Lower.Z + Roll[Step], Amount);
+		Projection = Nose - Back[Step] * Lower.Shelf;
+		Recess = Amount * Back[Step] * (.39f + .46f * Lower.Split);
 	}
 	else
 	{
-		const float T = FMath::Lerp(RiseFraction, (Step - 3.f) / (RowsPerBed - 3.f), Amount);
+		const float T = FMath::Lerp(Fraction, (Step - 3.f) / (RowsPerBed - 3.f), Amount);
 		Z = FMath::Lerp(Lower.Z, Upper.Z, T);
-		const float Root = .10f + .18f * Noise(.058f * BaseY, .076f * Upper.Z);
-		Projection = FMath::Lerp(-Hollow * Lower.Projection + .406f * Lower.Roof,
-			(1.f - NextHollow) * Upper.Projection, FMath::SmoothStep(Root, .94f, T));
-		// Hollow the slab below isolated roofs. The last two rows run from
-		// the recess out to the nose, exposing a real downward-facing lip.
-		if (Step >= RowsPerBed - 2)
+		Projection = FMath::Lerp(Nose - Lower.Shelf, .44f * Upper.Shelf, T);
+		if (Step <= 5 && Lower.Split > 0.f)
 		{
-			Undercut = FMath::SmoothStep(.3f, 3.f, Upper.Roof);
+			const bool bRoot = Step == 4;
+			Z = FMath::Lerp(Z, Lower.Z + (bRoot ? 2.7f : 2.2f), Lower.Split);
+			Projection += Lower.Split * (bRoot ? -1.6f : 4.7f);
+			Recess = Lower.Split * (bRoot ? .86f : .16f);
+		}
+		if (Step >= RowsPerBed - 2 && Upper.Roof > 0.f)
+		{
+			const float Cut = FMath::SmoothStep(.3f, 3.f, Upper.Roof);
 			const bool bBack = Step == RowsPerBed - 2;
-			const float Thickness = FMath::Min(3.8f, .20f * (Upper.Z - Lower.Z));
-			Z = FMath::Lerp(Z, Upper.Z - Thickness - (bBack ? 0.f : .24f), Undercut);
-			Projection = FMath::Lerp(Projection,
-				(bBack ? -.42f : .58f) * Upper.Roof, Undercut);
-			Recess = bBack ? Undercut : 0.f;
+			const float Thickness = FMath::Min(3.8f, .2f * (Upper.Z - Lower.Z));
+			Z = FMath::Lerp(Z, Upper.Z - Thickness - (bBack ? 0.f : .24f), Cut);
+			Projection = FMath::Lerp(Projection, (bBack ? -.42f : .58f) * Upper.Roof, Cut);
+			Recess = bBack ? .67f * Cut : 0.f;
 		}
 	}
 
-	const float Wear = Noise(Z * .065f, Side * 3.8f);
-	const float Rise = Z / Height;
-	const float WorldZ = Rise * Column.Top;
+	const float WorldZ = Z * Column.Top / Height;
 	if (Index <= MouthColumn)
 	{
 		constexpr float Inset[] = {Depth, Depth, 19, 10, 4, 1.5f, 0};
-		const float X = Crack.X + Inset[Index];
+		const float Open = Crack.Exposure(WorldZ);
+		const double X = Crack.MouthX(WorldZ) + Open * Inset[Index];
 		const FVector2D Edges = Crack.Section(X, WorldZ);
 		const double Y = Index == 0 ? Crack.Point(WorldZ).Y : (Side < 0.f ? Edges.X : Edges.Y);
-		const float Ambient = Index == MouthColumn ? 1.f : .085f + .56f * FMath::Square(1.f - Inset[Index] / Depth);
-		Mesh.Point({X, Y, WorldZ}, Granite * Ambient * (1.f + .19f * Wear));
+		const float AO = Index == MouthColumn ? .82f : .038f + .45f * FMath::Square(1.f - Inset[Index] / Depth);
+		Mesh.Point({X, Y, WorldZ}, Granite * FMath::Lerp(1.f, AO, Open));
 		return;
 	}
 
-	float Y = BaseY;
-	// Carry a wandering seam into its surrounding slab so even a large
-	// bend never folds the nearby stone across the opening.
-	if (Crack.Y != 0.f && Distance < 78.f)
-		Y += (1.f - Distance / 78.f) * float(Crack.Point(WorldZ).Y - Crack.Y);
-	if (Near < 1.f)
+	const FVector2D Shift = Shear(BaseY, WorldZ);
+	float Y = BaseY + float(Shift.Y);
+	if (Index < FirstColumn)
 	{
-		const FVector2D Edges = Crack.Section(Crack.X, WorldZ);
-		const double Center = Crack.Y == 0.f ? 0. : Crack.Point(WorldZ).Y;
-		Y += (1.f - Near) * float((Side < 0.f ? Edges.X : Edges.Y) - Center);
+		const FVector2D Edges = Crack.Section(Crack.MouthX(WorldZ), WorldZ);
+		Y += Side * .5f * float(Edges.Y - Edges.X) * (FirstColumn - Index) / (FirstColumn - MouthColumn);
 	}
-	const float Wing = FMath::SmoothStep(397.f, 472.f, FMath::Abs(BaseY));
-	Y += Side * Wing * (68.f * FMath::Square(1.f - Rise) + 22.f * Noise(.005f * Z, .7f * Side));
-	// Evaluate the backing face at a single height across the horizontal part
-	// of each shelf so that the measured lip depth is the actual projection.
-	const float ReliefZ = Step <= 3 ? FMath::Lerp(Z, Lower.Z, Amount) : FMath::Lerp(Z, Upper.Z, Undercut);
-	const float Fold = ReliefZ + .19f * Y + 10.f * Noise(.012f * Y, .014f * ReliefZ);
-	const float Bed = Noise(.008f * Y, .037f * Fold);
-	const float Joint = FMath::Abs(Noise(.015f * Y - .004f * ReliefZ, .009f * Fold));
-	const float Fracture = 1.f - FMath::SmoothStep(.0f, .085f, Joint);
-	const float Grain = Noise(.15f * Y, .22f * ReliefZ);
-	const float Stain = Noise(.025f * Y, .009f * ReliefZ + 47.f);
-	const float Broad = Noise(.008f * Y + 18.f, .007f * ReliefZ);
-	const float Roughness = FMath::SmoothStep(0.f, 17.f, Distance);
-	const float LedgeRoll = FMath::SmoothStep(992.f, Height, Z);
-	// Vertical flakes interrupt the bedding. Either exposed edge can support
-	// lateral pulls, and both thin back into the slab between outcrops.
-	const float Phase = Side + Crack.Y * .039f;
-	const float Across = Distance + 2.8f * FMath::Sin(.028f * ReliefZ + Phase);
-	const float Flake = FMath::SmoothStep(43.f, 45.f, Across) * (1.f - FMath::SmoothStep(55.f, 57.f, Across))
-		* FMath::SmoothStep(-.2f, .65f, FMath::Sin(.029f * ReliefZ + Phase));
-	const float Relief = 6.7f * Broad + 3.65f * Bed + 1.7f * Fracture + .73f * Grain - 5.5f * Flake;
-	const float X = Column.X + Roughness * (1.f - LedgeRoll) * Relief - Projection +
-		Wing * (18.f * Broad - 62.f * FMath::Pow(1.f - Rise, 3.f));
 
-	const float Vein = 1.f - FMath::SmoothStep(.0f, .035f, FMath::Abs(Bed - .36f));
-	const float Cooled = FMath::SmoothStep(-.54f, .51f, Stain);
-	const FLinearColor Stone = FMath::Lerp(Granite, FLinearColor(.255f, .239f, .219f), Cooled);
-	const float Lichen = FMath::SmoothStep(.31f, .48f, Stain + .32f * Grain) * Roughness;
-	const FLinearColor Weathered = FMath::Lerp(Stone, FLinearColor(.195f, .188f, .104f), Lichen);
-	const float Polish = (1.f - Near) * (.27f + .21f * Wear) + .09f * FMath::SmoothStep(1.f, 10.f, Projection);
-	const float Light = 1.f + .23f * Grain + .23f * Bed - .31f * Fracture - .13f * Broad - .22f * Recess;
-	const float FootShade = .63f + .37f * FMath::SmoothStep(0.f, 24.f, Z);
-	Mesh.Point({X, Y, WorldZ}, FMath::Lerp(Weathered, Quartz, Polish + .31f * Vein) * Light * FootShade);
+	// Large, angular changes of plane and a few tapering flake edges.
+	const float Free = FMath::SmoothStep(0.f, 38.f, Distance);
+	const float Wing = FMath::SmoothStep(665.f, 1130.f, FMath::Abs(BaseY));
+	const float Core = Span(BaseY, -61, 55, 29) * (1.f - FMath::SmoothStep(240.f, 337.f, Z));
+	const float Round = FMath::Square(FMath::SmoothStep(879.f, 1040.f, Z));
+	const float Block = Noise(Y * .0049f, Z * .0041f);
+	const float Grain = Noise(Y * .092f, Z * .105f);
+	const float Weather = Noise(Y * .019f, Z * .015f);
+	const float Rough = 1.14f * Grain + 4.1f * Weather + 12.8f * Block;
+	float Abrasion = 0.f;
+	float Shade = 1.f;
+	FractureRock(Y, Z, Weather, Abrasion, Shade);
+	const float Flake = Span(Y + .072f * (Z - 220.f), 33, 53, 2) * Span(Z, 197, 250, 32);
+	// The secondary slots bound short, offset blocks. Keep their side
+	// faces steep and the upper surfaces broken where the joints meet.
+	const float BlockEdge = BaseY + .12f * (Z - 283.f) + 3.f * Weather;
+	const float Blocks = 12.f * Span(BlockEdge, -504, -429, 9) * Span(Z + .21f * (BaseY + 460.f), 219, 352, 8)
+		+ 9.f * Span(BaseY + .21f * (Z - 590.f) - 4.f * Weather, -140, -77, 7) * Span(Z - .11f * BaseY, 554, 647, 6)
+		+ 14.f * Span(BaseY - .15f * (Z - 560.f) + 4.f * Weather, 366, 461, 8) * Span(Z + .29f * (BaseY - 356.f), 539, 622, 9);
+	const float Relief = (Rough + (1.f - .6f * Wing) * Abrasion - Blocks) * (1.f - .98f * Core)
+		- 5.4f * Flake + (28.f + 24.f * Block) * Round
+		+ Wing * (73.f * Block + 12.f * Weather - 117.f * FMath::Square(1.f - Z / Height));
+	const float Landing = Span(BaseY, -26, 26, 63) * FMath::SmoothStep(875.f, Height, Z);
+	const float X = Column.X + float(Shift.X) + Free * Relief * (1.f - Landing) - Projection;
+	const float Streak = Noise(Y * .029f + .001f * Z, Z * .0028f);
+	const float Wash = Noise(.006f * Y, .007f * Z + 3.6f);
+	const float Cool = FMath::SmoothStep(-.14f, .51f, Wash + .32f * Weather);
+	const FLinearColor Stone = FMath::Lerp(Granite, FLinearColor(.166f, .161f, .16f), Cool);
+	const float Light = 1.f + .24f * Weather + .19f * Grain - .34f * Streak - .20f * Block;
+	const float Ground = .44f + .56f * FMath::SmoothStep(0.f, 33.f, WorldZ);
+	Mesh.Point({X, Y, WorldZ}, Stone * Light * Shade * Ground * (1.f - Recess));
 }
 
 void Wall(FSurface& Mesh)
@@ -355,7 +463,7 @@ void Wall(FSurface& Mesh)
 	Mesh.Grid(Stride - 1, ShelfRows, [&](int32 U, int32 V)
 	{
 		const FVector Lip = Mesh.Section.ProcVertexBuffer[Rows * Stride + U].Position;
-		const float X = FMath::Lerp(float(Lip.X), 460.f, FMath::Square(float(V) / ShelfRows));
+		const float X = FMath::Lerp(float(Lip.X), 735.f, FMath::Square(float(V) / ShelfRows));
 		const float Y = float(Lip.Y);
 		const float N = Noise(.022f * X, .032f * Y);
 		// Keep the first metre and the mantle landing level with the lip.
@@ -370,7 +478,7 @@ void Wall(FSurface& Mesh)
 			const int32 Edge = Side < 0 ? 0 : Stride - 1;
 			const FVector Face = Mesh.Section.ProcVertexBuffer[V * Stride + Edge].Position;
 			const FVector Top = Mesh.Section.ProcVertexBuffer[(Rows + 1 + U) * Stride + Edge].Position;
-			const float X = FMath::Lerp(float(Face.X), 460.f, FMath::Square(float(U) / ShelfRows));
+			const float X = FMath::Lerp(float(Face.X), 735.f, FMath::Square(float(U) / ShelfRows));
 			const float N = Noise(X * .016f, V * .025f);
 			const float Y = float(Face.Y) + Side * 34.f * N * FMath::SmoothStep(0.f, 5.f, float(U))
 				* (1.f - FMath::SmoothStep(float(Rows - 20), float(Rows), float(V)));
@@ -553,21 +661,20 @@ struct FFaceProbe
 	}
 };
 
-// A talus shelf falls away into an alpine valley. Overlapping ridges get
-// progressively bluer and less saturated to retain depth without volumetrics.
+// A low, rolling horizon around the exposed granite.
 float Elevation(float X, float Y)
 {
 	const float R = FMath::Sqrt(X * X + Y * Y);
-	const float Apron = FMath::SmoothStep(740.f, 1450.f, R);
-	const float Drop = FMath::SmoothStep(750.f, 6700.f, R);
+	const float Apron = FMath::SmoothStep(1890.f, 3440.f, R);
+	const float Drop = FMath::SmoothStep(1910.f, 8300.f, R);
 	const float Ridge = FMath::SmoothStep(4500.f, 11500.f, R);
 	// The radial mesh becomes coarser with distance. Lengthen the wavelengths
 	// to keep the horizon smooth without adding tens of thousands of vertices.
 	const float Scale = 1.f / (5100.f + .34f * R);
 	const float Hills = Noise(X * Scale, Y * Scale);
 	const float RidgeLine = Noise(2.1f * X * Scale, 2.1f * Y * Scale);
-	const float Peaks = .147f + .052f * FMath::Sin(R * .00026f + 2.6f * Hills)
-		+ .15f * Hills + .042f * RidgeLine;
+	const float Peaks = .052f + .026f * FMath::Sin(R * .00026f + 2.6f * Hills)
+		+ .059f * Hills + .016f * RidgeLine;
 	const float Gravel = Noise(X * .002f, Y * .002f) * (1.f - Drop);
 	return Apron * (63.f * Gravel + 348.f * RidgeLine) - 1470.f * Drop + R * Ridge * Peaks;
 }
@@ -583,16 +690,13 @@ void Valley(FSurface& Mesh)
 		const float X = Radius * FMath::Cos(Angle);
 		const float Y = Radius * FMath::Sin(Angle);
 		const float Z = Elevation(X, Y);
-		const float Moss = Noise(X * .011f, Y * .013f);
-		const FLinearColor Soil = FMath::Lerp(FLinearColor(.225f, .172f, .126f),
-			FLinearColor(.115f, .126f, .058f), FMath::SmoothStep(-.2f, .44f, Moss));
+		const FLinearColor Soil = FMath::Lerp(FLinearColor(.178f, .156f, .137f),
+			FLinearColor(.106f, .102f, .088f), FMath::SmoothStep(-.2f, .44f, Noise(X * .009f, Y * .013f)));
 		const float Haze = FMath::SmoothStep(2400.f, 42000.f, Radius);
 		const float Grove = Noise(X * .00091f, Y * .00091f);
 		const FLinearColor Forest = FMath::Lerp(FLinearColor(.031f, .071f, .055f),
 			FLinearColor(.121f, .145f, .099f), FMath::SmoothStep(-.43f, .38f, Grove));
-		const FLinearColor Ridge = FMath::Lerp(Forest, FLinearColor(.21f, .287f, .376f), Haze);
-		const float Snow = FMath::SmoothStep(12500.f, 15000.f, Z + 1000.f * Moss);
-		const FLinearColor Hills = FMath::Lerp(Ridge, FLinearColor(.72f, .775f, .811f), Snow);
+		const FLinearColor Hills = FMath::Lerp(Forest, FLinearColor(.21f, .287f, .376f), Haze);
 		const float Shade = 1.f - .48f * (1.f - FMath::SmoothStep(0.f, 42.f, FMath::Abs(X)))
 			* (1.f - FMath::SmoothStep(280.f, 470.f, FMath::Abs(Y)));
 		Mesh.Point({X, Y, Z}, FMath::Lerp(Soil * Shade, Hills, FMath::SmoothStep(800.f, 3300.f, Radius)));
@@ -607,60 +711,63 @@ void Valley(FSurface& Mesh)
 
 void Scree(FSurface& Mesh, const FVector& Origin, float Size, FRandomStream& Random)
 {
-	const float Skew = Random.FRandRange(-.4f, .4f);
-	const float Flatten = Random.FRandRange(.45f, .83f);
+	const float Lean = Random.FRandRange(-.35f, .35f);
+	const float HeightScale = Random.FRandRange(.43f, .86f);
 	const FLinearColor Stone = Granite * Random.FRandRange(.59f, 1.17f);
-	const int32 First = Mesh.Section.ProcVertexBuffer.Num();
-	Mesh.Grid(7, 2, [&](int32 U, int32 V)
+	const float Azimuth = Random.FRandRange(0.f, UE_TWO_PI);
+	constexpr int32 Sides = 6;
+	FVector Base[Sides], Top[Sides];
+	for (int32 I = 0; I < Sides; ++I)
 	{
-		const float Angle = UE_TWO_PI * (U % 7) / 7.f;
-		constexpr float Breadth[] = {.86f, 1.f, .61f};
-		constexpr float Rise[] = {-.48f, .28f, .84f};
-		const float R = Breadth[V] * (1.f + .17f * Noise(U % 7 + .7f, Size + V));
-		const float X = R * FMath::Cos(Angle) + Rise[V] * Skew;
-		const float Y = .78f * R * FMath::Sin(Angle);
-		const float Z = Rise[V] * Flatten + Y * Skew * .43f;
-		Mesh.Point(Origin + FVector(X, Y, Z) * Size, Stone * (.57f + Rise[V] * .53f));
-	}, true);
-	const int32 Zenith = Mesh.Section.ProcVertexBuffer.Num();
-	Mesh.Point(Origin + FVector(.89f * Skew, 0.f, .89f * Flatten) * Size, Stone);
-	for (int32 U = First + 16; U < Zenith - 1; ++U)
+		const float Angle = Azimuth + I * (UE_TWO_PI / Sides) + Random.FRandRange(-.24f, .24f);
+		const float R = Size * Random.FRandRange(.78f, 1.16f);
+		const FVector Radial(.8f * R * FMath::Cos(Angle), R * FMath::Sin(Angle), 0.);
+		Base[I] = Origin + Radial - FVector::UpVector * .32f * Size;
+		Top[I] = Origin + Radial * Random.FRandRange(.55f, .89f)
+			+ FVector(Size * Lean, 0., Size * HeightScale + Radial.Y * Lean);
+	}
+	for (int32 I = 0; I < Sides; ++I)
 	{
-		Mesh.Triangle(Zenith, U + 1, U);
+		const int32 J = (I + 1) % Sides;
+		const int32 A = Mesh.Section.ProcVertexBuffer.Num();
+		Mesh.Point(Base[I], Stone * .32f);
+		Mesh.Point(Base[J], Stone * .32f);
+		Mesh.Point(Top[I], Stone);
+		Mesh.Point(Top[J], Stone);
+		Mesh.Triangle(A, A + 3, A + 1);
+		Mesh.Triangle(A, A + 2, A + 3);
+		Mesh.Point(Top[I], Stone);
+		Mesh.Point(Top[J], Stone);
+		Mesh.Point(Origin + FVector(Size * Lean, 0., Size * (HeightScale + .07f)), Stone);
+		Mesh.Triangle(A + 6, A + 5, A + 4);
 	}
 }
 
+// Jointed blocks weather off the outside buttresses. Keep the central
+// landing open, with only loose fragments close to the starts.
 void GroundCover(FSurface& Mesh)
 {
 	FRandomStream Random(271);
-	for (int32 I = 0; I < 90; ++I)
+	for (int32 I = 0; I < 295; ++I)
 	{
-		const float Y = Random.FRandRange(95.f, 385.f) * ((I & 1) ? 1.f : -1.f);
-		const float X = Random.FRandRange(-370.f, -8.f);
-		const float Z = Elevation(X, Y);
-		Scree(Mesh, {X, Y, Z}, 2.f + 35.f * FMath::Pow(Random.FRand(), 5.f), Random);
-		if (I < 24 && FMath::Abs(Y) <= 235.f)
+		const float Y = Random.FRandRange(92.f, 1410.f) * ((I & 1) ? 1.f : -1.f);
+		const float X = Random.FRandRange(-421.f, -62.f);
+		const float Size = 1.4f + (FMath::Abs(Y) > 684.f ? 57.f : 15.f) * FMath::Pow(Random.FRand(), 5.f);
+		Scree(Mesh, {X, Y, Elevation(X, Y)}, Size, Random);
+	}
+	for (int32 Side : {-1, 1})
+	{
+		for (int32 I = 0; I < 31; ++I)
 		{
-			Scree(Mesh, {FMath::Max(X + 412.f, 210.f), Y, SlabAt(Y).Z - 6.f}, Random.FRandRange(26.f, 46.f), Random);
-		}
-		// Irregular, two-sided blades. Wind bends the tips towards the cliff.
-		for (int32 Blade = 0; Blade < 11; ++Blade)
-		{
-			const FVector Base = FVector(X + 7, Y, Z - 3) + Random.VRand() * 2.7;
-			const FVector Tip = Base + FVector(Random.FRandRange(-4.f, 8.f),
-				Random.FRandRange(-11.f, 11.f), Random.FRandRange(8.f, 23.f));
-			const FVector Width = Random.VRand() * .66;
-			for (int32 Side : {-1, 1})
-			{
-				const int32 Start = Mesh.Section.ProcVertexBuffer.Num();
-				Mesh.Point(Base - Width * Side, {.057f, .061f, .018f});
-				Mesh.Point(Base + Width * Side, {.077f, .074f, .026f});
-				Mesh.Point(Tip, {.37f, .314f, .116f});
-				Mesh.Triangle(Start, Start + 1, Start + 2);
-			}
+			const float Dist = Random.FRandRange(712.f, 1690.f);
+			const float Edge = FMath::SmoothStep(675.f, 1390.f, Dist);
+			const float X = Random.FRandRange(-230.f, -52.f) - 93.f * Edge;
+			const float Size = Random.FRandRange(43.f, 105.f) * (.38f + Edge);
+			Scree(Mesh, {X, Dist * Side, -Size * .12f}, Size, Random);
 		}
 	}
 }
+
 }
 
 AClimbingCrag::AClimbingCrag()
@@ -719,8 +826,8 @@ double AClimbingCrag::FaceDepth(const FVector& Position) const
 	FClimbContact Surface;
 	if (FindSloper(Position, Surface, true)) return Surface.Point.X;
 	// Keep the eyes in front of the crack even when the ray goes inside.
-	const FClimbCrack& Crack = FClimbCrack::Nearest(Position.Y);
-	if (FMath::Abs(Position.Y - Crack.Point(Position.Z).Y) < 14.) return Crack.X;
+	const FClimbCrack& Crack = FClimbCrack::NearestAt(Position);
+	if (FMath::Abs(Position.Y - Crack.Point(Position.Z).Y) < 14.) return Crack.MouthX(Position.Z);
 	return RimAt(Position.Y).X;
 }
 
@@ -742,7 +849,7 @@ EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClim
 	{
 		for (int32 Step = 0; Step < Count; ++Step)
 		{
-			if (!bLateral && (Probe.Bearing.Z > 0. ? Step > 2 : Step != RowsPerBed - 2)) continue;
+			if (Probe.Bearing.Z < 0. && Step != 4 && Step != RowsPerBed - 2) continue;
 			const int32 Index = Start + Step * Stride;
 			const FVector& A = V[Index].Position;
 			const FVector& B = V[Index + 1].Position;
@@ -751,8 +858,12 @@ EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClim
 			// An undercut slopes down from the recess to the nose. A steep
 			// section of slab below an ordinary shelf has no underside.
 			if (Probe.Bearing.Z < 0. && C.Z >= A.Z && D.Z >= B.Z) continue;
+			// A diagonal break or projecting block may expose a ledge anywhere
+			// between joints. Require a shallow top before testing individual pads.
+			if (Probe.Bearing.Z > 0. && Step > 2 &&
+				C.X - A.X < 2. * FMath::Abs(C.Z - A.Z) && D.X - B.X < 2. * FMath::Abs(D.Z - B.Z)) continue;
 			const int32 LipIndex = bLateral ? Index + (A.X + C.X > B.X + D.X ? 1 : 0)
-				: Probe.Bearing.Z > 0. ? Start : Index + Stride;
+				: Probe.Bearing.Z > 0. ? (Step <= 2 ? Start : Index) : Index + Stride;
 			const FVector& Lip0 = V[LipIndex].Position;
 			const FVector& Lip1 = V[LipIndex + (bLateral ? Stride : 1)].Position;
 			Probe.Sample(A, B, D, Lip0, Lip1);
@@ -952,7 +1063,8 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 	for (int32 U = 1; U < Stride; ++U)
 	{
 		const int32 Top = Rows * Stride + U;
-		if (!TestTrue(TEXT("The rim never folds across a crack"), V[Top].Position.Y > V[Top - 1].Position.Y))
+		if (!TestTrue(FString::Printf(TEXT("The rim never folds across a crack at column %d"), U), V[Top].Position.Y > V[Top - 1].Position.Y ||
+			V[Top].Position.Equals(V[Top - 1].Position, .001)))
 			return false;
 	}
 	for (int32 I = 0; I < Cracks.Num(); ++I)
@@ -962,6 +1074,8 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		{
 			const int32 Centre = Row * Stride + HalfColumns + Seams[I];
 			const FVector Mouth = Crack.Point(V[Centre].Position.Z);
+			if (!TestTrue(TEXT("Crack entrance follows the 3D seam"),
+				FMath::IsNearlyEqual(V[Centre + MouthColumn].Position.X, Mouth.X, .001))) return false;
 			for (int32 Offset = 1; Offset <= MouthColumn; ++Offset)
 			{
 				const FVector& A = V[Centre - Offset].Position;
@@ -971,13 +1085,19 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 					A.Equals({B.X, Edges.X, Mouth.Z}, .001) && B.Equals({A.X, Edges.Y, Mouth.Z}, .001)))
 					return false;
 			}
+			if (!Crack.IsOpen(Mouth.Z))
+			{
+				if (!TestTrue(TEXT("The two lips join where a branch ends"),
+					V[Centre - MouthColumn].Position.Equals(V[Centre + MouthColumn].Position, .001))) return false;
+				continue;
+			}
 			if (!TestFalse(TEXT("Open seams give no false palm support"),
 				Cliff->FindSloper(Frame.TransformPosition(Mouth), Hit, true))) return false;
 		}
 	}
 	// Probe triangle interiors in the irregular strips beside the seam and the
 	// regular grid. Sample mid-bed to avoid the overhanging folds at a lip.
-	for (int32 Strip : {-164, -116, -73, -64, -32, -9, 8, 31, 63, 72, 113, 163})
+	for (int32 Strip : {-205, -164, -116, -73, -68, -32, -9, 8, 31, 63, 85, 110, 150, 195})
 	{
 		const int32 A = (20 * RowsPerBed + 7) * Stride + HalfColumns + Strip;
 		const FVector Point = Frame.TransformPosition(
@@ -993,7 +1113,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Cannot reach back through the rock"), Cliff->FindSloper(Point + 14. * IntoWall, Hit));
 	}
 	TestFalse(TEXT("No palm support in an open crack"), Cliff->FindSloper(Cliff->CrackPoint(260.f), Hit));
-	TestFalse(TEXT("No rock beyond the cliff"), Cliff->FindSloper(Frame.TransformPosition({0., 800., 150.}), Hit, true));
+	TestFalse(TEXT("No rock beyond the cliff"), Cliff->FindSloper(Frame.TransformPosition({0., ExtentY + 10., 50.}), Hit, true));
 
 	// Slide over the same shelf, moving the wrist only in depth. Check that
 	// each marked digit can actually reach the contact in its flexion plane.
@@ -1042,25 +1162,41 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Ordinary shelves have no undercling"),
 			Cliff->FindFaceGrip(Below * Frame, true, Hit) != EClimbGrip::Undercling);
 	}
-	int32 Usable = 0;
-	for (int32 Layer = 3; Layer < Beds; Layer += 4)
+	auto UsableUndercuts = [&](int32 Step)
 	{
-		const double Y = (Layer % 8 == 3 ? -1. : 1.) * (37. + 11. * FMath::Sin(Bedding[Layer] * .04));
-		const double Across = (FMath::Abs(Y) - StartY) / Pitch;
-		const int32 Index = FMath::FloorToInt(Across);
-		const int32 Side = Y >= 0. ? 1 : -1;
-		const int32 A = (Layer * RowsPerBed - 1) * Stride + HalfColumns + Side * (FirstColumn + Index);
-		const FVector Nose = FMath::Lerp(V[A].Position, V[A + Side].Position, Across - Index);
-		bool bCaught = false;
-		for (int32 HeightOffset = 0; HeightOffset <= 10; ++HeightOffset)
+		int32 Usable = 0;
+		for (int32 Layer = 0; Layer < Beds; ++Layer)
 		{
-			const FTransform Reach(Under.GetRotation(), Nose + FVector(-3., 0., HeightOffset));
-			if (Cliff->FindFaceGrip(Reach * Frame, true, Hit) == EClimbGrip::Undercling &&
-				Hit.FingerCount >= 2 && Hit.Normal.Z < -.5 && Hit.Quality > .3f) bCaught = true;
+			// Count distinct elevations. Probe actual downward-facing lips
+			// across the face without assuming a particular roof spacing.
+			for (int32 Col = 1; Col < Stride - 1; ++Col)
+			{
+				const int32 A = (Layer * RowsPerBed + Step + 1) * Stride + Col;
+				const FVector& Nose = V[A].Position;
+				const FVector& Back = V[A - Stride].Position;
+				if (Nose.Z >= Back.Z || Back.X - Nose.X < 3.) continue;
+				bool bCaught = false;
+				for (int32 HeightOffset = 0; HeightOffset <= 10; ++HeightOffset)
+				{
+					const FTransform Reach(Under.GetRotation(), Nose + FVector(-3., 0., HeightOffset));
+					if (Cliff->FindFaceGrip(Reach * Frame, true, Hit) == EClimbGrip::Undercling &&
+						Hit.FingerCount >= 2 && Hit.Normal.Z < -.5 && Hit.Quality > .3f)
+					{
+						bCaught = true;
+						break;
+					}
+				}
+				if (!bCaught) continue;
+				++Usable;
+				break;
+			}
 		}
-		if (bCaught) ++Usable;
-	}
-	TestTrue(FString::Printf(TEXT("Independent usable undercuts throughout the climb (%d)"), Usable), Usable >= 8);
+		return Usable;
+	};
+	const int32 Roofs = UsableUndercuts(RowsPerBed - 2);
+	const int32 Splits = UsableUndercuts(4);
+	TestTrue(FString::Printf(TEXT("Independent usable overhangs throughout the climb (%d)"), Roofs), Roofs >= 8);
+	TestTrue(FString::Printf(TEXT("Cross joints can be gripped from below (%d)"), Splits), Splits >= 3);
 	TestTrue(TEXT("A distant upturned palm cannot reach the underside"),
 		Cliff->FindFaceGrip(FTransform(Under.GetRotation(), FVector(-20., -31., 139.)) * Frame,
 			true, Hit) == EClimbGrip::Free);

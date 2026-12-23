@@ -1,10 +1,12 @@
 # Trad Dad VR
 
-The game starts at the foot of a ten-metre cliff. Climb straight up or traverse either way across the face. The hands, cliff and valley are generated when play starts, so the level looks empty in the editor until you press Play.
+The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-content/uploads/2022/12/Uppdatering-till-Klattring-i-Bohuslan-V1.pdf#page=28). The central line is ten metres high. Climb straight up or traverse either way across the face. The hands, cliff and valley are generated when play starts, so the level looks empty in the editor until you press Play.
 
 ## Find a line
 
-The five cracks run from the base to the rim. From the starting crack, look left for a thin seam with occasional hand-sized openings. Farther left, a crack changes direction twice and widens behind its lip. To the right, a mostly parallel hand crack narrows in places. The far-right crack flares out to fist and thumb-stack widths. Look for ledges, flakes and undercuts between cracks to switch lines at any height.
+Five main cracks cross the face. From the start, look left for a thin seam that opens into hand-sized pockets before pinching out near the top. Farther left, a stepped crack widens behind its lip. To the right, a hand crack opens above the base. The far-right crack flares out to fist and thumb-stack widths.
+
+Three shorter cracks run alongside blocks between the main lines. Follow their sideways steps to find wider openings. Use ledges, flakes and undercuts to traverse where the cracks narrow or end.
 
 ## Climb
 

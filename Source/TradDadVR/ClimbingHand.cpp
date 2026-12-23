@@ -20,6 +20,8 @@ const FLinearColor Nail(.69f, .447f, .39f);
 
 // Soft tissue spreads slightly under compression. Use the same envelope
 // to test contact and to resolve the rendered skin against the walls.
+constexpr double SkinClearance = .01;
+
 double CompressedY(double Y, const FVector2D& Edges, double Spread)
 {
 	const double Across = FMath::Clamp((2. * Y - Edges.X - Edges.Y) / (Edges.Y - Edges.X), -1., 1.);
@@ -34,7 +36,7 @@ struct FHandPlacement
 	const FClimbCrack& Crack;
 
 	FHandPlacement(const FTransform& Palm)
-		: Frame(Palm), Crack(FClimbCrack::Nearest(Palm.GetLocation().Y)) {}
+		: Frame(Palm), Crack(FClimbCrack::NearestAt(Palm.GetLocation())) {}
 };
 
 struct FHandSurface
@@ -130,17 +132,20 @@ struct FHandSurface
 			}
 			else
 			{
-				if (P.X < Crack.X || P.Z < 0. || P.Z >= Crack.Height) continue;
-				if (bFinger && (DigitIndex < 0 || DigitIndex == 4 || Hit.FingerDepth[DigitIndex] <= 0.f))
+				if (P.Z < 0. || P.Z >= Crack.Height) continue;
+				const double MouthX = Crack.MouthX(P.Z);
+				if (P.X < MouthX) continue;
+				const FVector2D Edges = Crack.Section(P.X, P.Z);
+				const bool bOutside = bFinger && (DigitIndex < 0 || DigitIndex == 4 || Hit.FingerDepth[DigitIndex] <= 0.f);
+				if (bOutside || !Crack.IsOpen(P.Z) || Edges.Y - Edges.X <= 2. * SkinClearance)
 				{
-					P.X = Crack.X - .01;
+					P.X = MouthX - SkinClearance;
 				}
 				else
 				{
-					const FVector2D Edges = Crack.Section(P.X, P.Z);
 					const double Spread = bFinger ? .12 * Hit.FingerLock : .22;
-					P.Y = FMath::Clamp(CompressedY(P.Y, Edges, Spread), Edges.X + .01, Edges.Y - .01);
-					P.X = FMath::Min(P.X, Crack.X + FClimbCrack::Depth - .01);
+					P.Y = FMath::Clamp(CompressedY(P.Y, Edges, Spread), Edges.X + SkinClearance, Edges.Y - SkinClearance);
+					P.X = FMath::Min(P.X, MouthX + FClimbCrack::Depth - SkinClearance);
 				}
 			}
 			Positions[I] = PalmWorld.InverseTransformPosition(P);
@@ -537,7 +542,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 		// planted wrist. Measure the flare where they actually enter.
 		const FVector Web = Frame.TransformPosition(FVector(3.8, 0., -.65));
 		const FClimbCrack& Crack = Placement.Crack;
-		const FVector2D Slot = Crack.Section(FMath::Max(Web.X, Crack.X + 1.5), Web.Z);
+		const FVector2D Slot = Crack.Section(FMath::Max(Web.X, Crack.MouthX(Web.Z) + 1.5), Web.Z);
 		const double Gap = Slot.Y - Slot.X;
 		const double Across = Frame.GetUnitAxis(EAxis::Y).Y * (bLeft ? -1. : 1.);
 		const double Settle = FMath::Clamp((.5 * (Slot.X + Slot.Y) - Web.Y) * Across, -.48, .48);
@@ -566,7 +571,8 @@ bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip
 	if (Grip == EClimbGrip::HandJam && FMath::Abs(Back.Y) < .65) return false;
 	const FHandPlacement Placement(Palm);
 	const FClimbCrack& Crack = Placement.Crack;
-	if (Palm.GetLocation().Z < 0. || Palm.GetLocation().Z >= Crack.Height) return false;
+	const double Z = Palm.GetLocation().Z;
+	if (Z < 0. || Z >= Crack.Height || !Crack.IsOpen(Z)) return false;
 
 	// Sample alternate vertices on the very same loaded digit rings as the
 	// renderer, before any skin is projected back out of solid stone.
@@ -586,9 +592,11 @@ bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip
 			const FVector Local = Probe.Positions[J];
 			const FVector P = Palm.TransformPosition(Local);
 			// A touch on the outer bevel, wrist or back wall cannot wedge.
-			if (P.X < Crack.X + 1. || P.X > Crack.X + FClimbCrack::Depth || P.Z < 0. || P.Z >= Crack.Height)
+			const double Depth = Crack.Inset(P);
+			if (Depth < 1. || Depth > FClimbCrack::Depth || P.Z < 0. || P.Z >= Crack.Height || !Crack.IsOpen(P.Z))
 				continue;
 			const FVector2D Edges = Crack.Section(P.X, P.Z);
+			if (Edges.Y - Edges.X <= 2. * SkinClearance) continue;
 			const double Y = CompressedY(P.Y, Edges, bFinger ? .12 * Hit.FingerLock : .22);
 			const int32 Side = Y >= Edges.Y ? 1 : 0;
 			const double Pressure = Side ? Y - Edges.Y : Edges.X - Y;

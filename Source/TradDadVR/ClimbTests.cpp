@@ -235,7 +235,7 @@ bool FClimbOffRouteJamTest::RunTest(const FString& Parameters)
 			const FVector2D Faces = Crack.Section(Hit.Point.X, Hit.Point.Z);
 			TestTrue(TEXT("A loaded jam measures insertion from its own mouth"),
 				Hit.bLoaded && Hit.FingerCount >= 2 && Hit.DepthCm > 0.f &&
-				FMath::IsNearlyEqual(Hit.Point.X - Mouth.X, double(Hit.DepthCm), .001) &&
+				FMath::IsNearlyEqual(Crack.Inset(Hit.Point), double(Hit.DepthCm), .001) &&
 				Hit.Point.Y >= Faces.X && Hit.Point.Y <= Faces.Y);
 			const FVector Contact = Hit.Point;
 			const double Start = Motion.Origin.Z;
