@@ -15,6 +15,7 @@ struct FClimbContact
 	FVector Point = FVector::ZeroVector;
 	float Width = 0.f;
 	bool bThumbDown = false;
+	bool bLoaded = false;
 	float FingerLock = 0.f;
 	float NeckSupport = 1.f;
 	float Quality = 0.f;

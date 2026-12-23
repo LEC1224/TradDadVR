@@ -61,4 +61,5 @@ private:
 	bool bLeft = false;
 	bool bPlaced = false;
 	bool bTouching = false;
+	bool bLoaded = false;
 };

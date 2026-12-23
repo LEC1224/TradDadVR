@@ -301,8 +301,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		const FClimbAnchor& Other = Hands[1 - I];
 		if (Other.IsHolding() && FVector::DistSquared(Hand.Contact.Point, Other.Contact.Point) < 12. * 12.) continue;
 
-		// Commit exactly the placement just measured. Gripping only changes
-		// whether this contact bears weight, not its transform or finger pose.
+		// Keep the measured placement as the fingers tighten under load.
+		Hand.Contact.bLoaded = true;
 		Hand.Grip = Hand.Preview;
 		Hand.Preview = EClimbGrip::Free;
 		Hand.Purchase = Hand.Contact.Quality;

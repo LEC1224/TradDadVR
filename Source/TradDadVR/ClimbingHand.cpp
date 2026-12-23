@@ -338,7 +338,15 @@ FClimbDigit Curl(const FDigit& Finger, FVector Angles, double Splay)
 	return D;
 }
 
-FClimbDigit PoseDigit(int32 I, bool bLeft, const FTransform& Frame, const FClimbContact& Hit, EClimbGrip Grip)
+// Distance across the slot in the direction of the back of this hand.
+double FaceDistance(const FTransform& Frame, const FVector& P, bool bDorsal)
+{
+	const FVector2D Edges = AClimbingCrag::CrackSection(float(P.X), float(P.Z));
+	const double Y = Frame.GetUnitAxis(EAxis::Z).Y * (bDorsal ? 1. : -1.);
+	return (Y > 0. ? Edges.Y - P.Y : P.Y - Edges.X) / FMath::Max(.5, FMath::Abs(Y));
+}
+
+FClimbDigit PoseDigit(int32 I, bool bLeft, const FTransform& Frame, const FClimbContact& Hit, EClimbGrip Grip, double Arch)
 {
 	const FDigit& Finger = Fingers[I];
 	if (IsFist(Grip))
@@ -348,7 +356,23 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FTransform& Frame, const FClimb
 	if (Grip == EClimbGrip::HandJam)
 	{
 		const double Cup = FMath::Clamp((Hit.Width - 3.4) / 3.8, 0., 1.);
-		return Curl(Finger, FMath::Lerp(FVector(3, 10, 12), FVector(18, 54, 46), Cup), .1 * Finger.Spread);
+		if (!Hit.bLoaded)
+			return Curl(Finger, FMath::Lerp(FVector(2, 5, 6), FVector(8, 18, 20), Cup), .1 * Finger.Spread);
+
+		// Pivot each digit about its raised knuckle. Find the bend that
+		// presses its distal pad into the actual opposing wall at this depth.
+		const FVector Base = Mirror(Finger.Base, bLeft) + FVector::UpVector * Arch;
+		double Lo = 0., Hi = 1.;
+		FClimbDigit D;
+		for (int32 Step = 0; Step < 7; ++Step)
+		{
+			const double T = (Lo + Hi) * .5;
+			D = Curl(Finger, FVector(35., 69., 61.) * T, 0.);
+			const FVector Pad = Frame.TransformPosition(Base + Mirror(FMath::Lerp(D.Second, D.Tip, .66), bLeft));
+			if (FaceDistance(Frame, Pad, false) > .85 * Finger.Radius) Lo = T;
+			else Hi = T;
+		}
+		return D;
 	}
 	if (Hit.FingerDepth[I] > 0.f)
 	{
@@ -386,6 +410,12 @@ FClimbDigit PoseThumb(EClimbGrip Grip, const FClimbContact& Hit)
 	}
 	if (Grip == EClimbGrip::HandJam)
 	{
+		if (Hit.bLoaded)
+		{
+			// Oppose across the palm toward the little finger.
+			const double Press = FMath::Clamp(.5 * Hit.Width, 1.85, 3.25);
+			return {{-.87, -2.12, -1.78}, {.72, -.15, -Press}, {1.38, 2.12, -Press}, {0., .18, -1.}};
+		}
 		const double Cup = FMath::Clamp(double(Hit.Width) - 3.45, 0., 3.5);
 		return {{-.21, -3.4, -1.44}, {1.46, -1.88, -1.54 - Cup}, {2.62, .19, -1.57 - Cup}, {0., -.4, -1.}};
 	}
@@ -423,14 +453,23 @@ void Shape(FHandSurface& Surface, bool bLeft, const FTransform& Frame, const FCl
 		? FMath::Lerp(FVector::ForwardVector, Upright, Hit.FingerLock).GetSafeNormal()
 		: Mirror(Frame.InverseTransformVectorNoScale(Hit.WristAxis), bLeft);
 	Palm(Surface, Fold, FQuat::FindBetweenNormals(FVector::ForwardVector, Axis), Stamina);
+	double Arch = 0.;
+	if (Grip == EClimbGrip::HandJam && Hit.bLoaded)
+	{
+		const FVector Web = Frame.TransformPosition(FVector(4., 0., 0.));
+		Arch = FMath::Clamp(FaceDistance(Frame, Web, true) - .88, 0., 1.95);
+		for (FVector& P : Surface.Positions)
+			P.Z += Arch * FMath::SmoothStep(-3.2, 3.5, P.X);
+	}
 	for (int32 I = 0; I < 4; ++I)
 	{
 		const FDigit& F = Fingers[I];
 		FClimbDigit& D = Digits[I];
-		const FClimbDigit Goal = PoseDigit(I, bLeft, Frame, Hit, Grip);
+		const FClimbDigit Goal = PoseDigit(I, bLeft, Frame, Hit, Grip, Arch);
 		D = Blend >= 1. ? Goal : Bend(D, Goal, Blend);
 		Surface.DigitStart[I] = Surface.Positions.Num();
-		Digit(Surface, F.Base, F.Base + D.First, F.Base + D.Second, F.Base + D.Tip,
+		const FVector Base = F.Base + FVector::UpVector * Arch;
+		Digit(Surface, Base, Base + D.First, Base + D.Second, Base + D.Tip,
 			D.Back, F.Radius * (bFist ? 1.14f : 1.f), false);
 	}
 	FClimbDigit& Thumb = Digits[4];
@@ -506,8 +545,8 @@ void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 	if (!Mesh.IsValid()) return;
 
 	const int32 Bars = FMath::CeilToInt(Stamina * 5.f);
-	const bool bChanged = Grip != ActiveGrip;
-	if (bChanged) BlendTime = .065f;
+	const bool bChanged = Grip != ActiveGrip || Contact.bLoaded != bLoaded;
+	if (bChanged) BlendTime = Contact.bLoaded ? .045f : .065f;
 	if (!bPlaced) BlendTime = 0.f;
 	const bool bContact = Grip != EClimbGrip::Free || !Contact.Normal.IsNearlyZero();
 	const bool bMoved = bContact != bTouching || (bContact && !LastPose.Equals(PalmWorld, .001));
@@ -519,6 +558,7 @@ void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 		Shape(Surface, bLeft, PalmWorld, Contact, Grip, Stamina, Digits, Blend);
 		Surface.Upload(*Mesh.Get());
 		ActiveGrip = Grip;
+		bLoaded = Contact.bLoaded;
 		ChargeBars = Bars;
 		LastPose = PalmWorld;
 		bTouching = bContact;
@@ -539,6 +579,32 @@ bool FClimbHandFitTest::RunTest(const FString& Parameters)
 	for (const bool bLeft : {false, true})
 	{
 		const double Side = bLeft ? -1. : 1.;
+		// Check the visible pressure points on a seated hand in both directions.
+		for (double Roll : {-90., 90.})
+		{
+			const FVector2D Gap = AClimbingCrag::CrackSection(1.5f, 180.f);
+			FTransform Frame(FRotator(14., 0., Roll), FVector(5., .5 * (Gap.X + Gap.Y), 180.));
+			FClimbContact Hit;
+			if (!TestTrue(TEXT("Hand fits"), FClimbingHand::MeasureJam(Frame, bLeft, EClimbGrip::Free, Hit)
+				== EClimbGrip::HandJam)) return false;
+			Hit.bLoaded = true;
+			FHandSurface Hand;
+			FClimbDigit D[5];
+			Shape(Hand, bLeft, Frame, Hit, EClimbGrip::HandJam, 1.f, D, 1.);
+			int32 Pressing = 0;
+			for (int32 I = 0; I < 4; ++I)
+			{
+				bool bBack = false, bPad = false;
+				for (int32 J = Hand.DigitStart[I]; J < Hand.DigitStart[I+1]; ++J)
+				{
+					const FVector P = Frame.TransformPosition(Hand.Positions[J]);
+					bBack |= FaceDistance(Frame, P, true) < .15;
+					bPad |= FaceDistance(Frame, P, false) < .15;
+				}
+				Pressing += bBack && bPad;
+			}
+			TestTrue(TEXT("Thumb crosses to the pinky and fingers oppose the knuckles"), D[4].Tip.Y > 2. && Pressing >= 2);
+		}
 		int32 Placed = 0;
 		for (float Z = 20.f; Z <= 980.f; Z += 1.f)
 		{
@@ -565,6 +631,7 @@ bool FClimbHandFitTest::RunTest(const FString& Parameters)
 				}
 				FHandSurface Hand;
 				FClimbDigit Joints[5];
+				Hit.bLoaded = true;
 				Shape(Hand, bLeft, Frame, Hit, Grip, 1.f, Joints, 1.);
 				int32 Index = -1;
 				double Deepest[4] = {};
