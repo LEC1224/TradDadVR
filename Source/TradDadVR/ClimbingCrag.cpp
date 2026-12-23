@@ -135,6 +135,7 @@ struct FBed
 {
 	float Z;
 	float Projection;
+	float Roof = 0.f;
 };
 
 FBed BedAt(float Y, int32 Layer)
@@ -160,7 +161,13 @@ FBed BedAt(float Y, int32 Layer)
 		Mass = FMath::Max(Mass, .96f - .42f * FMath::SmoothStep(10.f, 72.f,
 			FMath::Abs(Y - (Z == 130.f ? -34.f : 34.f))));
 	}
-	return {Z + Fold, Exposure * (9.f * Mass * Mass + .9f * Mass)};
+	// A broken band of overhanging stone every few beds. Its nose
+	// blends back into the slab above, leaving no horizontal shelf there.
+	const float Centre = (Layer % 8 == 3 ? -1.f : 1.f) * (37.f + 11.f * FMath::Sin(Z * .04f));
+	const float Band = Layer % 4 == 3 ? 1.f - FMath::SmoothStep(9.f, 24.f, FMath::Abs(Y - Centre)) : 0.f;
+	const float Roof = Band * Exposure * (7.4f + 1.3f * Noise(Y * .09f, Z * .031f));
+	return {Z + Fold, Exposure * (9.f * Mass * Mass + .9f * Mass) *
+		(1.f - FMath::SmoothStep(0.f, .3f, Band)), Roof};
 }
 
 // Carry each row all the way through the face. Where erosion is strong, rows
@@ -196,7 +203,7 @@ void WallPoint(FSurface& Mesh, int32 Column, int32 Row)
 		const float Roll[] = {0.f, .38f, .65f - .42f * Scoop, .8f - .65f * Scoop};
 		constexpr float Back[] = {0.f, .20f, .62f, 1.f};
 		Z = FMath::Lerp(RegularZ, Lower.Z + Roll[Step], Amount);
-		Projection = Lower.Projection * (1.f - Hollow - Back[Step]);
+		Projection = Lower.Projection * (1.f - Hollow - Back[Step]) + .58f * Lower.Roof * (1.f - RiseFraction);
 		Recess = Amount * Back[Step];
 	}
 	else
@@ -204,18 +211,18 @@ void WallPoint(FSurface& Mesh, int32 Column, int32 Row)
 		const float T = FMath::Lerp(RiseFraction, (Step - 3.f) / (RowsPerBed - 3.f), Amount);
 		Z = FMath::Lerp(Lower.Z, Upper.Z, T);
 		const float Root = .10f + .18f * Noise(.058f * BaseY, .076f * Upper.Z);
-		Projection = FMath::Lerp(-Hollow * Lower.Projection,
+		Projection = FMath::Lerp(-Hollow * Lower.Projection + .406f * Lower.Roof,
 			(1.f - NextHollow) * Upper.Projection, FMath::SmoothStep(Root, .94f, T));
-		// Erode the stone under projecting beds. The last two rows run from
+		// Hollow the slab below isolated roofs. The last two rows run from
 		// the recess out to the nose, exposing a real downward-facing lip.
 		if (Step >= RowsPerBed - 2)
 		{
-			Undercut = FMath::SmoothStep(2.f, 6.f, Upper.Projection);
+			Undercut = FMath::SmoothStep(.3f, 3.f, Upper.Roof);
 			const bool bBack = Step == RowsPerBed - 2;
 			const float Thickness = FMath::Min(3.8f, .20f * (Upper.Z - Lower.Z));
 			Z = FMath::Lerp(Z, Upper.Z - Thickness - (bBack ? 0.f : .24f), Undercut);
 			Projection = FMath::Lerp(Projection,
-				(1.f - NextHollow - (bBack ? .72f : 0.f)) * Upper.Projection, Undercut);
+				(bBack ? -.42f : .58f) * Upper.Roof, Undercut);
 			Recess = bBack ? Undercut : 0.f;
 		}
 	}
@@ -613,6 +620,8 @@ EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClim
 		for (int32 Row = Begin; Row < End; ++Row)
 		{
 			const int32 Step = Row % RowsPerBed;
+			if (Probe.Bearing.Z < 0. && Step == RowsPerBed - 2 &&
+				BedAt(float(P.Y), Row / RowsPerBed + 1).Roof < 1.f) continue;
 			if (!bLateral && (Probe.Bearing.Z > 0. ? Step > 2 : Step != RowsPerBed - 2)) continue;
 			for (int32 Strip = First; Strip < Last; ++Strip)
 			{
@@ -764,9 +773,28 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Four fingers can rest on a deep shelf"), Hit.FingerCount == 4 && Hit.Quality > .68f);
 	const FTransform Under(FRotator(-45., 0., 180.), FVector(-6., -31., 139.));
-	TestTrue(TEXT("Palm up catches the exposed underside of the same shelf"),
-		Cliff->FindFaceGrip(Under * Frame, true, Hit) == EClimbGrip::Undercling &&
-		Hit.FingerCount >= 2 && Hit.Normal.Z < -.5 && Hit.Quality > .3f);
+	for (int32 Z = 124; Z <= 144; ++Z)
+	{
+		const FTransform Below(Under.GetRotation(), FVector(-6., -31., Z));
+		TestTrue(TEXT("Ordinary shelves have no undercling"),
+			Cliff->FindFaceGrip(Below * Frame, true, Hit) != EClimbGrip::Undercling);
+	}
+	int32 Usable = 0;
+	for (int32 Layer = 3; Layer < Beds; Layer += 4)
+	{
+		const double Y = (Layer % 8 == 3 ? -1. : 1.) * (37. + 11. * FMath::Sin(Bedding[Layer] * .04));
+		const FProfile Column{*Surface, float(Y)};
+		const FVector Nose = Column.At(Layer * RowsPerBed - 1);
+		bool bCaught = false;
+		for (int32 HeightOffset = 0; HeightOffset <= 10; ++HeightOffset)
+		{
+			const FTransform Reach(Under.GetRotation(), Nose + FVector(-3., 0., HeightOffset));
+			if (Cliff->FindFaceGrip(Reach * Frame, true, Hit) == EClimbGrip::Undercling &&
+				Hit.FingerCount >= 2 && Hit.Normal.Z < -.5 && Hit.Quality > .3f) bCaught = true;
+		}
+		if (bCaught) ++Usable;
+	}
+	TestTrue(FString::Printf(TEXT("Independent usable undercuts throughout the climb (%d)"), Usable), Usable >= 8);
 	TestTrue(TEXT("A distant upturned palm cannot reach the underside"),
 		Cliff->FindFaceGrip(FTransform(Under.GetRotation(), FVector(-20., -31., 139.)) * Frame,
 			true, Hit) == EClimbGrip::Free);
