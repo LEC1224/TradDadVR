@@ -327,7 +327,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 					Z > 250.f ? EClimbGrip::ThumbFistStack : EClimbGrip::FistJam;
 				FClimbAnchor& Jam = Motion.Hands[I];
 				float LastQuality = 0.f;
-				for (double Depth : {.33, 2.8, 6.1, 9.75})
+				for (double Depth : {.33, 4.1, 6.1, 9.75})
 				{
 					const FVector Placed = Wall->CrackPoint(Z) + FVector(Depth, Side * .18, .35);
 					Samples[I] = {Placed - Motion.Origin, 0.f, true, Pose};
@@ -336,11 +336,16 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 					TestTrue(TEXT("Preview follows the actual depth, offset and angle"), !Jam.IsHolding() &&
 						Jam.Preview == Expected && Preview.Equals(FTransform(Pose, Placed)) && Jam.Contact.bThumbDown == bDown);
 					const float Quality = Jam.Contact.Quality;
-					TestTrue(TEXT("Burying the knuckles and thumb improves purchase"), Quality > LastQuality);
+					const bool bOutside = bDown && bFist && Depth < 1.;
+					if (bOutside)
+						TestEqual(TEXT("An inverted fist still at the mouth has no purchase"), Quality, 0.f);
+					else
+						TestTrue(TEXT("Burying the knuckles and thumb improves purchase"), Quality > LastQuality);
 					LastQuality = Quality;
 					Samples[I].Squeeze = 1.f;
 					Step();
-					TestTrue(TEXT("Squeezing preserves the exact preview"), Jam.Grip == Expected && Jam.PalmWorld.Equals(Preview));
+					TestTrue(FString::Printf(TEXT("Catch preserves preview at %.0f cm depth %.2f left %d down %d"), Z, Depth, !I, bDown),
+						Jam.Grip == (bOutside ? EClimbGrip::Free : Expected) && Jam.PalmWorld.Equals(Preview));
 					Samples[I].Squeeze = 0.f;
 					Step();
 				}
@@ -435,6 +440,30 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 				Step();
 				TestTrue(TEXT("Only movement after the lock pulls"), Motion.Origin.Z == 5. && Lock.IsHolding());
 			}
+		}
+	}
+	// Reproduce a sideways hand in the wide section where the playtest
+	// recorded a zero-quality jam. Also try seating a fist against one wall.
+	for (int32 I : {0, 1})
+	{
+		const double Side = I ? 1. : -1.;
+		for (bool bDown : {false, true})
+		for (bool bFist : {false, true})
+		{
+			Motion.Place(false);
+			Samples[1-I] = {};
+			const double Z = bFist ? 260. : 549.;
+			const FVector Placed = Wall->CrackPoint(Z) + FVector(5., Side * (bFist ? 2. : 0.), 0.);
+			const FRotator Rotation = bFist ? FRotator(73., 0., bDown ? 180. : 0.) :
+				FRotator(17., 0., Side * (bDown ? -90. : 90.));
+			Samples[I] = {Placed - Motion.Origin, 1.f, true, Rotation.Quaternion()};
+			Step();
+			const FClimbAnchor& Jam = Motion.Hands[I];
+			TestTrue(TEXT("Insertion by itself does not make a jam"), IsJam(Jam.Preview) &&
+				Jam.Contact.FingerCount >= 2 && Jam.Contact.Quality == 0.f && !Jam.IsHolding());
+			Samples[I].Palm.Z -= 2.;
+			Step();
+			TestTrue(TEXT("One-sided placement gives no leverage"), !Jam.IsHolding() && Motion.Origin.Z == 0.);
 		}
 	}
 	// Compare actual next placements using identical tracked movement. The

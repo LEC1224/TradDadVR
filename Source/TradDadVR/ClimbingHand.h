@@ -46,6 +46,7 @@ public:
 	static double FingerLength(int32 I);
 	static EClimbGrip MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out);
 	static float JamQuality(EClimbGrip Grip, const FClimbContact& Hit);
+	static bool HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit);
 	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft);
 	void Update(const FTransform& PalmWorld, const FClimbContact& Contact, EClimbGrip Grip,
 		float DeltaSeconds, float Stamina = 1.f);

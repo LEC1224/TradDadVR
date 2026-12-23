@@ -17,6 +17,14 @@ const FLinearColor Knuckle(.365f, .118f, .081f);
 const FLinearColor Chalk(.79f, .758f, .69f);
 const FLinearColor Nail(.69f, .447f, .39f);
 
+// Soft tissue spreads slightly under compression. Use the same envelope
+// to test contact and to resolve the rendered skin against the walls.
+double CompressedY(double Y, const FVector2D& Edges, double Spread)
+{
+	const double Across = FMath::Clamp((2. * Y - Edges.X - Edges.Y) / (Edges.Y - Edges.X), -1., 1.);
+	return Y + Spread * Across;
+}
+
 struct FHandSurface
 {
 	TArray<FVector> Positions;
@@ -25,10 +33,12 @@ struct FHandSurface
 	// Start of each digit in anatomical order, from index through pinky, then thumb.
 	int32 DigitStart[5] = {};
 	bool bFirstRing = true;
+	const bool bProbe;
 
-	FHandSurface()
+	explicit FHandSurface(bool bProbeOnly = false) : bProbe(bProbeOnly)
 	{
-		Positions.Reserve(2600);
+		Positions.Reserve(bProbe ? 640 : 2600);
+		if (bProbe) return;
 		Colors.Reserve(2600);
 		Indices.Reserve(15600);
 	}
@@ -44,11 +54,12 @@ struct FHandSurface
 	void Ring(FSample Sample)
 	{
 		const int32 Base = Positions.Num();
-		for (int32 I = 0; I < Sides; ++I)
+		for (int32 I = 0; I < Sides; I += (bProbe ? 2 : 1))
 		{
 			float S, C;
 			FMath::SinCos(&S, &C, (2.f * UE_PI * I) / Sides);
 			Sample(C, S);
+			if (bProbe) continue;
 			const int32 A = Base + I;
 			const int32 B = Base + (I + 1) % Sides;
 			if (!bFirstRing)
@@ -66,6 +77,7 @@ struct FHandSurface
 	template<int32 Sides>
 	void EndStrip()
 	{
+		if (bProbe) return;
 		const int32 Base = Positions.Num() - Sides;
 		for (int32 I = 1; I < Sides - 1; ++I)
 		{
@@ -112,10 +124,8 @@ struct FHandSurface
 				else
 				{
 					const FVector2D Edges = AClimbingCrag::CrackSection(float(P.X), float(P.Z));
-					const double Mid = .5 * (Edges.X + Edges.Y);
 					const double Spread = bFinger ? .12 * Hit.FingerLock : .22;
-					const double Across = FMath::Clamp((P.Y - Mid) / (.5 * (Edges.Y - Edges.X)), -1., 1.);
-					P.Y = FMath::Clamp(P.Y + Spread * Across, Edges.X + .01, Edges.Y - .01);
+					P.Y = FMath::Clamp(CompressedY(P.Y, Edges, Spread), Edges.X + .01, Edges.Y - .01);
 					P.X = FMath::Min(P.X, 25.99);
 				}
 			}
@@ -287,13 +297,18 @@ void Digit(FHandSurface& Surface, const FVector& Base, const FVector& First, con
 		const FVector Right = (Top ^ Axis).GetSafeNormal();
 		Surface.Ring<16>([&](float Y, float Z)
 		{
+			const FVector Cross = Right * (Y * Width) + Top * (Z * Height);
+			if (Surface.bProbe)
+			{
+				Surface.Positions.Add(Center + Cross * Radius);
+				return;
+			}
 			const float Dust = Powder * (.43f + .51f * FMath::Max(0.f, -Z) + .11f * Y);
 			FLinearColor Pigment = FMath::Lerp(Tone, Chalk, Dust);
 			if (NailCoverage > 0.f && Z > .9f)
 			{
 				Pigment = bNailEdge ? FMath::Lerp(Nail, Chalk, .7f) : FMath::Lerp(Pigment, Nail, NailCoverage);
 			}
-			const FVector Cross = Right * (Y * Width) + Top * (Z * Height);
 			Surface.Vertex(Center + Cross * Radius, Pigment);
 		});
 	};
@@ -355,19 +370,17 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FTransform& Frame, const FClimb
 	}
 	if (Grip == EClimbGrip::HandJam)
 	{
-		const double Cup = FMath::Clamp((Hit.Width - 3.4) / 3.8, 0., 1.);
-		if (!Hit.bLoaded)
-			return Curl(Finger, FMath::Lerp(FVector(2, 5, 6), FVector(8, 18, 20), Cup), .1 * Finger.Spread);
+		if (!Hit.bLoaded) return Curl(Finger, FVector(3.), .1 * Finger.Spread);
 
-		// Pivot each digit about its raised knuckle. Find the bend that
-		// presses its distal pad into the actual opposing wall at this depth.
+		// Keep the interphalangeal joints straight. Each extended finger
+		// pivots only at its knuckle, up to the limit of an open hand.
 		const FVector Base = Mirror(Finger.Base, bLeft) + FVector::UpVector * Arch;
 		double Lo = 0., Hi = 1.;
 		FClimbDigit D;
 		for (int32 Step = 0; Step < 7; ++Step)
 		{
 			const double T = (Lo + Hi) * .5;
-			D = Curl(Finger, FVector(35., 69., 61.) * T, 0.);
+			D = Curl(Finger, FVector(36. * T), 0.);
 			const FVector Pad = Frame.TransformPosition(Base + Mirror(FMath::Lerp(D.Second, D.Tip, .66), bLeft));
 			if (FaceDistance(Frame, Pad, false) > .85 * Finger.Radius) Lo = T;
 			else Hi = T;
@@ -380,9 +393,21 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FTransform& Frame, const FClimb
 		// onto its measured contact. Inserted fingers stay pinned throughout.
 		const FVector Target = Hit.Pads[I] + (Hit.bLoaded ? 0. : .45) * Hit.Normal;
 		const FVector Goal = Mirror(Frame.InverseTransformPosition(Target), bLeft) - Finger.Base;
-		const FVector Direction = Grip == EClimbGrip::FingerJam ? FVector::ForwardVector : Hit.Tangent;
-		const FVector Pad = Mirror(Frame.InverseTransformVectorNoScale(Direction), bLeft);
 		FClimbDigit D;
+		if (Grip == EClimbGrip::FingerJam)
+		{
+			// A lock flexes along the crack. Bending across its width would
+			// bury whole joints in one wall when the thumb is inverted.
+			const FVector Delta = Frame.TransformVectorNoScale(Mirror(Goal, bLeft));
+			FingerIK::Solve(Finger.Lengths, Delta, FVector::ForwardVector, D.First, D.Second, D.Tip, D.Back);
+			auto Local = [&](FVector V) { return Mirror(Frame.InverseTransformVectorNoScale(V), bLeft); };
+			D.First = Local(D.First);
+			D.Second = Local(D.Second);
+			D.Tip = Local(D.Tip);
+			D.Back = FVector::VectorPlaneProject(FVector::UpVector, (D.Tip - D.Second).GetSafeNormal()).GetSafeNormal();
+			return D;
+		}
+		const FVector Pad = Mirror(Frame.InverseTransformVectorNoScale(Hit.Tangent), bLeft);
 		FingerIK::Solve(Finger.Lengths, Goal, Pad, D.First, D.Second, D.Tip, D.Back);
 		return D;
 	}
@@ -406,7 +431,7 @@ FClimbDigit PoseThumb(EClimbGrip Grip, const FClimbContact& Hit)
 	{
 		// The thumb on a stack lies along the outside of the index instead
 		// of crossing the curled fingers. The extra span comes from the thumb.
-		const double Stack = FMath::SmoothStep(8.15, 8.95, double(Hit.Width));
+		const double Stack = Grip == EClimbGrip::ThumbFistStack ? 1. : 0.;
 		return {{-.3, -2.46 - 1.65 * Stack, -2.12},
 			{1.62, -2.43 - 2.25 * Stack, -5.38 + 2.18 * Stack},
 			{3.69, .18 - 4.65 * Stack, -5.12 + 1.65 * Stack}, {0., -.4 - .6 * Stack, -1. + Stack}};
@@ -457,7 +482,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FTransform& Frame, const FCl
 	const FVector Axis = Hit.WristAxis.IsNearlyZero()
 		? FMath::Lerp(FVector::ForwardVector, Upright, Hit.FingerLock).GetSafeNormal()
 		: Mirror(Frame.InverseTransformVectorNoScale(Hit.WristAxis), bLeft);
-	Palm(Surface, Fold, FQuat::FindBetweenNormals(FVector::ForwardVector, Axis), Stamina);
+	if (!Surface.bProbe) Palm(Surface, Fold, FQuat::FindBetweenNormals(FVector::ForwardVector, Axis), Stamina);
 	double Arch = 0.;
 	if (Grip == EClimbGrip::HandJam && Hit.bLoaded)
 	{
@@ -491,18 +516,81 @@ void Shape(FHandSurface& Surface, bool bLeft, const FTransform& Frame, const FCl
 	Digit(Surface, ThumbBase, Thumb.First, Thumb.Second, Thumb.Tip, Thumb.Back, 1.18f, true);
 	if (bFist)
 	{
-		// Only the soft knuckles narrow in a tight fist. A stack uses the
-		// same fist dimensions, with the extra width on its thumb side.
-		const double Scale = FMath::Clamp((Hit.Width + .2) / 7.65, .8, 1.05);
+		// The knuckles may settle by a few millimetres relative to the
+		// planted wrist. Measure the flare where they actually enter.
+		const FVector Web = Frame.TransformPosition(FVector(3.8, 0., -.65));
+		const FVector2D Slot = AClimbingCrag::CrackSection(float(FMath::Max(Web.X, 1.5)), float(Web.Z));
+		const double Gap = Slot.Y - Slot.X;
+		const double Across = Frame.GetUnitAxis(EAxis::Y).Y * (bLeft ? -1. : 1.);
+		const double Settle = FMath::Clamp((.5 * (Slot.X + Slot.Y) - Web.Y) * Across, -.48, .48);
+		const bool bStack = Grip == EClimbGrip::ThumbFistStack;
+		const double Scale = FMath::Clamp((Gap + .4) / 7.65, .8, bStack ? 1.07 : 1.105);
+		const double Bias = Hit.bLoaded ? Settle + .14 + (bStack ? FMath::Clamp(.5 * (Gap - 7.9), 0., .85) : 0.) : 0.;
 		for (FVector& P : Surface.Positions)
 		{
-			P.Y *= FMath::Lerp(1., Scale, FMath::SmoothStep(-6., -3., P.X));
+			P.Y = FMath::Lerp(P.Y, Scale * P.Y + Bias, FMath::SmoothStep(-6., -3., P.X));
 		}
 	}
 	if (bLeft) Surface.Mirror();
+	if (Surface.bProbe) return;
 	if (IsJam(Grip) || Grip == EClimbGrip::Sloper || (Grip == EClimbGrip::Free && !Hit.Normal.IsNearlyZero()))
 		Surface.Conform(Frame, Hit, Grip);
 }
+}
+
+bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit)
+{
+	using namespace ClimbingHands;
+	if (Hit.FingerCount < 2 || !IsJam(Grip)) return false;
+	const bool bFinger = Grip == EClimbGrip::FingerJam;
+	if (bFinger && Hit.FingerLock < .95f) return false;
+	const FVector Back = Palm.GetUnitAxis(EAxis::Z);
+	if (Grip == EClimbGrip::HandJam && FMath::Abs(Back.Y) < .65) return false;
+
+	// Sample alternate vertices on the very same loaded digit rings as the
+	// renderer, before any skin is projected back out of solid stone.
+	FClimbContact Loaded = Hit;
+	Loaded.bLoaded = true;
+	FClimbDigit D[5];
+	FHandSurface Probe(true);
+	Shape(Probe, bLeft, Palm, Loaded, Grip, 1.f, D, 1.);
+	uint32 Touch[2] = {};
+	for (int32 I = 0; I < 5; ++I)
+	{
+		if (bFinger && (I == 4 || Hit.FingerDepth[I] <= 0.f)) continue;
+		const int32 End = I == 4 ? Probe.Positions.Num() : Probe.DigitStart[I + 1];
+		int32 Count[2] = {};
+		for (int32 J = Probe.DigitStart[I]; J < End; ++J)
+		{
+			const FVector Local = Probe.Positions[J];
+			const FVector P = Palm.TransformPosition(Local);
+			// A touch on the outer bevel, wrist or back wall cannot wedge.
+			if (P.X < 1. || P.X > 26.) continue;
+			const FVector2D Edges = AClimbingCrag::CrackSection(float(P.X), float(P.Z));
+			const double Y = CompressedY(P.Y, Edges, bFinger ? .12 * Hit.FingerLock : .22);
+			const int32 Side = Y >= Edges.Y ? 1 : 0;
+			const double Pressure = Side ? Y - Edges.Y : Edges.X - Y;
+			if (Pressure < 0. || Pressure > 1.) continue;
+			if (Grip == EClimbGrip::HandJam)
+			{
+				const bool bKnuckleSide = Side == int32(Back.Y > 0.);
+				if (bKnuckleSide ? (I == 4 || Local.X > 5.5) : (I != 4 && Local.X < 7.)) continue;
+			}
+			++Count[Side];
+		}
+		for (int32 Side = 0; Side < 2; ++Side)
+			if (Count[Side] >= 2) Touch[Side] |= 1u << I;
+	}
+	if (!Touch[0] || !Touch[1]) return false;
+	if (IsFist(Grip))
+	{
+		// The outer fingers (or the extended thumb) must bear across the slot.
+		const int32 Pinky = int32(Palm.GetUnitAxis(EAxis::Y).Y * (bLeft ? -1. : 1.) > 0.);
+		const uint32 Opposite = Grip == EClimbGrip::ThumbFistStack ? 1u << 4 : 1u;
+		return (Touch[Pinky] & (1u << 3)) && (Touch[1 - Pinky] & Opposite);
+	}
+	const uint32 FingersInContact = (Touch[0] | Touch[1]) & 15u;
+	return FMath::CountBits(FingersInContact) >= 2;
 }
 
 FVector FClimbingHand::FingerBase(int32 I, bool bLeft)
@@ -599,6 +687,10 @@ bool FClimbHandFitTest::RunTest(const FString& Parameters)
 			int32 Pressing = 0;
 			for (int32 I = 0; I < 4; ++I)
 			{
+				const FVector Axis = D[I].First.GetSafeNormal();
+				TestTrue(TEXT("Loaded hand-jam fingers remain straight beyond the knuckle"),
+					(Axis | (D[I].Second - D[I].First).GetSafeNormal()) > .999 &&
+					(Axis | (D[I].Tip - D[I].Second).GetSafeNormal()) > .999);
 				bool bBack = false, bPad = false;
 				for (int32 J = Hand.DigitStart[I]; J < Hand.DigitStart[I+1]; ++J)
 				{

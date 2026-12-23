@@ -75,8 +75,10 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	P.X = FMath::Min(P.X, -4.7 * FMath::Max(0., Rotation.GetAxisX().X));
 	PalmWorld = FTransform(Rotation, P);
 
-	// If a pad starts to slide out, only credit the remaining depth. The
-	// controller can never keep a distant fingertip pinned by stretching it.
+	// Torque seats the upper and lower pads against opposing faces. Keep
+	// their height and limit the sideways travel to what the twist permits.
+	const FVector TwistAxis = Swing.RotateVector(EntryRotation.GetAxisZ()) ^ Sample.Rotation.GetAxisZ();
+	const bool bUpperRight = (TwistAxis | Sample.Rotation.GetAxisX()) < 0.;
 	FVector Sum = FVector::ZeroVector;
 	Contact.FingerCount = 0;
 	for (int32 I = 0; I < 4; ++I)
@@ -84,6 +86,11 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 		float& Depth = Contact.FingerDepth[I];
 		if (Depth <= 0.f) continue;
 		FVector& Pad = Contact.Pads[I];
+		const FVector2D Slot = AClimbingCrag::CrackSection(float(Pad.X), float(Pad.Z));
+		const bool bRight = (Pad.Z > EntryPads.Point.Z) == bUpperRight;
+		const double Edge = bRight ? Slot.Y - .46 : Slot.X + .46;
+		const double Arc = FMath::Min(1.35, Depth * .28) * Set;
+		Pad.Y += FMath::Clamp(Edge - Pad.Y, -Arc, Arc);
 		const FVector Base = PalmWorld.TransformPosition(FClimbingHand::FingerBase(I, bLeft));
 		const FVector Delta = Pad - Base;
 		const double Run = FMath::Square(FClimbingHand::FingerLength(I)) - Delta.Y * Delta.Y - Delta.Z * Delta.Z;
@@ -296,10 +303,16 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 				}
 			}
 		}
-		if (Hand.Preview == EClimbGrip::Free || !Hand.bSqueezing || Hand.bNeedsRelease || Hand.Stamina < .18f) continue;
-		if (IsJam(Hand.Preview) && Hand.Contact.FingerCount < 2) continue;
+		// Insertion may look promising before a twist or squeeze. Only a
+		// wedged hand can signal a good resting grip or become an anchor.
+		const bool bFinger = Hand.Preview == EClimbGrip::FingerJam;
+		if (bFinger && Hand.Contact.FingerLock < .95f) continue;
+		if (IsJam(Hand.Preview) && Hand.Contact.Quality > 0.f &&
+			!FClimbingHand::HasOpposition(Hand.PalmWorld, I == 0, Hand.Preview, Hand.Contact))
+			Hand.Contact.Quality = 0.f;
+		if (Hand.Preview == EClimbGrip::Free || !Hand.bSqueezing || Hand.bNeedsRelease ||
+			Hand.Stamina < .18f || Hand.Contact.Quality <= 0.f) continue;
 		if (Hand.Preview == EClimbGrip::Sloper && !StartedSqueeze[I]) continue;
-		if (Hand.Preview == EClimbGrip::FingerJam && Hand.Contact.FingerLock < .95f) continue;
 		const FClimbAnchor& Other = Hands[1 - I];
 		if (Other.IsHolding() && FVector::DistSquared(Hand.Contact.Point, Other.Contact.Point) < 12. * 12.) continue;
 
