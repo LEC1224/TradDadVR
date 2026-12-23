@@ -23,16 +23,24 @@ bool InsertFinger(const FTransform& Palm, int32 I, bool bLeft, FVector& Tip)
 	const FVector Finger = Palm.GetUnitAxis(EAxis::X);
 	Tip = Base + Finger * FClimbingHand::FingerLength(I);
 	if (Tip.X < .25 || Finger.X < .65) return false;
+	// Let each finger steer a little as it enters the seam. Bound the
+	// correction at the tip and still check the whole path past the lip.
+	const FVector2D Faces = AClimbingCrag::CrackSection(float(Tip.X), float(Tip.Z));
 	const double Mouth = FMath::Max(Base.X, 0.);
 	const double Radius = I < 2 ? .65 : I == 2 ? .82 : .91;
+	if (Faces.Y - Faces.X < 2. * Radius) return false;
+	const double TargetY = FMath::Clamp(Tip.Y, Faces.X + Radius, Faces.Y - Radius);
+	if (FMath::Abs(TargetY - Tip.Y) > 2.1) return false;
+	Tip.Y = TargetY;
+	const FVector Run = Tip - Base;
+	Tip = Base + Run.GetClampedToMaxSize(FClimbingHand::FingerLength(I));
 	for (const double X : {Mouth, .5 * (Mouth + Tip.X), Tip.X})
 	{
-		const FVector P = Tip + Finger * ((X - Tip.X) / Finger.X);
+		const FVector P = Tip + Run * ((X - Tip.X) / Run.X);
 		const FVector2D Slot = AClimbingCrag::CrackSection(float(FMath::Max(X, 1.5)), float(P.Z));
-		if (Slot.Y - Slot.X < 2. * Radius || Clearance(P) < Radius - .65) return false;
+		if (Slot.Y - Slot.X < 2. * Radius || Clearance(P) < Radius - .95) return false;
 	}
-	const FVector2D Faces = AClimbingCrag::CrackSection(float(Tip.X), float(Tip.Z));
-	Tip.Y = FMath::Clamp(Tip.Y, Faces.X + Radius, Faces.Y - Radius);
+	if (Tip.X < .25) return false;
 	return true;
 }
 }
@@ -70,7 +78,7 @@ EClimbGrip FClimbingHand::MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Pr
 	const FVector Forward = Palm.GetUnitAxis(EAxis::X);
 	const double Across = Side * Facing.Y;
 	const double Offset = P.Y - .5 * (Section.X + Section.Y);
-	if (FMath::Abs(Offset) > .5 * Width + .6) return EClimbGrip::Free;
+	if (FMath::Abs(Offset) > .5 * Width + (Width < FClimbContact::HandWidthCm ? 1. : .6)) return EClimbGrip::Free;
 
 	// Width gates the technique, never a target position. Approaching a thin
 	// crack stops the web at the mouth, leaving the full finger lengths free.

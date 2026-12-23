@@ -45,20 +45,35 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 {
 	// An untwisted hand slides freely. Once turned, keep the inserted pads
 	// on the rock and solve back to the moving wrist, never to a preset palm.
+	const FQuat EntryRotation = FingerEntry.GetRotation();
 	const FQuat Swing = FQuat::FindBetweenNormals(EntryRotation.GetAxisX(), Sample.Rotation.GetAxisX());
 	const double CosTurn = Swing.RotateVector(EntryRotation.GetAxisZ()) | Sample.Rotation.GetAxisZ();
 	const double Turn = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(CosTurn, -1., 1.)));
-	if (Turn < 6. || Turn > 105. || Palm.X < -13. || Palm.X > 5.) return false;
+	const FVector Entry = FingerEntry.GetLocation();
+	const FVector Travel = Palm - Entry;
+	if (Turn < 5. || Turn > 115. || Palm.X < -13. || Palm.X > 26. ||
+		FMath::Abs(Travel.Y) > 4. || FMath::Abs(Travel.Z) > 11.) return false;
 
-	const double TrackedZ = Sample.Wrist().Z;
-	const double BelowSlot = Contact.Point.Z - (Palm.Z + TrackedZ - Sample.Palm.Z);
-	// With only two fingers in the crack their centre can be nearly 2 cm
-	// below the palm. Require the same travel in either thumb orientation.
-	const double Drop = FMath::SmoothStep(.8, 4., EntryWristZ - TrackedZ) * FMath::SmoothStep(0., 2.25, BelowSlot);
-	Contact.FingerLock = float(FMath::Min(FMath::SmoothStep(6., 24., Turn), Drop));
-	FVector P = Palm;
-	P.X = FMath::Min(P.X, -4.7 * FMath::Max(0., Sample.Rotation.GetAxisX().X));
-	PalmWorld = FTransform(Sample.Rotation, P);
+	// Use the wrist at insertion as the reference. The index and middle
+	// fingers sit on opposite sides of the palm centre when inverted.
+	const double Drop = FMath::SmoothStep(.55, 3.2, EntryWristZ - Sample.Wrist().Z);
+	const double Twist = FMath::SmoothStep(5., 18., Turn);
+	Contact = EntryPads;
+	Contact.FingerLock = float(FMath::Min(Twist, Drop));
+
+	// The pads resist roll as soon as they bite. Pivot about the knuckles
+	// so lowering the wrist does not pull the fingers out of a thin lock.
+	const double Set = Contact.FingerLock;
+	const double Angle = FMath::DegreesToRadians(19. * Set);
+	const FQuat Pivot(-FVector::RightVector, Angle);
+	const FQuat Rotation = Pivot * FQuat::Slerp(EntryRotation, Sample.Rotation, .3 - .2 * Set);
+	const FVector Lever = EntryRotation.GetAxisX() * 4.;
+	FVector P = Entry + Lever - Pivot.RotateVector(Lever);
+	P.X += FMath::Min(0., Travel.X + .35);
+	P.Y += .18 * Travel.Y;
+	P.Z += FMath::Clamp(Travel.Z * .18, -1., 1.);
+	P.X = FMath::Min(P.X, -4.7 * FMath::Max(0., Rotation.GetAxisX().X));
+	PalmWorld = FTransform(Rotation, P);
 
 	// If a pad starts to slide out, only credit the remaining depth. The
 	// controller can never keep a distant fingertip pinned by stretching it.
@@ -240,10 +255,11 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			Hand.Preview = FClimbingHand::MeasureJam(Hand.PalmWorld, I == 0, Previous, Hand.Contact);
 			if (Hand.Preview == EClimbGrip::FingerJam)
 			{
-				if (Previous != EClimbGrip::FingerJam)
-				{
-					Hand.EntryRotation = Sample.Rotation;
-				}
+				// Accumulate small per-frame turns against the initial roll.
+				if (Previous != EClimbGrip::FingerJam || Hand.EntryPads.bThumbDown != Hand.Contact.bThumbDown)
+					Hand.FingerEntry.SetRotation(Sample.Rotation);
+				Hand.FingerEntry.SetLocation(Hand.PalmWorld.GetLocation());
+				Hand.EntryPads = Hand.Contact;
 				Hand.EntryWristZ = Sample.Wrist().Z;
 			}
 			else if (Hand.Preview == EClimbGrip::Free)

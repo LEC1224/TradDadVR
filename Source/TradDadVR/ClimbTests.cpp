@@ -282,6 +282,27 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("Straight-arm rest helps thumbs down"), bDown ? Hanging > Jam.Contact.Quality : Hanging == Jam.Contact.Quality);
 			}
 
+			// Simulate a gradual, slightly misaligned VR twist in both directions.
+			for (double Direction : {-1., 1.})
+			{
+				Motion.Place(false);
+				Samples[1-I] = {};
+				const double Roll = Side * (bDown ? -90. : 90.);
+				Samples[I] = {Wall->CrackPoint(440.f) - Motion.Origin + FVector(6., .45, 0.), 1.f, true,
+					FRotator(3., -4., Roll).Quaternion()};
+				Step();
+				const FVector Pads = Motion.Hands[I].Contact.Point;
+				for (int32 Frame = 1; Frame <= 24; ++Frame)
+				{
+					Samples[I].Rotation = FRotator(3., -4., Roll + Frame * Direction).Quaternion();
+					if (Frame > 6) Samples[I].Palm.Z -= .2;
+					Step();
+				}
+				const auto& Lock = Motion.Hands[I];
+				TestTrue(TEXT("Deep, gradual two-finger twist sets for either thumb"),
+					Lock.Grip == EClimbGrip::FingerJam && Lock.Contact.bThumbDown == bDown &&
+					FVector::Dist(Pads, Lock.Contact.Point) < .8);
+			}
 			for (float Z : {115.f, 440.f})
 			{
 				Motion.Place(false);

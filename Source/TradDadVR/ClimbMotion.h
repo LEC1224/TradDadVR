@@ -28,7 +28,8 @@ struct FClimbAnchor
 	double CatchGripZ = 0.;
 	double CatchOffset = 0.;
 	double PullToChest = 1.;
-	FQuat EntryRotation = FQuat::Identity;
+	FTransform FingerEntry = FTransform::Identity;
+	FClimbContact EntryPads;
 	double EntryWristZ = 0.;
 	FVector LastGrip = FVector::ZeroVector;
 	float MissingTime = 0.f;
