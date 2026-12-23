@@ -100,6 +100,90 @@ bool FClimbFingerEntryTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFingerLockTest, "TradDadVR.Climbing.FingerLock",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbFingerLockTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
+
+	// Rotate the actual handle about its centre. The OpenXR palm offset
+	// swings up or down even if the player keeps the grip perfectly level.
+	for (int32 I : {0, 1})
+	for (bool bDown : {false, true})
+	{
+		const double Side = I ? 1. : -1.;
+		int32 Locks = 0, Attempts = 0, Premature = 0, Entered = 0, Turned = 0;
+		for (float Z : {115.f, 440.f, 765.f})
+		for (double Pitch : {-8., 14., 31.})
+		for (double Yaw : {-17., 17.})
+		for (double Tilt : {-22., 0., 22.})
+		for (double Direction : {-1., 1.})
+		{
+			++Attempts;
+			FClimbMotion Motion;
+			FClimbInput Samples[2] = {};
+			const FClimbAnchor& Hand = Motion.Hands[I];
+			const FVector Start = Wall->CrackPoint(Z) - Motion.Origin + FVector(-5.8, .5 * Side, 0.);
+			const double Roll = Side * (bDown ? -90. : 90.) + Tilt;
+			const FQuat Initial = FRotator(Pitch, Yaw, Roll).Quaternion();
+			const FVector Grip = Start - Initial.GetAxisZ() * 3.;
+			auto Move = [&](double Turn, double Drop)
+			{
+				const FQuat Pose = FRotator(Pitch, Yaw, Roll + Direction * Turn).Quaternion();
+				const FQuat Q = FRotationMatrix::MakeFromXY(-Side * Pose.GetAxisY(), Side * Pose.GetAxisZ()).ToQuat();
+				const FTransform Controller(Q, Grip - FVector::UpVector * Drop);
+				Samples[I] = FClimbInput::FromController(Controller, Controller, !I, 1.f);
+				Motion.Step(**Wall, Samples, FVector(0., 0., Z), 1.f / 90.f);
+			};
+			Move(0., 0.);
+			Entered += Hand.Preview == EClimbGrip::FingerJam && Hand.Contact.bThumbDown == bDown;
+			const FQuat Inserted = Hand.PalmWorld.GetRotation();
+			for (int32 Frame = 1; Frame <= 16; ++Frame) Move(2. * Frame, 0.);
+			Premature += Hand.IsHolding();
+			Turned += Hand.Contact.FingerTwist >= .95f && Hand.Contact.FingerLock == 0.f &&
+				Inserted.AngularDistance(Hand.PalmWorld.GetRotation()) > FMath::DegreesToRadians(8.);
+			for (int32 Frame = 1; Frame <= 16 && !Hand.IsHolding(); ++Frame) Move(32., .25 * Frame);
+			Locks += Hand.Grip == EClimbGrip::FingerJam && Hand.Contact.bThumbDown == bDown && Motion.Origin.Z == 0.;
+		}
+		AddInfo(FString::Printf(TEXT("Finger lock left %d down %d: %d / %d (%d inserted, %d premature)"),
+			!I, bDown, Locks, Attempts, Entered, Premature));
+		TestTrue(TEXT("A visible twist and tactile cue precede the drop"), Turned >= Attempts * .95);
+		TestTrue(TEXT("Controller motion sets both two- and four-finger locks"), Locks >= Attempts * .95);
+		TestEqual(TEXT("Turning a level grip cannot fake a drop"), Premature, 0);
+
+		// Follow the wrist continuously from outside the seam. A gentle
+		// roll on the way in should still allow full insertion. Then drop
+		// the elbow through a large arc with only incidental roll.
+		FClimbMotion Motion;
+		FClimbInput Samples[2] = {};
+		const FClimbAnchor& Hand = Motion.Hands[I];
+		const FVector Slot = Wall->CrackPoint(440.f) - Motion.Origin;
+		const double Roll = Side * (bDown ? -90. : 90.);
+		auto Reach = [&](double X, double Drop, double Pitch, double Turn)
+		{
+			Samples[I] = {Slot + FVector(X, 0., -Drop), 1.f, true, FRotator(Pitch, 0., Roll + Turn).Quaternion()};
+			Motion.Step(**Wall, Samples, FVector(0., 0., 440.), 1.f / 90.f);
+		};
+		for (int32 Frame = 0; Frame <= 40; ++Frame)
+			Reach(-14. + .21 * Frame, 0., 0., .45 * Frame);
+		TestTrue(TEXT("Fingers slide past the lip during a gradual approach"), Hand.Preview == EClimbGrip::FingerJam &&
+			Hand.Contact.DepthCm > 5. && Hand.Contact.bThumbDown == bDown && !Hand.IsHolding());
+		Motion.Place(false);
+		for (int32 Frame = 0; Frame <= 20; ++Frame)
+			Reach(-5.8, .25 * Frame, 1.8 * Frame, .9 * Frame);
+		TestTrue(TEXT("Lowering the elbow with incidental roll cannot give leverage"),
+			Hand.Preview == EClimbGrip::FingerJam && !Hand.IsHolding() && Motion.Origin.Z == 0.);
+		Reach(-5.8, 5., 36., 30.);
+		TestTrue(TEXT("Finishing the twist while low can set the same fingers"),
+			Hand.Grip == EClimbGrip::FingerJam && Hand.Contact.bThumbDown == bDown);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRecenterTest, "TradDadVR.Climbing.Recenter",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

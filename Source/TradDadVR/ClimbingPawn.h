@@ -57,6 +57,7 @@ private:
 	float PulseStrength[2] = {};
 	float FeelCooldown[2] = {};
 	bool Felt[2] = {};
+	bool FeltTwist[2] = {};
 	FClimbTracking Tracking;
 	bool bVR = false;
 	EClimbTransition Transition = EClimbTransition::None;

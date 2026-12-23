@@ -16,6 +16,7 @@ struct FClimbContact
 	float Width = 0.f;
 	bool bThumbDown = false;
 	bool bLoaded = false;
+	float FingerTwist = 0.f;
 	float FingerLock = 0.f;
 	float NeckSupport = 1.f;
 	float Quality = 0.f;

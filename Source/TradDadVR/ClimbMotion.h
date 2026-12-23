@@ -30,6 +30,7 @@ struct FClimbAnchor
 	double PullToChest = 1.;
 	FTransform FingerEntry = FTransform::Identity;
 	FQuat EntryController = FQuat::Identity;
+	FVector EntryGrip = FVector::ZeroVector;
 	FClimbContact EntryPads;
 	double EntryWristZ = 0.;
 	FVector LastGrip = FVector::ZeroVector;

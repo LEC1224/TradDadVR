@@ -130,6 +130,7 @@ void AClimbingPawn::PlacePlayer(bool bSummit)
 	PulseTime[0] = PulseTime[1] = 0.f;
 	FeelCooldown[0] = FeelCooldown[1] = 0.f;
 	Felt[0] = Felt[1] = false;
+	FeltTwist[0] = FeltTwist[1] = false;
 	Tracking.OnPlacement();
 	MoveRig();
 }
@@ -250,6 +251,15 @@ void AClimbingPawn::Tick(float Dt)
 				FeelCooldown[I] = .35f;
 			}
 			Felt[I] = bReady;
+			// A second tick marks enough rotation. Reserve the stronger pulse
+			// and sound for taking weight once the wrist is below the pads.
+			const bool bTurned = bFingers && Anchor.Contact.FingerTwist >= (FeltTwist[I] ? .65f : .95f);
+			if (bTurned && !FeltTwist[I] && !Anchor.IsHolding() && !WasHolding[I] && PulseTime[I] <= 0.f)
+			{
+				PulseTime[I] = .029f;
+				PulseStrength[I] = .28f;
+			}
+			FeltTwist[I] = bTurned;
 		}
 		// A short pulse confirms that the hand has actually caught the rock.
 		if (Anchor.IsHolding() && !WasHolding[I])
@@ -286,7 +296,8 @@ void AClimbingPawn::Tick(float Dt)
 					Anchor.Grip == EClimbGrip::Gaston ? TEXT("gaston") :
 					Anchor.Grip == EClimbGrip::ThumbFistStack ? TEXT("thumb-fist stack") :
 					Anchor.Grip == EClimbGrip::Sloper ? TEXT("sloper") :
-					Anchor.Grip == EClimbGrip::FingerJam ? TEXT("finger jam") :
+					Anchor.Grip == EClimbGrip::FingerJam ?
+						(Anchor.Contact.bThumbDown ? TEXT("thumb-down finger jam") : TEXT("thumb-up finger jam")) :
 					Anchor.Grip == EClimbGrip::HandJam ? TEXT("hand jam") :
 					Anchor.Contact.bThumbDown ? TEXT("thumb-down fist jam") : TEXT("thumb-up fist jam"),
 				Anchor.Contact.Point.Z, Motion.Origin.Z, Anchor.Contact.Quality, Anchor.Stamina);
