@@ -202,10 +202,11 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	if (Pullers)
 	{
 		Origin += Pull / Pullers;
-		Origin.X = FMath::Clamp(Origin.X, -56., -33.);
 		Origin.Y = FMath::Clamp(Origin.Y, -90., 90.);
 		Origin.Z = FMath::Clamp(Origin.Z, 0., Height);
 	}
+	// Arm extension sets the distance to the wall. Only the eyes need
+	// clearance, regardless of where the player stands in the playspace.
 	Origin.X = FMath::Min(Origin.X, -21. - Head.X);
 
 	// Compute both reaches before placing new grips. Map the free hand and

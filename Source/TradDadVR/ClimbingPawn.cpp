@@ -146,7 +146,7 @@ void AClimbingPawn::Tick(float Dt)
 		PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, .26f, FLinearColor::Black, false, false);
 	}
 
-	FVector Head(0., 0., 163.);
+	FVector Head;
 	FClimbInput Input[2];
 	if (bVR)
 	{
@@ -188,6 +188,7 @@ void AClimbingPawn::Tick(float Dt)
 	}
 	else
 	{
+		Head = Eyes->GetRelativeLocation();
 		ReadDesktop(*PC, Input, Dt);
 	}
 

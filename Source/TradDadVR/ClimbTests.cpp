@@ -190,10 +190,28 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	Samples[1].Palm.Z -= 7.;
 	Step();
 	TestEqual(TEXT("Two hands don't double the pull"), Motion.Origin.Z, 7.);
+	const FTransform RightPalm = Motion.Hands[1].PalmWorld;
+	const FVector ContactPoint = Motion.Hands[1].Contact.Point;
+	Samples[0].Palm.X += 20.;
+	Samples[1].Palm.X += 20.;
+	Step();
+	TestEqual(TEXT("Extending both arms pushes away by the full distance"), Motion.Origin.X, -70.);
 	Samples[0].Squeeze = 0.f;
 	Samples[1].Squeeze = .4f;
 	Step();
 	TestTrue(TEXT("Hysteresis and smooth handoff"), !Motion.Hands[0].IsHolding() && Motion.Hands[1].IsHolding() && Motion.Origin.Z == 7.);
+	TestEqual(TEXT("Handing off at full extension preserves depth"), Motion.Origin.X, -70.);
+	Samples[1].Palm.X -= 20.;
+	Step();
+	TestEqual(TEXT("Bending one arm brings the climber back"), Motion.Origin.X, -50.);
+	Samples[1].Palm.X -= 18.;
+	Step();
+	TestTrue(TEXT("Pulling close keeps the grip planted without changing height"),
+		Motion.Origin.Equals(FVector(-32., 0., 7.)) && Motion.Hands[1].IsHolding() &&
+		Motion.Hands[1].PalmWorld.Equals(RightPalm) && Motion.Hands[1].Contact.Point.Equals(ContactPoint));
+	const FVector Lean(15., 0., 163.);
+	Motion.Step(**Wall, Samples, Lean, 1.f / 90.f);
+	TestEqual(TEXT("The head stops short of the rock when leaning in"), Motion.Origin.X + Lean.X, -21.);
 	Samples[1].bTracked = false;
 	Step();
 	Samples[1].Palm.Z -= 16.;

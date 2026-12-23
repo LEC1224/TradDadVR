@@ -5,6 +5,7 @@ Climb a ten-metre wall by following a crack or finding edges in the rock. The ga
 ## Climb
 
 - Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse and the sound of your hand hitting stone confirm the catch. Better placements ring higher and longer. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
+- While gripping, extend your arm to push away from the wall or bend it to pull closer. With both hands planted, move them together. Your view stops 21 cm from the wall.
 - Slide your hand along the rock before squeezing. The hand can flex slightly around your wrist to curl farther over an edge. A light tick signals a resting grip or fingers entering a thin crack. Wait for the stronger pulse before pulling.
 - For an undercling, look for a hollow with an overhanging lip that slopes back into the wall above it. Reach under it with your palm up. Ordinary shelves only take grips from above. For a sidepull or gaston, turn your hand sideways around a vertical flake. Try the flake on the right around 2.2 m.
 - Squeeze against bare rock to plant an open palm. A crack or shelf takes priority. You can change your wrist angle while holding a sloper. At 15° to the surface you'll tire quickly. At 90° you can rest.
