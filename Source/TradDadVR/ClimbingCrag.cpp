@@ -3,8 +3,7 @@
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
 #include "Algo/BinarySearch.h"
-#include "Materials/MaterialInterface.h"
-#include "ProceduralMeshComponent.h"
+#include "CragSurface.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -146,83 +145,6 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 	}
 	checkNoEntry();
 	return {};
-}
-
-float Noise(float A, float B)
-{
-	return FMath::PerlinNoise2D(FVector2D(A, B));
-}
-
-// Each patch shares vertices internally. Separate patches keep a hard crease
-// where a rock face turns over a lip. No collision cooking or per-frame updates.
-struct FSurface
-{
-	FProcMeshSection Section;
-	FLinearColor Tint = FLinearColor::White;
-
-	void Point(const FVector& Position, FLinearColor Color)
-	{
-		FProcMeshVertex& V = Section.ProcVertexBuffer.Emplace_GetRef();
-		V.Position = Position;
-		V.Normal = FVector::ZeroVector;
-		Color.A = 1.f;
-		V.Color = (Color * Tint).QuantizeRound();
-		Section.SectionLocalBox += Position;
-	}
-
-	void Triangle(int32 A, int32 B, int32 C)
-	{
-		TArray<FProcMeshVertex>& V = Section.ProcVertexBuffer;
-		const FVector N = ((V[C].Position - V[A].Position) ^ (V[B].Position - V[A].Position)).GetSafeNormal();
-		V[A].Normal += N;
-		V[B].Normal += N;
-		V[C].Normal += N;
-		Section.ProcIndexBuffer.Add(A);
-		Section.ProcIndexBuffer.Add(B);
-		Section.ProcIndexBuffer.Add(C);
-	}
-
-	// Clockwise front faces in Unreal. The grid normal is dV cross dU.
-	template <typename AddPoint>
-	void Grid(int32 Columns, int32 RowCount, AddPoint Emit, bool bFlip = false)
-	{
-		const int32 Start = Section.ProcVertexBuffer.Num();
-		for (int32 V = 0; V <= RowCount; ++V)
-		{
-			for (int32 U = 0; U <= Columns; ++U)
-			{
-				Emit(U, V);
-				if (U && V)
-				{
-					const int32 D = Start + V * (Columns + 1) + U;
-					const int32 A = D - Columns - 2;
-					const int32 B = bFlip ? D - 1 : A + 1;
-					const int32 C = bFlip ? A + 1 : D - 1;
-					Triangle(A, B, D);
-					Triangle(A, D, C);
-				}
-			}
-		}
-	}
-
-	void Upload(UProceduralMeshComponent* Component, UMaterialInterface* Material, int32 SectionIndex = 0)
-	{
-		for (FProcMeshVertex& V : Section.ProcVertexBuffer)
-		{
-			V.Normal = V.Normal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
-			const FVector Axis = FMath::Abs(V.Normal.Z) < .95 ? FVector::UpVector : FVector::RightVector;
-			V.Tangent = FProcMeshTangent((Axis ^ V.Normal).GetSafeNormal(), false);
-		}
-		Component->SetMaterial(SectionIndex, Material);
-		Component->SetProcMeshSection(SectionIndex, Section);
-	}
-};
-
-const FLinearColor Granite(.246f, .185f, .164f);
-
-float Span(float Y, float Start, float End, float Taper)
-{
-	return FMath::SmoothStep(Start - Taper, Start, Y) * (1.f - FMath::SmoothStep(End, End + Taper, Y));
 }
 
 struct FJoint
@@ -620,7 +542,10 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 	// At the starts keep the first two holds at the same physical height
 	// on every wall. Distribute the height difference above them.
 	const float Foot = Level == EClimbLevel::Hallinden ? 0.f : 162.f * Span(BaseY, -61, 55, 60);
-	const float Shoulder = FMath::SmoothStep(675.f, 1730.f, FMath::Abs(BaseY));
+	// Tuck the upper buttresses into the surrounding ridge without
+	// dragging the joints diagonally down the sides of the tall face.
+	const float Shoulder = (Level == EClimbLevel::Hallinden ? .24f : 1.f)
+		* FMath::SmoothStep(675.f, 1730.f, FMath::Abs(BaseY));
 	float WorldZ = Z >= Height ? Column.Top + (Z - Height) * (1.f - .76f * Shoulder)
 		: Z <= Foot ? Z : Foot + (Z - Foot) * (Column.Top - Foot) / (Height - Foot);
 	// At a ledge the crack has two mouths at the same elevation. Sample
@@ -699,7 +624,8 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 		FMath::SmoothStep(.06f, .85f, Upper.Shelf) * FMath::SmoothStep(.6f, 1.f, Fraction));
 	const float Flaking = Cleavage(Y, Z + 317.f * int32(Level), Grain, Weather, Shade)
 		* FMath::SmoothStep(4.f, 21.f, Distance) * (1.f - Starter) * (1.f - Sidepull) * (1.f - Bearing);
-	const float X = Column.X + float(Shift.X) + (Free * Relief + Flaking) * (1.f - Landing) - Projection;
+	const float Recede = Level == EClimbLevel::Hallinden ? FMath::Min(333.f, 560.f - Column.X) * Wing * FMath::SmoothStep(880.f, 2780.f, Z) : 0.f;
+	const float X = Column.X + float(Shift.X) + (Free * Relief + Flaking) * (1.f - Landing) - Projection + Recede;
 	const float Streak = Noise(Y * .029f + .001f * Z, Z * .0028f);
 	const float Wash = Noise(.006f * Y, .007f * Z + 3.6f);
 	const float Cool = FMath::SmoothStep(-.14f, .51f, Wash + .32f * Weather);
@@ -1004,55 +930,6 @@ struct FFaceProbe
 	}
 };
 
-// A low, rolling horizon around the exposed granite.
-float Elevation(float X, float Y)
-{
-	const float R = FMath::Sqrt(X * X + Y * Y);
-	const float Apron = FMath::SmoothStep(1890.f, 3440.f, R);
-	const float Drop = FMath::SmoothStep(1910.f, 8300.f, R);
-	const float Ridge = FMath::SmoothStep(4500.f, 11500.f, R);
-	// The radial mesh becomes coarser with distance. Lengthen the wavelengths
-	// to keep the horizon smooth without adding tens of thousands of vertices.
-	const float Scale = 1.f / (5100.f + .34f * R);
-	const float Hills = Noise(X * Scale, Y * Scale);
-	const float RidgeLine = Noise(2.1f * X * Scale, 2.1f * Y * Scale);
-	const float Peaks = .052f + .026f * FMath::Sin(R * .00026f + 2.6f * Hills)
-		+ .059f * Hills + .016f * RidgeLine;
-	const float Gravel = Noise(X * .002f, Y * .002f) * (1.f - Drop);
-	return Apron * (63.f * Gravel + 348.f * RidgeLine) - 1470.f * Drop + R * Ridge * Peaks;
-}
-
-void Valley(FSurface& Mesh, EClimbLevel Level)
-{
-	constexpr int32 Sectors = 144;
-	Mesh.Grid(Sectors, 116, [&](int32 U, int32 V)
-	{
-		const float Angle = UE_TWO_PI * (U % Sectors) / Sectors;
-		const float Distance = FMath::Max(0.f, V - 32.f);
-		const float Radius = 2.f + 22.f * V + .14f * Distance * Distance * Distance;
-		const float X = Radius * FMath::Cos(Angle);
-		const float Y = Radius * FMath::Sin(Angle);
-		const float Rise = Level == EClimbLevel::BirchSlab ? .55f : Level == EClimbLevel::RavensEdge ? 1.65f : 1.f;
-		const float Z = Rise * Elevation(X, Y);
-		const FLinearColor Soil = FMath::Lerp(FLinearColor(.178f, .156f, .137f),
-			FLinearColor(.106f, .102f, .088f), FMath::SmoothStep(-.2f, .44f, Noise(X * .009f, Y * .013f)));
-		const float Haze = FMath::SmoothStep(2400.f, 42000.f, Radius);
-		const float Grove = Noise(X * .00091f, Y * .00091f);
-		const FLinearColor Forest = FMath::Lerp(FLinearColor(.031f, .071f, .055f),
-			FLinearColor(.121f, .145f, .099f), FMath::SmoothStep(-.43f, .38f, Grove));
-		const FLinearColor Hills = FMath::Lerp(Forest, FLinearColor(.21f, .287f, .376f), Haze);
-		const float Shade = 1.f - .48f * (1.f - FMath::SmoothStep(0.f, 42.f, FMath::Abs(X)))
-			* (1.f - FMath::SmoothStep(280.f, 470.f, FMath::Abs(Y)));
-		Mesh.Point({X, Y, Z}, FMath::Lerp(Soil * Shade, Hills, FMath::SmoothStep(800.f, 3300.f, Radius)));
-	});
-	const int32 Center = Mesh.Section.ProcVertexBuffer.Num();
-	Mesh.Point(FVector::ZeroVector, Granite * .33f);
-	for (int32 U = 0; U < Sectors; ++U)
-	{
-		Mesh.Triangle(Center, U + 1, U);
-	}
-}
-
 void Scree(FSurface& Mesh, const FVector& Origin, float Size, FRandomStream& Random)
 {
 	const float Lean = Random.FRandRange(-.35f, .35f);
@@ -1162,9 +1039,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	}
 	UpdateDetail(163.);
 
-	Crag::FSurface Terrain;
-	Crag::Valley(Terrain, ClimbLevel);
-	Terrain.Upload(Landscape, TerrainMaterial);
+	BuildLandscape(Landscape, TerrainMaterial, Material, ClimbLevel);
 }
 
 void AClimbingCrag::UpdateDetail(double EyeZ)
