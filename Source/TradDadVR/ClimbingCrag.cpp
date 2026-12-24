@@ -2,6 +2,7 @@
 
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
+#include "Algo/BinarySearch.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 #if WITH_DEV_AUTOMATION_TESTS
@@ -232,6 +233,87 @@ struct FJoint
 	float Split;
 };
 
+// A cross break can carry a climber past the end of one jam slot to
+// the start of the next. Heights are absolute, widths measured laterally
+// from the path through the solid panel. The pitch changes at each rest.
+struct FEdge
+{
+	float Z, Left, Right, Depth;
+};
+
+constexpr FEdge Crossings[] = {
+	// Traverse left under a long, pale diagonal flake.
+	{1371,-54,28,8}, {1402,-22,64,7}, {1437,-104,-11,11}, {1466,-47,33,6},
+	{1502,-71,-14,8}, {1534,-55,74,9}, {1560,9,47,7}, {1597,-36,38,10}, {1631,-30,63,6},
+	// A corner opens onto a pair of overlapping shelves.
+	{1995,-72,40,7}, {2032,12,93,9}, {2061,-41,62,7}, {2098,10,57,11},
+	{2129,-39,37,8}, {2166,-48,107,6}, {2194,-68,-9,10}, {2226,-47,32,8},
+	{2260,9,72,9}, {2288,-85,41,7}, {2322,-34,36,6},
+	// Broken staircase across the central shield.
+	{2947,-67,58,8}, {2978,-58,-9,7}, {3015,-51,35,10}, {3044,-42,17,7},
+	{3077,-33,81,8}, {3116,9,47,11}, {3144,-32,41,6}, {3173,-55,63,7},
+	{3208,-48,-8,8}, {3239,-63,46,9}, {3275,8,121,7}, {3309,-28,47,6},
+	{3335,-62,-8,9}, {3367,-42,45,11}, {3402,-65,38,7},
+	// Short roof and the ledges on its right.
+	{3976,-53,48,7}, {4010,-28,112,12}, {4040,10,63,8}, {4077,-36,41,10},
+	{4106,-58,22,6}, {4137,-76,-8,9}, {4171,-36,61,7}, {4208,-34,47,8},
+	// Wind-scoured blocks above the last landing.
+	{4881,-71,45,6}, {4913,-44,74,8}, {4947,12,60,8}, {4983,-39,38,7},
+	{5012,-110,-8,10}, {5041,-45,52,7}, {5079,-48,24,9}, {5109,-33,68,6},
+	{5136,8,44,8}, {5175,-67,32,9}, {5206,-49,55,7},
+	// Short flakes across the crown, then a final open crack.
+	{5479,-38,76,7}, {5514,-96,-9,10}, {5548,-46,45,6}, {5577,-27,62,8},
+	{5613,11,45,9}, {5642,-49,36,7}, {5674,-72,-10,8}, {5712,-35,106,10},
+	{5741,10,46,7}, {5778,-48,33,7}
+};
+
+void UpperJoints(TArray<float>& Joints, EClimbLevel Level, float Start, float End, FRandomStream& Random)
+{
+	Joints.Reset();
+	Joints.Add(Start);
+	auto FillTo = [&](float Target)
+	{
+		while (Target - Joints.Last() > 69.f)
+			Joints.Add(Joints.Last() + Random.FRandRange(28.f, 41.f));
+		if (Target - Joints.Last() > 48.f) Joints.Add(.5f * (Joints.Last() + Target));
+		Joints.Add(Target);
+	};
+	if (Level == EClimbLevel::Hallinden)
+	{
+		for (const FEdge& Edge : Crossings)
+			if (Edge.Z > Start && Edge.Z < End) FillTo(Edge.Z);
+	}
+	FillTo(End);
+}
+
+FJoint HighJoint(float Y, float Z, float Exposed, float Dip, float Bank)
+{
+	// Broad exfoliating sheets in the lower corner, staggered blocks
+	// across the middle, sparse seams on the weathered headwall.
+	const float Angle = Z < 2500.f ? -.20f : Z < 4500.f ? .31f : -.09f;
+	const float Wave = Noise(Y * .0024f, Z * .0032f);
+	const float Drift = FMath::Clamp(Angle * Y, -46.f, 46.f) * Wave;
+	const float Rough = Z < 2500.f ? .26f : Z < 4500.f ? .13f : .32f;
+	const float Split = FMath::SmoothStep(Rough + .08f, Rough + .23f, Bank);
+	const float Roof = FMath::SmoothStep(.33f, .52f, -Bank - Wave * .21f);
+	const float Seam = FMath::SmoothStep(Rough, Rough + .13f, Bank);
+	const float Offset = FMath::Clamp(Dip + Drift, -10.f, 10.f);
+	FJoint Joint{Z + Offset, Exposed * (5.f * Seam + 8.f * Split), Exposed * Roof * 11.f, Exposed * Split};
+	if (FMath::Abs(Y) > 160.f) return Joint;
+	const int32 I = Algo::LowerBoundBy(Crossings, Z, &FEdge::Z);
+	if (I < UE_ARRAY_COUNT(Crossings) && Crossings[I].Z == Z)
+	{
+		const auto& Edge = Crossings[I];
+		const float Cover = Span(Y, Edge.Left, Edge.Right, 18);
+		const float Tilt = FMath::Clamp(Angle * Y * .45f, -7.f, 7.f);
+		Joint.Z = FMath::Lerp(Joint.Z, Z + Tilt + .2f * Dip, Cover);
+		Joint.Shelf = FMath::Lerp(Joint.Shelf, Exposed * Edge.Depth, Cover);
+		Joint.Split *= 1.f - Cover;
+		Joint.Roof *= 1.f - Cover;
+	}
+	return Joint;
+}
+
 FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArrayView<float> Joints)
 {
 	const float Y = Column.Y;
@@ -244,6 +326,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 		// bounded so two neighbouring joints can never trade places.
 		const float Dip = 12.f * Noise(.006f * Y, .0027f * Z) + 2.8f * Noise(.035f * Y, .061f * Z);
 		const float Bank = Noise(.008f * Y + .004f * Z, .043f * Z + int32(Level));
+		if (Level == EClimbLevel::Hallinden) return HighJoint(Y, Z, Exposed, Dip, Bank);
 		const float Split = FMath::SmoothStep(.33f, .52f, Bank);
 		const float Roof = FMath::SmoothStep(.32f, .54f, -Bank);
 		const float Flake = Span((Layer % 2 ? Y : -Y), 16, 56, 20) * (Layer % 3 ? .85f : 0.f);
@@ -360,7 +443,13 @@ FVector2D Shear(float Y, float Z, EClimbLevel Level)
 			const double Centre = A.Y == 0.f ? Left.X : Right.X;
 			const double Outer = A.Y == 0.f ? Right.X : Left.X;
 			const double Across = FMath::Lerp(Outer, Centre, Span(Y, -84, 84, 25));
-			Shift.X = FMath::Lerp(Shift.X, Across, FMath::SmoothStep(840.f, 985.f, Z));
+			// Between stances the wall opens into a broad plane or a corner.
+			// Avoid extruding the footprint of each stance up the whole pitch.
+			float Step = 0.f;
+			for (float Lip : ClimbLedges::Heights)
+				Step = FMath::Max(Step, Span(Z, Lip - 33, Lip + 42, 155));
+			const double Slab = FMath::Lerp(Shift.X, Centre, Span(Y, -28, 29, 65));
+			Shift.X = FMath::Lerp(Shift.X, FMath::Lerp(Slab, Across, Step), FMath::SmoothStep(840.f, 985.f, Z));
 		}
 		if (Foot <= 0.f) return Shift;
 		return FMath::Lerp(Shift, Y < 0.f ? Right : Left, Foot);
@@ -415,6 +504,52 @@ void FractureRock(float Y, float Z, float Weather, float& Relief, float& Shade)
 		const float Plate = FMath::SmoothStep(-Width, Width, D) * (1.f - FMath::SmoothStep(0.f, 140.f, D));
 		Relief += Cut * (Crease * (.42f * Size + 2.1f) - Plate * F.Throw);
 		Shade *= 1.f - Cut * (.71f * Crease + .079f * Plate);
+	}
+}
+
+// The granite changes character with height. These broad structures
+// cross several panels, with a different fault direction above each rest.
+void SculptHallinden(float Y, float Z, float Weather, float& Relief, float& Shade, FLinearColor& Tint)
+{
+	const float Veer = 4.f * Weather;
+	const float Side = FMath::SmoothStep(44.f, 142.f, FMath::Abs(Y));
+	const float Facet = FMath::Clamp(.21f + Side, 0.f, 1.f);
+	if (Z < 2500.f)
+	{
+		// Rust-coloured books lean left under a long, pale quartz intrusion.
+		const float Across = Y + .38f * (Z - 1530.f) + Veer;
+		const float Sheets = Span(Across, -318, -137, 13) + .62f * Span(Across, 32, 132, 7);
+		const float Block = Span(Z - .16f * Y, 1210, 1935, 57);
+		Relief += Facet * (-62.f * Sheets * Block + 41.f * Span(Across, 135, 165, 9) * Block);
+		const float Arch = Z - 2135.f + .0013f * FMath::Square(Y + 83.f) + Veer;
+		Relief -= Facet * 39.f * Span(Arch, 0, 185, 13) * Span(Y, -495, 286, 65);
+		const float Line = Span(Across, -31, -23, 7) * Span(Z, 1200, 2100, 92);
+		Tint = FMath::Lerp(FLinearColor(1.13f, .94f, .85f), FLinearColor(1.6f, 1.77f, 1.92f), Line);
+		Shade *= 1.f - .63f * Span(Arch, -8, 0, 10) * Span(Y, -495, 286, 65);
+	}
+	else if (Z < 4500.f)
+	{
+		// Smooth grey shield cut by a left-facing corner, stepping up
+		// into a dark, blocky roof on the opposite side.
+		const float Ramp = Z - .54f * Y + Veer;
+		const float Edge = Y - .23f * (Z - 3240.f) + Veer;
+		const float Shield = Span(Ramp, 2770, 3495, 94) * Span(Edge, -326, 239, 34);
+		const float Overhang = Span(Z + .21f * Y + Veer, 3978, 4210, 22) * Span(Y, -187, 458, 59);
+		Relief = FMath::Lerp(Relief, .18f * Relief - 36.f * Facet, Shield);
+		Relief += Facet * (72.f * Span(Edge, -393, -342, 27) * Span(Z, 2800, 3790, 100)
+			- 58.f * Overhang - 35.f * Span(Y, 216, 537, 9) * Span(Ramp, 3462, 3741, 21));
+		const float Stripes = Span(Ramp, 3250, 3263, 5) + Span(Ramp, 3298, 3303, 3);
+		Tint = FMath::Lerp(FLinearColor(.83f, .96f, 1.08f), FLinearColor(1.48f, 1.54f, 1.64f), Stripes * Shield);
+		Shade *= 1.f - .35f * Overhang;
+	}
+	else
+	{
+		// Sunlit, rounded ribs break into freestanding flakes near the top.
+		const float Rib = Y + .14f * (Z - 4800.f) + Veer;
+		const float Foot = Span(Z, 4760, 5740, 160);
+		const float Plate = Span(Z - .44f * Y + Veer, 5250, 5360, 13) * Span(Y, -410, 266, 44);
+		Relief -= Facet * (Foot * (71.f * Span(Rib, 166, 331, 73) + 52.f * Span(Rib, -381, -204, 40)) + 42.f * Plate);
+		Tint = FLinearColor(1.16f, 1.13f, 1.f);
 	}
 }
 
@@ -532,6 +667,13 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 		Abrasion = (6.f * Root - (14.f + 8.f * Block) * Plate) * FMath::SmoothStep(Height, Height + 55.f, Z);
 		Shade *= 1.f - .56f * Root;
 	}
+	FLinearColor Tint = FLinearColor::White;
+	if (Level == EClimbLevel::Hallinden && Z > Height)
+	{
+		SculptHallinden(Y, Z, Weather, Abrasion, Shade, Tint);
+		const float Mix = FMath::SmoothStep(0.f, 140.f, FMath::Min3(Z - Height, FMath::Abs(Z - 2500.f), FMath::Abs(Z - 4500.f)));
+		Tint = FMath::Lerp(FLinearColor::White, Tint, Mix);
+	}
 	const float Flake = Span(Y + .072f * (Z - 220.f), 33, 53, 2) * Span(Z, 197, 250, 32);
 	// The secondary slots bound short, offset blocks. Keep their side
 	// faces steep and the upper surfaces broken where the joints meet.
@@ -564,7 +706,7 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 	const FLinearColor Stone = FMath::Lerp(Granite, FLinearColor(.166f, .161f, .16f), Cool);
 	const float Light = 1.f + .24f * Weather + .19f * Grain - .34f * Streak - .20f * Block;
 	const float Ground = .44f + .56f * FMath::SmoothStep(0.f, 33.f, WorldZ);
-	Mesh.Point({X, Y, WorldZ}, Stone * Light * Shade * Ground * (1.f - Recess));
+	Mesh.Point({X, Y, WorldZ}, Stone * Tint * Light * Shade * Ground * (1.f - Recess));
 }
 
 bool IsLedge(EClimbLevel Level, float Z)
@@ -993,7 +1135,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	// them. Band boundaries include the standing ledges and the final rim.
 	TArray<float> Ends{Height};
 	if (ClimbLevel == EClimbLevel::Hallinden)
-		Ends.Append({1750.f, ClimbLedges::Heights[1], 3200.f, 3850.f, ClimbLedges::Heights[2], 5250.f, 6000.f});
+		Ends.Append({1750.f, ClimbLedges::Heights[1], 3490.f, 3850.f, ClimbLedges::Heights[2], 5250.f, 6000.f});
 	else if (ClimbLevel == EClimbLevel::RavensEdge)
 		Ends.Add(Height + 700.f);
 
@@ -1001,15 +1143,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	TArray<float> Joints(Levels, UE_ARRAY_COUNT(Levels));
 	for (int32 I = 0; I < Ends.Num(); ++I)
 	{
-		if (I > 0)
-		{
-			Joints.Reset();
-			Joints.Add(Ends[I - 1]);
-			while (Ends[I] - Joints.Last() > 69.f)
-				Joints.Add(Joints.Last() + Random.FRandRange(28.f, 41.f));
-			if (Ends[I] - Joints.Last() > 48.f) Joints.Add(.5f * (Joints.Last() + Ends[I]));
-			Joints.Add(Ends[I]);
-		}
+		if (I > 0) UpperJoints(Joints, ClimbLevel, Ends[I - 1], Ends[I], Random);
 
 		FSurface Cliff, Distant;
 		if (ClimbLevel == EClimbLevel::BirchSlab) Cliff.Tint = FLinearColor(1.23f, 1.38f, 1.2f);

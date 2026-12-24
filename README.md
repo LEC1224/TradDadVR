@@ -6,7 +6,7 @@ The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslä
 
 | Level | Central height | Starting line |
 | --- | ---: | --- |
-| Hallinden | 60 m | Mix finger locks, hand jams and fists for the first 10 m. Above the first ledge, follow the winding hand and fist crack. |
+| Hallinden | 60 m | Mix finger locks, hand jams and fists for the first 10 m. Above the first ledge, link shorter cracks with face holds. |
 | Birch Slab | 7 m | Follow a hand crack to the right on a gently sloping face. Broad steps on alternating sides offer rests. |
 | Raven's Edge | 20 m | Pull left past a mild overhang and back right along the rib. The crack widens for fist jams near 4, 8 and 16 m. |
 
@@ -26,7 +26,9 @@ On Vive and Windows Mixed Reality controllers, use the left menu button and move
 
 The central crack has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height to stand on the ledge. Release both grips and rest while your stamina recovers. Stay over the ledge until you catch the crack on the wall behind it.
 
-Four other main cracks run past the ledges. From the start, look left for a thin seam that opens into hand-sized pockets. Farther left, a stepped crack widens behind its lip. To the right, a hand crack opens above the base. The far-right crack flares out to fist and thumb-stack widths.
+Above the 10 m ledge, follow the right arch until it pinches out and move left on the flake. Above 25 m, cross the grey slab to the right on broken shelves. The last pitch links two ribs and a short finishing crack. When a crack closes, look to either side for an edge or another opening.
+
+From the start, look left for a thin seam that opens into hand-sized pockets. Farther left, a stepped crack widens behind its lip. To the right, a hand crack opens above the base. The far-right crack flares out to fist and thumb-stack widths. These side cracks split into shorter sections higher up.
 
 Three shorter cracks run alongside blocks between the main lines in the first 8 m. Follow their sideways steps to find wider openings.
 
