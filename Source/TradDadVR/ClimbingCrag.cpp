@@ -396,6 +396,23 @@ void FractureRock(float Y, float Z, float Weather, float& Relief, float& Shade)
 	}
 }
 
+// Intersect two families of inclined cleavage planes. A thin dark cut on
+// the low side and a projecting tooth on the high side keep the relief
+// angular at hand scale. Sample in rock coordinates, including on shelves.
+float Cleavage(float Y, float Z, float Grain, float Weather, float& Shade)
+{
+	const float Slant = Y + .34f * Z + 3.2f * Weather;
+	const float Cross = Z - .26f * Y + 1.8f * Grain;
+	const float Seam = Noise(.027f * Slant, .011f * Cross) + .16f * Weather;
+	const float Edge = Noise(.018f * Y, .053f * Cross) + .13f * Grain;
+	const float D = FMath::Min(FMath::Abs(Seam), FMath::Abs(Edge + .22f));
+	const float Cut = FMath::Max(0.f, 1.f - D * 13.f);
+	const float Plate = FMath::Clamp(Seam * 14.f, 0.f, 1.f) * FMath::Clamp((Edge + .22f) * 11.f, 0.f, 1.f);
+	const float Chip = FMath::Abs(Noise(.16f * Slant, .20f * Cross));
+	Shade *= (1.f - .32f * Cut) * (1.f + .10f * Plate - .14f * Chip);
+	return 1.25f * Cut + 1.35f * Chip - Plate * (2.6f + 1.45f * Weather) + .85f * Grain;
+}
+
 // Cross-section of a ledge. Sample the lip finely where fingers can curl
 // over it. In blank rock the same rows spread evenly across the slab.
 void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row, EClimbLevel Level)
@@ -493,7 +510,16 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, int32 Row, EClimbLevel Lev
 		- 5.4f * Flake + (28.f + 24.f * Block) * Round
 		+ Wing * (73.f * Block + 12.f * Weather - 117.f * FMath::Square(1.f - Z / Height));
 	const float Landing = Span(BaseY, -26, 26, 63) * FMath::SmoothStep(875.f, Height, Z);
-	const float X = Column.X + float(Shift.X) + Free * Relief * (1.f - Landing) - Projection;
+	// Feather chips into the cross joints, preserving the bearing surface
+	// of each edge as well as the measured slots and starting jugs.
+	const float Starter = Span(Y, -41, -21, 8) * Span(Z, 130, 141, 9)
+		+ Span(Y, 20, 45, 8) * Span(Z, 156, 167, 9);
+	const float Sidepull = Span(Y + .072f * (Z - 220.f), 26, 63, 10) * Span(Z, 192, 255, 20);
+	const float Bearing = FMath::Max(Amount * (1.f - FMath::SmoothStep(.3f, .6f, Fraction)),
+		FMath::SmoothStep(.06f, .85f, Upper.Shelf) * FMath::SmoothStep(.6f, 1.f, Fraction));
+	const float Flaking = Cleavage(Y, Z + 317.f * int32(Level), Grain, Weather, Shade)
+		* FMath::SmoothStep(4.f, 21.f, Distance) * (1.f - Starter) * (1.f - Sidepull) * (1.f - Bearing);
+	const float X = Column.X + float(Shift.X) + (Free * Relief + Flaking) * (1.f - Landing) - Projection;
 	const float Streak = Noise(Y * .029f + .001f * Z, Z * .0028f);
 	const float Wash = Noise(.006f * Y, .007f * Z + 3.6f);
 	const float Cool = FMath::SmoothStep(-.14f, .51f, Wash + .32f * Weather);

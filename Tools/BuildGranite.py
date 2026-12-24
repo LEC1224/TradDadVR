@@ -40,6 +40,12 @@ def shader(label, code, sources, result, x, y):
 # and the rock inside the slot. GB slopes are already signed in texture space.
 RELIEF = """
 float3 n = normalize(Surface);
+// Give the actual chisel faces some weight at sharp turns. The smoothed
+// vertex normal still carries the light across broad areas of granite.
+float3 facet = cross(ddx(Place),ddy(Place));
+facet *= rsqrt(max(dot(facet,facet),1e-14));
+facet *= sign(dot(facet,n));
+n = normalize(lerp(n,facet,.32));
 float3 w = n*n; w *= w;
 w /= max(w.x + w.y + w.z, .0001);
 float3 p = Place / 65.;
@@ -47,8 +53,16 @@ float3 a = Texture2DSample(Rock,RockSampler,p.yz).rgb;
 float3 b = Texture2DSample(Rock,RockSampler,p.xz).rgb;
 float3 c = Texture2DSample(Rock,RockSampler,p.xy).rgb;
 float3 delta = w.x * float3(0,a.gb-.5) + w.y * float3(b.g-.5,0,b.b-.5) + w.z * float3(c.gb-.5,0);
-float mineral = dot(w,float3(a.r,b.r,c.r));
-return float4(normalize(n + 1.07*delta),mineral);
+// A second, much coarser fracture field catches light around chips
+// that are too small for the hand-contact mesh. Keep its three planes
+// in the same world frame as the mineral relief.
+float3 f = Place / 384. + float3(.28,.65,.14);
+float3 u = Texture2DSample(Rock,RockSampler,f.yz).rgb;
+float3 v = Texture2DSample(Rock,RockSampler,f.xz).rgb;
+float3 t = Texture2DSample(Rock,RockSampler,f.xy).rgb;
+float3 flakes = w.x * float3(0,u.gb-.5) + w.y * float3(v.g-.5,0,v.b-.5) + w.z * float3(t.gb-.5,0);
+float mineral = dot(w,float3(a.r,b.r,c.r)) + .29 * (dot(w,float3(u.r,v.r,t.r)) - .5);
+return float4(normalize(n + 1.45*delta + 1.85*flakes),mineral);
 """
 
 COLOR = """
@@ -62,7 +76,9 @@ float3 feldspar = float3(1.02,.985,.92);
 float3 quartz = float3(.82,.99,1.08);
 float3 tint = lerp(feldspar,quartz,smoothstep(.32,.68,cloud+.21*(speck-.5)));
 float patina = 1. - .31*smoothstep(.57,.84,streak+.17*(speck-.5));
-float3 base = Color.rgb * tint * (1. + mottling) * patina;
+float fracture = abs(veins + .21 * (speck-.5) + .12 * (cloud-.5) - .37);
+float split = 1. - smoothstep(.003,.024,fracture);
+float3 base = Color.rgb * tint * (1. + mottling) * patina * (1. - .32 * split);
 float3 stone = lerp(base, dot(base,float3(.3,.55,.15)).xxx, .42*smoothstep(.6,.81,Crystal));
 return stone * clamp(1. + 1.82*(Crystal-.5), .09, 1.81);
 """
