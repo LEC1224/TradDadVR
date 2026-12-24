@@ -78,7 +78,7 @@ private:
 	FVector DesktopPalm[2];
 	int32 DesktopDirection[2] = {};
 
-	void PlacePlayer(bool bSummit);
+	void PlacePlayer(EClimbTransition Destination);
 	bool HandleMenu(APlayerController& PC);
 	void StartTransition(APlayerController& PC, EClimbTransition Next);
 	void ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt);

@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbCrack.h"
+#include "ClimbLedges.h"
 #include "ClimbingPawn.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/Engine.h"
@@ -318,6 +319,65 @@ bool FClimbRecenterTest::RunTest(const FString& Parameters)
 	Motion.Step(**Wall, Samples, Tracking.Head, Dt);
 	TestTrue(TEXT("A controller can return a frame after dashboard focus"), Motion.Hands[0].IsHolding());
 	return true;
+}
+
+// Alternate hand and fist jams from the current stance, pulling sideways
+// and in depth to follow the seam. The final hand takes the visible lip.
+static bool ClimbPitch(FAutomationTestBase& Test, const AClimbingCrag& Wall, FClimbMotion& Motion, double Height)
+{
+	const FClimbCrack& Crack = FClimbCrack::Nearest(0., Wall.GetClimbLevel());
+	const FVector Head(0., 0., 163.);
+	const double Pitch = Height - Motion.Origin.Z - Head.Z;
+	const FVector Centre = Crack.Point(Height);
+	const bool bSummit = Height == Crack.Height;
+	FClimbInput Samples[2] = {};
+	const int32 Moves = FMath::CeilToInt(Pitch / 40.);
+	EClimbTransition Result = EClimbTransition::None;
+	for (int32 Move = 0; Move <= Moves && Result == EClimbTransition::None; ++Move)
+	{
+		const int32 I = Move % 2;
+		const double Side = I ? 1. : -1.;
+		const bool bRim = Move == Moves;
+		FClimbInput& Reach = Samples[I];
+		const FClimbAnchor& Hand = Motion.Hands[I];
+		// Try nearby jams, then reach over the lip beside the crack on the last move.
+		for (int32 Offset = 0; Offset <= 22; ++Offset)
+		{
+			const double Z = Motion.Origin.Z + 160. - Offset;
+			const FVector Mouth = Crack.Point(Z);
+			const FVector2D Edges = Crack.Section(Mouth.X + 1.5, Z);
+			const bool bFist = Edges.Y - Edges.X >= FClimbContact::FistWidthCm;
+			FVector Target = Mouth + FVector(5., 0., 0.);
+			if (bRim)
+			{
+				const FVector Lip = Centre + FVector(0., Side * (14. + Offset), 0.);
+				Target = (bSummit ? Wall.RimAt(Lip.Y) : Lip) - FVector(4., 0., 5.);
+			}
+			const FVector Local = Target - Motion.Origin;
+			if (Local.X < 22. || Local.X > 68. || Local.Size2D() > 73.) continue;
+			const FRotator Pose = bRim || bFist ? FRotator(70., 0., 0.) : FRotator(19., 0., Side * 90.);
+			Reach = {Local, 1.f, true, Pose.Quaternion()};
+			FClimbMotion Trial = Motion;
+			Trial.Step(Wall, Samples, Head, 1.f / 90.f);
+			if (bRim ? Trial.Hands[I].Grip != EClimbGrip::Ledge : !Trial.Hands[I].IsHandOrFistJam()) continue;
+			Motion = Trial;
+			break;
+		}
+		if (!Test.TestTrue(FString::Printf(TEXT("Reachable handoff at floor %.1f on %.0f cm wall"),
+			Motion.Origin.Z, Height), Hand.IsHolding())) return false;
+		Samples[1 - I].Squeeze = 0.f;
+		const double Rise = bRim ? 40. : Pitch / Moves;
+		const FVector Pull = (Reach.Palm - FVector(55., 0., Reach.Palm.Z - Rise)) / 40.;
+		for (int32 Frame = 0; Frame < 40 && Result == EClimbTransition::None; ++Frame)
+		{
+			Reach.Palm -= Pull;
+			Result = Motion.Step(Wall, Samples, Head, 1.f / 90.f);
+		}
+		if (!Test.TestTrue(TEXT("The new hand supports the full pull"), Hand.IsHolding())) return false;
+		if (!Test.TestTrue(TEXT("No mantle below the lip"), bRim || Result == EClimbTransition::None)) return false;
+	}
+	return Test.TestTrue(FString::Printf(TEXT("Mantle at %.0f cm"), Height),
+		Result == (bSummit ? EClimbTransition::TopOut : EClimbTransition::Stand));
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRouteTest, "TradDadVR.Climbing.Route",
@@ -759,6 +819,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 
 	Motion.Place(false);
 	Samples[0] = Samples[1] = {};
+	const double FirstLedge = ClimbLedges::Heights[0];
 	bool bFinger = false, bHand = false, bFist = false, bStack = false, bRim = false;
 	EClimbTransition Result = EClimbTransition::None;
 	for (int32 Move = 0; Move < 30 && Result == EClimbTransition::None; ++Move)
@@ -766,7 +827,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		const int32 I = Move % 2;
 		const double Side = I ? 1. : -1.;
 		// Choose a crack section at the height the open hand can actually reach.
-		const double Reach = FMath::Min(180., FClimbMotion::Height - 5. - Motion.Origin.Z);
+		const double Reach = FMath::Min(180., FirstLedge - 5. - Motion.Origin.Z);
 		Samples[I] = {{45., 32., Reach}, 0.f, true, Overhand};
 		for (int32 Frame = 0; Frame < 20; ++Frame) Step();
 		const float Z = float(Motion.Origin.Z + Reach + Motion.Hands[I].ReachOffset);
@@ -774,7 +835,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		const double Gap = Edges.Y - Edges.X;
 		const bool bThin = Gap < FClimbContact::HandWidthCm;
 		const bool bWide = Gap >= FClimbContact::FistWidthCm;
-		const bool bTop = Z >= FClimbMotion::Height - 6.;
+		const bool bTop = Z >= FirstLedge - 6.;
 		const FVector Target = bTop ? FVector(-4., Side * 18., Z)
 			: Wall->CrackPoint(Z) + FVector(bThin ? -6. : 5., 0., 0.);
 		const FRotator Rotation = bTop ? FRotator(70., 0., 0.) : bWide ? FRotator(70., 0., 180.)
@@ -802,7 +863,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		bHand |= Anchor.Grip == EClimbGrip::HandJam;
 		bFist |= Anchor.Grip == EClimbGrip::FistJam;
 		bStack |= Anchor.Grip == EClimbGrip::ThumbFistStack;
-		bRim |= Anchor.Grip == EClimbGrip::Ledge && Anchor.Contact.Point.Z >= FClimbMotion::Height - .1;
+		bRim |= Anchor.Grip == EClimbGrip::Ledge && Anchor.Contact.Point.Z >= FirstLedge - .1;
 		Samples[1-I].Squeeze = 0.f;
 		const FTransform Locked = Anchor.PalmWorld;
 		for (int32 Frame = 0; Frame < 40 && Result == EClimbTransition::None; ++Frame)
@@ -812,10 +873,52 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			if (!TestTrue(TEXT("Placement held through pull"), Anchor.PalmWorld.Equals(Locked))) return false;
 		}
 	}
-	TestTrue(TEXT("Ascent used fingers, hands, fists, stacks and the rim"), bFinger && bHand && bFist && bStack && bRim);
-	TestTrue(TEXT("Chest over lip completes the route"), Result == EClimbTransition::TopOut);
+	TestTrue(TEXT("First pitch used fingers, hands, fists, stacks and the lip"), bFinger && bHand && bFist && bStack && bRim);
+	if (!TestTrue(TEXT("The old summit leads onto a ledge"), Result == EClimbTransition::Stand)) return false;
+
+	constexpr double Summit = 6000.;
+	const FClimbCrack& Crack = FClimbCrack::Nearest(0.);
+	if (!TestTrue(TEXT("Hallinden's central crack reaches the 60 m rim"), Crack.Height == Summit &&
+		FMath::IsNearlyEqual(Wall->RimAt(Crack.Point(Summit).Y).Z, Summit, .01))) return false;
+	constexpr int32 Ledges = UE_ARRAY_COUNT(ClimbLedges::Heights);
+	for (int32 I = 0; I < Ledges; ++I)
+	{
+		const float Stamina = Motion.Hands[0].Stamina;
+		Motion.Stand();
+		const FVector Stance = Wall->StandingBase(I);
+		if (!TestTrue(TEXT("Stand behind the ledge lip"), Motion.bOnLedge && !Motion.bOnTop &&
+			Motion.Origin.Equals(Stance) && Stance.Z == ClimbLedges::Heights[I] &&
+			Stance.X > Crack.MouthX(Stance.Z) && Stance.X < Crack.MouthX(Stance.Z + 1.))) return false;
+		TestEqual(TEXT("Mantling preserves fatigue"), Motion.Hands[0].Stamina, Stamina);
+		// Hands are completely free well beyond the ordinary fall delay.
+		Samples[0] = {{23., -22., 106.}, 0.f, true};
+		Samples[1] = {{23., 22., 106.}, 0.f, true};
+		for (int32 Frame = 0; Frame < 90; ++Frame)
+		{
+			if (!TestTrue(TEXT("Rest hands-free on the ledge"), Step() == EClimbTransition::None &&
+				Motion.Origin.Equals(Stance) && !Motion.Hands[0].IsHolding() && !Motion.Hands[1].IsHolding())) return false;
+		}
+		TestTrue(TEXT("Free hands recover during the rest"), Motion.Hands[0].Stamina >= FMath::Min(1.f, Stamina + .23f));
+		// Release just above the floor after trying the next grip.
+		FClimbMotion Miss = Motion;
+		Miss.Origin.Z += .1;
+		const FVector Head(0., 0., 163.);
+		for (int32 Frame = 0; Frame < 40; ++Frame) Result = Miss.Step(**Wall, Samples, Head, 1.f / 90.f);
+		TestTrue(TEXT("A millimetre of controller drift settles onto the ledge"),
+			Result == EClimbTransition::None && Miss.bOnLedge && Miss.Origin.Equals(Stance));
+		Miss = Motion;
+		Miss.Origin.Z += 3.1;
+		for (int32 Frame = 0; Frame < 40; ++Frame) Result = Miss.Step(**Wall, Samples, Head, 1.f / 90.f);
+		TestTrue(TEXT("Releasing above the settling distance still falls"), Result == EClimbTransition::ReturnToBase);
+		Miss = Motion;
+		const FVector Outside(0., ClimbLedges::HalfWidth + 10., 163.);
+		for (int32 Frame = 0; Frame < 40; ++Frame) Result = Miss.Step(**Wall, Samples, Outside, 1.f / 90.f);
+		TestTrue(TEXT("The ledge cannot support a climber beyond its end"), Result == EClimbTransition::ReturnToBase);
+		const double Next = I + 1 < Ledges ? ClimbLedges::Heights[I + 1] : Summit;
+		if (!ClimbPitch(*this, **Wall, Motion, Next)) return false;
+	}
 	Motion.Place(true);
-	TestEqual(TEXT("Standing at ten metres"), Motion.Origin.Z, 1000.);
+	TestTrue(TEXT("Standing at sixty metres"), Motion.bOnTop && FMath::IsNearlyEqual(Motion.Origin.Z, Summit, .01));
 	Samples[0].Squeeze = Samples[1].Squeeze = 1.f;
 	for (int32 Frame = 0; Frame < 92; ++Frame) Result = Step();
 	TestTrue(TEXT("Holding through the mantle does not restart"), Result == EClimbTransition::None);
@@ -824,6 +927,9 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	Samples[0].Squeeze = Samples[1].Squeeze = 1.f;
 	for (int32 Frame = 0; Frame < 92; ++Frame) Result = Step();
 	TestTrue(TEXT("Two grips restart on the summit"), Result == EClimbTransition::ReturnToBase);
+	Motion.Place(false);
+	TestTrue(TEXT("Restart clears summit and ledge support"), Motion.Origin.Equals(FClimbMotion::Base) &&
+		!Motion.bOnTop && !Motion.bOnLedge);
 	return true;
 }
 
@@ -838,61 +944,17 @@ bool FClimbLevelTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(EClimbLevel::Hallinden); };
 
-	const FVector Head(0., 0., 163.);
 	for (const EClimbLevel Level : {EClimbLevel::BirchSlab, EClimbLevel::RavensEdge})
 	{
 		Wall->SetClimbLevel(Level);
 		const FClimbCrack& Crack = FClimbCrack::Nearest(0., Level);
-		const double Height = Level == EClimbLevel::BirchSlab ? 700. : 1300.;
+		const double Height = Level == EClimbLevel::BirchSlab ? 700. : 2000.;
 		if (!TestTrue(TEXT("The selected wall and its seam reach the same summit"),
 			Wall->GetClimbLevel() == Level && Crack.Height == Height &&
 			FMath::IsNearlyEqual(Wall->RimAt(Crack.Point(Height).Y).Z, Height, .01))) return false;
 
-		// Follow the leaning crack with alternating pulls until the rim is at eye level.
 		FClimbMotion Motion;
-		FClimbInput Samples[2] = {};
-		const int32 Moves = FMath::CeilToInt((Height - Head.Z) / 40.);
-		EClimbTransition Result = EClimbTransition::None;
-		for (int32 Move = 0; Move <= Moves; ++Move)
-		{
-			const int32 I = Move % 2;
-			const double Side = I ? 1. : -1.;
-			const bool bRim = Move == Moves;
-			FClimbInput& Reach = Samples[I];
-			const FClimbAnchor& Hand = Motion.Hands[I];
-			// Try nearby jams, then reach over the lip beside the crack on the last move.
-			for (int32 Offset = 0; Offset <= 22; ++Offset)
-			{
-				const double Z = Motion.Origin.Z + 160. - Offset;
-				const FVector Mouth = Crack.Point(Z);
-				const FVector2D Edges = Crack.Section(Mouth.X + 1.5, Z);
-				const bool bFist = Edges.Y - Edges.X >= FClimbContact::FistWidthCm;
-				const FVector Target = bRim
-					? Wall->RimAt(Crack.Point(Height).Y + Side * (14. + Offset)) - FVector(4., 0., 5.)
-					: Mouth + FVector(5., 0., 0.);
-				const FVector Local = Target - Motion.Origin;
-				if (Local.X < 22. || Local.X > 68. || Local.Size2D() > 73.) continue;
-				const FRotator Pose = bRim || bFist ? FRotator(70., 0., 0.) : FRotator(19., 0., Side * 90.);
-				Reach = {Local, 1.f, true, Pose.Quaternion()};
-				FClimbMotion Trial = Motion;
-				Trial.Step(**Wall, Samples, Head, 1.f / 90.f);
-				if (bRim ? Trial.Hands[I].Grip != EClimbGrip::Ledge : !Trial.Hands[I].IsHandOrFistJam()) continue;
-				Motion = Trial;
-				break;
-			}
-			if (!TestTrue(FString::Printf(TEXT("Reachable handoff at floor %.1f on %.0f cm wall"),
-				Motion.Origin.Z, Height), Hand.IsHolding())) return false;
-			Samples[1 - I].Squeeze = 0.f;
-			const double Rise = bRim ? 40. : (Height - Head.Z) / Moves;
-			const FVector Pull = (Reach.Palm - FVector(55., 0., Reach.Palm.Z - Rise)) / 40.;
-			for (int32 Frame = 0; Frame < 40 && Result == EClimbTransition::None; ++Frame)
-			{
-				Reach.Palm -= Pull;
-				Result = Motion.Step(**Wall, Samples, Head, 1.f / 90.f);
-			}
-			if (!TestTrue(TEXT("The new hand supports the full pull"), Hand.IsHolding())) return false;
-		}
-		if (!TestTrue(TEXT("Mantle completes the ascent"), Result == EClimbTransition::TopOut)) return false;
+		if (!ClimbPitch(*this, **Wall, Motion, Height)) return false;
 		Motion.Place(true);
 		TestTrue(TEXT("Standing at the selected summit"), FMath::IsNearlyEqual(Motion.Origin.Z, Height, .01));
 		Motion.Place(false);
@@ -1072,7 +1134,7 @@ bool FClimbTraverseTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Mantle at the local rim"), Step() == EClimbTransition::TopOut);
 		Motion.Place(true);
 		TestTrue(TEXT("Stand above the climb on the same shoulder"),
-			Motion.Origin.Y == Exit.Y && Motion.Origin.Z == Exit.Z && Exit.Z < FClimbMotion::Height);
+			Motion.Origin.Y == Exit.Y && Motion.Origin.Z == Exit.Z && Exit.Z < FClimbCrack::Nearest(0.).Height);
 	}
 	return true;
 }

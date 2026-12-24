@@ -89,7 +89,7 @@ void AClimbingPawn::BeginPlay()
 		Hands[I].Initialize(this, RootComponent, Skin, I == 0);
 		Hands[I].SetVisible(false);
 	}
-	PlacePlayer(false);
+	PlacePlayer(EClimbTransition::ReturnToBase);
 }
 
 void AClimbingPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -113,12 +113,12 @@ bool FClimbTracking::Update(FClimbMotion& Motion, bool bValid, const FVector& Po
 	if (State == EState::Calibrate)
 	{
 		const bool bClimbing = !Motion.bOnTop &&
-			(Motion.Origin.Z > .01 || Motion.Hands[0].IsHolding() || Motion.Hands[1].IsHolding());
-		// At the base, undo any previous push or sidestep. On the wall,
+			((Motion.Origin.Z > .01 && !Motion.bOnLedge) || Motion.Hands[0].IsHolding() || Motion.Hands[1].IsHolding());
+		// At the base or on a shelf, undo any push or sidestep. On the wall,
 		// turn around the last tracked head without moving either anchor.
 		if (!bClimbing)
 		{
-			if (!Motion.bOnTop) Motion.Origin = FClimbMotion::Base;
+			if (!Motion.bOnTop) Motion.Origin = Motion.bOnLedge ? Motion.Landing : FClimbMotion::Base;
 			// A local-space runtime may report the initial eye as Z=0.
 			Head = FVector(0., 0., Position.Z < 60. ? 163. : Position.Z);
 		}
@@ -133,13 +133,15 @@ bool FClimbTracking::Update(FClimbMotion& Motion, bool bValid, const FVector& Po
 
 void AClimbingPawn::MoveRig()
 {
+	Wall->UpdateDetail(Motion.Origin.Z + 163.);
 	const FTransform& Calibration = Tracking.Calibration;
 	SetActorLocationAndRotation(Motion.Origin + Calibration.GetLocation(), Calibration.GetRotation());
 }
 
-void AClimbingPawn::PlacePlayer(bool bSummit)
+void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 {
-	Motion.Place(bSummit);
+	if (Destination == EClimbTransition::Stand) Motion.Stand();
+	else Motion.Place(Destination == EClimbTransition::TopOut);
 	DesktopPalm[0] = FVector(44., -31., 132.);
 	DesktopPalm[1] = FVector(40., 33., 158.);
 	DesktopDirection[0] = DesktopDirection[1] = 0;
@@ -261,7 +263,7 @@ void AClimbingPawn::Tick(float Dt)
 			Wall->SetClimbLevel(*PendingLevel);
 			PendingLevel.Reset();
 		}
-		PlacePlayer(Transition == EClimbTransition::TopOut);
+		PlacePlayer(Transition);
 		Transition = EClimbTransition::None;
 		PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, .26f, FLinearColor::Black, false, false);
 	}

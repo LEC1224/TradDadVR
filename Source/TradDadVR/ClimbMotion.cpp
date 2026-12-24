@@ -1,5 +1,6 @@
 #include "ClimbMotion.h"
 #include "ClimbCrack.h"
+#include "ClimbLedges.h"
 
 namespace
 {
@@ -152,10 +153,27 @@ void FClimbAnchor::UpdateStamina(bool bSharingLoad, float Dt)
 
 void FClimbMotion::Place(bool bSummit)
 {
-	const FVector Destination = bSummit ? Summit : Base;
+	const FVector Destination = bSummit ? Landing : Base;
 	*this = FClimbMotion();
 	bOnTop = bSummit;
 	Origin = Destination;
+}
+
+void FClimbMotion::Stand()
+{
+	Origin = Landing;
+	bOnLedge = true;
+	UnheldTime = 0.f;
+	// Release the lip without granting a fresh pair of arms. Free hands
+	// recover normally, and a held trigger cannot catch the back wall.
+	for (FClimbAnchor& Hand : Hands)
+	{
+		const float Stamina = Hand.Stamina;
+		const bool bSqueezing = Hand.bSqueezing;
+		Hand = FClimbAnchor();
+		Hand.Stamina = Stamina;
+		Hand.bNeedsRelease = bSqueezing;
+	}
 }
 
 EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt)
@@ -235,6 +253,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 	bRebaseGrips = false;
 	const EClimbLevel Level = Wall.GetClimbLevel();
+	const double PreviousZ = Origin.Z;
 	if (Pullers)
 	{
 		Origin += Pull / Pullers;
@@ -243,6 +262,16 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	// Arm extension sets the distance to the wall. Only the eyes need
 	// clearance, regardless of where the player stands in the playspace.
 	Origin.X = FMath::Min(Origin.X, Wall.FaceDepth(Origin + Head) - 21. - Head.X);
+
+	// Allow a little controller drift when letting go over a ledge.
+	// While gripping, even a small pull must lift the climber off the floor.
+	const FVector Eye = Origin + Head;
+	const FVector OffsetFromLip = Eye - Landing + FVector(ClimbLedges::Inset, 0., 0.);
+	const double Settle = Hands[0].IsHolding() || Hands[1].IsHolding() ? 0. : 3.;
+	bOnLedge = Level == EClimbLevel::Hallinden && Landing.Z > 0. && PreviousZ >= Landing.Z &&
+		Origin.Z <= Landing.Z + Settle && FMath::Abs(OffsetFromLip.Y) <= ClimbLedges::HalfWidth &&
+		OffsetFromLip.X >= 0. && OffsetFromLip.X <= ClimbLedges::Depth;
+	if (bOnLedge) Origin.Z = Landing.Z;
 
 	// Compute both reaches before placing new grips. Map the free hand and
 	// the contact probe together. Ease changes of support to avoid a sudden
@@ -391,14 +420,28 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	for (const FClimbAnchor& Hand : Hands)
 	{
 		if (!Hand.IsHolding()) continue;
-		const FVector Rim = Wall.RimAt(Hand.Contact.Point.Y);
-		if (Hand.Contact.Point.Z >= Rim.Z - 38. && Origin.Z + Head.Z >= Rim.Z + 31.)
+		const FVector& Hold = Hand.Contact.Point;
+		if (Level == EClimbLevel::Hallinden)
 		{
-			Summit = FVector(Rim.X + 110., Rim.Y, Rim.Z);
+			for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
+			{
+				const double Z = ClimbLedges::Heights[I];
+				if (Origin.Z >= Z || Eye.Z < Z + 31. || Hold.Z < Z - 38. || Hold.Z > Z + 2.) continue;
+				const FVector Shelf = Wall.StandingBase(I);
+				if (FMath::Abs(Hold.Y - Shelf.Y) > ClimbLedges::HalfWidth ||
+					FMath::Abs(Eye.Y - Shelf.Y) > ClimbLedges::HalfWidth || Hold.X > Shelf.X) continue;
+				Landing = Shelf;
+				return EClimbTransition::Stand;
+			}
+		}
+		const FVector Rim = Wall.RimAt(Hold.Y);
+		if (Hold.Z >= Rim.Z - 38. && Eye.Z >= Rim.Z + 31.)
+		{
+			Landing = FVector(Rim.X + 110., Rim.Y, Rim.Z);
 			return EClimbTransition::TopOut;
 		}
 	}
-	if (Hands[0].IsHolding() || Hands[1].IsHolding() || Origin.Z <= .01)
+	if (Hands[0].IsHolding() || Hands[1].IsHolding() || Origin.Z <= .01 || bOnLedge)
 	{
 		UnheldTime = 0.f;
 	}

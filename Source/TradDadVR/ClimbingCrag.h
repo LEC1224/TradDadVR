@@ -40,6 +40,16 @@ struct FClimbStrip
 	TArray<FBox> Beds;
 };
 
+// Each band has two render sections. Contacts always use the fine one.
+struct FClimbBand
+{
+	FBox Bounds{ForceInit};
+	TArray<FClimbStrip> Face;
+	int32 Rows = 0;
+	bool bHasLip = false;
+	double Bottom = 0., Top = 0.;
+};
+
 /** The climber faces +X and the base is at the origin. Distances are in cm. */
 UCLASS()
 class TRADDADVR_API AClimbingCrag : public AActor
@@ -56,13 +66,16 @@ public:
 	EClimbGrip SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	bool FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace = false) const;
 	FVector RimAt(double Y) const;
+	FVector StandingBase(int32 Index) const;
+	void UpdateDetail(double EyeZ);
 	double FaceDepth(const FVector& Position) const;
 	FVector CrackPoint(float Z) const;
 
 private:
 	EClimbLevel ClimbLevel = EClimbLevel::Hallinden;
 	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
-	TArray<FClimbStrip> Face;
+	TArray<FClimbBand> Bands;
+	friend class FClimbSloperTest;
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Rock;

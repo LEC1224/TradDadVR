@@ -6,11 +6,11 @@ The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslä
 
 | Level | Central height | Starting line |
 | --- | ---: | --- |
-| Hallinden | 10 m | Switch between finger locks, hand jams and fists as the crack changes width. |
+| Hallinden | 60 m | Mix finger locks, hand jams and fists for the first 10 m. Above the first ledge, follow the winding hand and fist crack. |
 | Birch Slab | 7 m | Follow a hand crack to the right on a gently sloping face. Broad steps on alternating sides offer rests. |
-| Raven's Edge | 13 m | Pull left past a mild overhang and back right along the rib. Look for two wide sections that take fists. |
+| Raven's Edge | 20 m | Pull left past a mild overhang and back right along the rib. The crack widens for fist jams near 4, 8 and 16 m. |
 
-You can also traverse either way across each face and finish on a lower shoulder.
+You can also traverse either way across each face and finish on a lower shoulder. Look for chipped edges, projecting flakes and undercuts along diagonal fractures.
 
 ## Pause, respawn or change level
 
@@ -24,9 +24,11 @@ On Vive and Windows Mixed Reality controllers, use the left menu button and move
 
 ## Find a line at Hallinden
 
-Five main cracks cross the face. From the start, look left for a thin seam that opens into hand-sized pockets before pinching out near the top. Farther left, a stepped crack widens behind its lip. To the right, a hand crack opens above the base. The far-right crack flares out to fist and thumb-stack widths.
+The central crack has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height to stand on the ledge. Release both grips and rest while your stamina recovers. Stay over the ledge until you catch the crack on the wall behind it.
 
-Three shorter cracks run alongside blocks between the main lines. Follow their sideways steps to find wider openings. Use ledges, flakes and undercuts to traverse where the cracks narrow or end.
+Four other main cracks run past the ledges. From the start, look left for a thin seam that opens into hand-sized pockets. Farther left, a stepped crack widens behind its lip. To the right, a hand crack opens above the base. The far-right crack flares out to fist and thumb-stack widths.
+
+Three shorter cracks run alongside blocks between the main lines in the first 8 m. Follow their sideways steps to find wider openings.
 
 ## Climb
 
@@ -42,7 +44,8 @@ Three shorter cracks run alongside blocks between the main lines. Follow their s
 - A jam holds only when the hand presses against both faces inside the crack. A well-seated hand jam rests the arm like a jug. Fists take more effort, and finger locks tire you like crimps.
 - Thumbs down saves stamina when hanging on a straight arm but limits the opposite palm to about 6 cm above eye level at the wall. A normal edge allows about 10 cm. Thumbs-up hand and fist jams and underclings give full overhead extension and up to 6 cm of extra reach. Catching higher gains you more height when you pull down to your chest. Finger locks keep the same reach in either orientation.
 - Each cuff has five stamina marks. A crimp drains that arm. Sharing the load slows fatigue. Rest on a deep jug or let an arm hang to recover. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
-- If neither hand holds for 0.32 seconds above the ground, the view fades and you return to the base. Pull the rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. To restart there, release both hands, then squeeze both for one second.
+- If you let go with both hands for 0.32 seconds while unsupported, you return to the base. This also applies if you step off a standing ledge.
+- Pull the summit rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. To restart there, release both hands, then squeeze both for one second.
 
 ## Set up the project
 
@@ -104,4 +107,4 @@ $editor = "$env:ProgramFiles\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEdito
 & $editor "$PWD\TradDadVR.uproject" -game -NullRHI -NoHMD -Unattended -NoSound -NoSplash '-ExecCmds=Automation RunTests TradDadVR.Climbing; Quit' '-TestExit=Automation Test Queue Empty'
 ```
 
-The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, simulated ascents of all three levels, the summit restart and menu controls.
+The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of all three levels, hands-free rests on Hallinden's ledges, the summit restart and menu controls.
