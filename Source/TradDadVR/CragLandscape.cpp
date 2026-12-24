@@ -68,6 +68,8 @@ struct FProfile
 	float Y, Front, Crest;
 };
 
+constexpr float CrestSetback = 74.f;
+
 TConstArrayView<FProfile> Profile(EClimbLevel Level)
 {
 	static constexpr FProfile Hallinden[] = {
@@ -108,6 +110,20 @@ FProfile Station(TConstArrayView<FProfile> Path, float Y)
 	return {Y, FMath::Lerp(A.Front, B.Front, T), FMath::Lerp(A.Crest, B.Crest, T)};
 }
 
+// Roll the central summit into the hillside beyond the mantle. Cross
+// just above the crest and bury the rear edge underneath the backslope.
+double MeetRidge(const FVector& P, float Along, EClimbLevel Level)
+{
+	if (Along < 126.f || FMath::Abs(P.Y) > 680.) return P.Z;
+	const FProfile Rock = Station(Profile(Level), P.Y);
+	const float X = P.X - (Rock.Front + CrestSetback);
+	const float Join = FMath::SmoothStep(-186.f, 0.f, X) * FMath::SmoothStep(126.f, 258.f, Along)
+		* (1.f - FMath::SmoothStep(550.f, 680.f, float(FMath::Abs(P.Y))));
+	const float Dome = 12.f + 14.f * Noise(.014f * P.X, .013f * P.Y)
+		+ 6.f * Noise(.032f * P.X, .045f * P.Y) - 42.f * FMath::SmoothStep(0.f, 119.f, X);
+	return FMath::Lerp(P.Z, double(Rock.Crest + Dome), Join);
+}
+
 struct FRidge
 {
 	EClimbLevel Level;
@@ -145,7 +161,7 @@ struct FRidge
 		const float Foot = 183.f * FMath::Square(1.f - Rise);
 		const float Crest = FMath::SmoothStep(.8f, 1.f, Rise);
 		const float Edge = Wing * Scale * (120.f * Crest - Foot - Buttress);
-		const float X = StationAtY.Front + Edge + Back * Depth + 74.f * Crest;
+		const float X = StationAtY.Front + Edge + Back * Depth + CrestSetback * Crest;
 		const float Rough = Noise(.0036f * X, .0031f * Y + .0034f * H);
 		float Z = H + Wing * Scale * (42.f * Rough + 74.f * Flank);
 		if (Back > 0.f)

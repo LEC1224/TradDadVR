@@ -26,6 +26,8 @@ On Vive and Windows Mixed Reality controllers, use the left menu button and move
 
 The central crack has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height to stand on the ledge. Release both grips and rest while your stamina recovers. Stay over the ledge until you catch the crack on the wall behind it.
 
+At 10 m the crack runs across the ledge. At 25 m a bridge of intact rock separates two openings. At 45 m the crack steps sideways. These are designed features inspired by [weathered granite sheets at Hunnebo](https://www.cambridge.org/core/journals/annals-of-glaciology/article/glacial-impact-on-an-exhumed-submesozoic-etch-surface-in-southwestern-sweden/DE55DE64990D53201353F456E89640E7) and [field observations of fractures around corners and across rock bridges](https://esurf.copernicus.org/articles/12/35/2024/#section4).
+
 Above the 10 m ledge, follow the right arch until it pinches out and move left on the flake. Above 25 m, cross the grey slab to the right on broken shelves. The last pitch links two ribs and a short finishing crack. When a crack closes, look to either side for an edge or another opening.
 
 From the start, look left for a thin seam that opens into hand-sized pockets. Farther left, a stepped crack widens behind its lip. To the right, a hand crack opens above the base. The far-right crack flares out to fist and thumb-stack widths. These side cracks split into shorter sections higher up.

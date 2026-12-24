@@ -46,7 +46,7 @@ struct FClimbBand
 	FBox Bounds{ForceInit};
 	TArray<FClimbStrip> Face;
 	int32 Rows = 0;
-	bool bHasLip = false;
+	int32 LipStride = 0;
 	double Bottom = 0., Top = 0.;
 };
 
