@@ -1,6 +1,6 @@
 # Trad Dad VR
 
-The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-content/uploads/2022/12/Uppdatering-till-Klattring-i-Bohuslan-V1.pdf#page=28). The hands, cliff and valley are generated when play starts, so the level looks empty in the editor until you press Play.
+The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-content/uploads/2022/12/Uppdatering-till-Klattring-i-Bohuslan-V1.pdf#page=28). The hands, cliffs, surrounding hills and woodland are generated when play starts, so the level looks empty in the editor until you press Play.
 
 ## Levels
 

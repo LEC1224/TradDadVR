@@ -1,0 +1,283 @@
+#include "ClimbForest.h"
+
+#include "ProceduralMeshComponent.h"
+
+namespace ClimbForest
+{
+namespace
+{
+const FVector Up = FVector::UpVector;
+
+FVector Radial(float Angle)
+{
+	return {FMath::Cos(Angle), FMath::Sin(Angle), 0.};
+}
+
+// Work in fractions of the plant's height. Each crown is built from the
+// ends of the actual branches, including the small shoots around its edge.
+struct FPlant
+{
+	FProcMeshSection& Mesh;
+	FRandomStream& Random;
+	EPlant Kind;
+	FVector Base;
+	float Height;
+	int32 Detail;
+
+	float Range(float A, float B) const { return Random.FRandRange(A, B); }
+
+	int32 Point(FVector P, FVector N, FLinearColor Color)
+	{
+		FProcMeshVertex& V = Mesh.ProcVertexBuffer.Emplace_GetRef();
+		V.Position = Base + Height * P;
+		V.Normal = N.GetSafeNormal(UE_SMALL_NUMBER, Up);
+		const FVector Axis = FMath::Abs(V.Normal.Z) < .95 ? Up : FVector::RightVector;
+		V.Tangent = FProcMeshTangent((Axis ^ V.Normal).GetSafeNormal(), false);
+		Color.A = 1.f;
+		V.Color = Color.QuantizeRound();
+		V.UV0 = FVector2D(.0078, .0078);
+		Mesh.SectionLocalBox += V.Position;
+		return Mesh.ProcVertexBuffer.Num() - 1;
+	}
+
+	void Face(int32 A, int32 B, int32 C)
+	{
+		Mesh.ProcIndexBuffer.Add(A);
+		Mesh.ProcIndexBuffer.Add(B);
+		Mesh.ProcIndexBuffer.Add(C);
+	}
+
+	void Blade(int32 A, int32 B, int32 C)
+	{
+		Face(A, B, C);
+	}
+
+	void BarkStrip(int32 Lower, int32 Upper, int32 Sides)
+	{
+		for (int32 I = 0; I < Sides; ++I)
+		{
+			const int32 J = (I + 1) % Sides;
+			Face(Lower + I, Upper + I, Upper + J);
+			Face(Lower + I, Upper + J, Lower + J);
+		}
+	}
+
+	void Limb(FVector Start, FVector End, float R, FLinearColor Color)
+	{
+		const FVector Axis = (End - Start).GetSafeNormal(UE_SMALL_NUMBER, Up);
+		const FVector A = (Axis ^ (FMath::Abs(Axis.Z) < .95 ? Up : FVector::RightVector)).GetSafeNormal();
+		const FVector B = Axis ^ A;
+		const int32 First = Mesh.ProcVertexBuffer.Num();
+		for (int32 Ring = 0; Ring < 2; ++Ring)
+		{
+			for (int32 I = 0; I < 3; ++I)
+			{
+				const float Angle = UE_TWO_PI * I / 3.f;
+				const FVector N = A * FMath::Cos(Angle) + B * FMath::Sin(Angle);
+				Point(Ring ? End + N * (.42f * R) : Start + N * R, N, Color * Range(.68f, 1.18f));
+			}
+		}
+		BarkStrip(First, First + 3, 3);
+	}
+
+	// The twig atlas has two sprays above two distant crowns. Cross
+	// the sprays in three dimensions so they have depth from the side
+	// and when looking down from a stance.
+	void Spray(FVector Centre, float Radius, FLinearColor Color)
+	{
+		const bool bBirch = Kind == EPlant::Birch;
+		const bool bCrown = Detail == 0 && Kind != EPlant::Juniper;
+		const float U = bBirch ? .5f : 0.f;
+		const float V = bCrown ? .5f : 0.f;
+		const float Phase = Range(0.f, UE_TWO_PI);
+		const float Width = Radius * (bCrown ? 1.24f : 1.47f);
+		const float Depth = Radius * (bCrown ? 1.48f : bBirch ? 1.54f : .89f);
+		for (int32 I = 0; I < 3; ++I)
+		{
+			const bool bFlat = I == 2;
+			const FVector Side = Radial(Phase + I * 1.53f);
+			const FVector Away = Up ^ Side;
+			const FVector Along = bFlat ? Away + .22 * Up : Up + Away * Range(-.43f, .43f);
+			const FVector Rise = Along * (bFlat ? Width : Depth);
+			const FVector Across = Width * Side * Range(.83f, 1.12f);
+			const int32 Start = Mesh.ProcVertexBuffer.Num();
+			for (int32 J = 0; J < 4; ++J)
+			{
+				const bool bTip = J >= 2;
+				const FVector Local = (J % 2 ? Across : -Across) + (bTip ? Rise : -Rise);
+				const float Light = bFlat ? 1.07f : bTip ? 1.24f : .54f;
+				const FVector Normal = Up + Local.GetSafeNormal() * .66;
+				const int32 Index = Point(Centre + Local, Normal, Color * Light);
+				const double Bottom = bCrown ? .36 : .484;
+				Mesh.ProcVertexBuffer[Index].UV0 = FVector2D(U + (J % 2 ? .484 : .016), V + (bTip ? .016 : Bottom));
+			}
+			Face(Start, Start + 2, Start + 3);
+			Face(Start, Start + 3, Start + 1);
+		}
+	}
+
+	void Tree()
+	{
+		const bool bBirch = Kind == EPlant::Birch;
+		const FLinearColor Leaves = bBirch
+			? FMath::Lerp(FLinearColor(.063f, .112f, .027f), FLinearColor(.161f, .21f, .059f), Random.FRand())
+			: FMath::Lerp(FLinearColor(.022f, .045f, .027f), FLinearColor(.081f, .129f, .061f), Random.FRand());
+		const FVector Lean = Radial(Range(0.f, UE_TWO_PI)) * Range(.025f, .15f);
+		const FVector Bend = Up ^ Lean;
+		const float Width = Range(.78f, 1.22f);
+		const float Radius = (bBirch ? .011f : .016f) * Range(.74f, 1.24f);
+		const FLinearColor Bark = bBirch ? FLinearColor(.5f, .49f, .43f) : FLinearColor(.091f, .07f, .055f);
+		const float Phase = Range(0.f, UE_TWO_PI);
+		if (!Detail)
+		{
+			Limb(-Up * .04f, Lean + Up * .85f, Radius, Bark);
+			Spray((Lean + Up) * .69, Width * Range(.213f, .287f), Leaves);
+			return;
+		}
+
+		// Irregular rings keep the bark continuous around a crooked trunk.
+		const int32 Sides = Detail == 2 ? 9 : 5;
+		const int32 Count = Detail == 2 ? 13 : 7;
+		const float Crown = bBirch ? Range(.23f, .39f) : Range(.38f, .63f);
+		int32 Last = INDEX_NONE;
+		for (int32 Ring = -5; Ring < Count; ++Ring)
+		{
+			const float T = Ring == -5 ? -.045f : Ring < 0 ? .022f + (Crown - .022f) * (Ring + 4) * .25f
+				: FMath::Lerp(Crown, .94f, float(Ring) / (Count - 1));
+			const FVector P = Up * T + Lean * (T * T) + Bend * (.24f * FMath::Sin(9.f * T));
+			const float R = Radius * (1.f - .91f * T) * (Ring == -5 ? 2.12f : Ring == -4 ? 1.24f : 1.f);
+			const FLinearColor Wood = bBirch ? Bark : FMath::Lerp(Bark, FLinearColor(.204f, .127f, .08f), T);
+			const int32 First = Mesh.ProcVertexBuffer.Num();
+			for (int32 I = 0; I < Sides; ++I)
+			{
+				const FVector N = Radial(Phase + UE_TWO_PI * I / Sides);
+				const bool bScar = bBirch && Random.FRand() < .18f;
+				const int32 Index = Point(P + N * (R * Range(.91f, 1.09f)), N, Wood * (bScar ? .095f : Range(.64f, 1.13f)));
+				Mesh.ProcVertexBuffer[Index].UV0 = FVector2D(.065 + .94 * T, .897 + .093 * I / Sides);
+			}
+			if (Last != INDEX_NONE) BarkStrip(Last, First, Sides);
+			Last = First;
+			if (Ring < 0) continue;
+
+			// Offset successive boughs around the leader. Leave light between
+			// the lower limbs, then tighten the forks near the top.
+			const float F = float(Ring) / (Count - 1);
+			const FVector Out = Radial(Phase + 2.4f * Ring + Range(-.37f, .37f));
+			const FVector Across = Up ^ Out;
+			const float Spread = Width * Range(.125f, .225f) * (1.f - .89f * F * F);
+			const float Rise = (1.f - T) * (bBirch ? Range(.42f, .76f) : Range(.07f, .38f));
+			const FVector Fork = P + Spread * (.56f * Out + Across * Range(-.16f, .16f)) + Up * (Rise * .36f - .016f);
+			const FVector Tip = P + Out * Spread + Up * Rise;
+			const float Size = Width * (Detail == 2 ? Range(.064f, .109f) : Range(.11f, .15f));
+			const FLinearColor Twig = Wood * (bBirch ? .43f : .68f);
+			const FLinearColor Green = Leaves * Range(.73f, 1.19f) * (.66f + T * .46f);
+			if (Detail == 1)
+			{
+				Limb(P, Tip, R * .56f, Twig);
+				Spray(Tip, Size, Green);
+				Spray(.5 * (P + Tip), Size * .87f, Green * .81f);
+				continue;
+			}
+			Limb(P, Fork, R * .56f, Wood);
+			Limb(Fork, Tip, R * .32f, Twig);
+			Spray(Tip, Size, Green);
+			for (int32 Side : {-1, 1})
+			{
+				const FVector Shoot = Fork + Across * (Side * Size * Range(.51f, 1.16f))
+					+ Out * (.16f * Spread) + Up * (Size * Range(-.27f, .59f));
+				Limb(Fork, Shoot, R * .21f, Twig);
+				Spray(Shoot, Size * Range(.67f, .96f), Green * Range(.68f, 1.08f));
+			}
+		}
+		if (Detail == 2)
+		{
+			for (int32 I = 0; I < 6; ++I)
+			{
+				const FVector N = Radial(Phase + I * 2.4f);
+				Limb(Up * .016f, N * Range(.039f, .072f) - Up * .024f, Radius * .63f, Bark * .56f);
+				const float T = Range(.12f, Crown);
+				const FVector P = Up * T + Lean * (T * T) + Bend * (.18f * FMath::Sin(9.f * T));
+				Limb(P, P + N * Range(.021f, .093f) + Up * Range(-.022f, .041f), Radius * .24f, Bark * .5f);
+			}
+		}
+	}
+
+	void Juniper()
+	{
+		const FLinearColor Green = FMath::Lerp(FLinearColor(.033f, .083f, .061f), FLinearColor(.108f, .145f, .066f), Random.FRand());
+		const int32 Count = Detail == 2 ? 9 : Detail == 1 ? 5 : 3;
+		const float Phase = Range(0.f, UE_TWO_PI);
+		const float Width = Range(.52f, 1.09f);
+		for (int32 I = 0; I < Count; ++I)
+		{
+			const float F = float(I) / Count;
+			const FVector Axis = Radial(Phase + 2.4f * I);
+			const FVector Tip = Axis * (F * Width) + Up * ((.78f - .56f * F) * Range(.78f, 1.1f));
+			if (Detail || !I) Limb(-Up * .03f, Tip, .038f, FLinearColor(.09f, .055f, .031f));
+			Spray(Tip, Range(.22f, .39f) * (Detail ? 1.f : 1.39f), Green * Range(.75f, 1.18f));
+			if (Detail == 2) Spray(Tip * .49f, .24f, Green * .69f);
+		}
+	}
+
+	void Understory()
+	{
+		const bool bFern = Kind == EPlant::Fern;
+		const int32 Count = bFern ? 4 + 2 * Detail : 6 + 8 * Detail;
+		const int32 Steps = bFern ? 2 + 3 * Detail : 1 + Detail;
+		const float Phase = Range(0.f, UE_TWO_PI);
+		const FLinearColor Green = bFern
+			? FLinearColor(.105f, .191f, .032f)
+			: FMath::Lerp(FLinearColor(.123f, .17f, .054f), FLinearColor(.33f, .245f, .091f), Random.FRand());
+		for (int32 I = 0; I < Count; ++I)
+		{
+			const FVector Out = Radial(Phase + I * 2.4f + Range(-.42f, .42f));
+			const FVector Across = Up ^ Out;
+			const float H = Range(.62f, 1.f);
+			const float Spread = bFern ? Range(.56f, 1.33f) : Range(.12f, .61f);
+			const float Width = bFern ? (Detail ? .015f : .07f) : Range(.012f, .035f);
+			const FLinearColor Color = Green * Range(.74f, 1.19f);
+			int32 Last = INDEX_NONE;
+			for (int32 J = 0; J <= Steps; ++J)
+			{
+				const float T = float(J) / Steps;
+				const float Z = bFern ? H * T * (2.34f - 1.55f * T) : H * T;
+				const FVector P = Up * (Z - .04f) + Out * ((bFern ? .01f : .14f) + T * T * Spread);
+				const FVector Normal = Up * T - Out * (1.f - T);
+				const float Half = Width * (1.f - T * .95f);
+				const FLinearColor Tint = Color * (.29f + T * 1.17f);
+				const int32 Left = Point(P - Across * Half, Normal, Tint);
+				const int32 Right = Point(P + Across * Half, Normal, Tint);
+				if (J)
+				{
+					Blade(Last, Last + 1, Left);
+					Blade(Left, Last + 1, Right);
+					if (bFern && Detail)
+					{
+						const float Length = Range(.14f, .23f) * (1.f - T * T * .87f);
+						for (int32 Side = 0; Side < 2; ++Side)
+						{
+							const FVector Tip = P + Across * ((2 * Side - 1) * Length) + Out * (Length * .41f);
+							Blade(Last + Side, Left + Side, Point(Tip, Normal + Up, Tint * Range(.71f, 1.22f)));
+						}
+					}
+				}
+				Last = Left;
+			}
+		}
+	}
+};
+}
+
+void Add(FProcMeshSection& Mesh, FRandomStream& Random, EPlant Kind, FVector Base, float Height, int32 Detail)
+{
+	FPlant Plant{Mesh, Random, Kind, Base, Height, FMath::Clamp(Detail, 0, 2)};
+	switch (Kind)
+	{
+	case EPlant::Pine:
+	case EPlant::Birch: Plant.Tree(); break;
+	case EPlant::Juniper: Plant.Juniper(); break;
+	case EPlant::Fern:
+	case EPlant::Grass: Plant.Understory(); break;
+	}
+}
+}

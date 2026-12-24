@@ -82,4 +82,7 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Landscape;
+
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> Foliage;
 };

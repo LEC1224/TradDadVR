@@ -1,4 +1,5 @@
 #include "CragSurface.h"
+#include "ClimbForest.h"
 
 namespace Crag
 {
@@ -25,9 +26,11 @@ float Ground(float X, float Y, EClimbLevel Level)
 	return Rise * Elevation(X, Y);
 }
 
+constexpr int32 Sectors = 192;
+constexpr int32 BackRows = 32;
+
 void Valley(FSurface& Mesh, EClimbLevel Level)
 {
-	constexpr int32 Sectors = 192;
 	Mesh.Grid(Sectors, 149, [&](int32 U, int32 V)
 	{
 		const float Angle = UE_TWO_PI * (U % Sectors) / Sectors;
@@ -112,6 +115,9 @@ struct FRidge
 	float Scale;
 	TConstArrayView<FProfile> Path;
 
+	int32 Columns() const { return FMath::RoundToInt(290.f + 315.f * Scale); }
+	int32 FaceRows() const { return FMath::RoundToInt(28.f + 86.f * Scale); }
+
 	FVector Point(float Y, float T, float& Shade, float& Moss) const
 	{
 		const FProfile StationAtY = Station(Path, Y);
@@ -173,9 +179,8 @@ FLinearColor RockColor(EClimbLevel Level)
 void Ridge(FSurface& Mesh, const FRidge& Hill)
 {
 	const FLinearColor Stone = RockColor(Hill.Level);
-	const int32 Columns = FMath::RoundToInt(290.f + 315.f * Hill.Scale);
-	const int32 FaceRows = FMath::RoundToInt(28.f + 86.f * Hill.Scale);
-	constexpr int32 BackRows = 32;
+	const int32 Columns = Hill.Columns();
+	const int32 FaceRows = Hill.FaceRows();
 	Mesh.Grid(Columns, FaceRows + BackRows, [&](int32 U, int32 V)
 	{
 		const float Y = FMath::Lerp(Hill.Path[0].Y, Hill.Path.Last().Y, float(U) / Columns);
@@ -249,14 +254,155 @@ void Foothills(FSurface& Mesh, EClimbLevel Level)
 	}
 }
 
-void BuildLandscape(UProceduralMeshComponent* Landscape, UMaterialInterface* TerrainMaterial,
-	UMaterialInterface* Material, EClimbLevel Level)
+// Root plants on the triangles that are actually drawn. A second
+// evaluation of the height field would leave floating trees out on the
+// coarser rings of the valley mesh, particularly on the steep slopes.
+void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
+	FSurface& ValleyMesh, FSurface& Hills, EClimbLevel Level)
+{
+	using namespace ClimbForest;
+	FRandomStream Sites(7013 + 253 * int32(Level));
+	FRandomStream Twigs(819 + 515 * int32(Level));
+	const float Birch = Level == EClimbLevel::BirchSlab ? .75f : Level == EClimbLevel::Hallinden ? .24f : .07f;
+	auto& GroundV = ValleyMesh.Section.ProcVertexBuffer;
+	FRandomStream Roots(1002 + int32(Level));
+	auto ShadeSoil = [](FProcMeshVertex& Vertex, float Amount)
+	{
+		const FLinearColor Original = Vertex.Color.ReinterpretAsLinear();
+		Vertex.Color = FMath::Lerp(Original, FLinearColor(.028f, .039f, .015f), Amount).QuantizeRound();
+	};
+	auto Stand = [&](FVector P, float H, int32 Detail, float Chance)
+	{
+		const EPlant Kind = Sites.FRand() < Chance ? EPlant::Birch : EPlant::Pine;
+		Add(Detail == 2 ? NearTrees : Woods, Twigs, Kind, P, H, Detail);
+		if (Detail == 2)
+		{
+			// Plants in pockets of soil around the roots of close trees.
+			for (int32 I = 0; I < 7; ++I)
+			{
+				const float Angle = Roots.FRandRange(0.f, UE_TWO_PI);
+				const float Radius = Roots.FRandRange(12.f, 44.f);
+				const FVector Root = P + FVector(Radius * FMath::Cos(Angle), Radius * FMath::Sin(Angle), -7.);
+				Add(NearTrees, Roots, I < 2 ? EPlant::Juniper : EPlant::Grass, Root, Roots.FRandRange(26.f, 68.f), 1);
+			}
+		}
+	};
+
+	// Gather into islands on the valley floor, with clearings running
+	// diagonally between them. The talus and the central approach stay open.
+	for (int32 Row = 32; Row < 113; ++Row)
+	{
+		for (int32 Col = 0; Col < Sectors; ++Col)
+		{
+			const int32 I = Row * (Sectors + 1) + Col;
+			const FVector A = GroundV[I].Position;
+			if (A.X > -500. && FMath::Abs(A.Y) < 9100.) continue;
+			const float R = A.Size2D();
+			if (R < 1850.f) continue;
+			const float Grove = Noise(.00055f * A.X, .00063f * A.Y + 3.f * int32(Level));
+			const float Chance = FMath::SmoothStep(-.41f, .29f, Grove);
+			const float Density = R < 4000.f ? .042f : R < 8200.f ? .23f : .5f;
+			if (Sites.FRand() > Density * Chance) continue;
+			const FVector B = GroundV[I + 1].Position;
+			const FVector C = GroundV[I + Sectors + 2].Position;
+			const FVector P = FMath::Lerp(FMath::Lerp(A, B, Sites.FRand()), C, Sites.FRand());
+			const float Size = Sites.FRandRange(630.f, 1520.f) * (.93f + Grove * .36f);
+			Stand(P, Size, R < 3750.f ? 1 : 0, Birch);
+			// Distant vegetation sits outside the dynamic shadow cascades.
+			for (int32 J = -1; J <= 1; ++J)
+			for (int32 K = -2; K <= 2; ++K)
+			{
+				auto& Soil = GroundV[I + J * (Sectors + 1) + K];
+				const float D = FVector::Dist(Soil.Position, P);
+				ShadeSoil(Soil, .6f * (1.f - FMath::SmoothStep(.13f * Size, .57f * Size, D)));
+			}
+		}
+	}
+
+	// Trees rooted on the crest, in hollows on the backslope and on
+	// the rock noses. Exposed pines on the lip are shorter and solitary.
+	auto& Outcrop = Hills.Section.ProcVertexBuffer;
+	const FRidge Hill = Spine(Level);
+	const int32 Stride = Hill.Columns() + 1;
+	for (int32 Row : {0, 1, 4, 8, 13, 19})
+	{
+		for (int32 Col = 8; Col < Stride - 8; Col += Sites.RandRange(3, 10))
+		{
+			const FVector P = Outcrop[(Hill.FaceRows() + Row) * Stride + Col].Position;
+			if (P.Z < 165. || (Row == 0 && FMath::Abs(P.Y) < 620.)) continue;
+			if (Row < 4 && Sites.FRand() < .46f)
+			{
+				Add(Woods, Twigs, EPlant::Juniper, P, Sites.FRandRange(62.f, 162.f), 1);
+				continue;
+			}
+			const float H = Sites.FRandRange(373.f, 901.f) * (Row < 2 ? .77f : 1.f);
+			const int32 Detail = P.Size2D() < 1570. ? 2 : Row < 5 ? 1 : 0;
+			Stand(P, H, Detail, Birch * .41f);
+			for (int32 J = -2; J <= 2; ++J)
+				ShadeSoil(Outcrop[(Hill.FaceRows() + Row) * Stride + Col + J], .79f - .29f * FMath::Abs(J));
+		}
+	}
+
+	const int32 FirstKnoll = Stride * (Hill.FaceRows() + BackRows + 1);
+	for (int32 I = FirstKnoll; I < Outcrop.Num(); I += Sites.RandRange(20, 45))
+	{
+		const FVector P = Outcrop[I].Position;
+		if (P.Size2D() > 7300. || P.Z < 110. || Outcrop[I].Normal.GetSafeNormal().Z < .62) continue;
+		if (Sites.FRand() > .35f)
+			Add(Woods, Twigs, EPlant::Juniper, P, Sites.FRandRange(54.f, 141.f), 1);
+		else Stand(P, Sites.FRandRange(228.f, 638.f), 1, .2f);
+	}
+
+	// Individual stems beside the trail. Keep every crown back from the
+	// reachable cracks and leave a window through the trees to the valley.
+	for (int32 Side : {-1, 1})
+	{
+		for (int32 I = 0; I < 8; ++I)
+		{
+			const float X = Sites.FRandRange(-1740.f, -614.f);
+			const float Y = Side * Sites.FRandRange(770.f, 1720.f);
+			const float H = Sites.FRandRange(490.f, 1100.f);
+			Stand({X, Y, Ground(X,Y,Level) - 6.f}, H, 2, Birch);
+		}
+		for (int32 Patch = 0; Patch < 66; ++Patch)
+		{
+			const float X = Sites.FRandRange(-1650.f, -128.f);
+			const float Y = Side * Sites.FRandRange(181.f, 1570.f);
+			if (X > -300.f && FMath::Abs(Y) > 592.f) continue;
+			const float Soil = Ground(X, Y, Level);
+			if (Patch % 3 == 0)
+			{
+				const float H = Sites.FRandRange(45.f, 137.f);
+				Add(NearTrees, Twigs, EPlant::Juniper, {X,Y,Soil - 4.}, H, X > -830.f ? 2 : 1);
+			}
+			const int32 Count = Sites.RandRange(5, 14);
+			for (int32 I = 0; I < Count; ++I)
+			{
+				const float PX = X + Sites.FRandRange(-87.f, 87.f);
+				const float PY = Y + Sites.FRandRange(-65.f, 65.f);
+				const FVector Root(PX, PY, Ground(PX, PY, Level) - 2.f);
+				const bool bFern = (I == 0 || I == 3) && Patch % 4 == 1;
+				const float H = Sites.FRandRange(18.f, 52.f);
+				Add(NearTrees, Twigs, bFern ? EPlant::Fern : EPlant::Grass, Root, bFern ? H * 1.36f : H,
+					bFern || Root.Size2D() < 610. ? 1 : 0);
+			}
+		}
+	}
+}
+
+void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponent* Foliage,
+	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level)
 {
 	FSurface Terrain, Hills;
 	Valley(Terrain, Level);
 	Ridge(Hills, Spine(Level));
 	Foothills(Hills, Level);
+	FProcMeshSection NearTrees, Woods;
+	Woodland(NearTrees, Woods, Terrain, Hills, Level);
 	Terrain.Upload(Landscape, TerrainMaterial);
 	Hills.Upload(Landscape, Material, 1);
+	Landscape->SetMaterial(2, Foliage->GetMaterial(0));
+	Landscape->SetProcMeshSection(2, Woods);
+	Foliage->SetProcMeshSection(0, NearTrees);
 }
 }

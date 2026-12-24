@@ -4,6 +4,7 @@
 #include "ClimbLedges.h"
 #include "Algo/BinarySearch.h"
 #include "CragSurface.h"
+#include "UObject/ConstructorHelpers.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -1000,6 +1001,11 @@ AClimbingCrag::AClimbingCrag()
 	Landscape->SetupAttachment(Rock);
 	Landscape->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Landscape->SetCastShadow(false);
+	// Only the close trees and understory need to cast dynamic shadows.
+	Foliage = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Foliage"));
+	Foliage->SetupAttachment(Rock);
+	Foliage->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Foliage->SetMaterial(0, ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Foliage")).Object);
 }
 
 void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial)
@@ -1039,7 +1045,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	}
 	UpdateDetail(163.);
 
-	BuildLandscape(Landscape, TerrainMaterial, Material, ClimbLevel);
+	BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, ClimbLevel);
 }
 
 void AClimbingCrag::UpdateDetail(double EyeZ)
@@ -1327,6 +1333,34 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 	for (EClimbLevel Level : {EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Hallinden})
 	{
 		Cliff->SetClimbLevel(Level);
+		// Check the final uploaded sections after each level change. A stale
+		// tree at an old summit would hang in open air above the next climb.
+		const auto* Ridge = Cliff->Landscape->GetProcMeshSection(1);
+		const auto* Woods = Cliff->Landscape->GetProcMeshSection(2);
+		const auto* Plants = Cliff->Foliage->GetProcMeshSection(0);
+		if (!TestTrue(TEXT("All landscape sections are present"), Ridge && Woods && Plants)) return false;
+		const double Summit = FClimbCrack::Nearest(0., Level).Height;
+		TestTrue(TEXT("Rock continues behind the summit and across both shoulders"),
+			Ridge->SectionLocalBox.Max.X > 2400. && Ridge->SectionLocalBox.Min.Y < -4000. &&
+			Ridge->SectionLocalBox.Max.Y > 4000. && Ridge->SectionLocalBox.Max.Z >= Summit);
+		TestTrue(TEXT("Near and distant foliage share a loaded material"), Cliff->Foliage->GetMaterial(0) &&
+			Cliff->Foliage->GetMaterial(0) == Cliff->Landscape->GetMaterial(2));
+		for (const auto* Patch : {Woods, Plants})
+		{
+			if (!TestTrue(TEXT("Vegetation has valid geometry"), !Patch->ProcIndexBuffer.IsEmpty() &&
+				!Patch->ProcIndexBuffer.ContainsByPredicate([&](uint32 I) { return !Patch->ProcVertexBuffer.IsValidIndex(I); })))
+				return false;
+			for (const FProcMeshVertex& Vertex : Patch->ProcVertexBuffer)
+			{
+				const FVector& P = Vertex.Position;
+				if (P.ContainsNaN() || Vertex.Normal.ContainsNaN() || (P.Size2D() < 4000. && P.Z > Summit + 1800.))
+					return TestTrue(TEXT("Vegetation belongs to the current hillside"), false);
+				if (FMath::Abs(P.Y) > 160. || P.Z < 90. || P.Z > Summit + 190.) continue;
+				const FVector Axis = Cliff->CrackPoint(P.Z);
+				if (FMath::Abs(P.Y - Axis.Y) < 70. && P.X > Axis.X - 110. && P.X < Axis.X + 115.)
+					return TestTrue(TEXT("Trees leave the central climb clear"), false);
+			}
+		}
 		for (int32 Part = 0; Part < Cliff->Bands.Num(); ++Part)
 		{
 			const auto& Band = Cliff->Bands[Part];

@@ -16,6 +16,7 @@ for %%F in (
     "%content%\Input\IA_Navigate.uasset" "%content%\Input\IMC_Menu.uasset"
     "%content%\Materials\M_Hands.uasset" "%content%\Materials\M_Stone.uasset"
     "%content%\Materials\M_Granite.uasset" "%content%\Materials\T_Granite.uasset"
+    "%content%\Materials\M_Foliage.uasset" "%content%\Materials\T_Boughs.uasset"
     "%content%\Materials\M_ClimbMenu.uasset"
     "%content%\Materials\M_Daylight.uasset" "%content%\Materials\T_Grit.uasset"
 ) do (

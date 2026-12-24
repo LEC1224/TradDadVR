@@ -85,6 +85,6 @@ inline float Span(float Y, float Start, float End, float Taper)
 }
 
 float Elevation(float X, float Y);
-void BuildLandscape(UProceduralMeshComponent* Landscape, UMaterialInterface* TerrainMaterial,
-	UMaterialInterface* Material, EClimbLevel Level);
+void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponent* Foliage,
+	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level);
 }

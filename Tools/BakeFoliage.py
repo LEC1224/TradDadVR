@@ -1,0 +1,85 @@
+"""Bake the foliage shader's four botanical coverage masks. Run with Pillow before BuildFoliage.py."""
+from math import cos, sin, pi
+from pathlib import Path
+from random import Random
+
+from PIL import Image, ImageDraw
+
+rng = Random(231)
+rand = rng.uniform
+atlas = Image.new("RGBA", (1024, 1024), (113, 122, 102, 0))
+
+
+def tint(light):
+    return tuple(min(255, int(v * light)) for v in (137, 130, 102)) + (255,)
+
+
+def shoot(start, angle, length, order, light, birch):
+    x, y = start
+    end = (x + length * cos(angle), y + length * sin(angle))
+    if order:
+        draw.line((start, end), tint(light * .49), max(1, round(length * .036)))
+        for i in range(6):
+            along = rand(.15, .31) + i * .13
+            p = (x + (end[0] - x) * along, y + (end[1] - y) * along)
+            branch_angle = angle + (-1) ** i * rand(.32, 1.14) * (1.25 - .45 * along)
+            shoot(p, branch_angle, length * rand(.41, .68), order - 1, light * rand(.79, 1.26), birch)
+        return
+    draw.line((start, end), tint(light * .65), 2)
+    for i in range(14 if birch else 24):
+        t = rand(.04, 1.04)
+        a = angle + rand(-1.27, 1.27)
+        cx, cy = x + (end[0] - x) * t, y + (end[1] - y) * t
+        size = rand(6, 14) if birch else rand(8, 21)
+        dx, dy = cos(a) * size, sin(a) * size
+        color = tint(light * rand(.43, 1.65))
+        if birch:
+            draw.polygon([(cx, cy), (cx + .33*dx - .37*dy, cy + .33*dy + .37*dx),
+                          (cx + dx, cy + dy), (cx + .41*dx + .29*dy, cy + .41*dy - .29*dx)], color)
+        else:
+            draw.line(((cx, cy), (cx + dx, cy + dy)), color, rng.choice((1, 2, 2, 3)))
+
+
+for tile in range(4):
+    field = Image.new("RGBA", (640, 640), (127, 131, 117, 0))
+    draw = ImageDraw.Draw(field)
+    birch = tile % 2 == 1
+    if tile < 2:
+        for i in range(11):
+            a = 2*pi*i/11 + rand(-.27, .27)
+            shoot((320 + rand(-22, 22), 320 + rand(-15, 15)), a, rand(74, 140), 2,
+                  rand(.65, 1.17) - .18*sin(a), birch)
+    else:
+        for i in range(16):
+            step = i / 16
+            p = (320 + 12*sin(step*7), 509 - 395*step)
+            a = rand(-.53, .04) - step*.51
+            if i % 2:
+                a = pi - a
+            shoot(p, a, rand(94, 139) * (1.03 - step**4*.61), 2, rand(.57, 1.13) + step*.26, birch)
+    # Centre and pad each crown for independent mip levels.
+    box = field.getbbox()
+    sprig = field.crop(box).resize((476, 476 if tile < 2 else 350), Image.Resampling.LANCZOS)
+    atlas.paste(sprig, ((tile % 2)*512 + 18, (tile // 2)*512 + 18))
+
+# A strip running lengthwise up the trunk. Overlap weathered scales,
+# long splits and the small scars left by dead twigs.
+draw = ImageDraw.Draw(atlas)
+draw.rectangle((0, 900, 1024, 1024), (85, 82, 77, 255))
+for i in range(3100):
+    x, y = rand(-77, 1024), rand(908, 1024)
+    w, h = rand(12, 72), rand(2, 8)
+    val = int(rand(46, 187))
+    draw.polygon([(x, y), (x+w*.43, y-h), (x+w, y-.7*h), (x+.8*w, y+.1*h),
+                  (x+.28*w, y+.45*h)], (val, int(val*.95), int(val*.89), 255))
+    draw.line(((x, y), (x+w*.43, y-h), (x+w, y-.7*h)), tint(rand(.22, 1.7)), 1)
+for i in range(460):
+    x, y = rand(0, 1024), rand(919, 1024)
+    draw.line(((x, y), (x+rand(-2, 2), y-rand(2, 14))), tint(rand(.09, .69)), rng.choice((1, 1, 2)))
+for y in range(906, 1024):
+    for x in range(1024):
+        val = int(atlas.getpixel((x, y))[0] * rand(.63, 1.42))
+        atlas.putpixel((x, y), (val, val, val, 255))
+# Smaller branches and ground stems sample a single opaque texel.
+ImageDraw.Draw(atlas).rectangle((0, 0, 15, 15), (128, 128, 128, 255))
+atlas.save(Path(__file__).resolve().parents[1] / "Saved" / "T_Boughs.tga")

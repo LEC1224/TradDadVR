@@ -37,6 +37,7 @@ void AClimbingGameMode::StartPlay()
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetWorldRotation(FVector(.53, .65, -.75).Rotation());
 	Sun->SetIntensity(3.35f);
+	Sun->SetShadowAmount(.9f);
 	Sun->SetLightColor(FLinearColor(1.f, .95f, .89f));
 	Sun->DynamicShadowDistanceMovableLight = 1800.f;
 	Sun->DynamicShadowCascades = 3;
