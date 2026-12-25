@@ -86,11 +86,18 @@ bool FClimbBumpTest::RunTest(const FString& Parameters)
 	auto& RackState = Rig.Rack;
 	auto& Rope = Rig.Rope;
 	const auto& Seam = FClimbCrack::Nearest(0., Wall->GetClimbLevel());
-	const auto Lower = Rig.Place(8, 118.);
+	Rig.Place(8, 144.);
+	FPiece& Nut = RackState.Pieces[8];
+	const FVector Pocket = Nut.Head.GetLocation();
+	Nut.Location = ELocation::InHand;
+	Nut.Release(Rack()[8], Seam);
+	for (int32 J = 0; J < 30 && Nut.Location == ELocation::Sliding; ++J) Rig.Update();
+	if (!TestTrue(TEXT("Lower nut wedges in the constriction"), Nut.Location == ELocation::Placed)) return false;
+	const FQuickdraw Lower(Nut.Head);
 	Rig.Place(15, 165.);
 	FPiece& Cam = RackState.Pieces[15];
 	Cam.Fit = Evaluate(Seam, Rack()[15], Cam.Head, 0.);
-	Cam.bClipped = RackState.Pieces[8].bClipped = true;
+	Cam.bClipped = Nut.bClipped = true;
 	Rope.Clips = {15, 8};
 	const FVector Start = Cam.Head.GetLocation();
 	const FVector Finish = Seam.Point(176.) + FVector(5., 0., 0.);
@@ -124,6 +131,19 @@ bool FClimbBumpTest::RunTest(const FString& Parameters)
 	Reach(Finish - FVector(12., 0., 0.), 0.f, 1.f);
 	TestTrue(TEXT("Dropping a bumped piece leaves no clip or grabbable phantom strand"),
 		Rope.Clips.Num() == 1 && Rope.Spans[16].Nodes.IsEmpty() && Rope.Anchor.Equals(Lower.Basket(), 1.));
+
+	const FVector Wedge = Nut.Head.GetLocation();
+	Reach(Wedge, 0.f, 0.f);
+	Reach(Wedge, 1.f, 0.f);
+	Reach(Pocket, 1.f, 0.f);
+	TestTrue(TEXT("Lifting the last nut leaves the rope threaded without a floating anchor"),
+		RackState.Hands[0].Held == 8 && Nut.Location == ELocation::InHand && Nut.bClipped &&
+		Rope.Clips.Num() == 1 && Rope.AnchorClip == INDEX_NONE);
+	Reach(Pocket, 0.f, 0.f);
+	for (int32 J = 0; J < 30 && Nut.Location == ELocation::Sliding; ++J) Reach(Pocket, 0.f, 0.f);
+	TestTrue(TEXT("A sliding nut carries the rope and protects again when it wedges"),
+		Nut.Location == ELocation::Placed && Nut.bClipped && Rope.AnchorClip == 8 &&
+		Rope.Anchor.Equals(FQuickdraw(Nut.Head).Basket(), 1.));
 	return true;
 }
 
