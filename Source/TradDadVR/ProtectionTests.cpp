@@ -56,6 +56,65 @@ bool FProtectionLoadoutTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGearMatTest, "TradDadVR.Climbing.Protection.GearMat",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FGearMatTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	UWorld* World = nullptr;
+	for (const auto& Context : GEngine->GetWorldContexts())
+		if (Context.WorldType == EWorldType::Game) World = Context.World();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	FRack Gear(FLoadout{});
+	auto& Mat = Gear.Mat;
+	Mat.Place(FGearMat::Approach);
+	for (int32 J = 0; J < Mat.Samples.Num(); ++J)
+		TestEqual(TEXT("Each sample can be taken by its cable"),
+			Mat.Nearest(Mat.Samples[J].TransformPosition({0., 0., -7.})), J);
+	FClimbMotion Motion;
+	Motion.Origin = Mat.Frame.TransformPosition({-54., 0., -89.});
+	Motion.BodyRotation = Mat.Frame.GetRotation();
+	const FVector Head(0., 0., 163.), Eye = Motion.Origin + Head;
+	const FVector Red = Mat.Samples[RedCam].GetLocation();
+	const FVector Left = Eye + Motion.BodyRotation.RotateVector({4., -24., -55.});
+	const FVector Right = Eye + Motion.BodyRotation.RotateVector({4., 24., -55.});
+	auto Step = [&](FVector A, FVector B, float Squeeze, bool bTracked = true)
+	{
+		FClimbInput Input[2];
+		for (int32 I : {0, 1})
+			Input[I] = {(I ? B : A) - Motion.Origin - FVector(2.4, 0., -3.1), Squeeze, bTracked};
+		Gear.Read(Motion, Head, Input);
+		Motion.Step(**Wall, Input, Head, 1.f / 90.f);
+		Gear.Update(Motion, Head, Input, **Wall, 1.f / 90.f);
+	};
+	Step(Red, Red, 1.f);
+	Step(Left, Right, 0.f, false);
+	TestTrue(TEXT("Both hands can take the same size and keep it through tracking loss"),
+		Gear.Hands[0].Supply == RedCam && Gear.Hands[1].Supply == RedCam);
+	Step(Left, Right, 0.f);
+	auto& Kit = Gear.Loadout;
+	TestTrue(TEXT("Release over each hip creates independent copies"),
+		Kit[0].Size == RedCam && Kit[0].Side == 0 && Kit[1].Size == RedCam && Kit[1].Side == 1);
+	Step(Gear.Slot(0, Eye, Motion.BodyRotation).GetLocation(), Eye, 1.f);
+	Step(Right, Eye, 0.f);
+	TestTrue(TEXT("Cross-body release changes the assigned side"), Kit.Count(1) == 2 && Kit.Count(0) == 0);
+	Step(Gear.Slot(1, Eye, Motion.BodyRotation).GetLocation(), Eye, 1.f);
+	Step(Red, Eye, 0.f);
+	TestTrue(TEXT("Return to mat frees just one slot"), Kit.Count(1) == 1 && Kit[1].Size == INDEX_NONE);
+	for (int32 J = 0; J < 8; ++J) Kit.Add(GoldNut, 1);
+	Step(Red, Red, 1.f);
+	Step(Right, Right, 0.f);
+	TestTrue(TEXT("Simultaneous releases cannot exceed ten"), Kit.Count(1) == 10 && Mat.FullSide == 1 &&
+		!Gear.Hands[0].IsCarrying() && !Gear.Hands[1].IsCarrying());
+	Step(Red, Eye, 1.f);
+	Step(Eye, Eye, 0.f);
+	TestTrue(TEXT("Missed supply returns without granting gear"), Kit.Count(0) == 0 && Kit.Count(1) == 10);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProtectionFitTest, "TradDadVR.Climbing.Protection.Contacts",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

@@ -133,7 +133,7 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 		FClimbInput& Sample = Input[I];
 		Protection::FHand& Control = Rack.Hands[I];
 		if (!Sample.bTracked || Motion.bOnTop || Motion.Hands[I].IsHolding() ||
-			Control.Held != INDEX_NONE || Control.bWaitForRelease)
+			Control.IsCarrying() || Control.bWaitForRelease)
 		{
 			Hand = {};
 			if (Device.Hand == I)

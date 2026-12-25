@@ -106,6 +106,7 @@ FRack::FRack(const FLoadout& Kit) : Loadout(Kit)
 
 void FRack::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* PreviewMaterial)
 {
+	Mat.Initialize(Owner, Surface);
 	Models.SetNum(Pieces.Num());
 	for (FModel& Model : Models) Model.Initialize(Owner, Surface);
 	Belt.Initialize(Owner, Surface);
@@ -133,6 +134,9 @@ void FRack::HideHeld()
 {
 	for (const FHand& Hand : Hands)
 		if (Models.IsValidIndex(Hand.Held)) Models[Hand.Held].Mesh->SetVisibility(false);
+	for (FModel& Copy : Mat.Lifted)
+		if (Copy.Mesh.IsValid()) Copy.Mesh->SetVisibility(false);
+	Mat.Label.Hide();
 	for (auto& Row : Previews)
 	for (FModel& Ghost : Row)
 		if (Ghost.Mesh.IsValid()) Ghost.Mesh->SetVisibility(false);
@@ -189,6 +193,8 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 		FClimbInput& Sample = Input[I];
 		Hand.Pulse = 0.f;
 		Hand.bPressed = false;
+		const int32 LastSupply = Hand.NearSupply;
+		Hand.NearSupply = INDEX_NONE;
 		if (!Sample.bTracked) continue;
 		Hand.bPressed = !Hand.bGripping && Sample.Squeeze >= .56f;
 		Hand.bGripping = Hand.bPressed || (Hand.bGripping && Sample.Squeeze >= .26f);
@@ -198,10 +204,20 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 		const FVector Grip = Palm.TransformPosition(FVector(2.4, 0., -3.1));
 		int32 Near = INDEX_NONE;
 		bool bOccupied = false;
-		if (!Motion.bOnTop && !Motion.Hands[I].IsHolding() && !Hand.bWaitForRelease && Hand.Held == INDEX_NONE)
+		if (!Motion.bOnTop && !Motion.Hands[I].IsHolding() && !Hand.bWaitForRelease && !Hand.IsCarrying())
 		{
+			if (Motion.CanWalk() && Mat.bVisible) Hand.NearSupply = Mat.Nearest(Grip);
+			if (Hand.NearSupply != INDEX_NONE)
+			{
+				if (LastSupply != Hand.NearSupply) Hand.Pulse = .12f;
+				if (Hand.bPressed)
+				{
+					Hand.Supply = Hand.NearSupply;
+					Hand.Pulse = .28f;
+				}
+			}
 			double Closest = 6.;
-			for (int32 J = 0; J < Pieces.Num(); ++J)
+			for (int32 J = 0; Hand.NearSupply == INDEX_NONE && J < Pieces.Num(); ++J)
 			{
 				const FPiece& Piece = Pieces[J];
 				if (Loadout[J].Size == INDEX_NONE) continue;
@@ -233,7 +249,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 					Near = J;
 				}
 			}
-			if (Shortcut != INDEX_NONE)
+			if (Shortcut != INDEX_NONE && Hand.NearSupply == INDEX_NONE)
 				for (int32 J = 0; J < Pieces.Num(); ++J)
 					if (Loadout[J].Size == Shortcut && Pieces[J].Location == ELocation::Rack) { Near = J; break; }
 			if (Near != INDEX_NONE && Near != Hand.Near) Hand.Pulse = .12f;
@@ -253,7 +269,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 			}
 		}
 		Hand.Near = Near;
-		Sample.bUsingGear = Hand.Held != INDEX_NONE || bOccupied;
+		Sample.bUsingGear = Hand.IsCarrying() || bOccupied;
 		// Empty hands retain both ways to climb. A lingering trigger after
 		// letting go of a piece must not immediately catch the rock.
 		Sample.Squeeze = Sample.bUsingGear || Hand.bWaitForRelease ? 0.f : FMath::Max(Sample.Squeeze, Sample.Trigger);
@@ -264,6 +280,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 {
 	Sounds.Reset();
 	if (Belt.Mesh.IsValid()) Belt.Mesh->SetWorldLocationAndRotation(Motion.Origin + Head, Motion.BodyRotation);
+	if (Mat.bVisible) RackAtMat(Motion, Motion.Origin + Head, Input, Dt);
 	// Complete both exchanges before updating any mesh or contact state.
 	for (int32 I = 0; I < 2; ++I) Browse(I, Input[I], Wall, Dt);
 	for (int32 J = 0; J < Pieces.Num(); ++J)

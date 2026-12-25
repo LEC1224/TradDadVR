@@ -43,13 +43,19 @@ From the start, look left for a thin seam that opens into hand-sized pockets. Fa
 
 Three shorter cracks run alongside blocks between the main lines in the first 8 m. Follow their sideways steps to find wider openings.
 
+## Rack at a climb
+
+At the base, turn left and look back for the rope mat on the picnic table. Walk up to its open side. The front row holds 12 cams and the back row holds 11 nuts. Reach for a piece to see its width. **Hold the grip**, move the piece to either hip and release when it glows green. The mat always has another of the same size.
+
+Grip a piece on your harness and release it over the mat to put it back, or over the opposite loop to move it. Each side holds at most **10 pieces**, including gear in use. A full loop rejects the transfer. Each loop shortens as you take gear off, down to the length for four pieces.
+
 ## Place protection
 
-Look down at your hips. The left loop holds 11 nuts and the right holds 10 cams. The smallest pieces hang at the front of each loop. Reach for a piece with either hand and **hold the grip** when it lights up. The compact piece opens to full size in your hand, with its quickdraw attached. Start with your thumb up and fingers pointing toward the wall.
+Look down at your hips. Nuts and cams hang in order of head width, with the largest at the back. Reach for a piece with either hand and **hold the grip** when it lights up. The compact piece opens to full size in your hand, with its quickdraw attached. Start with your thumb up and fingers pointing toward the wall.
 
 - **Change size** — While holding a piece, nudge that hand’s thumbstick sideways to preview nearby sizes. Push left for smaller or right for larger. Hold to keep scrolling. The picker skips gear in use and stays within the same type. If the next size hits rock, pull clear before switching.
 - **Cam** — Squeeze that hand's index trigger to retract the lobes. Guide the head into the crack, then ease off the trigger while holding the grip. Once all four lobes bear on rock, let go of the grip. Try the red cam in Hallinden's central crack around 1.65 m.
-- **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the larger gold nut (ninth on the loop) around 1.44 m in the same crack.
+- **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the larger gold nut (24.5 mm) around 1.44 m in the same crack.
 - **Remove** — Grip the stem or wire. Squeeze the trigger to retract a cam or lift a nut out of its constriction. Pull clear and release the grip to return it to the rack. Misses return automatically.
 - **Bump** — Grip the head, stem or wire of a clipped piece and remove it the same way. Keep holding it while you move and reseat it. The rope stays threaded. Only seated pieces catch a fall. Dropping a loose piece returns it to the rack and clears that clip. You can't jam through a piece or change its size while it's clipped.
 - **Horizontal cracks** — Turn the axle along the seam so the cam opens against the floor and roof. Aim the stem out over the lower lip. Slide a nut in from a wider pocket, pull outward into the narrowing and push back in to free it.

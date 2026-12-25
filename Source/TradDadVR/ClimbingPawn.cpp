@@ -110,6 +110,7 @@ void AClimbingPawn::BeginPlay()
 		Hands[I].SetVisible(false);
 	}
 	Gear.Initialize(this, GearMaterial, GearPreview);
+	Gear.Mat.Place(Protection::FGearMat::Approach);
 	Rope.Initialize(this, GearMaterial, RopeMaterial, BelayMaterial);
 	PlacePlayer(EClimbTransition::ReturnToBase);
 }
@@ -266,7 +267,7 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 		Palm.X += Axis(I ? EKeys::Period : EKeys::F, I ? EKeys::Comma : EKeys::C) * Speed * .4f;
 		Palm.X = FMath::Clamp(Palm.X, -41., 68.);
 		Palm.Y = FMath::Clamp(Palm.Y, -74., 74.);
-		Palm.Z = FMath::Clamp(Palm.Z, 95., 199.);
+		Palm.Z = FMath::Clamp(Palm.Z, 54., 210.);
 		Input[I] = {Palm, PC.IsInputKeyDown(I ? EKeys::RightMouseButton : EKeys::LeftMouseButton) ? 1.f : 0.f, true};
 		if (PC.IsInputKeyDown(EKeys::B))
 			Input[I].Palm = Eyes->GetRelativeLocation() + FRappelDevice::Rear;
@@ -278,7 +279,7 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 		if (PC.WasInputKeyJustPressed(I ? EKeys::E : EKeys::Q)) Direction = (Direction + 1) % 4;
 		const double Side = I ? 1. : -1.;
 		const bool bHorizontal = PC.IsInputKeyDown(EKeys::T);
-		if (Shortcut != INDEX_NONE || Gear.Hands[I].Held != INDEX_NONE || Gear.Hands[I].Near != INDEX_NONE)
+		if (Shortcut != INDEX_NONE || Gear.Hands[I].IsCarrying() || Gear.Hands[I].Near != INDEX_NONE)
 		{
 			// Turn around the cable itself to expose the nut's second taper.
 			const FQuat Turn(FVector::UpVector, Direction * UE_DOUBLE_HALF_PI);
@@ -425,7 +426,7 @@ void AClimbingPawn::Tick(float Dt)
 	for (int32 I = 0; I < 2; ++I)
 	{
 		X[I] = Enhanced->GetBoundActionValue(StickX[I]).Get<float>();
-		Busy[I] = Gear.Hands[I].Held != INDEX_NONE || (bVR && (!Controllers[I]->IsTracked() ||
+		Busy[I] = Gear.Hands[I].IsCarrying() || (bVR && (!Controllers[I]->IsTracked() ||
 			Enhanced->GetBoundActionValue(Grab[I]).Get<float>() >= .26f ||
 			Enhanced->GetBoundActionValue(Trigger[I]).Get<float>() >= .26f));
 	}
@@ -456,7 +457,9 @@ void AClimbingPawn::Tick(float Dt)
 		Stick.Y += int32(PC->IsInputKeyDown(EKeys::NumPadEight)) - int32(PC->IsInputKeyDown(EKeys::NumPadTwo));
 		Turn += int32(PC->IsInputKeyDown(EKeys::NumPadNine)) - int32(PC->IsInputKeyDown(EKeys::NumPadSeven));
 	}
+	const FVector BeforeWalk = Motion.Origin;
 	Tracking.Drive(Motion, *Wall, Yaw, Stick, Turn, Busy[0], Busy[1], Dt);
+	if (Gear.Mat.Blocks(Motion.Origin)) Motion.Origin = BeforeWalk;
 	const FVector Head = Tracking.Head;
 	if (bVR)
 	{
@@ -609,7 +612,7 @@ void AClimbingPawn::Tick(float Dt)
 		const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
 		const FTransform Frame = Motion.bOnTop ? FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm) : Anchor.PalmWorld;
 		const EClimbGrip HeldPose = Rope.Hands[I].IsHolding() ? EClimbGrip::Rope :
-			Gear.Hands[I].Held != INDEX_NONE || Rope.Device.Hand == I ? EClimbGrip::Gear : Pose;
+			Gear.Hands[I].IsCarrying() || Rope.Device.Hand == I ? EClimbGrip::Gear : Pose;
 		Hands[I].Update(Frame, Anchor.Contact, HeldPose,
 			Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel());
 	}

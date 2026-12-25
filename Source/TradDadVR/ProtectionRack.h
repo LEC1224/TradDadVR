@@ -2,6 +2,7 @@
 
 #include "ClimbMotion.h"
 #include "Protection.h"
+#include "CampLabel.h"
 
 class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
@@ -91,6 +92,27 @@ struct FModel
 	void BuildBelt(int32 Left, int32 Right);
 	void Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible);
 	void Preview(int32 Index, const FTransform& Pose, float Opacity);
+	void Highlight(FLinearColor Color);
+};
+
+struct FGearMat
+{
+	inline static const FTransform Approach = FTransform(FRotator(0., -90., 0.), FVector(-152., -153., 89.));
+	FTransform Frame = FTransform::Identity;
+	TArray<FTransform> Samples;
+	TArray<FModel> Stock;
+	FModel Table, Lifted[2];
+	FCampLabel Label;
+	bool bVisible = false;
+	int32 FullSide = INDEX_NONE;
+	float FullTime = 0.f;
+
+	void Initialize(AActor* Owner, UMaterialInterface* Surface);
+	void Place(const FTransform& Location);
+	void Hide();
+	bool Blocks(const FVector& Feet) const;
+	bool Over(const FVector& Grip) const;
+	int32 Nearest(const FVector& Grip) const;
 };
 
 struct FSizePicker
@@ -107,6 +129,9 @@ struct FHand
 {
 	int32 Held = INDEX_NONE;
 	int32 Near = INDEX_NONE;
+	int32 Supply = INDEX_NONE;
+	int32 NearSupply = INDEX_NONE;
+	bool IsCarrying() const { return Held != INDEX_NONE || Supply != INDEX_NONE; }
 	bool bGripping = false;
 	bool bPressed = false;
 	bool bWaitForRelease = false;
@@ -124,6 +149,7 @@ struct FRack
 	TArray<FModel> Models;
 	FModel Previews[2][4]; // two smaller and two larger per hand
 	FModel Belt;
+	FGearMat Mat;
 	int32 LoopSizes[2] = {};
 	FHand Hands[2];
 	// Contact and placement edges for this frame, including free-sliding nuts.
@@ -145,5 +171,6 @@ struct FRack
 	int32 Neighbour(int32 Index, int32 Direction) const;
 	void Browse(int32 I, const FClimbInput& Sample, const AClimbingCrag& Wall, float Dt);
 	void DrawPicker(int32 I, const FVector& Eye);
+	void RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FClimbInput (&Input)[2], float Dt);
 };
 }

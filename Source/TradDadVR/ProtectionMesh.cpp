@@ -318,8 +318,17 @@ void FModel::Preview(int32 Index, const FTransform& Pose, float Opacity)
 		PreviewIndex = Index;
 	}
 	Mesh->SetWorldTransform(Pose);
-	Material->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+	if (Opacity < 1.f) Material->SetScalarParameterValue(TEXT("Opacity"), Opacity);
 	Mesh->SetVisibility(true);
+}
+
+void FModel::Highlight(FLinearColor Color)
+{
+	if (Glow != Color && Material.IsValid())
+	{
+		Material->SetVectorParameterValue(TEXT("Flash"), Color);
+		Glow = Color;
+	}
 }
 
 void FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible)
@@ -333,11 +342,7 @@ void FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 	Mesh->SetWorldTransform(Pose);
 	const FLinearColor Color = Piece.FlashTime > 0.f ? Flash(Piece.Fit.Grade(), Piece.FlashTime)
 		: bHighlight ? FLinearColor(.29f, .19f, .065f, .12f) : FLinearColor::Transparent;
-	if (Glow != Color)
-	{
-		Material->SetVectorParameterValue(TEXT("Flash"), Color);
-		Glow = Color;
-	}
+	Highlight(Color);
 	if (bWasCam != Size.bCam) Mesh->ClearAllMeshSections();
 	bool bChanged = !Mesh->GetNumSections() || LastWidth != Size.Width || !LastRotation.Equals(Piece.Head.GetRotation(), .003);
 	LastWidth = Size.Width;

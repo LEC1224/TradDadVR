@@ -386,17 +386,20 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 			const float X = Sites.FRandRange(-1650.f, -128.f);
 			const float Y = Side * Sites.FRandRange(181.f, 1570.f);
 			if (X > -300.f && FMath::Abs(Y) > 592.f) continue;
-			const float Soil = Ground(X, Y, Level);
+			// Keep the table, bench and open side of the mat clear of
+			// spreading juniper without reseeding the rest of the approach.
+			const float PatchY = X > -590.f && Y < 0.f && Y > -345.f ? Y - 265.f : Y;
+			const float Soil = Ground(X, PatchY, Level);
 			if (Patch % 3 == 0)
 			{
 				const float H = Sites.FRandRange(45.f, 137.f);
-				Add(NearTrees, Twigs, EPlant::Juniper, {X,Y,Soil - 4.}, H, X > -830.f ? 2 : 1);
+				Add(NearTrees, Twigs, EPlant::Juniper, {X,PatchY,Soil - 4.}, H, X > -830.f ? 2 : 1);
 			}
 			const int32 Count = Sites.RandRange(5, 14);
 			for (int32 I = 0; I < Count; ++I)
 			{
 				const float PX = X + Sites.FRandRange(-87.f, 87.f);
-				const float PY = Y + Sites.FRandRange(-65.f, 65.f);
+				const float PY = PatchY + Sites.FRandRange(-65.f, 65.f);
 				const FVector Root(PX, PY, Ground(PX, PY, Level) - 2.f);
 				const bool bFern = (I == 0 || I == 3) && Patch % 4 == 1;
 				const float H = Sites.FRandRange(18.f, 52.f);
