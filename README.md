@@ -58,7 +58,7 @@ The piece and its draw flash for half a second. **White** means perfect, **green
 
 The orange rope starts at a doubled figure eight on the front of your harness. Close either **grip** on the strand near the knot or farther along the rope. A light pulse marks pickup range. Pull up a loop while keeping the grip closed. The rope feeds freely through your hand. The index trigger alone still grips the wall.
 
-Move the held rope to the gate of the **lower carabiner** on a placed quickdraw. A click and a stronger pulse confirm the clip. Release the grip before grabbing again. A gate buried in the rock won't take the rope. Reposition that piece so the draw hangs clear. Threaded gear stays on the wall.
+Bring the held rope to the gate or basket of the **lower carabiner**. A click and a stronger pulse confirm the clip. Release the grip before grabbing again. You can reach into an open crack to clip. If rock blocks the rope or the draw hangs beyond reach, reposition the piece.
 
 Every clipped piece holds in this version, including red placements. The belayer feeds rope as you climb and takes in loose loops. If you fall with your knot 1.5 m above your highest clipped draw, expect to pass it and hang roughly 1.5 m below it, plus slack and stretch. Hitting a ledge or the ground first still counts as a landing.
 

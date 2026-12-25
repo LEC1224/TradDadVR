@@ -99,7 +99,15 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 	FRopeRig Rig(*Wall);
 	auto& Rope = Rig.Rope;
 	const auto Draw = Rig.Place(15, 165.);
-	const auto Deep = Rig.Place(8, 193., 16.);
+	const auto Deep = Rig.Place(8, 193., 23.);
+	const auto& Seam = FClimbCrack::Nearest(0., Wall->GetClimbLevel());
+	// Centre the basket in the opening, with the gate close to one wall.
+	const FVector Basket = Seam.Point(176.) + FVector(8., -.8, 0.);
+	const Protection::FQuickdraw Recessed(FTransform(Basket - Protection::FQuickdraw::Eye +
+		FVector::UpVector * (Protection::FQuickdraw::Length - 1.15)));
+	TestTrue(TEXT("A reachable basket takes a bight even with the gate against rock"), Rope.Accessible(Recessed, *Wall));
+	TestFalse(TEXT("A blocked path through the side of the slot cannot clip"), Rope.Accessible(
+		Protection::FQuickdraw(FTransform(Recessed.Top + FVector(0., -5., 0.) - Protection::FQuickdraw::Eye)), *Wall));
 	TestTrue(TEXT("Normal draw is exposed"), Rope.Accessible(Draw, *Wall));
 	TestFalse(TEXT("Recessed lower gate is inaccessible"), Rope.Accessible(Deep, *Wall));
 	Rig.Update();
@@ -117,7 +125,7 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 	Rig.Grip(0, Draw.Top);
 	Rig.Update();
 	TestTrue(TEXT("Upper carabiner does not clip"), Rope.Clips.IsEmpty());
-	Rig.Grip(0, Draw.Gate());
+	Rig.Grip(0, Draw.Basket() + FVector::DownVector * 4.);
 	Rig.Update();
 	if (!TestEqual(TEXT("Lower gate clips even a red placement"), Rope.Clips.Num(), 1)) return false;
 	TestTrue(TEXT("Basket carries both sides of the rope"), Rope.Spans[0].Nodes.Last().P.Equals(Rope.Anchor) &&

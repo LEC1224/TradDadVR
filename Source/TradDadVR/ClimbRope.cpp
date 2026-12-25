@@ -67,23 +67,34 @@ void FClimbRope::Reset(bool bKeepPlaced)
 
 bool FClimbRope::Accessible(const Protection::FQuickdraw& Draw, const AClimbingCrag& Wall)
 {
-	// Check the actual gate, including the space to push a bight through
-	// it. A shallow stem can still leave the gate behind a projecting lip.
-	const FVector Gate = Draw.Gate();
-	const FClimbCrack& Crack = FClimbCrack::NearestAt(Gate, Wall.GetClimbLevel());
-	if (FMath::Abs(Gate.Y - Crack.Point(Gate.Z).Y) > 10.) return Gate.X <= Wall.FaceDepth(Gate) + .5;
-	const double Inset = Crack.Inset(Gate);
-	if (Inset <= .6) return true;
-	if (Inset > 4.5) return false;
-	for (double Z : {Gate.Z - 1., Gate.Z, Gate.Z + 1.})
+	// A bight only needs a rope-width path through the lower carabiner.
+	// Try the gate, its inside edge and the basket. A draw can sit against
+	// one wall while leaving room to feed rope through the other side.
+	for (const FVector& P : {Draw.Gate(), (Draw.Gate() + Draw.Basket()) * .5, Draw.Basket()})
 	{
-		for (double D = 0.; D < Inset + 1.; D += 1.)
+		const FClimbCrack& Crack = FClimbCrack::NearestAt(P, Wall.GetClimbLevel());
+		if (FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 10.)
 		{
-			const FVector2D Gap = Crack.Section(Crack.MouthX(Z) + FMath::Min(D, Inset), Z);
-			if (Gate.Y - 1.35 < Gap.X || Gate.Y + 1.35 > Gap.Y) return false;
+			if (P.X <= Wall.FaceDepth(P) + .75) return true;
+			continue;
 		}
+		const double Inset = Crack.Inset(P);
+		if (Inset <= .75) return true;
+		// Fingers can reach behind the lip. Require a clear channel to the
+		// opening, with more reach when the hand itself can enter.
+		double Left = -UE_DOUBLE_BIG_NUMBER, Right = UE_DOUBLE_BIG_NUMBER;
+		for (double D = Inset; D > 0.; D -= .75)
+		{
+			if (D > FClimbCrack::Depth * Crack.Exposure(P.Z)) break;
+			const FVector2D Gap = Crack.Section(Crack.MouthX(P.Z) + D, P.Z);
+			Left = FMath::Max(Left, Gap.X);
+			Right = FMath::Min(Right, Gap.Y);
+		}
+		const double Reach = 9. + 5. * FMath::SmoothStep(3., 6., Right - Left);
+		if (Inset <= Reach && Inset <= FClimbCrack::Depth * Crack.Exposure(P.Z) &&
+			P.Y >= Left + .52 && P.Y <= Right - .52) return true;
 	}
-	return true;
+	return false;
 }
 
 int32 FClimbRope::Find(const FVector& Grip, double& Along) const
@@ -187,13 +198,13 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		Protection::FHand& Control = Rack.Hands[I];
 		const FVector Grip = Motion.Origin + Hand.Grip;
 		int32 Target = INDEX_NONE;
-		double Best = 5.5;
+		double Best = 6.5;
 		for (int32 J = 0; J < Rack.Pieces.Num(); ++J)
 		{
 			const auto& Piece = Rack.Pieces[J];
 			if (Piece.Location != Protection::ELocation::Placed || Piece.Hand != INDEX_NONE || Piece.bClipped) continue;
 			const auto Draw = DrawAt(J);
-			const double Distance = FVector::Dist(Grip, Draw.Gate());
+			const double Distance = FMath::PointDistToSegment(Grip, Draw.Gate(), Draw.Basket());
 			if (Distance >= Best || !Accessible(Draw, Wall)) continue;
 			Best = Distance;
 			Target = J;
