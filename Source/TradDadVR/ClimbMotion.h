@@ -27,10 +27,8 @@ struct FClimbAnchor
 	float Purchase = 0.f;
 	EClimbGrip Grip = EClimbGrip::Free;
 	EClimbGrip Preview = EClimbGrip::Free;
-	double ReachOffset = 0.;
-	double CatchGripZ = 0.;
-	double CatchOffset = 0.;
-	double PullToChest = 1.;
+	double GripAnchorZ = 0.; // World height of the controller at the catch.
+	double MaxOriginZ = 0.; // Highest the rig can rise on this hold.
 	FTransform FingerEntry = FTransform::Identity;
 	FQuat EntryController = FQuat::Identity;
 	FVector EntryGrip = FVector::ZeroVector;
@@ -45,6 +43,7 @@ struct FClimbAnchor
 
 	bool IsHolding() const { return Grip != EClimbGrip::Free; }
 	bool IsHandOrFistJam() const { return IsFist(Grip) || Grip == EClimbGrip::HandJam; }
+	void BeginPull(double OriginZ, double PalmAboveEyes);
 	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft,
 		EClimbLevel Level = EClimbLevel::Hallinden);
 	void UpdateGrip(bool bSharingLoad, float Reserve, float Dt);

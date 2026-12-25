@@ -51,6 +51,101 @@ static UWorld* ClimbTestWorld()
 	return nullptr;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbPullTest, "TradDadVR.Climbing.PullLimits",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbPullTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	constexpr float Dt = 1.f / 90.f;
+	const FVector Head(0., 0., 163.);
+
+	// Compare the same physical pull and the same overhead catch across grips.
+	auto Pull = [&](EClimbGrip Grip, bool bDown)
+	{
+		FClimbMotion Motion;
+		FClimbAnchor& Support = Motion.Hands[0];
+		Support.Grip = Grip;
+		Support.Contact.bThumbDown = bDown;
+		Support.Contact.Point = FVector(0., -25., 153.);
+		Support.LastGrip = FVector(46., -25., 156.);
+		Support.BeginPull(Motion.Origin.Z, -10.);
+		FClimbInput Samples[2] = {{{46., -25., 153.}, 1.f, true}, {}};
+		Samples[0].GripOffset.Z = 3.;
+		const FVector High = Wall->CrackPoint(180.f) + FVector(5., 0., 0.);
+		Samples[1] = {High - Motion.Origin, 0.f, true, FRotator(19., 0., 90.).Quaternion()};
+		auto Step = [&]() { Motion.Step(**Wall, Samples, Head, Dt); };
+		for (int32 Frame = 0; Frame < 20; ++Frame) Step();
+		const FTransform Preview = Motion.Hands[1].PalmWorld;
+		TestTrue(TEXT("Free palm follows its controller at the crack"), Preview.GetLocation().Equals(High));
+		Samples[1].Squeeze = 1.f;
+		Step();
+		TestTrue(TEXT("The overhead catch matches the preview"), Motion.Hands[1].Grip == EClimbGrip::HandJam &&
+			Motion.Hands[1].PalmWorld.Equals(Preview) && Motion.Origin.Z == 0.);
+		Samples[1].Squeeze = 0.f;
+		for (int32 Frame = 0; Frame < 6; ++Frame)
+		{
+			Samples[0].Palm.Z -= 10.;
+			Step();
+		}
+		const double Rise = Motion.Origin.Z;
+		Samples[0].Palm += FVector(5., -4., 10.);
+		Step();
+		TestTrue(TEXT("Reversing below the stop preserves height and horizontal movement"),
+			Motion.Origin.Equals(FVector(-55., 4., Rise)));
+		Samples[0].Palm.Z = 153. - Rise + 3.;
+		Step();
+		TestEqual(TEXT("Only motion back above the stop lowers the climber"), Motion.Origin.Z, Rise - 3.);
+		return Rise;
+	};
+	for (EClimbGrip Grip : {EClimbGrip::HandJam, EClimbGrip::FistJam, EClimbGrip::ThumbFistStack})
+	{
+		TestEqual(TEXT("Thumbs down stops higher"), Pull(Grip, true), 26.);
+		TestEqual(TEXT("Thumbs up pulls farther"), Pull(Grip, false), 48.);
+	}
+	for (bool bDown : {false, true})
+		TestEqual(TEXT("Finger locks have equal travel either way up"), Pull(EClimbGrip::FingerJam, bDown), 42.);
+	TestEqual(TEXT("An edge stops at the chest"), Pull(EClimbGrip::Ledge, false), 35.);
+	TestEqual(TEXT("An undercling allows the deeper pull"), Pull(EClimbGrip::Undercling, false), 48.);
+
+	// Pull on two real edges until the lower one stops the lift. The
+	// other controller must not drag that hand down or bank a jump.
+	FClimbMotion Motion;
+	const FQuat Pose = FRotator(59., 0., 0.).Quaternion();
+	FClimbInput Samples[2] = {{{44., -31., 132.}, 1.f, true, Pose}, {{40., 33., 158.}, 1.f, true, Pose}};
+	auto Step = [&]() { Motion.Step(**Wall, Samples, Head, Dt); };
+	Step();
+	const FTransform Planted = Motion.Hands[0].PalmWorld;
+	for (FClimbInput& Sample : Samples) Sample.Palm.Z -= 14.;
+	Step();
+	for (FClimbInput& Sample : Samples) Sample.Palm.Z -= 8.;
+	Step();
+	for (FClimbInput& Sample : Samples) Sample.Palm.Z += 8.;
+	Step();
+	TestEqual(TEXT("Moving both controllers past the stop and back cannot cause drift"), Motion.Origin.Z, 14.);
+	Samples[1].Palm.Z -= 8.;
+	Step();
+	TestTrue(TEXT("The lower hand stays planted at its limit"),
+		Motion.Hands[0].PalmWorld.Equals(Planted) && Motion.Origin.Z == 14.);
+	Samples[0].Squeeze = 0.f;
+	Step();
+	TestEqual(TEXT("Releasing a limited grip cannot lift the rig"), Motion.Origin.Z, 14.);
+	Samples[1].Palm.Z -= 5.;
+	Step();
+	TestEqual(TEXT("The higher grip can keep pulling"), Motion.Origin.Z, 19.);
+	Motion.bRebaseGrips = true;
+	Samples[1].Palm.Z -= 11.;
+	Step();
+	TestEqual(TEXT("Recentring preserves height"), Motion.Origin.Z, 19.);
+	Samples[1].Palm.Z -= 19.;
+	Step();
+	TestEqual(TEXT("Recentring preserves remaining controller travel"), Motion.Origin.Z, 32.);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbStaminaTest, "TradDadVR.Climbing.Stamina",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -74,6 +169,7 @@ bool FClimbStaminaTest::RunTest(const FString& Parameters)
 		Hand.Contact.Point = FVector(0., -18., 350.);
 		Hand.Contact.Quality = Quality;
 		Hand.LastGrip = FVector(Reach, -18., 163. + Travel);
+		Hand.BeginPull(Motion.Origin.Z, Travel);
 		FClimbInput Samples[2] = {{Hand.LastGrip, 1.f, true}, {}};
 		for (int32 I = 0; I < Frames; ++I)
 		{
@@ -320,10 +416,12 @@ bool FClimbOffRouteJamTest::RunTest(const FString& Parameters)
 			const FRotator Pose = bWide ? FRotator(73., 0., 0.) : FRotator(bThin ? 0. : 19., 0., Side * 90.);
 			FClimbMotion Motion;
 			Motion.Origin = Mouth - FVector(50., 0., FMath::Min(Z, 150.));
+			// Crouch at the lowest cracks so the catch starts at shoulder height.
+			const FVector Head(0., 0., FMath::Min(Z, 150.) + 13.);
 			FClimbInput Samples[2] = {};
 			Samples[I] = {Mouth - Motion.Origin + FVector(bThin ? -6. : 6., 0., 0.), 1.f, true, Pose.Quaternion()};
 			const FClimbAnchor& Hand = Motion.Hands[I];
-			auto Step = [&]() { Motion.Step(**Wall, Samples, FVector(0., 0., 163.), 1.f / 90.f); };
+			auto Step = [&]() { Motion.Step(**Wall, Samples, Head, 1.f / 90.f); };
 			Step();
 			if (bThin)
 			{
@@ -458,6 +556,8 @@ static bool ClimbPitch(FAutomationTestBase& Test, const AClimbingCrag& Wall, FCl
 		const int32 I = Move % 2;
 		const double Side = I ? 1. : -1.;
 		const bool bRim = Move == Moves;
+		const double Rise = bRim ? 40. : Pitch / Moves;
+		const double NextZ = Motion.Origin.Z + Rise;
 		FClimbInput& Reach = Samples[I];
 		const FClimbAnchor& Hand = Motion.Hands[I];
 		auto TryGrip = [&](const FVector& Target, const FRotator& Pose, bool bEdge)
@@ -469,6 +569,7 @@ static bool ClimbPitch(FAutomationTestBase& Test, const AClimbingCrag& Wall, FCl
 			if (Trial.Step(Wall, Samples, Head, 1.f / 90.f) != EClimbTransition::None) return false;
 			const FClimbAnchor& Catch = Trial.Hands[I];
 			if (bEdge ? Catch.Grip != EClimbGrip::Ledge : !Catch.IsHandOrFistJam()) return false;
+			if (!bRim && Catch.MaxOriginZ < NextZ) return false;
 			if (bEdge && !bRim && Catch.Contact.Quality < .15f) return false;
 			Motion = Trial;
 			return true;
@@ -476,7 +577,7 @@ static bool ClimbPitch(FAutomationTestBase& Test, const AClimbingCrag& Wall, FCl
 		// Try nearby jams, then reach over the lip beside the crack on the last move.
 		for (int32 Offset = 0; Offset <= 22; ++Offset)
 		{
-			const double Z = Motion.Origin.Z + 160. - Offset;
+			const double Z = Motion.Origin.Z + 160. + Offset;
 			if (!bRim && !Crack.IsOpen(Z)) continue;
 			const FVector Mouth = Crack.Point(Z);
 			const FVector2D Edges = Crack.Section(Mouth.X + 1.5, Z);
@@ -494,13 +595,14 @@ static bool ClimbPitch(FAutomationTestBase& Test, const AClimbingCrag& Wall, FCl
 		{
 			// Probe both sides of the break on the rendered surface. Each
 			// candidate still has to support a real squeeze beside the other hand.
-			for (double Z = 160.; Z >= 115. && !Hand.IsHolding(); Z -= 2.)
+			for (double Z = 199.; Z >= 150. && !Hand.IsHolding(); --Z)
 			{
 				const FVector Axis = Crack.Point(Motion.Origin.Z + Z);
-				for (double Offset : {20., -20., 28., -28., 36., -36., 14., -14., 44., -44.})
+				for (double Offset = 12.; Offset <= 52. && !Hand.IsHolding(); Offset += 4.)
+				for (double Sign : {Side, -Side})
 				{
 					FClimbContact Surface;
-					if (!Wall.FindSloper(Axis + FVector(0., Side * Offset, 0.), Surface, true)) continue;
+					if (!Wall.FindSloper(Axis + FVector(0., Sign * Offset, 0.), Surface, true)) continue;
 					if (TryGrip(Surface.Point - FVector(4., 0., 0.), FRotator(59., 0., 0.), true)) break;
 				}
 			}
@@ -515,12 +617,11 @@ static bool ClimbPitch(FAutomationTestBase& Test, const AClimbingCrag& Wall, FCl
 		}
 		if (Hand.IsHandOrFistJam()) ++Jams;
 		Samples[1 - I].Squeeze = 0.f;
-		const double Rise = bRim ? 40. : Pitch / Moves;
 		// Keep the torso near the line instead of swinging all the way
 		// between opposite edges. A jam reaches farther into the rock.
 		const double Across = Hand.Contact.Point.Y - Crack.Point(Hand.Contact.Point.Z).Y;
-		const FVector End(bShelf ? 46. : 55., bShelf ? FMath::Clamp(Across, -20., 20.) : 0.,
-			Reach.Palm.Z - Rise + Hand.CatchOffset);
+		const FVector End(bShelf ? 40. : 50., bShelf ? FMath::Clamp(Across, -26., 26.) : 0.,
+			Reach.Palm.Z - Rise);
 		const FVector Pull = (Reach.Palm - End) / 40.;
 		for (int32 Frame = 0; Frame < 40 && Result == EClimbTransition::None; ++Frame)
 		{
@@ -528,6 +629,8 @@ static bool ClimbPitch(FAutomationTestBase& Test, const AClimbingCrag& Wall, FCl
 			Result = Motion.Step(Wall, Samples, Head, 1.f / 90.f);
 		}
 		if (!Test.TestTrue(TEXT("The new hand supports the full pull"), Hand.IsHolding())) return false;
+		if (!Test.TestTrue(TEXT("Each handoff gains the planned height"),
+			bRim || FMath::IsNearlyEqual(Motion.Origin.Z, NextZ, .001))) return false;
 		if (!Test.TestTrue(TEXT("No mantle below the lip"), bRim || Result == EClimbTransition::None)) return false;
 	}
 	if (!Test.TestTrue(TEXT("Pitch includes load-bearing jams"), Jams > 0)) return false;
@@ -851,6 +954,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 				const float Hanging = Jam.Contact.Quality;
 				TestTrue(TEXT("Good hand jam rests, fists and stacks tire"), bFist ? Jam.GripStrength < .7f : Jam.GripStrength > .7f);
 				const FTransform Planted = Jam.PalmWorld;
+				const double MaxLift = Samples[I].Palm.Z - 163. + (bDown ? 36. : 58.);
 				Samples[I].Rotation = FQuat::Identity;
 				for (int32 StepIndex = 0; StepIndex < 5; ++StepIndex)
 				{
@@ -858,7 +962,8 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 					Step();
 				}
 				TestTrue(TEXT("A loaded hand stays planted through a pull"), Jam.PalmWorld.Equals(Planted) &&
-					Jam.Grip == Expected && Jam.Contact.bThumbDown == bDown && Motion.Origin.Z == 110.);
+					Jam.Grip == Expected && Jam.Contact.bThumbDown == bDown &&
+					FMath::IsNearlyEqual(Motion.Origin.Z, FMath::Min(110., MaxLift), .001));
 				TestTrue(TEXT("Straight-arm rest helps thumbs down"), bDown ? Hanging > Jam.Contact.Quality : Hanging == Jam.Contact.Quality);
 			}
 
@@ -919,7 +1024,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("Torque needs a lowered wrist"), Lock.Contact.FingerLock == 0.f && !Lock.IsHolding());
 				FClimbAnchor Shifted = Lock;
 				Shifted.UpdateFingerLock(Fingers, Motion.Origin + Fingers.Palm - FVector(0., 0., 6.), I == 0);
-				TestTrue(TEXT("Lost reach cannot simulate wrist drop"), Shifted.Contact.FingerLock == 0.f);
+				TestTrue(TEXT("Rig motion cannot simulate wrist drop"), Shifted.Contact.FingerLock == 0.f);
 				Fingers.Palm.Z -= 2.;
 				Step();
 				TestTrue(TEXT("Partial turn is not yet a lock"), Lock.Contact.FingerLock > 0.f &&
@@ -934,7 +1039,8 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 					Lock.Contact.bThumbDown == bDown && Lock.Contact.Quality < .31f && Motion.Origin.Z == 0.);
 				Fingers.Palm.Z -= 5.;
 				Step();
-				TestTrue(TEXT("Only movement after the lock pulls"), Motion.Origin.Z == 5. && Lock.IsHolding());
+				TestTrue(TEXT("Only a lock above the pull stop can lift the climber"),
+					Motion.Origin.Z == (Z == 115.f ? 0. : 5.) && Lock.IsHolding());
 			}
 		}
 	}
@@ -962,52 +1068,6 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("One-sided placement gives no leverage"), !Jam.IsHolding() && Motion.Origin.Z == 0.);
 		}
 	}
-	// Compare actual next placements using identical tracked movement. The
-	// supporting grip is below the reaching hand and remains planted.
-	auto ReachFrom = [&](EClimbGrip Support, bool bDown)
-	{
-		Motion.Place(false);
-		Arm.Grip = Support;
-		Arm.Contact.Point = FVector(0., -25., 122.);
-		Arm.Contact.bThumbDown = bDown;
-		Arm.LastGrip = FVector(46., -25., 122.);
-		Samples[0] = {Arm.LastGrip, 1.f, true};
-		Samples[1] = {{13., 0., 199.}, 0.f, true, FRotator(13., 0., 90.).Quaternion()};
-		Step();
-		TestTrue(TEXT("No reach adjustment in open space"), Motion.Hands[1].PalmWorld.GetLocation().Z == 199.);
-		Samples[1].Palm.X = 54.;
-		Step();
-		TestTrue(TEXT("Support cannot teleport the reaching hand"), FMath::Abs(Motion.Hands[1].ReachOffset) <= 2.01);
-		for (int32 Frame = 0; Frame < 20; ++Frame) Step();
-		const double High = Motion.Hands[1].PalmWorld.GetLocation().Z;
-		Samples[1].Palm.Y = Wall->CrackPoint(float(High)).Y;
-		Samples[1].Squeeze = 1.f;
-		Step();
-		TestTrue(TEXT("Visible reach and acquired placement match"), Motion.Hands[1].IsHolding() &&
-			Motion.Hands[1].PalmWorld.GetLocation().Z == High && Motion.Origin.Z == 0.);
-		Samples[0].Squeeze = 0.f;
-		Step();
-		TestEqual(TEXT("Changing support cannot move the camera"), Motion.Origin.Z, 0.);
-		for (int32 Frame = 0; Frame < 59; ++Frame)
-		{
-			Samples[1].Palm.Z -= 1.;
-			Step();
-		}
-		TestTrue(TEXT("A pull to chest height gains exactly the available reach"),
-			FMath::IsNearlyEqual(Motion.Origin.Z, High - 140., .001));
-		return High;
-	};
-	for (EClimbGrip Jam : {EClimbGrip::HandJam, EClimbGrip::FistJam, EClimbGrip::ThumbFistStack})
-	{
-		const double Down = ReachFrom(Jam, true);
-		TestTrue(TEXT("A resting jam limits the next placement"), Down <= 169. && ReachFrom(Jam, false) > Down + 15.);
-	}
-	TestTrue(TEXT("Finger orientation leaves reach unchanged"),
-		ReachFrom(EClimbGrip::FingerJam, true) == ReachFrom(EClimbGrip::FingerJam, false));
-	const double Over = ReachFrom(EClimbGrip::Ledge, false);
-	TestTrue(TEXT("An undercling extends higher than a normal edge"), Over <= 173. &&
-		ReachFrom(EClimbGrip::Undercling, false) > Over + 12.);
-
 	Motion.Place(false);
 	Samples[0] = Samples[1] = {};
 	const double FirstLedge = ClimbLedges::Heights[0];
@@ -1017,12 +1077,12 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	{
 		const int32 I = Move % 2;
 		const double Side = I ? 1. : -1.;
-		// Choose a crack section at the height the open hand can actually reach.
-		const double Reach = FMath::Min(180., FirstLedge - 5. - Motion.Origin.Z);
-		Samples[I] = {{45., 32., Reach}, 0.f, true, Overhand};
-		for (int32 Frame = 0; Frame < 20; ++Frame) Step();
-		const float Z = float(Motion.Origin.Z + Reach + Motion.Hands[I].ReachOffset);
-		const FVector2D Edges = FClimbCrack::Nearest(0., Wall->GetClimbLevel()).Section(1.5f, Z);
+		// Aim for a straight stretch that can take the knuckles, up to
+		// 17 cm above the eyes. Keep enough room for a 40 cm pull.
+		const FClimbCrack& Seam = FClimbCrack::Nearest(0., Wall->GetClimbLevel());
+		float Z = float(FMath::Min(Motion.Origin.Z + 180., FirstLedge - 5.));
+		while (Z > Motion.Origin.Z + 167. && FMath::Abs(Seam.Point(Z + 8.).Y - Seam.Point(Z).Y) > 1.) --Z;
+		const FVector2D Edges = Seam.Section(1.5f, Z);
 		const double Gap = Edges.Y - Edges.X;
 		const bool bThin = Gap < FClimbContact::HandWidthCm;
 		const bool bWide = Gap >= FClimbContact::FistWidthCm;
@@ -1032,7 +1092,6 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		const FRotator Rotation = bTop ? FRotator(70., 0., 0.) : bWide ? FRotator(70., 0., 180.)
 			: FRotator(bThin ? 0. : 18., 0., -90. * Side);
 		Samples[I] = {Target - Motion.Origin, 1.f, true, Rotation.Quaternion()};
-		Samples[I].Palm.Z = Reach;
 		Step();
 		const FClimbAnchor& Anchor = Motion.Hands[I];
 		if (bThin)

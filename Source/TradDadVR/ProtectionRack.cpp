@@ -137,7 +137,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 		const bool bPress = !Hand.bGripping && Sample.Squeeze >= .56f;
 		Hand.bGripping = bPress || (Hand.bGripping && Sample.Squeeze >= .26f);
 		if (Sample.Trigger < .26f && !Hand.bGripping) Hand.bWaitForRelease = false;
-		const FTransform Palm(Sample.Rotation, Motion.Origin + Sample.Palm + FVector::UpVector * Motion.Hands[I].ReachOffset);
+		const FTransform Palm(Sample.Rotation, Motion.Origin + Sample.Palm);
 		const FTransform Aim = Tool(Palm, I);
 		const FVector Grip = Palm.TransformPosition(FVector(2.4, 0., -3.1));
 		int32 Near = INDEX_NONE;
