@@ -105,6 +105,7 @@ void AClimbingPawn::BeginPlay()
 		Hands[I].SetVisible(false);
 	}
 	Gear.Initialize(this, GearMaterial, GearPreview);
+	Rope.Initialize(this, GearMaterial);
 	PlacePlayer(EClimbTransition::ReturnToBase);
 }
 
@@ -169,6 +170,7 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 	DesktopDirection[0] = DesktopDirection[1] = 0;
 	DesktopTrigger[0] = DesktopTrigger[1] = 0.f;
 	Gear.Reset(Destination != EClimbTransition::ReturnToBase);
+	Rope.Reset(Destination != EClimbTransition::ReturnToBase);
 	PulseTime[0] = PulseTime[1] = 0.f;
 	FeelCooldown[0] = FeelCooldown[1] = 0.f;
 	Felt[0] = Felt[1] = false;
@@ -199,7 +201,7 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 	{
 		FVector& Palm = DesktopPalm[I];
 		Palm.X += Axis(I ? EKeys::Period : EKeys::F, I ? EKeys::Comma : EKeys::C) * Speed * .4f;
-		Palm.X = FMath::Clamp(Palm.X, 22., 68.);
+		Palm.X = FMath::Clamp(Palm.X, -41., 68.);
 		Palm.Y = FMath::Clamp(Palm.Y, -74., 74.);
 		Palm.Z = FMath::Clamp(Palm.Z, 95., 199.);
 		Input[I] = {Palm, PC.IsInputKeyDown(I ? EKeys::RightMouseButton : EKeys::LeftMouseButton) ? 1.f : 0.f, true};
@@ -367,7 +369,11 @@ void AClimbingPawn::Tick(float Dt)
 	}
 
 	const bool bWasFalling = Motion.IsFalling();
-	if (!bWasFalling) Gear.Read(Motion, Head, Input, Shortcut);
+	if (!bWasFalling)
+	{
+		Gear.Read(Motion, Head, Input, Shortcut);
+		Rope.Read(Motion, Gear, Head, Input);
+	}
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
 	const EClimbTransition Next = Motion.Step(*Wall, Input, Head, Dt);
@@ -375,10 +381,15 @@ void AClimbingPawn::Tick(float Dt)
 	{
 		// Free both hands for tracking. Keep placed pieces on the wall
 		// in case this drop ends on a ledge.
-		if (!bWasFalling) Gear.Reset(true);
+		if (!bWasFalling)
+		{
+			Gear.Reset(true);
+			for (auto& Hand : Rope.Hands) Hand = {};
+		}
 		FallAudio.Update(this, Motion.FallSpeed, Next != EClimbTransition::None);
 	}
 	Gear.Update(Motion, Head, Input, Wall->GetClimbLevel(), Dt);
+	Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
 	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt);
 	if (Next != EClimbTransition::None) StartTransition(*PC, Next);
 	MoveRig();
@@ -461,7 +472,7 @@ void AClimbingPawn::Tick(float Dt)
 		}
 		const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
 		const FTransform Frame = Motion.bOnTop ? FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm) : Anchor.PalmWorld;
-		Hands[I].Update(Frame, Anchor.Contact, Gear.Hands[I].Held != INDEX_NONE ? EClimbGrip::Gear : Pose,
+		Hands[I].Update(Frame, Anchor.Contact, Gear.Hands[I].Held != INDEX_NONE || Rope.Hands[I].IsHolding() ? EClimbGrip::Gear : Pose,
 			Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel());
 	}
 }

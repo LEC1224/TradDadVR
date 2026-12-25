@@ -3,6 +3,7 @@
 #include "ClimbAudio.h"
 #include "ClimbMenu.h"
 #include "ClimbMotion.h"
+#include "ClimbRope.h"
 #include "ProtectionRack.h"
 #include "GameFramework/Pawn.h"
 #include "ClimbingPawn.generated.h"
@@ -80,6 +81,7 @@ private:
 
 	FClimbMotion Motion;
 	Protection::FRack Gear;
+	FClimbRope Rope;
 	ClimbAudio::FFall FallAudio;
 	FClimbMenu Menu;
 	TOptional<EClimbLevel> PendingLevel;

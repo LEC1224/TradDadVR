@@ -1,0 +1,178 @@
+#include "ClimbRope.h"
+
+#include "ClimbCrack.h"
+#include "ProceduralMeshComponent.h"
+
+namespace
+{
+FVector RopeGrip(const FClimbInput& Sample)
+{
+	return Sample.Palm + Sample.Rotation.RotateVector(FVector(2.4, 0., -3.1));
+}
+
+double PathLength(TConstArrayView<FVector> Path)
+{
+	double Length = 0.;
+	for (int32 J = 1; J < Path.Num(); ++J) Length += FVector::Distance(Path[J - 1], Path[J]);
+	return Length;
+}
+}
+
+void FClimbRope::Reset(bool bKeepPlaced)
+{
+	if (!bKeepPlaced) Clips.Reset();
+	for (FHand& Hand : Hands) Hand = {};
+	Spans.Reset();
+	LeadLength = 0.;
+	if (Line.Mesh.IsValid()) Line.Mesh->SetVisibility(false);
+}
+
+bool FClimbRope::Accessible(const Protection::FQuickdraw& Draw, const AClimbingCrag& Wall)
+{
+	// Check the actual gate, including the space to push a bight through
+	// it. A shallow stem can still leave the gate behind a projecting lip.
+	const FVector Gate = Draw.Gate();
+	const FClimbCrack& Crack = FClimbCrack::NearestAt(Gate, Wall.GetClimbLevel());
+	if (FMath::Abs(Gate.Y - Crack.Point(Gate.Z).Y) > 10.) return Gate.X <= Wall.FaceDepth(Gate) + .5;
+	const double Inset = Crack.Inset(Gate);
+	if (Inset <= .6) return true;
+	if (Inset > 4.5) return false;
+	for (double Z : {Gate.Z - 1., Gate.Z, Gate.Z + 1.})
+	{
+		for (double D = 0.; D < Inset + 1.; D += 1.)
+		{
+			const FVector2D Gap = Crack.Section(Crack.MouthX(Z) + FMath::Min(D, Inset), Z);
+			if (Gate.Y - 1.35 < Gap.X || Gate.Y + 1.35 > Gap.Y) return false;
+		}
+	}
+	return true;
+}
+
+int32 FClimbRope::Find(const FVector& Grip, double& Along) const
+{
+	int32 Found = INDEX_NONE;
+	double Best = 6.5;
+	for (int32 J = 0; J < Spans.Num(); ++J)
+	{
+		const double Last = Best;
+		const double U = Spans[J].Nearest(Grip, Best);
+		if (Best < Last)
+		{
+			Found = J;
+			Along = U;
+		}
+	}
+	return Found;
+}
+
+void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head, FClimbInput (&Input)[2])
+{
+	for (int32 I = 0; I < 2; ++I)
+	{
+		FHand& Hand = Hands[I];
+		FClimbInput& Sample = Input[I];
+		Protection::FHand& Control = Rack.Hands[I];
+		if (!Sample.bTracked || Motion.bOnTop || Motion.Hands[I].IsHolding() ||
+			Control.Held != INDEX_NONE || Control.bWaitForRelease)
+		{
+			Hand = {};
+			continue;
+		}
+		Hand.Grip = RopeGrip(Sample);
+		const FVector Grip = Motion.Origin + Hand.Grip;
+		if (!Hand.IsHolding())
+		{
+			double U = 0.;
+			const int32 Near = FVector::Dist(Grip, Tie(Motion.Origin + Head)) < 7. ? 0 : Find(Grip, U);
+			if (Near != INDEX_NONE && !Hand.bNear) Control.Pulse = .11f;
+			Hand.bNear = Near != INDEX_NONE;
+			if (!Hand.bNear || !Control.bPressed) continue;
+			Hand.Span = Near;
+			Hand.Along = U;
+			Control.Pulse = .26f;
+		}
+		Sample.bUsingGear = true;
+		Sample.Squeeze = 0.f;
+	}
+}
+
+void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, const AClimbingCrag& Wall,
+	const FVector& Head, const FClimbInput (&Input)[2], float Dt)
+{
+	const FVector Eye = Motion.Origin + Head;
+	const FVector KnotEnd = Tie(Eye);
+	if (Spans.IsEmpty()) Spans.SetNum(Rack.Pieces.Num() + 1);
+	auto DrawAt = [&](int32 J) { return Protection::FQuickdraw(Rack.Pieces[J].Head); };
+	for (int32 I = 0; I < 2; ++I)
+	{
+		FHand& Hand = Hands[I];
+		if (!Hand.IsHolding()) continue;
+		Protection::FHand& Control = Rack.Hands[I];
+		const FVector Grip = Motion.Origin + Hand.Grip;
+		int32 Target = INDEX_NONE;
+		double Best = 5.5;
+		for (int32 J = 0; J < Rack.Pieces.Num(); ++J)
+		{
+			const auto& Piece = Rack.Pieces[J];
+			if (Piece.Location != Protection::ELocation::Placed || Piece.Hand != INDEX_NONE || Piece.bClipped) continue;
+			const auto Draw = DrawAt(J);
+			const double Distance = FVector::Dist(Grip, Draw.Gate());
+			if (Distance >= Best || !Accessible(Draw, Wall)) continue;
+			Best = Distance;
+			Target = J;
+		}
+		if (Target != INDEX_NONE)
+		{
+			Rack.Pieces[Target].bClipped = true;
+			Clips.Add(Target);
+			Clips.Sort([&](int32 A, int32 B) { return DrawAt(A).Basket().Z > DrawAt(B).Basket().Z; });
+			LeadLength = 0.;
+			Rack.Sounds.Add({Protection::EGearSound::Clip, DrawAt(Target).Basket()});
+			Control.Pulse = .56f;
+		}
+		if (Target != INDEX_NONE || !Control.bGripping)
+		{
+			Hand = {};
+			Control.bWaitForRelease = Control.bGripping || Input[I].Trigger >= .26f;
+		}
+	}
+
+	// Start at the harness, cross the inside of each basket, then feed
+	// down to the belayer at the base. Grip order survives crossed hands.
+	FVector From = KnotEnd;
+	double Material = 0.;
+	for (int32 K = 0; K <= Clips.Num(); ++K)
+	{
+		const int32 Index = K == 0 ? 0 : Clips[K - 1] + 1;
+		FRopeSpan& Span = Spans[Index];
+		TArray<FVector, TInlineAllocator<4>> Guides;
+		Guides.Add(From);
+		const int32 First = Hands[0].Along <= Hands[1].Along ? 0 : 1;
+		for (int32 I : {First, 1 - First})
+			if (Hands[I].Span == Index) Guides.Add(Motion.Origin + Hands[I].Grip);
+		const bool bLast = K == Clips.Num();
+		FVector Basket = FVector::ZeroVector;
+		if (bLast)
+		{
+			FVector Base(-110., 42., 0.);
+			Base.Z = Wall.GroundHeight(Base) + .6;
+			Guides.Add(Base);
+		}
+		else
+		{
+			Basket = DrawAt(Clips[K]).Basket();
+			Guides.Add(Basket + Protection::FQuickdraw::Front * .85);
+			if (K == 0) Anchor = Guides.Last();
+		}
+		const double Path = PathLength(Guides);
+		const double Desired = Path + (K ? 1.5 : 6.);
+		double& Length = K ? Span.Rest : LeadLength;
+		// Pay out freely but let released slack fall before taking it in.
+		Length = FMath::Max(Desired, Length - 155. * Dt);
+		Span.Start = Material;
+		Span.Simulate(Guides, Length, Wall, Dt);
+		Material += Span.Rest + 1.7;
+		From = Basket - Protection::FQuickdraw::Front * .85;
+	}
+	Draw(Eye);
+}

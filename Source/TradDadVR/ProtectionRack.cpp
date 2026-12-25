@@ -133,9 +133,10 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 		FHand& Hand = Hands[I];
 		FClimbInput& Sample = Input[I];
 		Hand.Pulse = 0.f;
+		Hand.bPressed = false;
 		if (!Sample.bTracked) continue;
-		const bool bPress = !Hand.bGripping && Sample.Squeeze >= .56f;
-		Hand.bGripping = bPress || (Hand.bGripping && Sample.Squeeze >= .26f);
+		Hand.bPressed = !Hand.bGripping && Sample.Squeeze >= .56f;
+		Hand.bGripping = Hand.bPressed || (Hand.bGripping && Sample.Squeeze >= .26f);
 		if (Sample.Trigger < .26f && !Hand.bGripping) Hand.bWaitForRelease = false;
 		const FTransform Palm(Sample.Rotation, Motion.Origin + Sample.Palm);
 		const FTransform Aim = Tool(Palm, I);
@@ -147,7 +148,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 			for (int32 J = 0; J < Pieces.Num(); ++J)
 			{
 				const FPiece& Piece = Pieces[J];
-				if (Piece.Hand != INDEX_NONE) continue;
+				if (Piece.Hand != INDEX_NONE || Piece.bClipped) continue;
 				const bool bRack = Piece.Location == ELocation::Rack;
 				if (!bRack && Piece.Location != ELocation::Placed) continue;
 				const FTransform Frame = bRack ? Slot(J, Motion.Origin + Head) : Piece.Head;
@@ -162,7 +163,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 			}
 			if (Pieces.IsValidIndex(Shortcut) && Pieces[Shortcut].Location == ELocation::Rack) Near = Shortcut;
 			if (Near != INDEX_NONE && Near != Hand.Near) Hand.Pulse = .12f;
-			if (Near != INDEX_NONE && bPress)
+			if (Near != INDEX_NONE && Hand.bPressed)
 			{
 				FPiece& Piece = Pieces[Near];
 				Hand.Held = Near;

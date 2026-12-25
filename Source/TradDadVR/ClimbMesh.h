@@ -1,0 +1,87 @@
+#pragma once
+
+#include "ProceduralMeshComponent.h"
+
+// Shared tube and surface builder for the rack and rope hardware.
+struct FClimbMesh
+{
+	TArray<FVector> P, N;
+	TArray<FColor> Colors;
+	TArray<int32> Indices;
+
+	explicit FClimbMesh(int32 Capacity = 3000)
+	{
+		P.Reserve(Capacity);
+		N.Reserve(Capacity);
+		Colors.Reserve(Capacity);
+		Indices.Reserve(3 * Capacity);
+	}
+
+	void Vertex(const FVector& Point, const FVector& Normal, FLinearColor Color)
+	{
+		P.Add(Point);
+		N.Add(Normal);
+		Colors.Add(Color.QuantizeRound());
+	}
+
+	void Face(FVector A, FVector B, FVector C, FVector D, const FVector& Outside, FLinearColor Color)
+	{
+		const int32 Start = P.Num();
+		FVector Normal = ((C - A) ^ (B - A)).GetSafeNormal();
+		if ((Normal | Outside) < 0.)
+		{
+			Swap(B, D);
+			Normal *= -1.;
+		}
+		for (const FVector& V : {A, B, C, D}) Vertex(V, Normal, Color);
+		Indices.Append({Start, Start + 1, Start + 2, Start, Start + 2, Start + 3});
+	}
+
+	// Carry the cross section through the bends of a cable or a forged
+	// spine. A flattened section makes the sewn loops of the dogbone.
+	void Sweep(std::initializer_list<FVector> Path, double Radius, FLinearColor Color,
+		int32 Sides = 8, FVector Wide = FVector::ZeroVector, double Width = 0.)
+	{
+		Tube(MakeArrayView(Path.begin(), int32(Path.size())), Radius, Color, Sides, Wide, Width);
+	}
+
+	void Tube(TConstArrayView<FVector> Points, double Radius, FLinearColor Color,
+		int32 Sides = 8, FVector Wide = FVector::ZeroVector, double Width = 0.)
+	{
+		const int32 Last = Points.Num() - 1;
+		FVector U = Wide, V;
+		for (int32 J = 0; J <= Last; ++J)
+		{
+			const FVector Tangent = (Points[FMath::Min(J + 1, Last)] - Points[FMath::Max(J - 1, 0)]).GetSafeNormal();
+			if (U.IsNearlyZero() || FMath::Abs(Tangent | U) > .9999) Tangent.FindBestAxisVectors(U, V);
+			V = (Tangent ^ U).GetSafeNormal();
+			U = V ^ Tangent;
+			const int32 Start = P.Num();
+			for (int32 K = 0; K < Sides; ++K)
+			{
+				double S, C;
+				FMath::SinCos(&S, &C, 2. * UE_DOUBLE_PI * K / Sides);
+				const double R = Width > 0. ? Width : Radius;
+				Vertex(Points[J] + U * (C * R) + V * (S * Radius), (U * (C * Radius) + V * (S * R)).GetSafeNormal(), Color);
+				const int32 A = Start + K, B = Start + (K + 1) % Sides;
+				if (J > 0) Indices.Append({A - Sides, A, B, A - Sides, B, B - Sides});
+				if (K > 0 && K < Sides - 1)
+				{
+					if (!J) Indices.Append({Start, A, B});
+					if (J == Last) Indices.Append({Start, B, A});
+				}
+			}
+		}
+	}
+
+	void Rod(FVector A, FVector B, double Radius, FLinearColor Color, int32 Sides = 8)
+	{
+		Sweep({A, B}, Radius, Color, Sides);
+	}
+
+	void Upload(UProceduralMeshComponent& Mesh)
+	{
+		if (Mesh.GetNumSections()) Mesh.UpdateMeshSection(0, P, N, {}, Colors, {});
+		else Mesh.CreateMeshSection(0, P, Indices, N, {}, Colors, {}, false);
+	}
+};

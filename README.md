@@ -45,7 +45,13 @@ Look down at your hips. The left loop holds 11 nuts and the right holds 10 cams.
 - **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the larger gold nut (ninth on the loop) around 1.44 m in the same crack.
 - **Remove** — Grip the stem or wire. Squeeze the trigger to retract a cam or lift a nut out of its constriction. Pull clear and release the grip to return it to the rack. Misses return automatically.
 
-The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. The gear is for practice in the game only. There are no ropes, and placements do not catch falls or support your hands. Respawning or changing levels resets the rack.
+The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. Respawning or changing levels resets the rack and rope.
+
+## Clip the rope
+
+The orange rope starts at a doubled figure eight on the front of your harness. Close either **grip** on the strand near the knot or farther along the rope. A light pulse marks pickup range. Pull up a loop while keeping the grip closed. The rope feeds freely through your hand. The index trigger alone still grips the wall.
+
+Move the held rope to the gate of the **lower carabiner** on a placed quickdraw. A click and a stronger pulse confirm the clip. Release the grip before grabbing again. A gate buried in the rock won't take the rope. Reposition that piece so the draw hangs clear. Threaded gear stays on the wall.
 
 A metal tap means the piece touched rock. The carabiner clicks when the piece seats, including when a nut settles after sliding. Use the flash to judge the fit.
 

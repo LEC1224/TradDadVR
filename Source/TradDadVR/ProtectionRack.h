@@ -17,6 +17,20 @@ struct FGearSound
 	FVector Position;
 };
 
+// Shared by the hanging metalwork, the hand test and the running rope.
+struct FQuickdraw
+{
+	inline static const FVector Side = FVector(.26, .966, 0.).GetSafeNormal();
+	inline static const FVector Front = Side ^ FVector::DownVector;
+	inline static const FVector Eye = FVector(0., 0., -14.15);
+	static constexpr double Length = 26.;
+
+	explicit FQuickdraw(const FTransform& Head) : Top(Head.TransformPosition(Eye)) {}
+	FVector Gate() const { return Top - 1.4 * Side + FVector::DownVector * (Length - 3.3); }
+	FVector Basket() const { return Top + FVector::DownVector * (Length - 1.15); }
+	FVector Top;
+};
+
 struct FPiece
 {
 	ELocation Location = ELocation::Rack;
@@ -30,6 +44,7 @@ struct FPiece
 	bool bRetracted = false;
 	bool bTouching = false;
 	bool bTriggerDown = false;
+	bool bClipped = false;
 	float ContactCooldown = 0.f;
 
 	void Release(const FSize& Size, const FClimbCrack& Crack);
@@ -67,6 +82,7 @@ struct FHand
 	int32 Held = INDEX_NONE;
 	int32 Near = INDEX_NONE;
 	bool bGripping = false;
+	bool bPressed = false;
 	bool bWaitForRelease = false;
 	float Pulse = 0.f;
 	FSizePicker Picker;
