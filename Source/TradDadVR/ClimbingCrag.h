@@ -29,6 +29,16 @@ struct FClimbContact
 	FVector Normal = FVector::ZeroVector;
 	FVector Tangent = FVector::ZeroVector;
 	FVector WristAxis = FVector::ZeroVector;
+	// A cross joint is owned by the active wall, like the contact itself.
+	const FClimbCrack* Cross = nullptr;
+
+	void TransformJam(const FTransform& Frame)
+	{
+		Point = Frame.TransformPosition(Point);
+		WristAxis = Frame.TransformVectorNoScale(WristAxis);
+		for (int32 I = 0; I < 4; ++I)
+			if (FingerDepth[I] > 0.f) Pads[I] = Frame.TransformPosition(Pads[I]);
+	}
 
 	float SloperQuality(const FQuat& Orientation) const;
 };

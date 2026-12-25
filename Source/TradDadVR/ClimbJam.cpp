@@ -55,6 +55,8 @@ bool InsertFinger(const FClimbCrack& Crack, const FTransform& Palm, int32 I, boo
 	const FVector Finger = Palm.GetUnitAxis(EAxis::X);
 	Tip = Base + Finger * FClimbingHand::FingerLength(I);
 	if (Finger.X < .65 || Crack.Inset(Tip) < .25 || !Crack.IsOpen(Tip.Z)) return false;
+	if (Crack.IsCross())
+		Tip.X = FMath::Min(Tip.X, Crack.MouthX(Tip.Z) + Crack.DepthAt(Tip.Z) - .55);
 	// Let each finger steer a little as it enters the seam. Bound the
 	// correction at the tip and still check the whole path past the lip.
 	const FVector2D Faces = Crack.Section(Tip.X, Tip.Z);
@@ -103,13 +105,28 @@ float FClimbingHand::JamQuality(EClimbGrip Grip, const FClimbContact& Hit)
 }
 
 EClimbGrip FClimbingHand::MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out,
-	EClimbLevel Level)
+	EClimbLevel Level, const FClimbCrack* Cross)
+{
+	if (!Cross) return MeasureSlot(Palm, bLeft, Previous, Out, FClimbCrack::NearestAt(Palm.GetLocation(), Level));
+	const FTransform Frame = Cross->Frame();
+	FTransform Local = Palm.GetRelativeTransform(Frame);
+	const EClimbGrip Grip = MeasureSlot(Local, bLeft, Previous, Out, *Cross);
+	if (Grip != EClimbGrip::Free)
+	{
+		Palm = Local * Frame;
+		Out.Cross = Cross;
+		Out.TransformJam(Frame);
+	}
+	return Grip;
+}
+
+EClimbGrip FClimbingHand::MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out,
+	const FClimbCrack& Crack)
 {
 	FVector P = Palm.GetLocation();
-	const FClimbCrack& Crack = FClimbCrack::NearestAt(P, Level);
-	if (P.Z < 8. || P.Z >= Crack.Height - 2. || !Crack.IsOpen(P.Z)) return EClimbGrip::Free;
+	if (P.Z < (Crack.IsCross() ? 2. : 8.) || P.Z >= Crack.Height - 2. || !Crack.IsOpen(P.Z)) return EClimbGrip::Free;
 	const double MouthX = Crack.MouthX(P.Z);
-	if (P.X < MouthX - 13. || P.X > MouthX + FClimbCrack::Depth) return EClimbGrip::Free;
+	if (P.X < MouthX - 13. || P.X > MouthX + Crack.DepthAt(P.Z)) return EClimbGrip::Free;
 	const FVector2D Section = Crack.Section(MouthX + 1.5, P.Z);
 	const double Width = Section.Y - Section.X;
 	const double Side = bLeft ? -1. : 1.;
@@ -161,7 +178,7 @@ EClimbGrip FClimbingHand::MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Pr
 		// Stop at the back wall. Never move a shallow placement farther in.
 		const double Extent = bFist ? 5. : 12. * FMath::Max(0., Forward.X);
 		const double EndZ = P.Z + (bFist ? 5. : 12.) * Forward.Z;
-		const double Back = FMath::Min(MouthX, Crack.MouthX(EndZ)) + FClimbCrack::Depth;
+		const double Back = FMath::Min(MouthX + Crack.DepthAt(P.Z), Crack.MouthX(EndZ) + Crack.DepthAt(EndZ));
 		P.X = FMath::Min(P.X, Back - 1. - Extent);
 		const FTransform Frame(Palm.GetRotation(), P);
 		const FVector Heel = Frame.TransformPosition(FVector(-2.2, -2.1 * Side, -1.));
@@ -175,7 +192,7 @@ EClimbGrip FClimbingHand::MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Pr
 			const FVector Bearing = bFist ? (Facing.X > 0. ? Knuckle + Facing * 2.4 : Knuckle)
 				: Knuckle + Forward * 1.5;
 			const double Depth = Crack.Inset(Bearing);
-			if (Depth <= 0. || Depth > FClimbCrack::Depth) continue;
+			if (Depth <= 0. || Depth > Crack.DepthAt(Bearing.Z)) continue;
 			const double Margin = Clearance(Crack, Bearing);
 			if (Margin < -.6) continue;
 			Hit.Point += Bearing;
@@ -204,7 +221,7 @@ EClimbGrip FClimbingHand::MeasureJam(FTransform& Palm, bool bLeft, EClimbGrip Pr
 		const double BelowZ = Hit.Point.Z - 6.;
 		const FVector2D Below = Crack.Section(Crack.MouthX(BelowZ) + 1.5, BelowZ);
 		const float Neck = FMath::Clamp(float(Width - (Below.Y - Below.X)) / .3f, 0.f, 1.f);
-		Hit.NeckSupport = .9f + .1f * Neck;
+		Hit.NeckSupport = Crack.IsCross() ? 1.f : .9f + .1f * Neck;
 		Hit.Quality = JamQuality(Grip, Hit);
 	}
 	Palm.SetLocation(P);

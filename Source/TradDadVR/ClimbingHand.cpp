@@ -35,8 +35,8 @@ struct FHandPlacement
 	const FTransform& Frame;
 	const FClimbCrack& Crack;
 
-	FHandPlacement(const FTransform& Palm, EClimbLevel Level = EClimbLevel::Hallinden)
-		: Frame(Palm), Crack(FClimbCrack::NearestAt(Palm.GetLocation(), Level)) {}
+	FHandPlacement(const FTransform& Palm, EClimbLevel Level = EClimbLevel::Hallinden, const FClimbCrack* Cross = nullptr)
+		: Frame(Palm), Crack(Cross ? *Cross : FClimbCrack::NearestAt(Palm.GetLocation(), Level)) {}
 };
 
 struct FHandSurface
@@ -145,7 +145,7 @@ struct FHandSurface
 				{
 					const double Spread = bFinger ? .12 * Hit.FingerLock : .22;
 					P.Y = FMath::Clamp(CompressedY(P.Y, Edges, Spread), Edges.X + SkinClearance, Edges.Y - SkinClearance);
-					P.X = FMath::Min(P.X, MouthX + FClimbCrack::Depth - SkinClearance);
+					P.X = FMath::Min(P.X, MouthX + Crack.DepthAt(P.Z) - SkinClearance);
 				}
 			}
 			Positions[I] = PalmWorld.InverseTransformPosition(P);
@@ -539,7 +539,8 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 	const bool bFist = IsFist(Grip);
 	const bool bClosed = bFist || Grip == EClimbGrip::Gear || Grip == EClimbGrip::Rope;
 	const float Fold = bClosed ? .92f : Grip == EClimbGrip::HandJam ? .25f : .12f;
-	const FVector Upright = Mirror(Frame.InverseTransformVectorNoScale(FVector::UpVector), bLeft);
+	const FVector Up = Placement.Crack.IsCross() ? -FVector::RightVector : FVector::UpVector;
+	const FVector Upright = Mirror(Frame.InverseTransformVectorNoScale(Up), bLeft);
 	const FVector Arm = Hit.WristAxis.IsNearlyZero() ? FVector::ForwardVector
 		: Mirror(Frame.InverseTransformVectorNoScale(Hit.WristAxis), bLeft);
 	const FVector Axis = FMath::Lerp(Arm, Upright, Hit.FingerLock).GetSafeNormal();
@@ -600,16 +601,17 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 }
 }
 
-bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit,
+bool FClimbingHand::HasOpposition(const FTransform& WorldPalm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit,
 	EClimbLevel Level)
 {
 	using namespace ClimbingHands;
 	if (Hit.FingerCount < 2 || !IsJam(Grip)) return false;
 	const bool bFinger = Grip == EClimbGrip::FingerJam;
 	if (bFinger && Hit.FingerLock < .95f) return false;
+	const FTransform Palm = Hit.Cross ? WorldPalm.GetRelativeTransform(Hit.Cross->Frame()) : WorldPalm;
 	const FVector Back = Palm.GetUnitAxis(EAxis::Z);
 	if (Grip == EClimbGrip::HandJam && FMath::Abs(Back.Y) < .65) return false;
-	const FHandPlacement Placement(Palm, Level);
+	const FHandPlacement Placement(Palm, Level, Hit.Cross);
 	const FClimbCrack& Crack = Placement.Crack;
 	const double Z = Palm.GetLocation().Z;
 	if (Z < 0. || Z >= Crack.Height || !Crack.IsOpen(Z)) return false;
@@ -617,6 +619,7 @@ bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip
 	// Sample alternate vertices on the very same loaded digit rings as the
 	// renderer, before any skin is projected back out of solid stone.
 	FClimbContact Loaded = Hit;
+	if (Hit.Cross) Loaded.TransformJam(Hit.Cross->Frame().Inverse());
 	Loaded.bLoaded = true;
 	FClimbDigit D[5];
 	FHandSurface Probe(true);
@@ -633,7 +636,7 @@ bool FClimbingHand::HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip
 			const FVector P = Palm.TransformPosition(Local);
 			// A touch on the outer bevel, wrist or back wall cannot wedge.
 			const double Depth = Crack.Inset(P);
-			if (Depth < 1. || Depth > FClimbCrack::Depth || P.Z < 0. || P.Z >= Crack.Height || !Crack.IsOpen(P.Z))
+			if (Depth < 1. || Depth > Crack.DepthAt(P.Z) || P.Z < 0. || P.Z >= Crack.Height || !Crack.IsOpen(P.Z))
 				continue;
 			const FVector2D Edges = Crack.Section(P.X, P.Z);
 			if (Edges.Y - Edges.X <= 2. * SkinClearance) continue;
@@ -741,7 +744,15 @@ void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 		const double Blend = BlendTime > DeltaSeconds ? double(DeltaSeconds / BlendTime) : 1.;
 		BlendTime = FMath::Max(0.f, BlendTime - DeltaSeconds);
 		FHandSurface Surface;
-		Shape(Surface, bLeft, FHandPlacement(PalmWorld, Level), Contact, Grip, GripStrength, Digits, Blend, Percent * .01f);
+		if (Contact.Cross && IsJam(Grip))
+		{
+			const FTransform Frame = Contact.Cross->Frame();
+			FClimbContact Local = Contact;
+			Local.TransformJam(Frame.Inverse());
+			Shape(Surface, bLeft, FHandPlacement(PalmWorld.GetRelativeTransform(Frame), Level, Contact.Cross),
+				Local, Grip, GripStrength, Digits, Blend, Percent * .01f);
+		}
+		else Shape(Surface, bLeft, FHandPlacement(PalmWorld, Level), Contact, Grip, GripStrength, Digits, Blend, Percent * .01f);
 		Surface.Upload(*Mesh.Get());
 		ActiveGrip = Grip;
 		ActiveLevel = Level;

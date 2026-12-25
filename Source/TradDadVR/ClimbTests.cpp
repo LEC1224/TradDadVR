@@ -51,6 +51,91 @@ static UWorld* ClimbTestWorld()
 	return nullptr;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCrossGripTest, "TradDadVR.Climbing.HorizontalGrips",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FCrossGripTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	for (int32 I : {0, 1})
+	{
+		int32 Locks = 0, Jams = 0, Entered = 0;
+		for (double Y = -80.; Y <= 60.; Y += 3.)
+		for (double Height : {200., 299.})
+		{
+			const FClimbCrack* Cross = nullptr;
+			for (double Z = Height - 24.; Z <= Height + 12. && !Cross; Z += 4.)
+				Cross = Wall->CrossCrack({0., Y, Z});
+			if (!Cross) continue;
+			const double U = Y - Cross->Y;
+			const FVector Mouth = Cross->Point(U);
+			const FVector2D Gap = Cross->Section(Mouth.X + 1.5, U);
+			const bool bThin = Gap.Y - Gap.X < FClimbContact::HandWidthCm;
+			const FVector Along = Cross->Point(U + 4.) - Cross->Point(U - 4.);
+			const FQuat Tilt = FRotationMatrix::MakeFromXZ(FVector::ForwardVector, Along).ToQuat();
+			for (double Side : {-1., 1.})
+			{
+				FClimbMotion Motion;
+				const FClimbAnchor& Hand = Motion.Hands[I];
+				FClimbInput Samples[2] = {};
+				const FVector P = Cross->Frame().TransformPosition(Mouth) + FVector(bThin ? -6. : 3., 0., 0.);
+				auto Reach = [&](double Turn, double Drop)
+				{
+					const FQuat Q = Cross->Frame().GetRotation() * Tilt * FRotator(0., 0., 90. * Side + Turn).Quaternion();
+					Samples[I] = {P - Motion.Origin - FVector::UpVector * Drop, 1.f, true, Q};
+					Motion.Step(**Wall, Samples, FVector(0., 0., 163.), 1.f / 90.f);
+				};
+				Reach(0., 0.);
+				if (Hand.Preview == EClimbGrip::FingerJam)
+				{
+					++Entered;
+					Reach(26., 0.);
+					Reach(26., 3.);
+				}
+				if (Hand.Contact.Cross != Cross) continue;
+				Locks += Hand.Grip == EClimbGrip::FingerJam;
+				Jams += Hand.Grip == EClimbGrip::HandJam;
+			}
+		}
+		AddInfo(FString::Printf(TEXT("Horizontal hand %d, entries %d, locks %d, jams %d"), I, Entered, Locks, Jams));
+		TestTrue(TEXT("Turn and lower the wrist to lock horizontal fingers"), Locks > 0);
+		TestTrue(TEXT("A palm can wedge across the larger horizontal pod"), Jams > 0);
+	}
+	// Enter the same seam from above or below with a bent wrist. The pad
+	// reach, lip slope and actual curl determine whether the edge can rest.
+	bool bCrimp = false, bJug = false, bUnder = false;
+	for (double Y : {20., 36., 50., -45., -66.})
+	for (double Z = 274.; Z < 310.; Z += 4.)
+	{
+		const FClimbCrack* Cross = Wall->CrossCrack({0., Y, Z});
+		if (!Cross) continue;
+		const FVector Lip = Cross->Frame().TransformPosition(Cross->Point(Y - Cross->Y));
+		for (double X : {-3., -5., -7., -9., -11.})
+		for (double Drop = -2.; Drop < 10.; Drop += 1.)
+		for (bool bBelow : {false, true})
+		{
+			const FVector Palm = Lip + FVector(X, 0., bBelow ? Drop : -Drop);
+			const FQuat Q = (bBelow ? FRotator(-45., 0., 180.) : FRotator(59., 0., 0.)).Quaternion();
+			FClimbMotion Motion;
+			FClimbInput Samples[2] = {{Palm - Motion.Origin, 1.f, true, Q}, {}};
+			Motion.Step(**Wall, Samples, FVector(0., 0., 163.), 1.f / 90.f);
+			const FClimbAnchor& Hand = Motion.Hands[0];
+			if (FMath::Abs(Hand.Contact.Point.Z - Lip.Z) > 4.) continue;
+			bUnder |= bBelow && Hand.Grip == EClimbGrip::Undercling;
+			bCrimp |= !bBelow && Hand.Grip == EClimbGrip::Ledge && Hand.Contact.Quality < .35f;
+			bJug |= !bBelow && Hand.Grip == EClimbGrip::Ledge && Hand.Contact.Quality > .68f;
+		}
+		break;
+	}
+	TestTrue(TEXT("A shallow bite on the lower lip is a crimp"), bCrimp);
+	TestTrue(TEXT("A deeper curl on the shelf makes a jug"), bJug);
+	TestTrue(TEXT("Approaching the upper lip palm up gives an undercling"), bUnder);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbPullTest, "TradDadVR.Climbing.PullLimits",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
