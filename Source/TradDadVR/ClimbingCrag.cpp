@@ -989,8 +989,11 @@ int32 LipStart(const FClimbBand& Band, int32 Column)
 void IndexSplits(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel Level)
 {
 	const auto& V = Surface.ProcVertexBuffer;
-	for (int32 Row = 0; Row < Band.Rows; Row += RowsPerBed)
+	for (int32 Row = 1; Row < Band.Rows; ++Row)
 	{
+		// In addition to the folded shelf and roof, the relief itself
+		// can form narrow V-shaped slots. These meet along a single row.
+		const bool bFold = Row % RowsPerBed == 3;
 		FCrossJoint Run;
 		auto Finish = [&]()
 		{
@@ -1006,14 +1009,27 @@ void IndexSplits(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel 
 		for (int32 U = 0; U < Stride; ++U)
 		{
 			const int32 Start = Row * Stride + U;
-			const FVector& Lip = V[Start + Stride].Position;
-			const FVector& Floor = V[Start + 3 * Stride].Position;
-			const FVector& Ceiling = V[Start + 4 * Stride].Position;
-			const FVector& Overhang = V[Start + 5 * Stride].Position;
+			const FVector& Lip = V[Start - (bFold ? 2 : 1) * Stride].Position;
+			const FVector& Floor = V[Start].Position;
+			const FVector& Ceiling = V[bFold ? Start + Stride : Start].Position;
+			const FVector& Overhang = V[Start + (bFold ? 2 : 1) * Stride].Position;
 			const double Front = FMath::Max(Lip.X, Overhang.X);
 			const double Back = FMath::Min(Floor.X, Ceiling.X);
-			if (Back - Front < 1.4 || Overhang.Z >= Ceiling.Z || Overhang.Z <= Lip.Z + .4 ||
-				Ceiling.Z <= Floor.Z + .4 || FMath::Abs(ColumnAt(U - HalfColumns, Level).Offset) <= MouthColumn)
+			if (Back - Front < 1.4 || Overhang.Z <= Lip.Z + .4 ||
+				(bFold && Ceiling.Z <= Floor.Z + .4) ||
+				FMath::Abs(ColumnAt(U - HalfColumns, Level).Offset) <= MouthColumn)
+			{
+				if (!Run.Stations.IsEmpty()) Finish();
+				continue;
+			}
+			auto HeightAt = [](const FVector& A, const FVector& B, double X)
+			{
+				return FMath::Lerp(A.Z, B.Z, (X - A.X) / (B.X - A.X));
+			};
+			const double A = HeightAt(Lip, Floor, Front), B = HeightAt(Overhang, Ceiling, Front);
+			const double C = HeightAt(Lip, Floor, Back), D = HeightAt(Overhang, Ceiling, Back);
+			// Reject shallow dimples and gaps narrower than the smallest nut.
+			if (B - A < .7 || (!bFold && B - A > 1.75 * (Back - Front)))
 			{
 				if (!Run.Stations.IsEmpty()) Finish();
 				continue;
@@ -1021,15 +1037,11 @@ void IndexSplits(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel 
 			const double Y = .5 * (Floor.Y + Ceiling.Y);
 			if (!Run.Stations.IsEmpty() && Y <= Run.Crack.Y + Run.Stations.Last().Z + .01) Finish();
 			if (Run.Stations.IsEmpty()) Run.Crack.Y = float(Y);
-			auto HeightAt = [](const FVector& A, const FVector& B, double X)
-			{
-				return FMath::Lerp(A.Z, B.Z, (X - A.X) / (B.X - A.X));
-			};
-			const double A = HeightAt(Lip, Floor, Front), B = HeightAt(Overhang, Ceiling, Front);
-			const double C = HeightAt(Lip, Floor, Back), D = HeightAt(Overhang, Ceiling, Back);
 			Run.Stations.Add({float(Y - Run.Crack.Y), float(-.5 * (A + B)), float(B - A), float(Front),
 				float(Back - Front), float(.5 * (A + B - C - D)), float((D - C) - (B - A))});
 			Run.Bounds += FVector(Front, Y, A);
+			Run.Bounds += FVector(Front, Y, B);
+			Run.Bounds += FVector(Back, Y, C);
 			Run.Bounds += FVector(Back, Y, D);
 		}
 		Finish();

@@ -285,6 +285,62 @@ bool FCrossPlacementTest::RunTest(const FString& Parameters)
 			Placed.Location == ELocation::Placed && Placed.Head.Equals(Head, .01));
 	}
 	TestTrue(TEXT("Purple cam seats across the central cross joint"), Seats >= 8);
+	// An unmarked groove below the low roof on the right, away from
+	// any of the authored crack lines. Its two faces meet at the back.
+	const FClimbCrack* Groove = Wall->CrossCrack({-62.64, 235.075, 98.925});
+	if (!TestNotNull(TEXT("The relief itself forms a slot"), Groove)) return false;
+	const double Along = 235.075 - Groove->Y;
+	FVector Center = Groove->Point(Along);
+	Center.X += 1.5;
+	const FVector2D Space = Groove->Section(Center.X, Along);
+	Center.Y = .5 * (Space.X + Space.Y);
+	const FQuat Turn = FRotationMatrix::MakeFromZX(FVector::ForwardVector,
+		Groove->Point(Along - 1.) - Groove->Point(Along + 1.)).ToQuat();
+	const FTransform Target = FTransform(Turn, Center) * Groove->Frame();
+	FTransform Green = Target;
+	Green.AddToTranslation(FVector(-12., 0., 0.));
+	const FSize& Size = Rack()[PurpleCam + 1];
+	FFit Closed;
+	for (double& Pull : Closed.Pull) Pull = 1.;
+	TestTrue(TEXT("Folded cam reaches inside the groove"), Slide(*Groove, Size, Closed, Green, Target));
+	OpenCam(*Groove, Size, Green, 1., 0.);
+	TestTrue(TEXT("The two opposing rock projections stop the lobes"), Evaluate(*Groove, Size, Green, 0.).bSeated);
+
+	// Thread a nut through the wide end of the break, then walk it
+	// across to the neck. A direct approach to the same seat is too big.
+	const FClimbCrack* Pod = Wall->CrossCrack({0., -64., 200.});
+	if (!TestNotNull(TEXT("Low horizontal pocket"), Pod)) return false;
+	auto AlongPocket = [&](double Y, double D)
+	{
+		const double U = Y - Pod->Y;
+		FVector P = Pod->Point(U);
+		P.X += D;
+		const FVector2D Gap = Pod->Section(P.X, U);
+		P.Y = .5 * (Gap.X + Gap.Y);
+		const FQuat Q = FRotationMatrix::MakeFromZX(FVector::ForwardVector,
+			Pod->Point(U - 1.) - Pod->Point(U + 1.)).ToQuat();
+		return FTransform(Q, P) * Pod->Frame();
+	};
+	int32 Nuts = 0;
+	for (int32 J : {8, 9, 10})
+	for (double D : {4., 5., 6., 7.})
+	{
+		const FSize& Nut = Rack()[J];
+		FPiece Piece;
+		Piece.Head = AlongPocket(-64., -5.);
+		Piece.Location = ELocation::InHand;
+		if (!Slide(*Pod, Nut, Piece.Fit, Piece.Head, AlongPocket(-64., D))) continue;
+		for (double Y = -63.; Y < -26.; Y += 1.)
+		{
+			if (!Slide(*Pod, Nut, Piece.Fit, Piece.Head, AlongPocket(Y, D))) break;
+		}
+		Piece.Fit = Evaluate(*Pod, Nut, Piece.Head, 0.);
+		Piece.Release(Nut, *Pod);
+		for (int32 K = 0; K < 24 && Piece.Location == ELocation::Sliding; ++K)
+			Piece.Fall(Nut, *Pod, 1.f / 90.f);
+		if (Piece.Location == ELocation::Placed && Piece.Head.GetLocation().Y > -56.) ++Nuts;
+	}
+	TestTrue(TEXT("A nut seats under outward pull after entering from a wider pocket"), Nuts > 0);
 	return true;
 }
 
