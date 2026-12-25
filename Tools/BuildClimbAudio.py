@@ -1,0 +1,76 @@
+"""Reimport local ElevenLabs takes with Unreal Python. Makes no network requests.
+
+Put each original <name>.mp3 in Saved/ClimbSound/ELEJSABiBAB2zb9l1His.
+Requires ffmpeg on PATH. The cooked game only uses the imported Sound Waves.
+"""
+
+from pathlib import Path
+import re
+import subprocess
+
+import unreal as ue
+
+root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_saved_dir())) / "ClimbSound"
+originals = root / "ELEJSABiBAB2zb9l1His"
+
+# Generation ID, start/end in seconds, extra processing. Breathing starts in
+# a natural pause. Leave a beat between the hardware striking rock and clipping.
+takes = {
+    "Woods": ("GScvr8JAjKJj0rp7o7FN", 0, 29, "highpass=f=75"),
+    "Wind": ("fXactNhprkpy5wa1LDHv", 0, 23, "highpass=f=48"),
+    "Raven": ("Gpn3r2EKXPWpui2unlZR", 0, 3.6, "highpass=f=100"),
+    "BreathCalm": ("IG6NRABeOHJXA4akyu1C", 1.18, 12.15, "highpass=f=90"),
+    "BreathEffort": ("jxviEBjujrp0TIjSWj7I", 1.59, 10.67, "highpass=f=90,atempo=1.28"),
+    "BreathFear": ("LR5nPSqbNqj3cEemCEVq", .46, 8.74, "highpass=f=90,atempo=0.85"),
+    "GrabEdge": ("YFmkH6OfgUcKaO1qJrtQ", .043, .30, "highpass=f=65"),
+    "GrabJam": ("ck5URMjLJuAiZ8D3aCXj", .021, .44, "highpass=f=55"),
+    "GrabPalm": ("9NYiGvp99KGPr4Waagm2", 0, .68, "highpass=f=75,atempo=1.45"),
+    "NutRock": ("CSZRcMlKRVm42qti2pKV", .15, .55, "highpass=f=110"),
+    "CamRock": ("fSUZlyC4k0dMSrBBo09g", .26, .61, "highpass=f=110"),
+    "Clip": ("z3YQ391khRJ5BzEeHFNL", 0, .29, "highpass=f=110,adelay=115"),
+    "Trigger": ("9qP7nbZZ7z4trCNsplfi", 0, .52, "highpass=f=140"),
+}
+loops = {"Woods", "Wind", "BreathCalm", "BreathEffort", "BreathFear"}
+
+
+def prepare(name):
+    _, start, end, effect = takes[name]
+    track = originals / f"{name}.mp3"
+    wav = root / f"{name}.wav"
+    # Keep the woodland stereo. Hardware, holds and birds are positioned by
+    # the mixer, while wind and breathing stay centred on the listener.
+    channels = "" if name == "Woods" else "pan=mono|c0=0.5*c0+0.5*c1,"
+    attack = .012 if name in loops else .001
+    filters = (f"atrim=start={start}:end={end},asetpts=PTS-STARTPTS,{channels}"
+               f"afade=t=in:d={attack},{effect},areverse,afade=t=in:d=0.012,areverse")
+
+    def convert(chain, *output):
+        return subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-i", str(track), "-af", chain, *output],
+            check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
+        ).stderr
+
+    report = convert(filters + ",volumedetect", "-f", "null", "-")
+    peak = float(re.search(rb"max_volume: ([-.0-9]+) dB", report).group(1))
+    convert(f"{filters},volume={-4 - peak}dB", "-c:a", "pcm_s16le", str(wav))
+    return wav
+
+
+assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
+tools = ue.AssetToolsHelpers.get_asset_tools()
+for name in takes:
+    task = ue.AssetImportTask()
+    task.filename = str(prepare(name))
+    task.destination_path = "/Game/Audio"
+    task.automated = True
+    task.replace_existing = True
+    task.factory = ue.SoundFactory()
+    tools.import_asset_tasks([task])
+    sound, = task.get_objects()
+    assert isinstance(sound, ue.SoundWave)
+    sound.set_editor_property("looping", name in loops)
+    sound.set_editor_property("compression_quality", 78)
+    loading = ue.SoundWaveLoadingBehavior
+    sound.set_editor_property("loading_behavior", loading.RETAIN_ON_LOAD if name in loops else loading.FORCE_INLINE)
+    assert assets.save_loaded_asset(sound, False)
+    ue.log(f"Climbing audio saved {name}")

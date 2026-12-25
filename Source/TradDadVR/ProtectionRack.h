@@ -9,6 +9,13 @@ class UProceduralMeshComponent;
 namespace Protection
 {
 enum class ELocation : uint8 { Rack, InHand, Sliding, Placed, Dropped };
+enum class EGearSound : uint8 { NutContact, CamContact, Retract, Clip };
+
+struct FGearSound
+{
+	EGearSound Type;
+	FVector Position;
+};
 
 struct FPiece
 {
@@ -21,6 +28,9 @@ struct FPiece
 	double Drop = 0.;
 	double Speed = 0.;
 	bool bRetracted = false;
+	bool bTouching = false;
+	bool bTriggerDown = false;
+	float ContactCooldown = 0.f;
 
 	void Release(const FSize& Size, const FClimbCrack& Crack);
 	void Fall(const FSize& Size, const FClimbCrack& Crack, float Dt);
@@ -58,6 +68,8 @@ struct FRack
 	TArray<FModel> Models;
 	FModel Belt;
 	FHand Hands[2];
+	// Contact and placement edges for this frame, including free-sliding nuts.
+	TArray<FGearSound, TInlineAllocator<6>> Sounds;
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
 	void Reset(bool bKeepPlaced);

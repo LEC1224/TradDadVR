@@ -187,6 +187,7 @@ void EvaluateNut(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const F
 {
 	double Coverage[2] = {};
 	const FClearance Here = Nut(Crack, Size, Head, Coverage);
+	Fit.bTouching = Here.bBlocked || Here.Left >= -.015 || Here.Right <= .015;
 	// Wait for the end of the sweep, not just two nearby faces. On a
 	// gentle taper even a small gap can mean centimetres of travel.
 	if (!Here.Fits() || Here.Left < -.001 || Here.Right > .001) return;
@@ -243,6 +244,7 @@ void EvaluateCam(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const F
 		Depth = FMath::Min(Depth, Room.Depth);
 		const bool bRight = Across.Y * Size.Side(I) > 0.;
 		const double Gap = bRight ? Room.Right : -Room.Left;
+		Fit.bTouching |= Room.bBlocked || Gap < .015;
 		bAll &= Gap < .012 && Hi > Trigger + .002;
 
 		Coverage = FMath::Min(Coverage, 1. - FMath::SmoothStep(.025, .24, Room.FarEdge));

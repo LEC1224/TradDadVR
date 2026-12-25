@@ -42,6 +42,7 @@ struct FFit
 	double Depth = 0.;
 	double Contact = 0.;
 	double Alignment = 0.;
+	bool bTouching = false; // Any bearing surface, including one-sided contact.
 	bool bSeated = false;
 	EGrade Grade() const;
 };

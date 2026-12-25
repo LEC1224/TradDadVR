@@ -23,6 +23,7 @@ AClimbingPawn::AClimbingPawn()
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickGroup = TG_PostPhysics;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Playspace")));
+	ClimbSounds = CreateDefaultSubobject<UClimbAudioComponent>(TEXT("ClimbSounds"));
 	Eyes = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
 	Eyes->SetupAttachment(RootComponent);
 	Eyes->bUsePawnControlRotation = false;
@@ -286,6 +287,7 @@ void AClimbingPawn::Tick(float Dt)
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController() || !Wall)
 	{
+		ClimbSounds->SetPaused(true);
 		return;
 	}
 	if (Transition != EClimbTransition::None)
@@ -307,12 +309,14 @@ void AClimbingPawn::Tick(float Dt)
 
 	if (bVR && FApp::UseVRFocus() && !FApp::HasVRFocus())
 	{
+		ClimbSounds->SetPaused(true);
 		FallAudio.Stop();
 		Motion.bRebaseGrips = true;
 		return;
 	}
 	if (HandleMenu(*PC))
 	{
+		ClimbSounds->SetPaused(true);
 		FallAudio.Stop();
 		return;
 	}
@@ -330,6 +334,7 @@ void AClimbingPawn::Tick(float Dt)
 		}
 		if (!Tracking.Update(Motion, bValid, Position, Orientation.Yaw))
 		{
+			ClimbSounds->SetPaused(true);
 			FallAudio.Stop();
 			return;
 		}
@@ -364,6 +369,7 @@ void AClimbingPawn::Tick(float Dt)
 		FallAudio.Update(this, Motion.FallSpeed, Next != EClimbTransition::None);
 	}
 	Gear.Update(Motion, Head, Input, Wall->GetClimbLevel(), Dt);
+	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt);
 	if (Next != EClimbTransition::None) StartTransition(*PC, Next);
 	MoveRig();
 	for (int32 I = 0; I < 2; ++I)
@@ -405,7 +411,7 @@ void AClimbingPawn::Tick(float Dt)
 		// A short pulse confirms that the hand has actually caught the rock.
 		if (Anchor.IsHolding() && !WasHolding[I])
 		{
-			ClimbAudio::Play(this, Anchor.Contact.Point, Anchor.Contact.Quality);
+			ClimbSounds->Grab(Anchor);
 			if (bVR)
 			{
 				PulseTime[I] = .045f;

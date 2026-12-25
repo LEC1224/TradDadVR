@@ -7,6 +7,7 @@ namespace Protection
 void FPiece::Seat()
 {
 	Location = ELocation::Placed;
+	bTriggerDown = false;
 	FlashTime = FlashSeconds;
 }
 
@@ -77,6 +78,7 @@ void FRack::Initialize(AActor* Owner, UMaterialInterface* Surface)
 
 void FRack::Reset(bool bKeepPlaced)
 {
+	Sounds.Reset();
 	for (FPiece& Piece : Pieces)
 	{
 		if (bKeepPlaced && Piece.Location == ELocation::Placed) Piece.Hand = INDEX_NONE;
@@ -171,11 +173,15 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 
 void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], EClimbLevel Level, float Dt)
 {
+	Sounds.Reset();
 	if (Belt.Mesh.IsValid()) Belt.Mesh->SetWorldLocation(Motion.Origin + Head);
 	for (int32 J = 0; J < Pieces.Num(); ++J)
 	{
 		const FSize& Size = Rack()[J];
 		FPiece& Piece = Pieces[J];
+		const bool bWasPlaced = Piece.Location == ELocation::Placed;
+		bool bHitRock = false;
+		Piece.ContactCooldown = FMath::Max(0.f, Piece.ContactCooldown - Dt);
 		Piece.FlashTime = FMath::Max(0.f, Piece.FlashTime - Dt);
 		if (Piece.Location == ELocation::Sliding || Piece.Location == ELocation::Dropped)
 		{
@@ -206,12 +212,19 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 			}
 			if (Piece.Location == ELocation::InHand)
 			{
+				if (Size.bCam && Trigger > .24 && !Piece.bTriggerDown)
+				{
+					Piece.bTriggerDown = true;
+					Sounds.Add({EGearSound::Retract, Piece.Head.GetLocation()});
+				}
+				if (Trigger < .08) Piece.bTriggerDown = false;
 				Piece.bRetracted |= Trigger > .08;
 				// Close first when squeezing. When releasing, move the existing
 				// envelope to the tracked pose before letting the springs open.
 				FFit Envelope = Piece.Fit;
 				for (double& Pull : Envelope.Pull) Pull = FMath::Max(Pull, Trigger);
 				const bool bClear = Slide(Crack, Size, Envelope, Piece.Head, Goal);
+				bHitRock = !bClear;
 				if (!bClear && Crack.Inset(Piece.Head.GetLocation()) < 0.)
 				{
 					// When pressing against the lip the player can still feel
@@ -241,6 +254,16 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 				Palm = HandToHead.Inverse() * Piece.Head;
 			}
 		}
+		const bool bPlaced = Piece.Location == ELocation::Placed;
+		const bool bContact = Piece.Location != ELocation::Rack && (bPlaced || bHitRock || Piece.Fit.bTouching);
+		if (bContact && !Piece.bTouching && Piece.ContactCooldown <= 0.f)
+		{
+			Sounds.Add({Size.bCam ? EGearSound::CamContact : EGearSound::NutContact, Piece.Head.GetLocation()});
+			Piece.ContactCooldown = .18f;
+		}
+		Piece.bTouching = bContact;
+		if (bPlaced && !bWasPlaced)
+			Sounds.Add({EGearSound::Clip, Piece.Head.TransformPosition(FVector(0., 0., -17.))});
 		Piece.Trigger = Piece.Hand != INDEX_NONE ? Input[Piece.Hand].Trigger : 0.f;
 		if (Piece.Location == ELocation::Rack) Piece.Head = Slot(J, Motion.Origin + Head);
 		if (!Models.IsValidIndex(J)) continue;

@@ -11,6 +11,11 @@ if not exist "%engine%\Binaries\Win64\UnrealEditor.exe" (
 set "content=%~dp0Content"
 for %%F in (
     "%content%\Maps\L_Main.umap"
+    "%content%\Audio\Woods.uasset" "%content%\Audio\Wind.uasset" "%content%\Audio\Raven.uasset"
+    "%content%\Audio\BreathCalm.uasset" "%content%\Audio\BreathEffort.uasset" "%content%\Audio\BreathFear.uasset"
+    "%content%\Audio\GrabEdge.uasset" "%content%\Audio\GrabPalm.uasset" "%content%\Audio\GrabJam.uasset"
+    "%content%\Audio\NutRock.uasset" "%content%\Audio\CamRock.uasset"
+    "%content%\Audio\Clip.uasset" "%content%\Audio\Trigger.uasset"
     "%content%\Input\IA_LeftGrab.uasset" "%content%\Input\IA_RightGrab.uasset" "%content%\Input\IMC_Climb.uasset"
     "%content%\Input\IA_LeftTrigger.uasset" "%content%\Input\IA_RightTrigger.uasset"
     "%content%\Materials\M_Protection.uasset"

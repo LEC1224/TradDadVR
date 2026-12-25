@@ -46,6 +46,8 @@ Look down at your waist. From left to right, the rack holds four nuts and six ca
 
 The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. The gear is for practice in the game only. There are no ropes, and placements do not catch falls or support your hands. Respawning or changing levels resets the rack.
 
+A metal tap means the piece touched rock. The carabiner clicks when the piece seats, including when a nut settles after sliding. Use the flash to judge the fit.
+
 ## Climb
 
 - Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse and the sound of your hand hitting stone confirm the catch. Better placements ring higher and longer. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
@@ -61,6 +63,7 @@ The piece and its draw flash for half a second. **White** means perfect, **green
 - Thumbs down saves stamina when hanging on a straight arm but limits the opposite palm to about 6 cm above eye level at the wall. A normal edge allows about 10 cm. Thumbs-up hand and fist jams and underclings give full overhead extension and up to 6 cm of extra reach. Catching higher gains you more height when you pull down to your chest. Finger locks keep the same reach in either orientation.
 - The five marks on each cuff show **grip strength** for that hand. A crimp tires the hand quickly. Share your weight, switch to a jug or let the arm hang to recover. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
 - The blue bar above the marks shows **stamina** for the whole climb. It turns orange at 20%. Extend your arms, move smoothly and seek good holds. Hanging close to your chest, pulling explosively and climbing overhangs drain the bar faster. A slab costs less than a vertical wall. Low stamina shortens your grip time, even on good holds. Let go with both hands at the base or on a standing ledge to refill it. See [how stamina works](Docs/Stamina.md).
+- Listen for deeper breathing as stamina runs down. A sudden change to panicked breaths can also mean that one hand is about to slip. Check the grip marks to see which hand needs a rest.
 - If you lose your last hold away from a ledge or lean past the limit, you have 0.32 seconds to catch a hold or get back over the ledge. Once you start falling, you can still look around and move your hands, but you can't grab the wall in midair. Loose gear returns to the rack.
 - Land on a standing ledge to continue from there with your placements intact. If you hit the ground, the view fades and you respawn at the base. You can also choose **Respawn** in the menu during a fall.
 - Pull the summit rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. To restart there, release both hands, then squeeze both for one second.

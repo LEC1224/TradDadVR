@@ -157,6 +157,7 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		const FVector Target = Crack.Point(165.) + FVector(5., .04, 0.);
 		const FVector Start = Gear.Slot(7, Motion.Origin + Eye).GetLocation();
 		const FPiece& Piece = Gear.Pieces[7];
+		int32 CamHits = 0, NutHits = 0, Clips = 0, Retracts = 0;
 		auto Step = [&](const FVector& Aim, float Grip, float Trigger, bool Tracked = true)
 		{
 			FClimbInput Samples[2] = {};
@@ -167,6 +168,13 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 			Gear.Read(Motion, Eye, Samples);
 			Motion.Step(**Wall, Samples, Eye, Dt);
 			Gear.Update(Motion, Eye, Samples, Wall->GetClimbLevel(), Dt);
+			for (const FGearSound& Sound : Gear.Sounds)
+			{
+				CamHits += Sound.Type == EGearSound::CamContact;
+				NutHits += Sound.Type == EGearSound::NutContact;
+				Clips += Sound.Type == EGearSound::Clip;
+				Retracts += Sound.Type == EGearSound::Retract;
+			}
 		};
 		Step(Start, 1.f, .32f);
 		if (!TestTrue(TEXT("Grip picks a single cam off the waist"), Gear.Hands[I].Held == 7)) return false;
@@ -175,6 +183,8 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		Step(Start, 0.f, 0.f, false);
 		TestTrue(TEXT("Lost tracking does not release gear"), Gear.Hands[I].Held == 7);
 		Step(Target - FVector(14., 0., 0.), 1.f, 1.f);
+		TestTrue(TEXT("One continuous trigger pull in air makes only a retraction sound"),
+			Retracts == 1 && CamHits == 0 && Clips == 0);
 		Step(Target, 1.f, 1.f);
 		TestTrue(TEXT("Holding the trigger allows insertion"), Piece.Head.GetLocation().Equals(Target, .001) &&
 			Piece.Location == ELocation::InHand && !Motion.Hands[I].IsHolding());
@@ -186,6 +196,8 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("The cam stays fixed through grip release"), Piece.Hand == INDEX_NONE &&
 			Piece.Location == ELocation::Placed && Piece.Head.GetLocation().Equals(Target, .001));
 		for (int32 Frame = 0; Frame < 46; ++Frame) Step(Target, 0.f, 0.f);
+		TestTrue(TEXT("Cam contact and clip each fire once through seating, release and idle"),
+			CamHits == 1 && Clips == 1 && Retracts == 1);
 		TestTrue(TEXT("Placement flash fades even if the palm remains near the piece"), Piece.FlashTime == 0.f);
 		Gear.Reset(true);
 		TestTrue(TEXT("A ledge preserves placed gear"), Piece.Location == ELocation::Placed);
@@ -207,16 +219,26 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		Step(NutTarget, 1.f, 0.f);
 		Step(NutTarget, 0.f, 0.f);
 		TestTrue(TEXT("Releasing the grip starts a slide"), Nut.Location == ELocation::Sliding);
+		TestEqual(TEXT("A sliding nut has not clipped yet"), Clips, 1);
 		for (int32 Frame = 0; Frame < 20; ++Frame) Step(NutTarget, 0.f, 0.f);
 		const FVector Seat = Nut.Head.GetLocation();
 		TestTrue(TEXT("Nut settles below release and flashes"), Nut.Location == ELocation::Placed &&
 			Seat.Z < NutTarget.Z && Nut.FlashTime > 0.f);
+		TestTrue(TEXT("The nut sounds on stone and clips once when it stops"), NutHits == 1 && Clips == 2);
 		Step(Seat, 1.f, 0.f);
 		Step(NutTarget, 1.f, 0.f);
 		TestTrue(TEXT("Lifting frees the nut"), Nut.Hand == I && Nut.Location == ELocation::InHand);
 		Step(Outside, 1.f, 0.f);
 		Step(Outside, 0.f, 0.f);
 		TestTrue(TEXT("Cleaned nut returns to its slot"), Nut.Location == ELocation::Rack);
+		TestEqual(TEXT("Cleaning and re-racking never clip"), Clips, 2);
+
+		// Repeatedly press the same nut against rock well outside the slot.
+		Step(Gear.Slot(2, Motion.Origin + Eye).GetLocation(), 1.f, 0.f);
+		const FVector Solid = NutTarget + FVector(0., 22., 0.);
+		for (int32 Frame = 0; Frame < 40; ++Frame) Step(Solid, 1.f, 0.f);
+		TestTrue(TEXT("Sustained rock contact makes one tap without a placement"),
+			NutHits == 2 && Clips == 2 && Nut.Location == ELocation::InHand);
 	}
 	return true;
 }

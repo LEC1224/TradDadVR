@@ -71,6 +71,8 @@ private:
 	TObjectPtr<UMaterialParameterCollection> LedgeEffects;
 	UPROPERTY()
 	TObjectPtr<AClimbingCrag> Wall;
+	UPROPERTY()
+	TObjectPtr<UClimbAudioComponent> ClimbSounds;
 
 	FClimbMotion Motion;
 	Protection::FRack Gear;

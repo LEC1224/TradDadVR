@@ -3,9 +3,13 @@
 #include "Components/AudioComponent.h"
 #include "Engine/Engine.h"
 #include "Kismet/GameplayStatics.h"
+#include "ProtectionRack.h"
 #include "Sound/SoundAttenuation.h"
+#include "Sound/SoundWave.h"
 #include "Sound/SoundWaveProcedural.h"
+#include "UObject/ConstructorHelpers.h"
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #endif
 
@@ -112,19 +116,13 @@ static USoundWaveProcedural* MakeWave(const TArray<int16>& PCM)
 	return Wave;
 }
 
-void Play(UObject* WorldContext, const FVector& Position, float Quality)
+static void PlayQuality(UObject* WorldContext, const FVector& Position, float Quality, USoundAttenuation* Spatial)
 {
-	if (!GEngine || !GEngine->UseSound()) return;
-
 	// Each grip needs its own queue. Sharing a procedural wave would make
 	// simultaneous left and right sounds consume one another's samples.
 	USoundWaveProcedural* Wave = MakeWave(Synthesize(Quality, FMath::Rand()));
-	USoundAttenuation* Spatial = NewObject<USoundAttenuation>(Wave);
-	Spatial->Attenuation.bSpatialize = true;
-	Spatial->Attenuation.AttenuationShapeExtents.X = 120.f;
-	Spatial->Attenuation.FalloffDistance = 250.f;
 	if (UAudioComponent* Source = UGameplayStatics::SpawnSoundAtLocation(WorldContext, Wave, Position,
-		FRotator::ZeroRotator, 1.f, 1.f, 0.f, Spatial))
+		FRotator::ZeroRotator, .24f, 1.f, 0.f, Spatial))
 	{
 		// An empty procedural queue produces silence indefinitely. Explicitly
 		// stop the auto-destroy component after the last mixer block drains.
@@ -182,9 +180,220 @@ void FFall::Stop()
 	if (Wind.IsValid()) Wind->FadeOut(.06f, 0.f);
 	Wind.Reset();
 }
+
+static float BreathingTarget(const FClimbMotion& Motion, const float (&PreviousGrip)[2])
+{
+	float Target = 1.f - Motion.StaminaFraction();
+	for (int32 I = 0; I < 2; ++I)
+	{
+		const FClimbAnchor& Hand = Motion.Hands[I];
+		// A tired hand resting on a jug or reaching for gear is safe. A
+		// weakening one should sound urgent before its last haptic warning.
+		if (Hand.IsHolding() && Hand.GripStrength < PreviousGrip[I])
+			Target = FMath::Max(Target, 1.f - FMath::SmoothStep(.2f, .46f, Hand.GripStrength));
+	}
+	return Target;
+}
+
+static int32 BreathingStage(int32 Current, float Intensity)
+{
+	// Different thresholds on the way back keep a handoff from restarting
+	// the same breath over and over.
+	if (Intensity >= (Current == 2 ? .67f : .78f)) return 2;
+	if (Intensity >= (Current > 0 ? .27f : .38f)) return 1;
+	return 0;
+}
+
+static void Loop(UObject* Context, TWeakObjectPtr<UAudioComponent>& Playing, USoundWave* Wave,
+	float Volume, float Pitch = 1.f)
+{
+	if (UAudioComponent* Source = Playing.Get())
+	{
+		if (FMath::Abs(Source->VolumeMultiplier - Volume) > .001f) Source->SetVolumeMultiplier(Volume);
+		if (FMath::Abs(Source->PitchMultiplier - Pitch) > .002f) Source->SetPitchMultiplier(Pitch);
+	}
+	else if (UAudioComponent* NewLoop = UGameplayStatics::CreateSound2D(Context, Wave, Volume, Pitch))
+	{
+		Playing = NewLoop;
+		NewLoop->FadeIn(.16f);
+	}
+}
+}
+
+UClimbAudioComponent::UClimbAudioComponent()
+{
+	Spatial = CreateDefaultSubobject<USoundAttenuation>(TEXT("ClimbAttenuation"));
+	Spatial->Attenuation.bSpatialize = true;
+	Spatial->Attenuation.AttenuationShapeExtents.X = 120.f;
+	Spatial->Attenuation.FalloffDistance = 360.f;
+	Breaths[0] = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/BreathCalm")).Object;
+	Breaths[1] = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/BreathEffort")).Object;
+	Breaths[2] = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/BreathFear")).Object;
+	Woods = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Woods")).Object;
+	Wind = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Wind")).Object;
+	Raven = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Raven")).Object;
+	GrabEdge = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/GrabEdge")).Object;
+	GrabJam = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/GrabJam")).Object;
+	GrabPalm = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/GrabPalm")).Object;
+	CamRock = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/CamRock")).Object;
+	NutRock = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/NutRock")).Object;
+	Trigger = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Trigger")).Object;
+	Clip = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Clip")).Object;
+}
+
+void UClimbAudioComponent::At(USoundWave* Sound, const FVector& Position, float Volume, float Pitch)
+{
+	UGameplayStatics::PlaySoundAtLocation(this, Sound, Position, Volume * FMath::FRandRange(.88f, 1.f),
+		Pitch * FMath::FRandRange(.93f, 1.07f), 0.f, Spatial);
+}
+
+void UClimbAudioComponent::Grab(const FClimbAnchor& Hand)
+{
+	if (!GEngine || !GEngine->UseSound()) return;
+	const FVector& P = Hand.Contact.Point;
+	if (Hand.Grip == EClimbGrip::Sloper) At(GrabPalm, P, .28f);
+	else if (IsJam(Hand.Grip)) At(GrabJam, P, .74f, IsFist(Hand.Grip) ? .83f : 1.f);
+	else At(GrabEdge, P, .64f, .9f);
+	// Keep the familiar purchase cue behind the much closer skin impact.
+	ClimbAudio::PlayQuality(this, P, Hand.Contact.Quality, Spatial);
+}
+
+void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&PreviousGrip)[2],
+	const Protection::FRack& Gear, const FVector& Head, float Dt)
+{
+	if (!GEngine || !GEngine->UseSound()) return;
+	// Leave the existing fall wind and impact on their own during flight.
+	SetPaused(Motion.IsFalling());
+	if (bPaused) return;
+	const float Target = ClimbAudio::BreathingTarget(Motion, PreviousGrip);
+	// A slipping hand needs an immediate response. Let the climber catch
+	// their breath gradually after they find another hold or step onto a ledge.
+	const float Speed = Target > Intensity ? 12.f : .65f;
+	Intensity = FMath::Lerp(Target, Intensity, FMath::Exp(-Speed * Dt));
+	const int32 Stage = ClimbAudio::BreathingStage(BreathStage, Intensity);
+	if (Stage != BreathStage)
+	{
+		if (BreathLoop.IsValid()) BreathLoop->FadeOut(.16f, 0.f);
+		BreathLoop.Reset();
+		BreathStage = Stage;
+	}
+	const float Pitch = .91f + .18f * Intensity;
+	ClimbAudio::Loop(this, BreathLoop, Breaths[Stage], .055f + .37f * Intensity, Pitch);
+
+	// Birds recede below the climber while exposed rock picks up more wind.
+	const float Height = FMath::SmoothStep(0.f, 2100.f, float(Motion.Origin.Z));
+	ClimbAudio::Loop(this, ForestLoop, Woods, FMath::Lerp(.46f, .085f, Height));
+	ClimbAudio::Loop(this, WindLoop, Wind, FMath::Lerp(.034f, .15f, Height));
+	BirdTimer -= Dt;
+	if (BirdTimer <= 0.f)
+	{
+		const double Side = FMath::RandBool() ? 1. : -1.;
+		At(Raven, Motion.Origin + Head + FVector(-120., 210. * Side, 95.), .105f, .92f);
+		BirdTimer = FMath::FRandRange(35.f, 85.f);
+	}
+	for (const Protection::FGearSound& Sound : Gear.Sounds)
+	{
+		switch (Sound.Type)
+		{
+		case Protection::EGearSound::CamContact: At(CamRock, Sound.Position, .48f); break;
+		case Protection::EGearSound::NutContact: At(NutRock, Sound.Position, .34f); break;
+		case Protection::EGearSound::Retract: At(Trigger, Sound.Position, .21f); break;
+		case Protection::EGearSound::Clip: At(Clip, Sound.Position, .68f); break;
+		}
+	}
+}
+
+void UClimbAudioComponent::SetPaused(bool bPause)
+{
+	if (bPaused == bPause) return;
+	bPaused = bPause;
+	for (auto Source : {ForestLoop, WindLoop, BreathLoop})
+		if (Source.IsValid()) Source->SetPaused(bPause);
+}
+
+void UClimbAudioComponent::EndPlay(const EEndPlayReason::Type Reason)
+{
+	for (auto Source : {ForestLoop, WindLoop, BreathLoop})
+		if (Source.IsValid()) Source->Stop();
+	Super::EndPlay(Reason);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbSoundscapeTest, "TradDadVR.Climbing.Soundscape",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbSoundscapeTest::RunTest(const FString& Parameters)
+{
+	const auto* Sounds = GetDefault<UClimbAudioComponent>();
+	for (const auto& Wave : {Sounds->Woods, Sounds->Wind, Sounds->Breaths[0], Sounds->Breaths[1], Sounds->Breaths[2]})
+		TestTrue(TEXT("Ambience and breathing have long looping waves"), Wave && Wave->bLooping && Wave->Duration > 6.f);
+	for (const auto& Wave : {Sounds->Raven, Sounds->GrabEdge, Sounds->GrabJam, Sounds->GrabPalm, Sounds->CamRock,
+		Sounds->NutRock, Sounds->Clip, Sounds->Trigger})
+		TestTrue(TEXT("Each positional sound is a mono one-shot"), Wave && !Wave->bLooping &&
+			Wave->NumChannels == 1 && Wave->Duration > .1f && Wave->Duration < 4.f);
+
+	FClimbMotion Motion;
+	float Previous[2] = {1.f, 1.f};
+	auto Stage = [&]() { return ClimbAudio::BreathingStage(0, ClimbAudio::BreathingTarget(Motion, Previous)); };
+	TestEqual(TEXT("At rest"), Stage(), 0);
+	Motion.Stamina = 52.f;
+	Motion.SetMaxStamina(180.f);
+	TestEqual(TEXT("Sustained effort uses the upgraded reserve fraction"), Stage(), 1);
+	Motion.Stamina = 20.f;
+	TestEqual(TEXT("Near exhaustion"), Stage(), 2);
+	Motion.Place(false);
+	for (int32 I : {0, 1})
+	{
+		FClimbAnchor& Hand = Motion.Hands[I];
+		Hand.GripStrength = .21f;
+		TestEqual(TEXT("A free hand can rest quietly"), Stage(), 0);
+		Hand.Grip = EClimbGrip::Ledge;
+		TestEqual(TEXT("One slipping arm overrides full stamina"), Stage(), 2);
+		Previous[I] = .2f;
+		TestEqual(TEXT("A jug that is restoring grip relieves the alarm"), Stage(), 0);
+		Hand = {};
+	}
+	TestTrue(TEXT("Handoffs don't chatter at the transition"),
+		ClimbAudio::BreathingStage(2, .73f) == 2 && ClimbAudio::BreathingStage(1, .73f) == 1);
+	// Exercise the live mixer without opening an output device on the PC.
+	if (FParse::Param(FCommandLine::Get(), TEXT("DeterministicAudio")))
+	{
+		UWorld* World = nullptr;
+		for (const FWorldContext& Context : GEngine->GetWorldContexts())
+			if (Context.WorldType == EWorldType::Game) World = Context.World();
+		if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+		AActor* Probe = World->SpawnActor<AActor>();
+		auto* Audio = NewObject<UClimbAudioComponent>(Probe);
+		Audio->RegisterComponent();
+		Protection::FRack Gear;
+		auto Update = [&]() { Audio->Update(Motion, Previous, Gear, FVector(0., 0., 163.), .5f); };
+		Update();
+		TestTrue(TEXT("Listener starts the forest, wind and quiet breathing"),
+			Audio->ForestLoop.IsValid() && Audio->WindLoop.IsValid() && Audio->BreathLoop.IsValid() &&
+			Audio->BreathLoop->Sound == Sounds->Breaths[0]);
+		Motion.Stamina = 90.f;
+		Update();
+		TestTrue(TEXT("Exertion changes the playing loop"),
+			Audio->BreathLoop.IsValid() && Audio->BreathLoop->Sound == Sounds->Breaths[1]);
+		Motion.Hands[0].Grip = EClimbGrip::Ledge;
+		Motion.Hands[0].GripStrength = .14f;
+		Update();
+		TestTrue(TEXT("Grip danger selects frightened breathing"),
+			Audio->BreathLoop.IsValid() && Audio->BreathLoop->Sound == Sounds->Breaths[2]);
+		Motion.FallSpeed = 750.;
+		Update();
+		TestTrue(TEXT("Only the existing fall mix continues in flight"),
+			Audio->ForestLoop.IsValid() && Audio->ForestLoop->bIsPaused &&
+			Audio->WindLoop.IsValid() && Audio->WindLoop->bIsPaused &&
+			Audio->BreathLoop.IsValid() && Audio->BreathLoop->bIsPaused);
+		Motion.Place(false);
+		Update();
+		TestTrue(TEXT("Listener resumes on landing"), Audio->ForestLoop.IsValid() && !Audio->ForestLoop->bIsPaused);
+		Probe->Destroy();
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbAudioTest, "TradDadVR.Climbing.GrabAudio",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
