@@ -1,0 +1,40 @@
+# How placements are graded
+
+These grades describe the fit of a virtual piece in the game's granite. The game assumes solid, dry rock and one likely pull direction. It does not simulate rock failure, friction under a fall, rope motion or holding force. A white flash is a game result and cannot establish the safety of a real placement.
+
+## What the simulation measures
+
+Both heads use the same changing crack profile as the crag and the climber's hands. During movement the game tests the head at short intervals, pushing it sideways only enough to clear rock. It never searches for a better position or angle. In free space the cam trigger has continuous travel from fully open to fully retracted.
+
+| Factor | Cam | Nut |
+| --- | --- | --- |
+| Size | The slot must admit the folded head and stop all four expanding lobes. The least retracted lobe limits expansion reserve. A very tight fit loses points for access. | Both walls must stop the tapered head. The solver tests how much smaller the opening becomes relative to the piece along the predicted pull. A sideways bend alone does not count. |
+| Depth | Check the outside edges of the plates against the lip. | Check the shallowest part of the wedge, including when turned sideways. |
+| Contact | Test both edges of each curved plate, compare the four stop positions and penalize uneven retraction. | Sample the perimeter at five heights. Use the weaker side's coverage so one corner cannot earn full marks. |
+| Orientation | Compare the stem with the estimated fall direction. | Compare the wire with the same direction and check that a pull that way encounters a constriction. |
+
+## Why those factors matter
+
+- **Size and travel.** The usable interval depends on the device. The [Metolius range chart](https://www.metoliusclimbing.com/pages/cam-range-chart) distinguishes the mechanical endpoints from usable ranges. [Black Diamond's laboratory testing](https://eu.blackdiamondequipment.com/blogs/stories/qc-lab-the-beauty-and-limitations-of-big-cams) found size-dependent effects of limited retraction and uneven loading. Near-full closure makes removal harder, so the game treats that differently from running out of expansion. The six virtual cams have overlapping ranges and a 13.75° spiral profile inspired by the [Wild Country Friend](https://www.wildcountry.com/en-us/friend-40-0000003005).
+- **Depth and access.** The [British Mountaineering Council](https://services.thebmc.co.uk/climb-skills-how-to-build-a-belay) discusses engagement with the rock and balanced contact. [REI's placement guide](https://www.rei.com/learn/expert-advice/place-trad-gear.html) also describes the removal tradeoff. The simulation rewards clearing the weathered edge of the opening while keeping the stem or wire accessible.
+- **Contact and stability.** [DMM's Wallnut design](https://us.dmmwales.com/products/wallnuts) uses two tapers and spaced contacts to resist disturbance. The game approximates contact with sampled patches. Its nuts can sit on either pair of faces. The [American Alpine Club on micro-cams](https://publications.americanalpineclub.org/articles/13201214432/Essentials-Micro-Cams) explains why small contact areas, little remaining travel and rotation are a problematic combination.
+- **Load direction.** The [American Alpine Club's protection review](https://americanalpineclub.org/publications/accidents/know-the-ropes-protection/) distinguishes a narrowing that resists the expected pull from a parallel feature suitable for a cam. With no rope path, the game estimates a pull down and out from the local wall, about 22° out from vertical at the start of Hallinden.
+
+## Game tuning
+
+Each factor ranges from zero to one. The weakest factor determines the flash. White starts at 0.85, green at 0.58, yellow at 0.30 and red covers the rest, including unsupported attempts. A piece can stay in a poor placement. Unsupported pieces fall out and return to the rack.
+
+The bevel is about 1.5 cm deep in the game. Depth credit increases through the first 3 cm and decreases when the head is buried beyond 9 cm. Cam travel is measured as the fraction of span retracted. Expansion credit tops out at 53% retraction, the retrieval penalty begins at 87%, and differences above 10 percentage points between lobes begin to reduce contact credit. These values and colour boundaries are gameplay choices specific to this geometry.
+
+## Try the four grades in Hallinden
+
+These are repeatable examples from the contact tests in the starting crack. Centre the head about 5 cm inside the opening and aim the cable down and about 25° out. Heights refer to the centre of the head above the ground. Small wrist movements can change the result.
+
+| Piece | Height | What happens |
+| --- | --- | --- |
+| Red cam | 1.65 m | White. All four lobes bear evenly and have room to expand. |
+| Red nut | Release at 1.44 m | Green. The nut slides about 6 cm before the two sides bear on the narrowing. |
+| Red cam | 1.82 m | Yellow. The wider opening leaves less expansion travel. |
+| Red cam | 1.88 m | Red. The lobes still reach the walls, but they are almost fully open. |
+
+Use the same cam at the three heights to isolate the effect of crack width. Then move it a few millimetres off centre at the first height to see the individual lobes stop at different angles.

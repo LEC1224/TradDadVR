@@ -20,7 +20,8 @@ enum class EClimbGrip : uint8
 	FingerJam,
 	HandJam,
 	FistJam,
-	ThumbFistStack
+	ThumbFistStack,
+	Gear
 };
 
 inline bool IsFist(EClimbGrip Grip)

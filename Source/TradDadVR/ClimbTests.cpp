@@ -460,12 +460,13 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("XR actions active"), InputSystem && Context && InputSystem->HasMappingContext(Context))) return false;
 	for (const TCHAR* Side : {TEXT("Left"), TEXT("Right")})
 	{
-		const FString ExpectedAction = FString::Printf(TEXT("IA_%sGrab"), Side);
 		for (const TCHAR* Profile : {TEXT("OculusTouch"), TEXT("ValveIndex")})
 		{
 			for (const TCHAR* Control : {TEXT("Grip"), TEXT("Trigger")})
 			{
 				const FKey Key(*FString::Printf(TEXT("%s_%s_%s_Axis"), Profile, Side, Control));
+				const FString ExpectedAction = FString::Printf(TEXT("IA_%s%s"), Side,
+					FCString::Strcmp(Control, TEXT("Grip")) == 0 ? TEXT("Grab") : TEXT("Trigger"));
 				TestTrue(Key.ToString(), Context->GetMappings().ContainsByPredicate([&](const FEnhancedActionKeyMapping& M)
 				{
 					return M.Key == Key && M.Action && M.Action->GetName() == ExpectedAction &&

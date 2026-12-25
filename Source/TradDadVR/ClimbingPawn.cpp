@@ -40,6 +40,9 @@ AClimbingPawn::AClimbingPawn()
 	LedgeEffects = ConstructorHelpers::FObjectFinder<UMaterialParameterCollection>(TEXT("/Game/Materials/MPC_Ledge")).Object;
 	Grab[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftGrab")).Object;
 	Grab[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightGrab")).Object;
+	Trigger[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftTrigger")).Object;
+	Trigger[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightTrigger")).Object;
+	GearMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Protection")).Object;
 	ToggleMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Menu")).Object;
 	NavigateMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Navigate")).Object;
 	SelectMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Select")).Object;
@@ -60,6 +63,8 @@ void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	UEnhancedInputComponent* Enhanced = CastChecked<UEnhancedInputComponent>(Input);
 	Enhanced->BindActionValue(Grab[0]);
 	Enhanced->BindActionValue(Grab[1]);
+	Enhanced->BindActionValue(Trigger[0]);
+	Enhanced->BindActionValue(Trigger[1]);
 	Enhanced->BindActionValue(ToggleMenu);
 	Enhanced->BindActionValue(NavigateMenu);
 	Enhanced->BindActionValue(SelectMenu);
@@ -93,6 +98,7 @@ void AClimbingPawn::BeginPlay()
 		Hands[I].Initialize(this, RootComponent, Skin, I == 0);
 		Hands[I].SetVisible(false);
 	}
+	Gear.Initialize(this, GearMaterial);
 	PlacePlayer(EClimbTransition::ReturnToBase);
 }
 
@@ -154,6 +160,8 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 	DesktopPalm[0] = FVector(44., -31., 132.);
 	DesktopPalm[1] = FVector(40., 33., 158.);
 	DesktopDirection[0] = DesktopDirection[1] = 0;
+	DesktopTrigger[0] = DesktopTrigger[1] = 0.f;
+	Gear.Reset(Destination != EClimbTransition::ReturnToBase);
 	PulseTime[0] = PulseTime[1] = 0.f;
 	FeelCooldown[0] = FeelCooldown[1] = 0.f;
 	Felt[0] = Felt[1] = false;
@@ -163,13 +171,18 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 }
 
 // Two independent virtual controllers for testing in the editor without an HMD.
-void AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt)
+int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt)
 {
+	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,
+		EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero};
+	int32 Shortcut = INDEX_NONE;
+	for (int32 J = 0; J < UE_ARRAY_COUNT(Keys); ++J)
+		if (PC.IsInputKeyDown(Keys[J])) Shortcut = J;
 	const auto Axis = [&PC](FKey Positive, FKey Negative)
 	{
 		return float(PC.IsInputKeyDown(Positive)) - float(PC.IsInputKeyDown(Negative));
 	};
-	const float Speed = 82.f * Dt;
+	const float Speed = (PC.IsInputKeyDown(EKeys::SpaceBar) ? 8.f : 82.f) * Dt;
 	DesktopPalm[0] += FVector(0., Axis(EKeys::D, EKeys::A), Axis(EKeys::W, EKeys::S)) * Speed;
 	DesktopPalm[1] += FVector(0., Axis(EKeys::Right, EKeys::Left), Axis(EKeys::Up, EKeys::Down)) * Speed;
 	for (int32 I = 0; I < 2; ++I)
@@ -180,9 +193,20 @@ void AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], 
 		Palm.Y = FMath::Clamp(Palm.Y, -74., 74.);
 		Palm.Z = FMath::Clamp(Palm.Z, 95., 199.);
 		Input[I] = {Palm, PC.IsInputKeyDown(I ? EKeys::RightMouseButton : EKeys::LeftMouseButton) ? 1.f : 0.f, true};
+		const bool bPull = PC.IsInputKeyDown(I ? EKeys::RightControl : EKeys::LeftControl);
+		DesktopTrigger[I] = FMath::FInterpConstantTo(DesktopTrigger[I], bPull ? 1.f : 0.f, Dt, 4.f);
+		Input[I].Trigger = DesktopTrigger[I];
 		int32& Direction = DesktopDirection[I];
 		if (PC.WasInputKeyJustPressed(I ? EKeys::E : EKeys::Q)) Direction = (Direction + 1) % 4;
 		const double Side = I ? 1. : -1.;
+		if (Shortcut != INDEX_NONE || Gear.Hands[I].Held != INDEX_NONE || Gear.Hands[I].Near != INDEX_NONE)
+		{
+			// Turn around the cable itself to expose the nut's second taper.
+			const FQuat Turn(FVector::UpVector, Direction * UE_DOUBLE_HALF_PI);
+			Input[I].Rotation = FRotator(-25., 0., 0.).Quaternion() * Turn *
+				FRotator(25., 0., Side * 90.).Quaternion();
+			continue;
+		}
 		const bool bSideways = Direction % 2 != 0;
 		// In the desktop harness the mouse supplies the twist. Lowering the
 		// hand with the movement keys completes the same lock as in VR.
@@ -192,6 +216,7 @@ void AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], 
 			: FRotator(bSideways ? (bTwist ? 25. : 0.) : 59., 0.,
 				Side * (90. * Direction + (bTwist ? 30. : 0.))).Quaternion();
 	}
+	return Shortcut;
 }
 
 void AClimbingPawn::StartTransition(APlayerController& PC, EClimbTransition Next)
@@ -227,6 +252,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 		Motion.bRebaseGrips = true;
 		if (Menu.bOpen)
 		{
+			Gear.HideHeld();
 			FVector Eye;
 			FRotator View;
 			PC.GetPlayerViewPoint(Eye, View);
@@ -285,6 +311,7 @@ void AClimbingPawn::Tick(float Dt)
 	if (HandleMenu(*PC)) return;
 	FVector Head;
 	FClimbInput Input[2];
+	int32 Shortcut = INDEX_NONE;
 	if (bVR)
 	{
 		FRotator Orientation = FRotator::ZeroRotator;
@@ -304,17 +331,20 @@ void AClimbingPawn::Tick(float Dt)
 			const FTransform Grip = Controllers[I]->GetRelativeTransform() * Calibration;
 			const FTransform Surface = PalmPoses[I]->IsTracked() ? PalmPoses[I]->GetRelativeTransform() * Calibration : Grip;
 			Input[I] = FClimbInput::FromController(Grip, Surface, I == 0, Enhanced->GetBoundActionValue(Grab[I]).Get<float>());
+			Input[I].Trigger = Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
 		}
 	}
 	else
 	{
 		Head = Eyes->GetRelativeLocation();
-		ReadDesktop(*PC, Input, Dt);
+		Shortcut = ReadDesktop(*PC, Input, Dt);
 	}
 
+	Gear.Read(Motion, Head, Input, Shortcut);
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
 	const float PreviousStamina[2] = {Motion.Hands[0].Stamina, Motion.Hands[1].Stamina};
 	const EClimbTransition Next = Motion.Step(*Wall, Input, Head, Dt);
+	Gear.Update(Motion, Head, Input, Wall->GetClimbLevel(), Dt);
 	if (Next != EClimbTransition::None) StartTransition(*PC, Next);
 	MoveRig();
 	for (int32 I = 0; I < 2; ++I)
@@ -347,6 +377,11 @@ void AClimbingPawn::Tick(float Dt)
 				PulseStrength[I] = .28f;
 			}
 			FeltTwist[I] = bTurned;
+			if (Gear.Hands[I].Pulse > 0.f)
+			{
+				PulseTime[I] = .033f;
+				PulseStrength[I] = Gear.Hands[I].Pulse;
+			}
 		}
 		// A short pulse confirms that the hand has actually caught the rock.
 		if (Anchor.IsHolding() && !WasHolding[I])
@@ -391,6 +426,7 @@ void AClimbingPawn::Tick(float Dt)
 		}
 		const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
 		const FTransform Frame = Motion.bOnTop ? FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm) : Anchor.PalmWorld;
-		Hands[I].Update(Frame, Anchor.Contact, Pose, Dt, Anchor.Stamina, Wall->GetClimbLevel());
+		Hands[I].Update(Frame, Anchor.Contact, Gear.Hands[I].Held != INDEX_NONE ? EClimbGrip::Gear : Pose,
+			Dt, Anchor.Stamina, Wall->GetClimbLevel());
 	}
 }

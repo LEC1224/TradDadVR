@@ -386,6 +386,12 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FHandPlacement& Placement, cons
 {
 	const FTransform& Frame = Placement.Frame;
 	const FDigit& Finger = Fingers[I];
+	if (Grip == EClimbGrip::Gear)
+	{
+		// Curl around the wire or stem with the index and middle fingers
+		// hooked over the trigger bar.
+		return Curl(Finger, FVector(62. + 5. * I, 139. + 5. * I, 203. + 6. * I), 0.);
+	}
 	if (IsFist(Grip))
 	{
 		return Curl(Finger, FVector(81 + 2 * I, 169 + 2 * I, 237 + 2 * I), 0.);
@@ -448,6 +454,8 @@ const FVector ThumbBase(-3.3, -2.18, -.56);
 
 FClimbDigit PoseThumb(EClimbGrip Grip, const FClimbContact& Hit)
 {
+	if (Grip == EClimbGrip::Gear)
+		return {{-.38, -3.72, -1.32}, {1.86, -3.54, -3.06}, {3.94, -2.04, -3.48}, {0., -.6, -.8}};
 	if (IsFist(Grip))
 	{
 		// The thumb on a stack lies along the outside of the index instead
@@ -499,7 +507,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 {
 	const FTransform& Frame = Placement.Frame;
 	const bool bFist = IsFist(Grip);
-	const float Fold = bFist ? .92f : Grip == EClimbGrip::HandJam ? .25f : .12f;
+	const float Fold = bFist || Grip == EClimbGrip::Gear ? .92f : Grip == EClimbGrip::HandJam ? .25f : .12f;
 	const FVector Upright = Mirror(Frame.InverseTransformVectorNoScale(FVector::UpVector), bLeft);
 	const FVector Arm = Hit.WristAxis.IsNearlyZero() ? FVector::ForwardVector
 		: Mirror(Frame.InverseTransformVectorNoScale(Hit.WristAxis), bLeft);

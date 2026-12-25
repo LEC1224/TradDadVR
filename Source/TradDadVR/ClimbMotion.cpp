@@ -326,6 +326,11 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		const FClimbInput& Sample = Input[I];
 		const FVector Palm = Origin + Sample.Palm + FVector::UpVector * Hand.ReachOffset;
 		Hand.PalmWorld = FTransform(Sample.Rotation, Palm);
+		if (Sample.bUsingGear)
+		{
+			Hand.Contact = {};
+			continue;
+		}
 		// Moving to a different slot starts a fresh insertion and twist.
 		const bool bSameEntry = Previous == EClimbGrip::FingerJam &&
 			&FClimbCrack::NearestAt(Hand.FingerEntry.GetLocation(), Level) == &FClimbCrack::NearestAt(Palm, Level);

@@ -1,0 +1,323 @@
+#include "Protection.h"
+
+namespace Protection
+{
+TConstArrayView<FSize> Rack()
+{
+	// Ordered small to large within each family. Turning a nut a quarter
+	// turn presents its second, wider taper to the same crack.
+	static const FSize Sizes[] = {
+		{1.45, {105, 179, 246}, false}, {1.95, {243, 163, 38}, false},
+		{2.45, {213, 65, 51}, false},   {3.15, {55, 187, 144}, false},
+		{2.05, {146, 98, 212}, true},   {2.86, {41, 143, 226}, true},
+		{3.98, {55, 182, 109}, true},   {5.62, {225, 58, 46}, true},
+		{7.98, {248, 177, 27}, true},   {11.1, {49, 171, 209}, true}
+	};
+	return Sizes;
+}
+
+namespace
+{
+	// A logarithmic spiral has a constant angle between its radius and
+	// surface normal. Rotate a rigid sector around the opposite axle.
+	constexpr double Angle = 13.75 * UE_DOUBLE_PI / 180.;
+	const double K = FMath::Tan(Angle);
+	const FSize Unit{1., FColor::White, true};
+	const double Base = .5 * Unit.Closed() + Unit.Pivot();
+	const double Stroke = .5 * (1. - Unit.Closed());
+	const auto Profile = []
+	{
+		TStaticArray<FVector2D, FSize::ArcSteps + 1> Points;
+		const double Sweep = FMath::Loge(1. + Stroke / Base) / K;
+		for (int32 J = 0; J <= FSize::ArcSteps; ++J)
+		{
+			const double Arc = Sweep * J / FSize::ArcSteps;
+			const double R = Base * FMath::Exp(K * Arc) / FMath::Cos(Angle);
+			Points[J] = FVector2D(R * FMath::Cos(Angle + Arc), R * FMath::Sin(Angle + Arc));
+		}
+		return Points;
+	}();
+}
+
+FLobe::FLobe(const FSize& Size, int32 I, double Pull)
+{
+	const double Side = Size.Side(I);
+	const double Turn = FMath::Loge(1. + (1. - Pull) * Stroke / Base) / K;
+	double S, C;
+	FMath::SinCos(&S, &C, Turn);
+	Pivot = FVector(Size.LobeX(I), -Side * Size.Pivot(), 0.);
+	Radial = FVector(0., Side * C, S) * Size.Width;
+	Tangent = FVector(0., Side * S, -C) * Size.Width;
+}
+
+FVector FLobe::Point(int32 Step) const
+{
+	return Pivot + Profile[Step].X * Radial + Profile[Step].Y * Tangent;
+}
+
+FVector FSize::NutPoint(double U, double V, double Height) const
+{
+	const double Taper = Width * (.79 + .21 * Height);
+	return {.65 * Taper * U, .5 * Taper * V, (Height - .5) * (Width + .55)};
+}
+
+EGrade FFit::Grade() const
+{
+	// A deep placement cannot compensate for a missing contact or a stem
+	// pointing across the fall line. These bands are game feedback only.
+	if (!bSeated) return EGrade::Bad;
+	const double Weakest = FMath::Min(FMath::Min(Size, Depth), FMath::Min(Contact, Alignment));
+	if (Weakest >= .85) return EGrade::Perfect;
+	if (Weakest >= .58) return EGrade::Good;
+	if (Weakest >= .3) return EGrade::Okay;
+	return EGrade::Bad;
+}
+
+FLinearColor Flash(EGrade Grade, float SecondsLeft)
+{
+	const float T = FMath::SmoothStep(0.f, FlashSeconds, SecondsLeft);
+	switch (Grade)
+	{
+	case EGrade::Perfect: return {T, T, T, T};
+	case EGrade::Good: return {.02f * T, T, .07f * T, T};
+	case EGrade::Okay: return {T, .8f * T, .01f * T, T};
+	default: return {T, .015f * T, .008f * T, T};
+	}
+}
+
+namespace
+{
+// Exterior air imposes no lateral constraint. Each point inside the
+// opening contributes a range of legal translations across the seam.
+struct FClearance
+{
+	double Left = -1.e6;
+	double Right = 1.e6;
+	double Depth = 1.e6;
+	double FarEdge = 0.;
+	bool bBlocked = false;
+
+	double Space() const { return Right - Left; }
+	bool Fits() const { return !bBlocked && Left <= .0001 && Right >= -.0001; }
+	void Intersect(const FClearance& Other)
+	{
+		Left = FMath::Max(Left, Other.Left);
+		Right = FMath::Min(Right, Other.Right);
+		Depth = FMath::Min(Depth, Other.Depth);
+		bBlocked |= Other.bBlocked;
+	}
+
+	void Include(const FClimbCrack& Crack, const FVector& P)
+	{
+		const double D = Crack.Inset(P);
+		Depth = FMath::Min(Depth, D);
+		if (D < 0.) return;
+		if (P.Z <= 0. || P.Z >= Crack.Height || D > FClimbCrack::Depth * Crack.Exposure(P.Z))
+		{
+			bBlocked = true;
+			return;
+		}
+		const FVector2D Edges = Crack.Section(P.X, P.Z);
+		Left = FMath::Max(Left, Edges.X - P.Y);
+		Right = FMath::Min(Right, Edges.Y - P.Y);
+	}
+};
+
+FClearance Plate(const FClimbCrack& Crack, const FSize& Size,
+	const FTransform& Head, int32 I, double Pull)
+{
+	const FLobe Lobe(Size, I, Pull);
+	FClearance A, B;
+	const FVector Edge = Head.GetUnitAxis(EAxis::X) * Size.HalfPlate();
+	for (int32 J = 0; J <= FSize::ArcSteps; ++J)
+	{
+		const FVector P = Head.TransformPosition(Lobe.Point(J));
+		A.Include(Crack, P - Edge);
+		B.Include(Crack, P + Edge);
+	}
+	// Penalise plates resting on a single corner.
+	const bool bRight = Head.GetUnitAxis(EAxis::Y).Y * Size.Side(I) > 0.;
+	A.FarEdge = bRight ? FMath::Max(A.Right, B.Right) : -FMath::Min(A.Left, B.Left);
+	A.Intersect(B);
+	return A;
+}
+
+FClearance Nut(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double* Coverage = nullptr)
+{
+	FClearance Room;
+	for (int32 H = 0; H <= 4; ++H)
+	{
+		for (int32 U = -1; U <= 1; ++U)
+		{
+			for (int32 V = -1; V <= 1; ++V)
+			{
+				if (!U && !V) continue;
+				const FVector P = Head.TransformPosition(Size.NutPoint(U, V, H * .25));
+				Room.Include(Crack, P);
+				if (!Coverage || Crack.Inset(P) <= 0.) continue;
+				const FVector2D Walls = Crack.Section(P.X, P.Z);
+				// Count near-bearing patches, separately on each side so one
+				// corner against the rock can't masquerade as two flat faces.
+				const double Band = .05 + Size.Width * .055;
+				Coverage[0] += 1. - FMath::SmoothStep(.015, Band, P.Y - Walls.X);
+				Coverage[1] += 1. - FMath::SmoothStep(.015, Band, Walls.Y - P.Y);
+			}
+		}
+	}
+	return Room;
+}
+
+FClearance Clearance(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, const FFit& Fit)
+{
+	if (!Size.bCam) return Nut(Crack, Size, Head);
+	FClearance Room;
+	for (int32 I = 0; I < 4; ++I) Room.Intersect(Plate(Crack, Size, Head, I, Fit.Pull[I]));
+	return Room;
+}
+
+double DepthScore(double Shallowest, double Center)
+{
+	// Clear the chipped bevel, with some rock in front of the outside
+	// plate. Very deep placements bury the trigger or wire loop.
+	return FMath::Min(FMath::SmoothStep(0., 3., Shallowest), 1. - .65 * FMath::SmoothStep(9., 16., Center));
+}
+
+void EvaluateNut(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const FTransform& Head,
+	const FVector& Load)
+{
+	double Coverage[2] = {};
+	const FClearance Here = Nut(Crack, Size, Head, Coverage);
+	// Wait for the end of the sweep, not just two nearby faces. On a
+	// gentle taper even a small gap can mean centimetres of travel.
+	if (!Here.Fits() || Here.Left < -.001 || Here.Right > .001) return;
+
+	// Test the *remaining* clearance after a short pull. A sideways
+	// meander in a parallel crack should not count as a constriction.
+	double Neck = 0.;
+	for (double Distance : {.6, 1.5, 3.})
+	{
+		FTransform Next = Head;
+		Next.AddToTranslation(Load * Distance);
+		const FClearance Below = Nut(Crack, Size, Next);
+		if (Below.bBlocked) break;
+		Neck = FMath::Max(Neck, -Below.Space());
+	}
+	Fit.bSeated = Neck > .012 && Here.Depth > -.15;
+	Fit.Size = FMath::SmoothStep(.01, .06 * Size.Width, Neck);
+	Fit.Contact = FMath::Clamp(FMath::Min(Coverage[0], Coverage[1]) / 5., 0., 1.);
+	Fit.Depth = DepthScore(Here.Depth, Crack.Inset(Head.GetLocation()));
+}
+
+void EvaluateCam(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger)
+{
+	const FVector Across = Head.GetUnitAxis(EAxis::Y);
+	double Least = 1., Most = 0., Depth = 1.e6, Coverage = 1.;
+	bool bAll = FMath::Abs(Across.Y) > .52;
+	for (int32 I = 0; I < 4; ++I)
+	{
+		// Each independent spring opens only as far as the wire or the
+		// first rock contact permits. The axle never translates to equalise.
+		auto Measure = [&](double Pull) { return Plate(Crack, Size, Head, I, Pull); };
+		double Lo = Trigger, Hi = 1.;
+		FClearance Room = Measure(Lo);
+		if (!Room.Fits())
+		{
+			Room = Measure(Hi);
+			if (!Room.Fits()) bAll = false;
+			else for (int32 Step = 0; Step < 9; ++Step)
+			{
+				const double Mid = .5 * (Lo + Hi);
+				const FClearance Trial = Measure(Mid);
+				if (Trial.Fits())
+				{
+					Hi = Mid;
+					Room = Trial;
+				}
+				else Lo = Mid;
+			}
+		}
+		else Hi = Lo;
+		Fit.Pull[I] = Hi;
+		Least = FMath::Min(Least, Hi);
+		Most = FMath::Max(Most, Hi);
+		Depth = FMath::Min(Depth, Room.Depth);
+		const bool bRight = Across.Y * Size.Side(I) > 0.;
+		const double Gap = bRight ? Room.Right : -Room.Left;
+		bAll &= Gap < .012 && Hi > Trigger + .002;
+
+		Coverage = FMath::Min(Coverage, 1. - FMath::SmoothStep(.025, .24, Room.FarEdge));
+	}
+	Fit.bSeated = bAll;
+	// Tipped out leaves no expansion reserve. A very tightly closed
+	// cam loses removal clearance, not its ability to hold contact.
+	Fit.Size = FMath::Min(FMath::SmoothStep(.06, .53, Least),
+		1. - .52 * FMath::SmoothStep(.87, 1., Most));
+	Fit.Contact = FMath::Min(Coverage, 1. - FMath::SmoothStep(.10, .64, Most - Least));
+	Fit.Depth = DepthScore(Depth, Crack.Inset(Head.GetLocation()));
+}
+}
+
+FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger)
+{
+	FFit Fit;
+	const FVector P = Head.GetLocation();
+	const double D = Crack.Inset(P);
+	Trigger = FMath::Clamp(Trigger, 0., 1.);
+	if (Size.bCam) for (double& Pull : Fit.Pull) Pull = Trigger;
+	if (D < -Size.Width - 2. || D > FClimbCrack::Depth || P.Z <= 0. || P.Z >= Crack.Height ||
+		!Crack.IsOpen(P.Z) || FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 12.) return Fit;
+
+	// The climber faces +X. Follow the local pitch of the wall when
+	// estimating a downward load slightly away from the face.
+	const double Slope = FMath::Clamp(Crack.MouthX(P.Z + .5) - Crack.MouthX(P.Z - .5), -.3, .3);
+	const FVector Load = FVector(-.4 - Slope, 0., -1.).GetSafeNormal();
+	Fit.Alignment = FMath::SmoothStep(.47, .98, -Head.GetUnitAxis(EAxis::Z) | Load);
+	if (Size.bCam) EvaluateCam(Fit, Crack, Size, Head, Trigger);
+	else EvaluateNut(Fit, Crack, Size, Head, Load);
+	return Fit;
+}
+
+bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head, const FTransform& Goal)
+{
+	const FTransform Start = Head;
+	const double Travel = FVector::Dist(Start.GetLocation(), Goal.GetLocation()) +
+		Size.Width * Start.GetRotation().AngularDistance(Goal.GetRotation());
+	if (Travel < .00001) return true;
+	// Substep controller motion as well as falling nuts. A fast hand can't
+	// jump a narrow lip and emerge in a wider pocket behind it.
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Travel / .45), 1, 64);
+	auto Advance = [&](double T)
+	{
+		FTransform Next;
+		Next.Blend(Start, Goal, T);
+		if (Crack.Inset(Next.GetLocation()) > -Size.Width - 2.)
+		{
+			const FClearance Room = Clearance(Crack, Size, Next, Fit);
+			if (Room.bBlocked || Room.Space() < 0.) return false;
+			// Only displace a colliding surface by its penetration. Never
+			// centre a loose piece or move it across the mouth to a slot.
+			const double Shift = FMath::Clamp(0., Room.Left, Room.Right);
+			const FVector Delta = Next.GetLocation() - Head.GetLocation();
+			const double Limit = FMath::Abs(Delta.Y) + .95 * FMath::Sqrt(Delta.X * Delta.X + Delta.Z * Delta.Z);
+			if (FMath::Abs(Shift) > Limit + .001) return false;
+			Next.AddToTranslation(FVector(0., Shift, 0.));
+		}
+		Head = Next;
+		return true;
+	};
+	for (int32 I = 1; I <= Steps; ++I)
+	{
+		double Hi = double(I) / Steps;
+		if (Advance(Hi)) continue;
+		double Lo = double(I - 1) / Steps;
+		for (int32 J = 0; J < 8; ++J)
+		{
+			const double Mid = .5 * (Lo + Hi);
+			if (Advance(Mid)) Lo = Mid;
+			else Hi = Mid;
+		}
+		return false;
+	}
+	return true;
+}
+}

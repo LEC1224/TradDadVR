@@ -1,0 +1,251 @@
+#include "ProtectionRack.h"
+
+#include "ProceduralMeshComponent.h"
+
+namespace Protection
+{
+void FPiece::Seat()
+{
+	Location = ELocation::Placed;
+	FlashTime = FlashSeconds;
+}
+
+void FPiece::Release(const FSize& Size, const FClimbCrack& Crack)
+{
+	Hand = INDEX_NONE;
+	if (Location == ELocation::Placed) return;
+	const FVector P = Head.GetLocation();
+	const double D = Crack.Inset(P);
+	if (D <= 0. || D > FClimbCrack::Depth || P.Z <= 0. || P.Z >= Crack.Height ||
+		!Crack.IsOpen(P.Z) || FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 10.)
+	{
+		*this = {};
+		return;
+	}
+	Drop = Speed = 0.;
+	if (Size.bCam)
+	{
+		// Dropping the grip while still squeezing the trigger is not a set.
+		Location = ELocation::Dropped;
+		Fit.bSeated = false;
+		FlashTime = FlashSeconds;
+	}
+	else if (Fit.bSeated) Seat();
+	else Location = ELocation::Sliding;
+}
+
+void FPiece::Fall(const FSize& Size, const FClimbCrack& Crack, float Dt)
+{
+	// A released nut runs down the walls continuously until it bears or
+	// runs out of slot. Keep misses visible briefly before re-racking.
+	const double Travel = (Speed + 490. * Dt) * Dt;
+	Speed += 980. * Dt;
+	Drop += Travel;
+	if (Location == ELocation::Sliding)
+	{
+		FTransform Goal = Head;
+		Goal.AddToTranslation(FVector(0., 0., -Travel));
+		const bool bMoving = Slide(Crack, Size, Fit, Head, Goal);
+		Fit = Evaluate(Crack, Size, Head, 0.);
+		if (Fit.bSeated) Seat();
+		else if (!bMoving || Drop > 18. || Crack.Inset(Head.GetLocation()) < 0.)
+		{
+			Location = ELocation::Dropped;
+			FlashTime = FlashSeconds;
+			Speed = 0.;
+		}
+	}
+	else if (Location == ELocation::Dropped)
+	{
+		if (FlashTime <= 0.f) *this = {};
+		else Head.AddToTranslation(FVector(-36. * Dt, 0., -.35 * Travel));
+	}
+}
+
+FRack::FRack()
+{
+	Pieces.SetNum(Rack().Num());
+}
+
+void FRack::Initialize(AActor* Owner, UMaterialInterface* Surface)
+{
+	Models.SetNum(Pieces.Num());
+	for (FModel& Model : Models) Model.Initialize(Owner, Surface);
+	Belt.Initialize(Owner, Surface);
+	Belt.BuildBelt();
+}
+
+void FRack::Reset(bool bKeepPlaced)
+{
+	for (FPiece& Piece : Pieces)
+	{
+		if (bKeepPlaced && Piece.Location == ELocation::Placed) Piece.Hand = INDEX_NONE;
+		else Piece = {};
+	}
+	for (FHand& Hand : Hands) Hand = {};
+}
+
+void FRack::HideHeld()
+{
+	for (const FHand& Hand : Hands)
+		if (Models.IsValidIndex(Hand.Held)) Models[Hand.Held].Mesh->SetVisibility(false);
+}
+
+FTransform FRack::Slot(int32 Index, const FVector& Eye)
+{
+	// Front of a waist harness in the wall-facing playspace. Looking down
+	// or turning to inspect a piece must not rotate it away from the hand.
+	constexpr double Y[] = {-30., -24., -18., -12., -5., .5, 6., 12., 20., 30.};
+	const double Across = Y[Index];
+	return FTransform(FRotator(0., Across * 1.15, 0.), Eye + FVector(16. - .014 * Across * Across, Across, -48.));
+}
+
+FTransform FRack::Tool(const FTransform& Palm, int32 I)
+{
+	// Thumb up, fingers toward the wall. Tilt the cable back into the
+	// crook of the hand. All further roll and tilt come from the wrist.
+	const FQuat Fingers = Palm.GetRotation();
+	const FQuat Basis = FRotationMatrix::MakeFromXY(Fingers.GetAxisX(), Fingers.GetAxisZ() * (I ? 1. : -1.)).ToQuat();
+	const FQuat Axis = Basis * FRotator(-25., 0., 0.).Quaternion();
+	const FVector Grip = Palm.TransformPosition(FVector(2.4, 0., -3.1));
+	return FTransform(Axis, Grip + Axis.GetAxisZ() * 10.5);
+}
+
+void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&Input)[2], int32 Shortcut)
+{
+	for (int32 I = 0; I < 2; ++I)
+	{
+		FHand& Hand = Hands[I];
+		FClimbInput& Sample = Input[I];
+		Hand.Pulse = 0.f;
+		if (!Sample.bTracked) continue;
+		const bool bPress = !Hand.bGripping && Sample.Squeeze >= .56f;
+		Hand.bGripping = bPress || (Hand.bGripping && Sample.Squeeze >= .26f);
+		if (Sample.Trigger < .26f && !Hand.bGripping) Hand.bWaitForRelease = false;
+		const FTransform Palm(Sample.Rotation, Motion.Origin + Sample.Palm + FVector::UpVector * Motion.Hands[I].ReachOffset);
+		const FTransform Aim = Tool(Palm, I);
+		const FVector Grip = Palm.TransformPosition(FVector(2.4, 0., -3.1));
+		int32 Near = INDEX_NONE;
+		if (!Motion.bOnTop && !Motion.Hands[I].IsHolding() && !Hand.bWaitForRelease && Hand.Held == INDEX_NONE)
+		{
+			double Closest = 6.;
+			for (int32 J = 0; J < Pieces.Num(); ++J)
+			{
+				const FPiece& Piece = Pieces[J];
+				if (Piece.Hand != INDEX_NONE) continue;
+				const bool bRack = Piece.Location == ELocation::Rack;
+				if (!bRack && Piece.Location != ELocation::Placed) continue;
+				const FTransform Frame = bRack ? Slot(J, Motion.Origin + Head) : Piece.Head;
+				const FVector Local = Frame.InverseTransformPosition(Grip);
+				const double Distance = FVector::Dist(Local, FVector(0., 0., FMath::Clamp(Local.Z, -14., 0.)));
+				if (Distance < Closest)
+				{
+					Closest = Distance;
+					Near = J;
+				}
+			}
+			if (Pieces.IsValidIndex(Shortcut) && Pieces[Shortcut].Location == ELocation::Rack) Near = Shortcut;
+			if (Near != INDEX_NONE && Near != Hand.Near) Hand.Pulse = .12f;
+			if (Near != INDEX_NONE && bPress)
+			{
+				FPiece& Piece = Pieces[Near];
+				Hand.Held = Near;
+				Piece.Hand = I;
+				Hand.Pulse = .28f;
+				if (Piece.Location == ELocation::Rack)
+				{
+					Piece.Location = ELocation::InHand;
+					Piece.Head = Slot(Near, Motion.Origin + Head);
+					Hand.Offset = FTransform::Identity;
+				}
+				else Hand.Offset = Piece.Head.GetRelativeTransform(Aim);
+			}
+		}
+		Hand.Near = Near;
+		Sample.bUsingGear = Hand.Held != INDEX_NONE;
+		// Empty hands retain both ways to climb. A lingering trigger after
+		// letting go of a piece must not immediately catch the rock.
+		Sample.Squeeze = Sample.bUsingGear || Hand.bWaitForRelease ? 0.f : FMath::Max(Sample.Squeeze, Sample.Trigger);
+	}
+}
+
+void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], EClimbLevel Level, float Dt)
+{
+	if (Belt.Mesh.IsValid()) Belt.Mesh->SetWorldLocation(Motion.Origin + Head);
+	for (int32 J = 0; J < Pieces.Num(); ++J)
+	{
+		const FSize& Size = Rack()[J];
+		FPiece& Piece = Pieces[J];
+		Piece.FlashTime = FMath::Max(0.f, Piece.FlashTime - Dt);
+		if (Piece.Location == ELocation::Sliding || Piece.Location == ELocation::Dropped)
+		{
+			Piece.Fall(Size, FClimbCrack::NearestAt(Piece.Head.GetLocation(), Level), Dt);
+		}
+		const int32 I = Piece.Hand;
+		if (I != INDEX_NONE && Input[I].bTracked)
+		{
+			FHand& Hand = Hands[I];
+			FTransform& Palm = Motion.Hands[I].PalmWorld;
+			const FTransform Goal = Hand.Offset * Tool(Palm, I);
+			const double Trigger = Size.bCam ? FMath::Clamp(double(Input[I].Trigger), 0., 1.) : 0.;
+			const FClimbCrack& Crack = FClimbCrack::NearestAt(Piece.Head.GetLocation(), Level);
+			if (Piece.Location == ELocation::Placed)
+			{
+				// Re-squeeze past the rock stops to remove a cam. A nut
+				// lifts back the way it slid in, without teleporting to the palm.
+				double Tightest = 0.;
+				for (double Pull : Piece.Fit.Pull) Tightest = FMath::Max(Tightest, Pull);
+				const bool bRemove = Size.bCam ? Trigger >= FMath::Min(.99, Tightest + .015)
+					: Goal.GetLocation().Z > Piece.Head.GetLocation().Z + .25;
+				if (Hand.bGripping && bRemove)
+				{
+					Piece.Location = ELocation::InHand;
+					Piece.FlashTime = 0.f;
+					Hand.Pulse = .22f;
+				}
+			}
+			if (Piece.Location == ELocation::InHand)
+			{
+				Piece.bRetracted |= Trigger > .08;
+				// Close first when squeezing. When releasing, move the existing
+				// envelope to the tracked pose before letting the springs open.
+				FFit Envelope = Piece.Fit;
+				for (double& Pull : Envelope.Pull) Pull = FMath::Max(Pull, Trigger);
+				const bool bClear = Slide(Crack, Size, Envelope, Piece.Head, Goal);
+				if (!bClear && Crack.Inset(Piece.Head.GetLocation()) < 0.)
+				{
+					// When pressing against the lip the player can still feel
+					// along the face for the opening without first backing up.
+					const FVector P = Piece.Head.GetLocation();
+					FTransform Along = Goal;
+					FVector Point = Goal.GetLocation();
+					Point.X = Crack.MouthX(Point.Z) + Crack.Inset(P);
+					Along.SetLocation(Point);
+					Slide(Crack, Size, Envelope, Piece.Head, Along);
+				}
+				const bool bTouch = Piece.Fit.bSeated;
+				Piece.Fit = Evaluate(Crack, Size, Piece.Head, Trigger);
+				if (Piece.Fit.bSeated && !bTouch) Hand.Pulse = .35f;
+				if (Size.bCam && Piece.bRetracted && Piece.Fit.bSeated) Piece.Seat();
+			}
+			if (!Hand.bGripping)
+			{
+				Piece.Release(Size, Crack);
+				Hand.Held = INDEX_NONE;
+				Hand.bWaitForRelease = Input[I].Trigger >= .26f;
+			}
+			else
+			{
+				// The rendered hand stops with the hardware on contact.
+				const FTransform HandToHead = Goal.GetRelativeTransform(Palm);
+				Palm = HandToHead.Inverse() * Piece.Head;
+			}
+		}
+		Piece.Trigger = Piece.Hand != INDEX_NONE ? Input[Piece.Hand].Trigger : 0.f;
+		if (Piece.Location == ELocation::Rack) Piece.Head = Slot(J, Motion.Origin + Head);
+		if (!Models.IsValidIndex(J)) continue;
+		const bool bHighlight = Piece.Location == ELocation::Rack && (Hands[0].Near == J || Hands[1].Near == J);
+		Models[J].Draw(Size, Piece, bHighlight, Piece.Hand == INDEX_NONE || Input[Piece.Hand].bTracked);
+	}
+}
+}

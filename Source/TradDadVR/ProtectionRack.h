@@ -1,0 +1,71 @@
+#pragma once
+
+#include "ClimbMotion.h"
+#include "Protection.h"
+
+class UMaterialInstanceDynamic;
+class UProceduralMeshComponent;
+
+namespace Protection
+{
+enum class ELocation : uint8 { Rack, InHand, Sliding, Placed, Dropped };
+
+struct FPiece
+{
+	ELocation Location = ELocation::Rack;
+	int32 Hand = INDEX_NONE;
+	FTransform Head = FTransform::Identity;
+	FFit Fit;
+	float Trigger = 0.f;
+	float FlashTime = 0.f;
+	double Drop = 0.;
+	double Speed = 0.;
+	bool bRetracted = false;
+
+	void Release(const FSize& Size, const FClimbCrack& Crack);
+	void Fall(const FSize& Size, const FClimbCrack& Crack, float Dt);
+	void Seat();
+};
+
+struct FModel
+{
+	TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+	TWeakObjectPtr<UMaterialInstanceDynamic> Material;
+	FQuat LastRotation = FQuat::Identity;
+	double Pull[4] = {};
+	FLinearColor Glow = FLinearColor::Transparent;
+
+	void Initialize(AActor* Owner, UMaterialInterface* Surface);
+	void BuildBelt();
+	void Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible);
+};
+
+struct FHand
+{
+	int32 Held = INDEX_NONE;
+	int32 Near = INDEX_NONE;
+	bool bGripping = false;
+	bool bWaitForRelease = false;
+	float Pulse = 0.f;
+	// When taking out a piece use motion relative to the pickup pose.
+	FTransform Offset = FTransform::Identity;
+};
+
+struct FRack
+{
+	FRack();
+	TArray<FPiece> Pieces;
+	TArray<FModel> Models;
+	FModel Belt;
+	FHand Hands[2];
+
+	void Initialize(AActor* Owner, UMaterialInterface* Surface);
+	void Reset(bool bKeepPlaced);
+	void HideHeld();
+	void Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&Input)[2], int32 Shortcut = INDEX_NONE);
+	void Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], EClimbLevel Level, float Dt);
+
+	static FTransform Slot(int32 Index, const FVector& Eye);
+	static FTransform Tool(const FTransform& Palm, int32 I);
+};
+}

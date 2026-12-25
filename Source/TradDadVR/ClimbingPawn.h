@@ -2,6 +2,7 @@
 
 #include "ClimbMenu.h"
 #include "ClimbMotion.h"
+#include "ProtectionRack.h"
 #include "GameFramework/Pawn.h"
 #include "ClimbingPawn.generated.h"
 
@@ -51,6 +52,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInputAction> Grab[2];
 	UPROPERTY()
+	TObjectPtr<UInputAction> Trigger[2];
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> GearMaterial;
+	UPROPERTY()
 	TObjectPtr<UInputAction> ToggleMenu;
 	UPROPERTY()
 	TObjectPtr<UInputAction> NavigateMenu;
@@ -66,6 +71,7 @@ private:
 	TObjectPtr<AClimbingCrag> Wall;
 
 	FClimbMotion Motion;
+	Protection::FRack Gear;
 	FClimbMenu Menu;
 	TOptional<EClimbLevel> PendingLevel;
 	FClimbingHand Hands[2];
@@ -80,10 +86,11 @@ private:
 	float FadeTime = 0.f;
 	FVector DesktopPalm[2];
 	int32 DesktopDirection[2] = {};
+	float DesktopTrigger[2] = {};
 
 	void PlacePlayer(EClimbTransition Destination);
 	bool HandleMenu(APlayerController& PC);
 	void StartTransition(APlayerController& PC, EClimbTransition Next);
-	void ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt);
+	int32 ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt);
 	void MoveRig();
 };

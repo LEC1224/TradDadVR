@@ -1,0 +1,223 @@
+#include "ProtectionRack.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/AutomationTest.h"
+#include "ProceduralMeshComponent.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProtectionFitTest, "TradDadVR.Climbing.Protection.Contacts",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FProtectionFitTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	const FClimbCrack& Crack = FClimbCrack::Nearest(0.);
+	const FSize& Cam = Rack()[7];
+	auto At = [&](double Z, double D, double Offset = 0., double Pitch = -25.)
+	{
+		return FTransform(FRotator(Pitch, 0., 0.), Crack.Point(Z) + FVector(D, Offset, 0.));
+	};
+	const FTransform Head = At(165., 5.);
+	const FFit Fit = Evaluate(Crack, Cam, Head, 0.);
+	TestTrue(TEXT("Even lobes behind the bevel, aligned with the fall"), Fit.Grade() == EGrade::Perfect);
+	TestFalse(TEXT("Holding the trigger leaves clearance"), Evaluate(Crack, Cam, Head, 1.).bSeated);
+	TestFalse(TEXT("Undersized does not bridge"), Evaluate(Crack, Rack()[5], Head, 0.).bSeated);
+	TestFalse(TEXT("Oversized does not fit"), Evaluate(Crack, Rack()[9], Head, 0.).bSeated);
+	TestFalse(TEXT("Air has no bearing surfaces"), Evaluate(Crack, Cam, At(165., -1.), 0.).bSeated);
+	TestFalse(TEXT("Cannot place through the back"), Evaluate(Crack, Cam, At(165., 28.), 0.).bSeated);
+	TestFalse(TEXT("A closed portion of the seam rejects gear"), Evaluate(Crack, Cam, At(1490., 5.), 0.).bSeated);
+	TestTrue(TEXT("Edge exposure costs depth"), Evaluate(Crack, Cam, At(165., 2.8), 0.).Depth < Fit.Depth);
+	TestTrue(TEXT("Deep burial costs access"), Evaluate(Crack, Cam, At(165., 15.), 0.).Depth < Fit.Depth);
+	TestTrue(TEXT("Stem across the fall line costs alignment"), Evaluate(Crack, Cam, At(165., 6., 0., 34.), 0.).Alignment < .3);
+	const FFit Uneven = Evaluate(Crack, Cam, At(165., 5., .21), 0.);
+	TestTrue(TEXT("Off-centre hardware has independent stops"), Uneven.bSeated &&
+		Uneven.Pull[1] > Uneven.Pull[0] + .25 && Uneven.Contact < Fit.Contact);
+	for (int32 I = 0; I < 4; ++I)
+	{
+		double Closest = 100.;
+		for (int32 J = 0; J <= FSize::ArcSteps; ++J)
+		for (double Edge : {-Cam.HalfPlate(), Cam.HalfPlate()})
+		{
+			FVector Local = FLobe(Cam, I, Uneven.Pull[I]).Point(J);
+			Local.X += Edge;
+			const FVector P = At(165., 5., .21).TransformPosition(Local);
+			const FVector2D Slot = Crack.Section(P.X, P.Z);
+			Closest = FMath::Min3(Closest, P.Y - Slot.X, Slot.Y - P.Y);
+		}
+		TestTrue(TEXT("Rendered curve stops against its face"), Closest >= -.001 && Closest < .012);
+	}
+	TestTrue(TEXT("A wider pod leaves less expansion range"),
+		Evaluate(Crack, Cam, At(182., 5.), 0.).Grade() == EGrade::Okay);
+	const FFit Tipped = Evaluate(Crack, Cam, At(188., 5.), 0.);
+	TestTrue(TEXT("A tipped-out cam can touch but rates bad"), Tipped.bSeated && Tipped.Grade() == EGrade::Bad);
+	FFit Closed;
+	for (double& Pull : Closed.Pull) Pull = 1.;
+	FTransform Small = At(165., -5., .4);
+	const FTransform Loose = At(165., 5., .4);
+	TestTrue(TEXT("Loose gear preserves the hand pose"), Slide(Crack, Rack()[4], Closed, Small, Loose) && Small.Equals(Loose));
+	FTransform Large = At(165., -9.);
+	TestFalse(TEXT("A fast insertion cannot push an oversized head through the lip"),
+		Slide(Crack, Rack()[9], Closed, Large, Head));
+	TestTrue(TEXT("The large piece stops at the mouth"), Large.GetLocation().X < 1.);
+	TestFalse(TEXT("A nut cannot stick in an open pod"), Evaluate(Crack, Rack()[2], Head, 0.).bSeated);
+	FTransform Sideways = At(144., -4.);
+	Sideways.ConcatenateRotation(FQuat(FVector::UpVector, UE_DOUBLE_HALF_PI));
+	FTransform Inside = Sideways;
+	Inside.SetLocation(At(144., 5.).GetLocation());
+	TestFalse(TEXT("The wider taper of the same nut cannot enter that opening"),
+		Slide(Crack, Rack()[2], {}, Sideways, Inside));
+
+	for (float Rate : {30.f, 90.f, 144.f})
+	{
+		FPiece Nut;
+		Nut.Location = ELocation::InHand;
+		Nut.Head = At(144., 5.);
+		const FSize& Size = Rack()[2];
+		Nut.Fit = Evaluate(Crack, Size, Nut.Head, 0.);
+		Nut.Release(Size, Crack);
+		TestTrue(TEXT("Releasing a loose nut starts motion"), Nut.Location == ELocation::Sliding);
+		for (int32 Frame = 0; Frame < 40 && Nut.Location == ELocation::Sliding; ++Frame)
+		{
+			const double Before = Nut.Head.GetLocation().Z;
+			Nut.Fall(Size, Crack, 1.f / Rate);
+			TestTrue(TEXT("Gravity never pulls the nut upward"), Nut.Head.GetLocation().Z <= Before);
+		}
+		TestTrue(TEXT("Gravity finds the same constriction at every frame rate"),
+			Nut.Location == ELocation::Placed && FMath::Abs(Nut.Head.GetLocation().Z - 138.06) < .04 &&
+			Nut.Fit.Grade() == EGrade::Good);
+	}
+	TestTrue(TEXT("White perfect"), Flash(EGrade::Perfect, .5f) == FLinearColor::White);
+	TestTrue(TEXT("Green good"), Flash(EGrade::Good, .5f).G == 1.f && Flash(EGrade::Good, .5f).R < .1f);
+	TestTrue(TEXT("Yellow okay"), Flash(EGrade::Okay, .5f).G >= .8f && Flash(EGrade::Okay, .5f).R == 1.f);
+	TestTrue(TEXT("Red bad"), Flash(EGrade::Bad, .5f).R == 1.f && Flash(EGrade::Bad, .5f).G < .1f);
+	TestTrue(TEXT("Half-second fade"), FlashSeconds == .5f && Flash(EGrade::Perfect, .25f).R == .5f &&
+		Flash(EGrade::Good, 0.f) == FLinearColor::Transparent);
+	FPiece Miss;
+	Miss.Head = Head;
+	Miss.Location = ELocation::InHand;
+	Miss.Release(Rack()[4], Crack);
+	TestTrue(TEXT("No contact gives red without leaving a floating placement"),
+		Miss.Location == ELocation::Dropped && Miss.Fit.Grade() == EGrade::Bad);
+	for (int32 I = 0; I < 50; ++I)
+	{
+		Miss.FlashTime -= 1.f / 90.f;
+		Miss.Fall(Rack()[4], Crack, 1.f / 90.f);
+	}
+	TestTrue(TEXT("Miss returns to rack"), Miss.Location == ELocation::Rack);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProtectionHandsTest, "TradDadVR.Climbing.Protection.Hands",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FProtectionHandsTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	UWorld* World = nullptr;
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		if (Context.WorldType == EWorldType::Game) World = Context.World();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const FVector Eye(0., 0., 163.);
+	const FClimbCrack& Crack = FClimbCrack::Nearest(0.);
+	constexpr float Dt = 1.f / 90.f;
+	AActor* Probe = World->SpawnActor<AActor>();
+	auto* Root = NewObject<USceneComponent>(Probe);
+	Probe->SetRootComponent(Root);
+	Root->RegisterComponent();
+	FModel Model;
+	Model.Initialize(Probe, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection")));
+	FPiece Preview;
+	Model.Draw(Rack()[7], Preview, false, true);
+	const auto* Mesh = Model.Mesh->GetProcMeshSection(0);
+	const int32 Vertices = Mesh->ProcVertexBuffer.Num();
+	TestTrue(TEXT("The preclipped draw extends below the stem"), Mesh->SectionLocalBox.Min.Z < -38.);
+	const FVector Open = Mesh->ProcVertexBuffer[0].Position;
+	Preview.Trigger = .7f;
+	Preview.FlashTime = .5f;
+	Model.Draw(Rack()[7], Preview, false, true);
+	TestTrue(TEXT("Trigger rotates lobe geometry without rebuilding topology"),
+		Mesh->ProcVertexBuffer.Num() == Vertices && !Mesh->ProcVertexBuffer[0].Position.Equals(Open));
+	FLinearColor Color;
+	TestTrue(TEXT("The mesh uses the flash parameter on its own material"),
+		Model.Mesh->GetMaterial(0) == Model.Material.Get() &&
+		Model.Material->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Flash")), Color) &&
+		Color == Flash(EGrade::Bad, .5f));
+	Probe->Destroy();
+	for (int32 I : {0, 1})
+	{
+		FClimbMotion Motion;
+		FRack Gear;
+		const FQuat R = FRotator(0., 0., I ? 90. : -90.).Quaternion();
+		const FVector Tip = FRack::Tool(FTransform(R), I).GetLocation();
+		const FVector Target = Crack.Point(165.) + FVector(5., .04, 0.);
+		const FVector Start = Gear.Slot(7, Motion.Origin + Eye).GetLocation();
+		const FPiece& Piece = Gear.Pieces[7];
+		auto Step = [&](const FVector& Aim, float Grip, float Trigger, bool Tracked = true)
+		{
+			FClimbInput Samples[2] = {};
+			Samples[I] = {Aim - Tip - Motion.Origin, Grip, Tracked, R};
+			Samples[I].Trigger = Trigger;
+			Samples[1-I] = {{8., 20., 132.}, 0.f, true};
+			Samples[1-I].Trigger = .84f;
+			Gear.Read(Motion, Eye, Samples);
+			Motion.Step(**Wall, Samples, Eye, Dt);
+			Gear.Update(Motion, Eye, Samples, Wall->GetClimbLevel(), Dt);
+		};
+		Step(Start, 1.f, .32f);
+		if (!TestTrue(TEXT("Grip picks a single cam off the waist"), Gear.Hands[I].Held == 7)) return false;
+		for (double Pull : Piece.Fit.Pull)
+			TestTrue(TEXT("Only that hand's analog trigger affects the lobes"), FMath::IsNearlyEqual(Pull, .32, .001));
+		Step(Start, 0.f, 0.f, false);
+		TestTrue(TEXT("Lost tracking does not release gear"), Gear.Hands[I].Held == 7);
+		Step(Target - FVector(14., 0., 0.), 1.f, 1.f);
+		Step(Target, 1.f, 1.f);
+		TestTrue(TEXT("Holding the trigger allows insertion"), Piece.Head.GetLocation().Equals(Target, .001) &&
+			Piece.Location == ELocation::InHand && !Motion.Hands[I].IsHolding());
+		Step(Target, 1.f, .12f);
+		TestTrue(TEXT("Easing the trigger sets the cam at first contact"), Piece.Location == ELocation::Placed &&
+			Piece.Head.GetLocation().Equals(Target, .001) && Piece.FlashTime == FlashSeconds);
+		Step(Target + FVector(0., 1., 0.), 1.f, 0.f);
+		Step(Target, 0.f, 0.f);
+		TestTrue(TEXT("The cam stays fixed through grip release"), Piece.Hand == INDEX_NONE &&
+			Piece.Location == ELocation::Placed && Piece.Head.GetLocation().Equals(Target, .001));
+		for (int32 Frame = 0; Frame < 46; ++Frame) Step(Target, 0.f, 0.f);
+		TestTrue(TEXT("Placement flash fades even if the palm remains near the piece"), Piece.FlashTime == 0.f);
+		Gear.Reset(true);
+		TestTrue(TEXT("A ledge preserves placed gear"), Piece.Location == ELocation::Placed);
+		Step(Target, 1.f, 0.f);
+		Step(Target, 1.f, 1.f);
+		TestTrue(TEXT("Grip and retract to clean"), Piece.Hand == I && Piece.Location == ELocation::InHand);
+		Step(Start, 1.f, 1.f);
+		Step(Start, 0.f, 1.f);
+		TestTrue(TEXT("Releasing outside returns the piece"), Piece.Location == ELocation::Rack && !Motion.Hands[I].IsHolding());
+		Gear.Reset(false);
+		TestTrue(TEXT("Respawn resets the rack"), Gear.Hands[I].Held == INDEX_NONE && !Gear.Hands[I].bWaitForRelease);
+
+		const FPiece& Nut = Gear.Pieces[2];
+		const FVector NutTarget = Crack.Point(144.) + FVector(5., 0., 0.);
+		const FVector Outside = NutTarget - FVector(14., 0., 0.);
+		Step(Gear.Slot(2, Motion.Origin + Eye).GetLocation(), 1.f, 0.f);
+		if (!TestTrue(TEXT("Grip picks a nut off the waist"), Gear.Hands[I].Held == 2)) return false;
+		Step(Outside, 1.f, 0.f);
+		Step(NutTarget, 1.f, 0.f);
+		Step(NutTarget, 0.f, 0.f);
+		TestTrue(TEXT("Releasing the grip starts a slide"), Nut.Location == ELocation::Sliding);
+		for (int32 Frame = 0; Frame < 20; ++Frame) Step(NutTarget, 0.f, 0.f);
+		const FVector Seat = Nut.Head.GetLocation();
+		TestTrue(TEXT("Nut settles below release and flashes"), Nut.Location == ELocation::Placed &&
+			Seat.Z < NutTarget.Z && Nut.FlashTime > 0.f);
+		Step(Seat, 1.f, 0.f);
+		Step(NutTarget, 1.f, 0.f);
+		TestTrue(TEXT("Lifting frees the nut"), Nut.Hand == I && Nut.Location == ELocation::InHand);
+		Step(Outside, 1.f, 0.f);
+		Step(Outside, 0.f, 0.f);
+		TestTrue(TEXT("Cleaned nut returns to its slot"), Nut.Location == ELocation::Rack);
+	}
+	return true;
+}
+#endif

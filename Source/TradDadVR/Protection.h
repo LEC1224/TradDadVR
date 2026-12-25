@@ -1,0 +1,59 @@
+#pragma once
+
+#include "ClimbCrack.h"
+
+namespace Protection
+{
+// Gear coordinates in cm. The head is the origin, the axle runs along
+// local X, the lobes open along Y and the cable points down local -Z.
+struct FSize
+{
+	double Width; // Fully expanded cam or the broad face spacing of the nut.
+	FColor Color;
+	bool bCam;
+
+	double HalfAxle() const { return .97 + .125 * Width; }
+	double Closed() const { return .61 * Width; }
+	double Pivot() const { return .13 * Width; }
+	static constexpr int32 ArcSteps = 12;
+	double LobeX(int32 I) const { return (I - 1.5) * .5 * HalfAxle(); }
+	double HalfPlate() const { return .1 * HalfAxle(); }
+	static double Side(int32 I) { return I == 0 || I == 3 ? -1. : 1.; }
+	FVector NutPoint(double U, double V, double Height) const;
+};
+
+// Rotate a rigid, precomputed profile once per lobe, then use the same
+// points for both the mesh and the collision sweep.
+struct FLobe
+{
+	FVector Pivot, Radial, Tangent;
+	FLobe(const FSize& Size, int32 I, double Pull);
+	FVector Point(int32 Step) const;
+};
+
+TConstArrayView<FSize> Rack();
+
+enum class EGrade : uint8 { Bad, Okay, Good, Perfect };
+
+struct FFit
+{
+	double Pull[4] = {}; // 0 fully extended, 1 fully retracted
+	double Size = 0.;
+	double Depth = 0.;
+	double Contact = 0.;
+	double Alignment = 0.;
+	bool bSeated = false;
+	EGrade Grade() const;
+};
+
+constexpr float FlashSeconds = .5f;
+FLinearColor Flash(EGrade Grade, float SecondsLeft);
+
+// The fit solver never selects a placement or changes the head pose.
+FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger);
+
+// Sweep from the previous head pose toward the hand or along gravity.
+// Return false on a hard stop, leaving the last non-penetrating pose.
+bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head,
+	const FTransform& Goal);
+}

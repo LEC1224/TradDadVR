@@ -36,6 +36,16 @@ From the start, look left for a thin seam that opens into hand-sized pockets. Fa
 
 Three shorter cracks run alongside blocks between the main lines in the first 8 m. Follow their sideways steps to find wider openings.
 
+## Place protection
+
+Look down at your waist. From left to right, the rack holds four nuts and six cams, each group ordered from small to large. Every piece has a quickdraw attached. Reach for a piece with either hand and **hold the grip** when it lights up. Start with your thumb up and your fingers pointing toward the wall.
+
+- **Cam** — Squeeze that hand's index trigger to retract the lobes. Guide the head into the crack, then ease off the trigger while holding the grip. Once all four lobes bear on rock, let go of the grip. Try the red cam in Hallinden's central crack around 1.65 m.
+- **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the red nut around 1.44 m in the same crack.
+- **Remove** — Grip the stem or wire. Squeeze the trigger to retract a cam or lift a nut out of its constriction. Pull clear and release the grip to return it to the rack. Misses return automatically.
+
+The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. The gear is for practice in the game only. There are no ropes, and placements do not catch falls or support your hands. Respawning or changing levels resets the rack.
+
 ## Climb
 
 - Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse and the sound of your hand hitting stone confirm the catch. Better placements ring higher and longer. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
@@ -105,6 +115,8 @@ The launcher looks for the standard Epic installation. For a custom location, se
 ## Desktop testing
 
 Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
+
+For gear, hold **1–4** (nuts) or **5–9, 0** (cams) and press the mouse button for the placing hand. Keep that button held to carry the piece. Use the same side's **Ctrl** to pull the cam trigger, **Q/E** to turn the gear, and **Space** for fine movement. Release Ctrl to expand the cam, then release the mouse button. To retrieve a piece, grip near its stem or wire without a number key.
 
 To test the route without rendering, build the editor target and run this from PowerShell in the project folder.
 

@@ -12,6 +12,8 @@ set "content=%~dp0Content"
 for %%F in (
     "%content%\Maps\L_Main.umap"
     "%content%\Input\IA_LeftGrab.uasset" "%content%\Input\IA_RightGrab.uasset" "%content%\Input\IMC_Climb.uasset"
+    "%content%\Input\IA_LeftTrigger.uasset" "%content%\Input\IA_RightTrigger.uasset"
+    "%content%\Materials\M_Protection.uasset"
     "%content%\Input\IA_Menu.uasset" "%content%\Input\IA_Select.uasset"
     "%content%\Input\IA_Navigate.uasset" "%content%\Input\IMC_Menu.uasset"
     "%content%\Materials\M_Hands.uasset" "%content%\Materials\M_Stone.uasset"
