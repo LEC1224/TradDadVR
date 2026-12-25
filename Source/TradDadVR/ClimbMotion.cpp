@@ -161,15 +161,59 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	return true;
 }
 
+void FClimbShakeOut::Update(const FVector& Grip, const FVector& Head, float Dt)
+{
+	// The belt sits about 50 cm below the eyes. Allow the hand to hang
+	// past it, even when the player crouches or stands on a different ledge.
+	const FVector Reach = Grip - Head;
+	if (Reach.Z > -42. || Reach.Z < -100. || Reach.SizeSquared2D() > FMath::Square(55.) ||
+		Dt <= 0.f || Dt > .1f)
+	{
+		*this = {};
+		return;
+	}
+
+	// Measure excursions from each turning point in any direction. The
+	// distance rejects jitter, and two quick reversals rule out a single
+	// reach to the hip and back. Holding still lets the boost expire.
+	constexpr double Stroke = 3.; // cm
+	constexpr float Window = .30f; // allow some variation at two shakes per second
+	if (Elapsed < 0.f || Elapsed + Dt > Window)
+	{
+		*this = {};
+		Peak = Grip;
+		Elapsed = 0.f;
+		return;
+	}
+	Elapsed += Dt;
+	const FVector Travel = Grip - Peak;
+	// The first sample may be in the middle of a stroke. Establish
+	// direction over half the distance, then require full reversals.
+	if (Direction.IsZero())
+	{
+		if (Travel.SizeSquared() < FMath::Square(.5 * Stroke)) return;
+	}
+	else
+	{
+		const double Along = Travel | Direction;
+		if (Along > 0.) Peak = Grip;
+		if (Along > -Stroke) return;
+		++Reversals;
+	}
+	Direction = Travel.GetSafeNormal();
+	Peak = Grip;
+	Elapsed = 0.f;
+}
+
 void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt)
 {
 	// Each forearm recovers independently. Sharing weight lightens a poor hold,
 	// but a pair of small crimps will still tire both hands.
-	float Rate = .24f;
+	float Rate = ShakeOut.IsActive() ? .50f : .10f;
 	if (IsHolding())
 	{
 		constexpr float Neutral = .68f;
-		const float Recovery = .14f * FMath::Max(0.f, Contact.Quality - Neutral) / (1.f - Neutral);
+		const float Recovery = .06f * FMath::Max(0.f, Contact.Quality - Neutral) / (1.f - Neutral);
 		const float Strain = .17f * FMath::Max(0.f, 1.f - Contact.Quality / Neutral);
 		// Even a jug becomes hard to keep at exhaustion. Never forcibly
 		// detach both hands when the shared reserve reaches zero.
@@ -383,6 +427,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 {
 	auto Airborne = [&](double Time)
 	{
+		if (!Rope || !Rope->bHanging)
+			for (FClimbAnchor& Hand : Hands) Hand.ShakeOut = {};
 		if (!Rope || Rope->Clips.IsEmpty()) return Fall(Wall, Input, Head, Time);
 		UpdateEdgeWarning(0.f, Time);
 		return Rope->Advance(*this, Wall, Input, Head, Time);
@@ -410,6 +456,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		const FClimbInput& Sample = Input[I];
 		if (!Sample.bTracked)
 		{
+			Hand.ShakeOut = {};
 			Hand.MissingTime += Dt;
 			if (Hand.MissingTime > .2f)
 			{
@@ -455,10 +502,15 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		const FClimbInput& Sample = Input[I];
 		if (!Sample.bTracked) continue;
 		const FVector Grip = Sample.Palm + Sample.GripOffset;
+		FVector Delta = Hand.LastGrip - Grip;
+		const bool bReset = Hand.MissingTime > 0.f || bRebaseGrips || Delta.SizeSquared() >= FMath::Square(30.);
+		const bool bCanShake = !Hand.bSqueezing && !Sample.bUsingGear && Hand.GripStrength < 1.f;
+		// A new tracking space supplies a starting point, never a stroke.
+		if (bReset || !bCanShake) Hand.ShakeOut = {};
+		if (bCanShake) Hand.ShakeOut.Update(Grip, Head, Dt);
 		if (Hand.IsHolding())
 		{
-			FVector Delta = Hand.LastGrip - Grip;
-			if (Hand.MissingTime > 0.f || bRebaseGrips || Delta.SizeSquared() >= FMath::Square(30.))
+			if (bReset)
 			{
 				// Carry the remaining travel into the new tracking space.
 				Hand.GripAnchorZ -= Delta.Z;

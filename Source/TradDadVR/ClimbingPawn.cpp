@@ -462,6 +462,7 @@ void AClimbingPawn::Tick(float Dt)
 		Rope.Read(Motion, Gear, Head, Input);
 	}
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
+	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
 	const EClimbTransition Next = Motion.Step(*Wall, Input, Head, Dt, &Rope);
 	if (Motion.IsFalling())
@@ -519,6 +520,14 @@ void AClimbingPawn::Tick(float Dt)
 			{
 				PulseTime[I] = .033f;
 				PulseStrength[I] = Gear.Hands[I].Pulse;
+			}
+			// The lowered cuff is out of sight. Confirm the shake once,
+			// then give a longer tick when this hand is ready at full grip.
+			if (Anchor.ShakeOut.IsActive() && PulseTime[I] <= 0.f &&
+				(!WasShaking[I] || Anchor.GripStrength >= 1.f))
+			{
+				PulseTime[I] = Anchor.GripStrength >= 1.f ? .07f : .03f;
+				PulseStrength[I] = .22f;
 			}
 		}
 		// A short pulse confirms that the hand has actually caught the rock.

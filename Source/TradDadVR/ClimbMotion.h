@@ -19,6 +19,18 @@ struct FClimbInput
 	static FClimbInput FromController(const FTransform& Grip, const FTransform& Surface, bool bLeft, float Squeeze);
 };
 
+// Track successive back-and-forth strokes in the controller's tracking space.
+struct FClimbShakeOut
+{
+	FVector Peak = FVector::ZeroVector;
+	FVector Direction = FVector::ZeroVector;
+	float Elapsed = -1.f;
+	int32 Reversals = 0;
+
+	void Update(const FVector& Grip, const FVector& Head, float Dt);
+	bool IsActive() const { return Reversals >= 2; }
+};
+
 struct FClimbAnchor
 {
 	FClimbContact Contact;
@@ -37,6 +49,7 @@ struct FClimbAnchor
 	FVector LastGrip = FVector::ZeroVector;
 	float MissingTime = 0.f;
 	float GripStrength = 1.f;
+	FClimbShakeOut ShakeOut;
 	float TerrainLoad = 1.f;
 	bool bSqueezing = false;
 	bool bNeedsRelease = false;

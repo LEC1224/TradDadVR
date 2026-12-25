@@ -2,6 +2,12 @@
 
 The five marks on a cuff belong to that hand. Both cuffs show the same stamina bar above them. You can recover one tired hand while the other supports you, but your overall stamina keeps falling until you take a hands-free rest on solid footing.
 
+## Shaking out a tired hand
+
+Release the rock, rope or gear. Let the arm hang by your waist and give the controller a few small shakes in any direction. Two quick reversals start the boost. Keep shaking until the longer pulse signals full grip. Raising the hand or squeezing ends the boost immediately. Holding still for 0.3 seconds also ends it.
+
+A free hand recovers 10% of its grip per second at rest and 50% per second while shaking out. A perfect jug can restore up to 6% per second under load. Each hand recovers independently. Shaking has no effect on the shared stamina bar.
+
 ## What makes a move expensive
 
 - **Bent arms.** The headset and controllers give an estimate of shoulder-to-wrist distance. A short reach costs more to hold than a long one. An extended overhead thumbs-down jam keeps its extra purchase. This approximates the [British Mountaineering Council's guidance on straight arms](https://services.thebmc.co.uk/media/files/Skills/FUNdamentals%20Docs/FUNdamentals%201%2C%202%20and%203%20-%20Guidance%20Notes.pdf#page=12).

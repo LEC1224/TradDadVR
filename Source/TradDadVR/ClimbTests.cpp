@@ -380,6 +380,105 @@ bool FClimbStaminaTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbShakeOutTest, "TradDadVR.Climbing.ShakeOut",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbShakeOutTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const FVector Head(0., 0., 163.);
+
+	// Shake one hand while hanging from the other. Compare with the
+	// identical climb with a motionless free hand at the same height.
+	for (int32 Hz : {30, 72, 90, 120})
+	for (int32 I : {0, 1})
+	{
+		FClimbMotion Motion;
+		Motion.Origin.Z = 180.;
+		Motion.Hands[I].GripStrength = 0.f;
+		FClimbAnchor& Support = Motion.Hands[1 - I];
+		Support.Grip = EClimbGrip::Ledge;
+		Support.Contact.Point = FVector(0., I ? -18. : 18., 350.);
+		Support.Contact.Quality = .3f;
+		Support.LastGrip = Support.Contact.Point - Motion.Origin;
+		Support.BeginPull(Motion.Origin.Z, Support.LastGrip.Z - Head.Z);
+		FClimbMotion Still = Motion;
+		FClimbInput Samples[2];
+		Samples[1 - I] = {Support.LastGrip, 1.f, true};
+		const FVector Hip(10., I ? 24. : -24., 101.);
+		const FVector Axis = I ? FVector::UpVector : FVector::RightVector;
+		for (int32 Frame = 0; Frame < Hz; ++Frame)
+		{
+			Samples[I] = {Hip, 0.f, true};
+			Still.Step(**Wall, Samples, Head, 1.f / Hz);
+			Samples[I].Palm += Axis * (5. * FMath::Sin(6. * UE_DOUBLE_PI * Frame / Hz));
+			Motion.Step(**Wall, Samples, Head, 1.f / Hz);
+		}
+		TestTrue(TEXT("A free hand recovers ten percent per second at rest"),
+			FMath::IsNearlyEqual(Still.Hands[I].GripStrength, .10f, .001f));
+		TestTrue(FString::Printf(TEXT("Low strokes on hand %d at %d Hz restore about 38%% in the first second"), I, Hz),
+			Motion.Hands[I].ShakeOut.IsActive() && FMath::IsNearlyEqual(Motion.Hands[I].GripStrength, .38f, .025f));
+		TestTrue(TEXT("Shaking changes neither support nor shared stamina"),
+			Support.IsHolding() && Support.GripStrength == Still.Hands[1 - I].GripStrength &&
+			Motion.Origin.Equals(Still.Origin) && Motion.Stamina == Still.Stamina);
+	}
+
+	constexpr float Dt = 1.f / 90.f;
+	const FVector Low(10., -24., 101.);
+	auto Exercise = [&](FClimbInput Hand, double Amplitude, double Hz, int32 Frames = 90)
+	{
+		FClimbMotion Motion;
+		Motion.Hands[0].GripStrength = 0.f;
+		for (int32 Frame = 0; Frame < Frames; ++Frame)
+		{
+			FClimbInput Samples[2] = {Hand, {}};
+			Samples[0].Palm.Y += Amplitude * FMath::Sin(2. * UE_DOUBLE_PI * Hz * Frame * Dt);
+			Motion.Step(**Wall, Samples, Head, Dt);
+		}
+		return Motion;
+	};
+	const FClimbInput Free{Low, 0.f, true};
+	auto Passive = [&](FClimbInput Hand, double Amplitude, double Hz)
+	{
+		return FMath::IsNearlyEqual(Exercise(Hand, Amplitude, Hz).Hands[0].GripStrength, .10f, .001f);
+	};
+	FClimbInput Busy = Free;
+	Busy.bUsingGear = true;
+	TestTrue(TEXT("Tracking noise and slow movements give no bonus"),
+		Passive(Free, .6, 9.) && Passive(Free, 18., .5));
+	TestTrue(TEXT("One quick reach to the hip and back is insufficient"),
+		FMath::IsNearlyEqual(Exercise(Free, 12., 3., 16).Hands[0].GripStrength, .10f * 16 * Dt, .001f));
+	TestTrue(TEXT("Small repeated strokes restore a completely exhausted hand in under 2.5 seconds"),
+		Exercise(Free, 2.5, 3., 220).Hands[0].GripStrength == 1.f);
+	TestTrue(TEXT("Two shakes per second also sustain the boost"),
+		Exercise(Free, 5., 2., 135).Hands[0].GripStrength > .5f);
+	TestTrue(TEXT("No bonus at chest height, while squeezing, or while handling gear or rope"),
+		Passive({Low + FVector(0., 0., 40.), 0.f, true}, 5., 3.) &&
+		Passive({Low, 1.f, true}, 5., 3.) && Passive(Busy, 5., 3.));
+
+	const FClimbMotion Active = Exercise(Free, 5., 3.);
+	auto Interrupted = [&](FClimbInput Hand, bool bRebase = false)
+	{
+		FClimbMotion Motion = Active;
+		Motion.bRebaseGrips = bRebase;
+		FClimbInput Samples[2] = {Hand, {}};
+		Motion.Step(**Wall, Samples, Head, Dt);
+		return !Motion.Hands[0].ShakeOut.IsActive();
+	};
+	TestTrue(TEXT("Lifting the arm or picking up gear stops the boost immediately"),
+		Interrupted({Low + FVector(0., 0., 25.), 0.f, true}) && Interrupted(Busy));
+	TestTrue(TEXT("Tracking loss, jumps and recentering clear gesture history"),
+		Interrupted({}) && Interrupted({Low + FVector(0., 36., 0.), 0.f, true}) && Interrupted(Free, true));
+	FClimbMotion Rest = Active;
+	FClimbInput Open[2] = {Free, {}};
+	for (int32 Frame = 0; Frame < 30; ++Frame) Rest.Step(**Wall, Open, Head, Dt);
+	TestFalse(TEXT("Holding the arm low without shaking loses the bonus"), Rest.Hands[0].ShakeOut.IsActive());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFingerEntryTest, "TradDadVR.Climbing.FingerEntry",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -944,8 +1043,10 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	Shared.UpdateGrip(true, 1.f, 1.f);
 	TestTrue(TEXT("Sharing load slows fatigue"), Shared.GripStrength > Tired && Shared.GripStrength < 1.f);
 	Shared.Contact = Rest;
+	const float BeforeRest = Shared.GripStrength;
 	Shared.UpdateGrip(false, 1.f, 1.f);
-	TestTrue(TEXT("A jug restores grip under load"), Shared.GripStrength > .96f && Shared.IsHolding());
+	TestTrue(TEXT("A jug restores grip more slowly than a free hand"),
+		Shared.GripStrength > BeforeRest && Shared.GripStrength <= BeforeRest + .06f && Shared.IsHolding());
 	for (int32 I = 0; I < 1100; ++I) Step();
 	TestTrue(TEXT("An exhausted hand slips and cannot auto-grab"), Arm.bNeedsRelease && !Arm.IsHolding());
 	Samples[0].Squeeze = 0.f;
@@ -1029,7 +1130,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	Samples[0].Rotation = FRotationMatrix::MakeFromXY(-Normal, Normal ^ Tangent).ToQuat();
 	for (int32 I = 0; I < 90; ++I) Step();
 	TestTrue(TEXT("Normal pressure rests on a supported slope"),
-		Arm.IsHolding() && Arm.Contact.Point == Patch && Arm.Contact.Quality > .99f && Arm.GripStrength > .70f);
+		Arm.IsHolding() && Arm.Contact.Point == Patch && Arm.Contact.Quality > .99f && Arm.GripStrength > .65f);
 	Samples[0].Rotation = FRotationMatrix::MakeFromXZ(Tangent - .268 * Normal, Normal).ToQuat();
 	Samples[0].Palm.Z -= 6.;
 	Step();
@@ -1291,7 +1392,8 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			if (!TestTrue(TEXT("Rest hands-free on the ledge"), Step() == EClimbTransition::None &&
 				Motion.Origin.Equals(Stance) && !Motion.Hands[0].IsHolding() && !Motion.Hands[1].IsHolding())) return false;
 		}
-		TestTrue(TEXT("Free hands recover during the rest"), Motion.Hands[0].GripStrength >= FMath::Min(1.f, GripStrength + .23f));
+		TestTrue(TEXT("Free hands recover during the rest"),
+			FMath::IsNearlyEqual(Motion.Hands[0].GripStrength, FMath::Min(1.f, GripStrength + .10f), .001f));
 		TestTrue(TEXT("A ledge rest rebuilds shared stamina"), Motion.Stamina >= FMath::Min(100.f, Reserve + 5.9f));
 		// Release just above the floor after trying the next grip.
 		FClimbMotion Miss = Motion;
