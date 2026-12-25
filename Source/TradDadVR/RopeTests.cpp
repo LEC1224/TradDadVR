@@ -181,6 +181,16 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A reachable basket takes a bight even with the gate against rock"), Rope.Accessible(Recessed, *Wall));
 	TestFalse(TEXT("A blocked path through the side of the slot cannot clip"), Rope.Accessible(
 		Protection::FQuickdraw(FTransform(Recessed.Top + FVector(0., -5., 0.) - Protection::FQuickdraw::Eye)), *Wall));
+	const FClimbCrack* Pod = Wall->CrossCrack({0., -64., 200.});
+	if (!TestNotNull(TEXT("Low horizontal pocket"), Pod)) return false;
+	const FVector Mouth = Pod->Frame().TransformPosition(Pod->Point(-64. - Pod->Y));
+	auto Across = [&](double Inset)
+	{
+		const FVector Top = Mouth + FVector(Inset, 0., Protection::FQuickdraw::Length - 1.15);
+		return Protection::FQuickdraw(FTransform(Top - Protection::FQuickdraw::Eye));
+	};
+	TestTrue(TEXT("A recessed horizontal basket leaves a path for the rope"), Rope.Accessible(Across(5.), *Wall));
+	TestFalse(TEXT("Rock behind the horizontal pocket blocks the clip"), Rope.Accessible(Across(19.), *Wall));
 	TestTrue(TEXT("Normal draw is exposed"), Rope.Accessible(Draw, *Wall));
 	TestFalse(TEXT("Recessed lower gate is inaccessible"), Rope.Accessible(Deep, *Wall));
 	Rig.Update();

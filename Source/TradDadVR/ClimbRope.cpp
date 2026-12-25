@@ -72,29 +72,31 @@ bool FClimbRope::Accessible(const Protection::FQuickdraw& Draw, const AClimbingC
 	// A bight only needs a rope-width path through the lower carabiner.
 	// Try the gate, its inside edge and the basket. A draw can sit against
 	// one wall while leaving room to feed rope through the other side.
-	for (const FVector& P : {Draw.Gate(), (Draw.Gate() + Draw.Basket()) * .5, Draw.Basket()})
+	for (const FVector& Point : {Draw.Gate(), (Draw.Gate() + Draw.Basket()) * .5, Draw.Basket()})
 	{
-		const FClimbCrack& Crack = FClimbCrack::NearestAt(P, Wall.GetClimbLevel());
-		if (FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 10.)
+		// The hanging carabiner can land in a different joint from the head.
+		const FClimbCrack& Crack = Wall.CrackAt(Point);
+		const FVector P = Crack.Frame().InverseTransformPosition(Point);
+		if (!Crack.IsCross() && FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 10.)
 		{
-			if (P.X <= Wall.FaceDepth(P) + .75) return true;
+			if (P.X <= Wall.FaceDepth(Point) + .75) return true;
 			continue;
 		}
 		const double Inset = Crack.Inset(P);
 		if (Inset <= .75) return true;
+		if (Inset > Crack.DepthAt(P.Z) || Inset > 14.) continue;
 		// Fingers can reach behind the lip. Require a clear channel to the
 		// opening, with more reach when the hand itself can enter.
 		double Left = -UE_DOUBLE_BIG_NUMBER, Right = UE_DOUBLE_BIG_NUMBER;
-		for (double D = Inset; D > 0.; D -= .75)
+		for (double D = Inset; ; D = FMath::Max(0., D - .75))
 		{
-			if (D > FClimbCrack::Depth * Crack.Exposure(P.Z)) break;
 			const FVector2D Gap = Crack.Section(Crack.MouthX(P.Z) + D, P.Z);
 			Left = FMath::Max(Left, Gap.X);
 			Right = FMath::Min(Right, Gap.Y);
+			if (D == 0.) break;
 		}
 		const double Reach = 9. + 5. * FMath::SmoothStep(3., 6., Right - Left);
-		if (Inset <= Reach && Inset <= FClimbCrack::Depth * Crack.Exposure(P.Z) &&
-			P.Y >= Left + .52 && P.Y <= Right - .52) return true;
+		if (Inset <= Reach && P.Y >= Left + .52 && P.Y <= Right - .52) return true;
 	}
 	return false;
 }
