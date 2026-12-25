@@ -1,4 +1,4 @@
-"""Rebuild trigger axes and gear with Unreal Python and -AllowCommandletRendering."""
+"""Rebuild gear controls and materials with Unreal Python and -AllowCommandletRendering."""
 
 import unreal as ue
 
@@ -24,6 +24,10 @@ for hand in ("Left", "Right"):
     trigger.set_editor_property("value_type", ue.InputActionValueType.AXIS1D)
     trigger.set_editor_property("action_description", f"{hand} index trigger")
     save(trigger)
+    size = asset("/Game/Input", f"IA_{hand}GearSize", ue.InputAction, ue.InputAction_Factory)
+    size.set_editor_property("value_type", ue.InputActionValueType.AXIS1D)
+    size.set_editor_property("action_description", f"Change size in {hand.lower()} hand")
+    save(size)
     grab = assets.load_asset(f"/Game/Input/IA_{hand}Grab")
     for profile in ("ValveIndex", "OculusTouch", "Vive", "MixedReality"):
         key = ue.Key()
@@ -32,8 +36,14 @@ for hand in ("Left", "Right"):
         context.unmap_key(grab, key)
         context.unmap_key(trigger, key)
         context.map_key(trigger, key)
+        stick = "Trackpad" if profile == "Vive" else "Thumbstick"
+        axis = ue.Key()
+        axis.set_editor_property("key_name", ue.Name(f"{profile}_{hand}_{stick}_X"))
+        assert ue.InputLibrary.key_is_valid(axis)
+        context.unmap_key(size, axis)
+        context.map_key(size, axis)
 mappings = context.get_editor_property("default_key_mappings").get_editor_property("mappings")
-assert len(mappings) == 16
+assert len(mappings) == 24
 save(context)
 
 # Shade anodised hardware from vertex colour. Fade the lit base while the
@@ -107,4 +117,28 @@ assert edit.connect_material_property(colour, "A", p.MP_METALLIC)
 errors = edit.recompile_material(material)
 assert not errors, errors
 save(material)
-ue.log("Saved protection material and independent hand triggers")
+
+# Neighbouring sizes use the actual hardware meshes. Vertex colours show
+# the size even against dark rock. A rim keeps their silhouettes legible.
+material = asset("/Game/Materials", "M_GearPreview", ue.Material, ue.MaterialFactoryNew)
+material.set_editor_property("blend_mode", ue.BlendMode.BLEND_TRANSLUCENT)
+material.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_UNLIT)
+colour = node("VertexColor", -780, -330)
+rim = node("Fresnel", -780, 50, exponent=2.2, base_reflect_fraction=0.28)
+light = node("Multiply", -490, -50, const_b=0.32)
+connect(rim, light, "A")
+glint = node("Add", -260, -230)
+connect(colour, glint, "A")
+connect(light, glint, "B")
+assert edit.connect_material_property(glint, "", p.MP_EMISSIVE_COLOR)
+opacity = node("ScalarParameter", -780, 300, parameter_name="Opacity", default_value=0.0)
+edge = node("LinearInterpolate", -480, 170, const_a=0.47, const_b=1.0)
+connect(rim, edge, "Alpha")
+fade = node("Multiply", -220, 180)
+connect(opacity, fade, "A")
+connect(edge, fade, "B")
+assert edit.connect_material_property(fade, "", p.MP_OPACITY)
+errors = edit.recompile_material(material)
+assert not errors, errors
+save(material)
+ue.log("Saved protection materials and independent hand triggers and size controls")

@@ -346,6 +346,14 @@ void OpenCam(const FClimbCrack& Crack, const FSize& Size, FTransform& Head, doub
 	Head.AddToTranslation(FVector(0., FMath::Clamp(Push, -MaxTravel, MaxTravel), 0.));
 }
 
+bool FitsInHand(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger)
+{
+	if (Crack.Inset(Head.GetLocation()) < -Size.Width - 2.) return true;
+	FFit Shape;
+	for (double& Pull : Shape.Pull) Pull = Trigger;
+	return Clearance(Crack, Size, Head, Shape).Fits();
+}
+
 bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head, const FTransform& Goal)
 {
 	const FTransform Start = Head;

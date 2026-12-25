@@ -282,6 +282,28 @@ void FModel::BuildBelt()
 	Belt.Upload(*Mesh.Get());
 }
 
+void FModel::Preview(int32 Index, const FTransform& Pose, float Opacity)
+{
+	if (Index != PreviewIndex)
+	{
+		const FSize& Size = Rack()[Index];
+		// Only the distinctive head and stem are shown in the picker.
+		// Size changes within a family keep the same vertex topology.
+		if (PreviewIndex != INDEX_NONE && Rack()[PreviewIndex].bCam != Size.bCam)
+			Mesh->ClearAllMeshSections();
+		FHardware Model;
+		FLinearColor Paint(Size.Color);
+		const double Stops[4] = {.22, .22, .22, .22};
+		if (Size.bCam) Model.Cam(Size, Stops, Paint);
+		else Model.Nut(Size, Paint);
+		Model.Upload(*Mesh.Get());
+		PreviewIndex = Index;
+	}
+	Mesh->SetWorldTransform(Pose);
+	Material->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+	Mesh->SetVisibility(true);
+}
+
 void FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible)
 {
 	if (!Mesh.IsValid()) return;

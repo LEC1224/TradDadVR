@@ -13,6 +13,7 @@ struct FClimbInput
 	FVector GripOffset = FVector::ZeroVector;
 	float Trigger = 0.f;
 	bool bUsingGear = false;
+	float SizeAxis = 0.f;
 
 	FVector Wrist() const { return Palm - Rotation.GetAxisX() * FClimbingHand::WristToPalmCm; }
 	static FClimbInput FromController(const FTransform& Grip, const FTransform& Surface, bool bLeft, float Squeeze);

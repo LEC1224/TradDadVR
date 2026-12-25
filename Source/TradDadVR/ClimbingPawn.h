@@ -56,6 +56,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInputAction> Trigger[2];
 	UPROPERTY()
+	TObjectPtr<UInputAction> GearSize[2];
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> GearPreview;
+	UPROPERTY()
 	TObjectPtr<UMaterialInterface> GearMaterial;
 	UPROPERTY()
 	TObjectPtr<UInputAction> ToggleMenu;

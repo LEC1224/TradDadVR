@@ -559,8 +559,18 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("XR actions active"), InputSystem && Context && InputSystem->HasMappingContext(Context))) return false;
 	for (const TCHAR* Side : {TEXT("Left"), TEXT("Right")})
 	{
-		for (const TCHAR* Profile : {TEXT("OculusTouch"), TEXT("ValveIndex")})
+		for (const TCHAR* Profile : {TEXT("OculusTouch"), TEXT("ValveIndex"), TEXT("Vive"), TEXT("MixedReality")})
 		{
+			const TCHAR* Stick = FCString::Strcmp(Profile, TEXT("Vive")) == 0 ? TEXT("Trackpad") : TEXT("Thumbstick");
+			const FKey SizeKey(*FString::Printf(TEXT("%s_%s_%s_X"), Profile, Side, Stick));
+			const FString SizeAction = FString::Printf(TEXT("IA_%sGearSize"), Side);
+			TestTrue(SizeKey.ToString(), Context->GetMappings().ContainsByPredicate([&](const FEnhancedActionKeyMapping& M)
+			{
+				return M.Key == SizeKey && M.Action && M.Action->GetName() == SizeAction &&
+					M.Action->ValueType == EInputActionValueType::Axis1D;
+			}));
+			if (FCString::Strcmp(Profile, TEXT("Vive")) == 0 || FCString::Strcmp(Profile, TEXT("MixedReality")) == 0)
+				continue;
 			for (const TCHAR* Control : {TEXT("Grip"), TEXT("Trigger")})
 			{
 				const FKey Key(*FString::Printf(TEXT("%s_%s_%s_Axis"), Profile, Side, Control));

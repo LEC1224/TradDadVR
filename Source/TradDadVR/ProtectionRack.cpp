@@ -68,17 +68,24 @@ FRack::FRack()
 	Pieces.SetNum(Rack().Num());
 }
 
-void FRack::Initialize(AActor* Owner, UMaterialInterface* Surface)
+void FRack::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* PreviewMaterial)
 {
 	Models.SetNum(Pieces.Num());
 	for (FModel& Model : Models) Model.Initialize(Owner, Surface);
 	Belt.Initialize(Owner, Surface);
 	Belt.BuildBelt();
+	for (auto& Row : Previews)
+	for (FModel& Ghost : Row)
+	{
+		Ghost.Initialize(Owner, PreviewMaterial);
+		Ghost.Mesh->SetVisibility(false);
+	}
 }
 
 void FRack::Reset(bool bKeepPlaced)
 {
 	Sounds.Reset();
+	HideHeld();
 	for (FPiece& Piece : Pieces)
 	{
 		if (bKeepPlaced && Piece.Location == ELocation::Placed) Piece.Hand = INDEX_NONE;
@@ -91,6 +98,9 @@ void FRack::HideHeld()
 {
 	for (const FHand& Hand : Hands)
 		if (Models.IsValidIndex(Hand.Held)) Models[Hand.Held].Mesh->SetVisibility(false);
+	for (auto& Row : Previews)
+	for (FModel& Ghost : Row)
+		if (Ghost.Mesh.IsValid()) Ghost.Mesh->SetVisibility(false);
 }
 
 FTransform FRack::Slot(int32 Index, const FVector& Eye)
@@ -179,6 +189,8 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 {
 	Sounds.Reset();
 	if (Belt.Mesh.IsValid()) Belt.Mesh->SetWorldLocation(Motion.Origin + Head);
+	// Complete both exchanges before updating any mesh or contact state.
+	for (int32 I = 0; I < 2; ++I) Browse(I, Input[I], Level, Dt);
 	for (int32 J = 0; J < Pieces.Num(); ++J)
 	{
 		const FSize& Size = Rack()[J];
@@ -275,5 +287,6 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 		const bool bHighlight = Piece.Location == ELocation::Rack && (Hands[0].Near == J || Hands[1].Near == J);
 		Models[J].Draw(Size, Piece, bHighlight, Piece.Hand == INDEX_NONE || Input[Piece.Hand].bTracked);
 	}
+	for (int32 I = 0; I < 2; ++I) DrawPicker(I, Motion.Origin + Head);
 }
 }

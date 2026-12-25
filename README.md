@@ -40,6 +40,7 @@ Three shorter cracks run alongside blocks between the main lines in the first 8 
 
 Look down at your hips. The left loop holds 11 nuts and the right holds 10 cams. The smallest pieces hang at the front of each loop. Reach for a piece with either hand and **hold the grip** when it lights up. The compact piece opens to full size in your hand, with its quickdraw attached. Start with your thumb up and fingers pointing toward the wall.
 
+- **Change size** — While holding a piece, nudge that hand’s thumbstick sideways to preview nearby sizes. Push left for smaller or right for larger. Hold to keep scrolling. The picker skips gear in use and stays within the same type. If the next size hits rock, pull clear before switching.
 - **Cam** — Squeeze that hand's index trigger to retract the lobes. Guide the head into the crack, then ease off the trigger while holding the grip. Once all four lobes bear on rock, let go of the grip. Try the red cam in Hallinden's central crack around 1.65 m.
 - **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the larger gold nut (ninth on the loop) around 1.44 m in the same crack.
 - **Remove** — Grip the stem or wire. Squeeze the trigger to retract a cam or lift a nut out of its constriction. Pull clear and release the grip to return it to the rack. Misses return automatically.
@@ -121,7 +122,7 @@ The launcher looks for the standard Epic installation. For a custom location, se
 
 Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
 
-For gear, hold **1–4** (nuts) or **5–9, 0** (cams) and press the mouse button for the placing hand. Keep that button held to carry the piece. Use the same side's **Ctrl** to pull the cam trigger, **Q/E** to turn the gear, and **Space** for fine movement. Release Ctrl to expand the cam, then release the mouse button. To retrieve a piece, grip near its stem or wire without a number key.
+For gear, hold **1–4** (nuts) or **5–9, 0** (cams) and press the mouse button for the placing hand. Keep that button held to carry the piece. Use **G/H** for smaller/larger in the left hand and **K/L** in the right. Use the same side's **Ctrl** to pull the cam trigger, **Q/E** to turn the gear, and **Space** for fine movement. Release Ctrl to expand the cam, then release the mouse button. To retrieve a piece, grip near its stem or wire without a number key.
 
 To test the route without rendering, build the editor target and run this from PowerShell in the project folder.
 

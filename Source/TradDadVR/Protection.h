@@ -59,6 +59,8 @@ FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& Hea
 // while the wire pays out. Other axes remain under hand control.
 void OpenCam(const FClimbCrack& Crack, const FSize& Size, FTransform& Head, double From, double To);
 
+bool FitsInHand(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger);
+
 // Sweep from the previous head pose toward the hand or along gravity.
 // Return false on a hard stop, leaving the last non-penetrating pose.
 bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head,

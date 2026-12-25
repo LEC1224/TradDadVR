@@ -213,6 +213,72 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		Model.Mesh->GetMaterial(0) == Model.Material.Get() &&
 		Model.Material->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Flash")), Color) &&
 		Color == Flash(EGrade::Bad, .5f));
+	FRack Picker;
+	Picker.Initialize(Probe, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection")),
+		LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_GearPreview.M_GearPreview")));
+	FPiece& Held = Picker.Pieces[RedCam];
+	Picker.Hands[0].Held = RedCam;
+	Picker.Hands[0].bGripping = true;
+	Held.Location = ELocation::InHand;
+	Held.Hand = 0;
+	Held.Head = FTransform(FRotator(-25., 0., 0.), FVector(-20., -7., 155.));
+	const FTransform FirstPose = Held.Head;
+	FClimbInput BrowseInput;
+	BrowseInput.bTracked = true;
+	auto Tilt = [&](int32 I, float Axis)
+	{
+		BrowseInput.SizeAxis = Axis;
+		Picker.Browse(I, BrowseInput, EClimbLevel::Hallinden, Dt);
+		Picker.DrawPicker(I, FVector(-50., 0., 163.));
+	};
+	Tilt(1, 1.f);
+	TestTrue(TEXT("The empty hand cannot shuffle the occupied one"), Picker.Hands[0].Held == RedCam);
+	Tilt(0, .35f);
+	TestTrue(TEXT("A nudge previews both directions without exchanging gear"), Picker.Hands[0].Held == RedCam &&
+		Picker.Previews[0][0].Mesh->IsVisible() && Picker.Previews[0][2].Mesh->IsVisible() &&
+		Picker.Previews[0][0].PreviewIndex == RedCam - 1 && Picker.Previews[0][2].PreviewIndex == RedCam + 1 &&
+		Picker.Previews[0][0].Mesh->GetComponentLocation().Y < FirstPose.GetLocation().Y &&
+		Picker.Previews[0][2].Mesh->GetComponentLocation().Y > FirstPose.GetLocation().Y);
+	Picker.Pieces[RedCam + 1].Location = ELocation::Placed;
+	Picker.Pieces[RedCam + 2].Location = ELocation::InHand;
+	Picker.Pieces[RedCam + 2].Hand = 1;
+	Picker.Pieces[RedCam + 2].Head = FTransform(FRotator(-25., 0., 0.), FVector(-20., 7., 155.));
+	Picker.Hands[1].Held = RedCam + 2;
+	Picker.Hands[1].bGripping = true;
+	BrowseInput.Trigger = .67f;
+	Tilt(0, 1.f);
+	TestTrue(TEXT("Exchange skips occupied sizes and keeps the pose and analog trigger"),
+		Picker.Hands[0].Held == RedCam + 3 && Held.Location == ELocation::Rack &&
+		Picker.Pieces[RedCam + 3].Head.Equals(FirstPose) && Picker.Pieces[RedCam + 3].Trigger == .67f);
+	for (int32 K = 0; K < 15; ++K) Tilt(0, 1.f);
+	TestEqual(TEXT("One flick is one step"), Picker.Hands[0].Held, RedCam + 3);
+	for (int32 K = 0; K < 30; ++K) Tilt(0, 1.f);
+	TestEqual(TEXT("Holding repeats after a delay"), Picker.Hands[0].Held, RedCam + 4);
+	Tilt(1, -1.f);
+	TestTrue(TEXT("Right-hand stick moves only its own cam"), Picker.Hands[1].Held == RedCam &&
+		Picker.Hands[0].Held == RedCam + 4);
+	for (int32 K = 0; K < 85; ++K) Tilt(1, 0.f);
+	TestFalse(TEXT("Previews fade and hide when the stick rests"), Picker.Previews[1][0].Mesh->IsVisible());
+	Held.Location = ELocation::Placed;
+	Tilt(1, -1.f);
+	TestTrue(TEXT("A seated piece is locked even before grip release"), Picker.Hands[1].Held == RedCam);
+	Picker.HideHeld();
+	TestFalse(TEXT("Menu hides the picker"), Picker.Previews[0][0].Mesh->IsVisible());
+	Picker.Reset(false);
+	TestEqual(TEXT("Do not switch from the smallest cam to a nut"), Picker.Neighbour(SmallCam, -1), INDEX_NONE);
+	TestEqual(TEXT("Do not switch from the largest nut to a cam"), Picker.Neighbour(SmallCam - 1, 1), INDEX_NONE);
+	Picker.Pieces[GoldNut].Hand = 0;
+	Picker.Pieces[GoldNut].Location = ELocation::InHand;
+	Picker.Pieces[GoldNut].Head = FTransform(FRotator(-25., 0., 0.), Crack.Point(141.) + FVector(5., 0., 0.));
+	Picker.Hands[0].Held = GoldNut;
+	Picker.Hands[0].bGripping = true;
+	Tilt(0, 1.f);
+	TestEqual(TEXT("Cannot grow an oversized nut into rock"), Picker.Hands[0].Held, GoldNut);
+	Picker.Pieces[GoldNut].Head = FirstPose;
+	Tilt(0, 0.f);
+	Tilt(0, 1.f);
+	TestTrue(TEXT("A nut changes to the next nut once clear of the wall"),
+		Picker.Hands[0].Held == GoldNut + 1 && !Rack()[Picker.Hands[0].Held].bCam);
 	Probe->Destroy();
 	for (int32 I : {0, 1})
 	{

@@ -43,6 +43,9 @@ AClimbingPawn::AClimbingPawn()
 	Grab[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightGrab")).Object;
 	Trigger[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftTrigger")).Object;
 	Trigger[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightTrigger")).Object;
+	GearSize[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftGearSize")).Object;
+	GearSize[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightGearSize")).Object;
+	GearPreview = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_GearPreview")).Object;
 	GearMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Protection")).Object;
 	ToggleMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Menu")).Object;
 	NavigateMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Navigate")).Object;
@@ -66,6 +69,8 @@ void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindActionValue(Grab[1]);
 	Enhanced->BindActionValue(Trigger[0]);
 	Enhanced->BindActionValue(Trigger[1]);
+	Enhanced->BindActionValue(GearSize[0]);
+	Enhanced->BindActionValue(GearSize[1]);
 	Enhanced->BindActionValue(ToggleMenu);
 	Enhanced->BindActionValue(NavigateMenu);
 	Enhanced->BindActionValue(SelectMenu);
@@ -99,7 +104,7 @@ void AClimbingPawn::BeginPlay()
 		Hands[I].Initialize(this, RootComponent, Skin, I == 0);
 		Hands[I].SetVisible(false);
 	}
-	Gear.Initialize(this, GearMaterial);
+	Gear.Initialize(this, GearMaterial, GearPreview);
 	PlacePlayer(EClimbTransition::ReturnToBase);
 }
 
@@ -201,6 +206,7 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 		const bool bPull = PC.IsInputKeyDown(I ? EKeys::RightControl : EKeys::LeftControl);
 		DesktopTrigger[I] = FMath::FInterpConstantTo(DesktopTrigger[I], bPull ? 1.f : 0.f, Dt, 4.f);
 		Input[I].Trigger = DesktopTrigger[I];
+		Input[I].SizeAxis = I ? Axis(EKeys::L, EKeys::K) : Axis(EKeys::H, EKeys::G);
 		int32& Direction = DesktopDirection[I];
 		if (PC.WasInputKeyJustPressed(I ? EKeys::E : EKeys::Q)) Direction = (Direction + 1) % 4;
 		const double Side = I ? 1. : -1.;
@@ -351,6 +357,7 @@ void AClimbingPawn::Tick(float Dt)
 			const FTransform Surface = PalmPoses[I]->IsTracked() ? PalmPoses[I]->GetRelativeTransform() * Calibration : Grip;
 			Input[I] = FClimbInput::FromController(Grip, Surface, I == 0, Enhanced->GetBoundActionValue(Grab[I]).Get<float>());
 			Input[I].Trigger = Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
+			Input[I].SizeAxis = Enhanced->GetBoundActionValue(GearSize[I]).Get<float>();
 		}
 	}
 	else

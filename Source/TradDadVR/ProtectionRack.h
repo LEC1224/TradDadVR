@@ -44,10 +44,22 @@ struct FModel
 	FQuat LastRotation = FQuat::Identity;
 	double Pull[4] = {};
 	FLinearColor Glow = FLinearColor::Transparent;
+	int32 PreviewIndex = INDEX_NONE;
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
 	void BuildBelt();
 	void Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible);
+	void Preview(int32 Index, const FTransform& Pose, float Opacity);
+};
+
+struct FSizePicker
+{
+	int32 Direction = 0;
+	float Repeat = 0.f;
+	float VisibleTime = 0.f;
+	float Scroll = 0.f;
+
+	int32 Step(float Axis, float Dt);
 };
 
 struct FHand
@@ -57,6 +69,7 @@ struct FHand
 	bool bGripping = false;
 	bool bWaitForRelease = false;
 	float Pulse = 0.f;
+	FSizePicker Picker;
 	// When taking out a piece use motion relative to the pickup pose.
 	FTransform Offset = FTransform::Identity;
 };
@@ -66,12 +79,13 @@ struct FRack
 	FRack();
 	TArray<FPiece> Pieces;
 	TArray<FModel> Models;
+	FModel Previews[2][4]; // two smaller and two larger per hand
 	FModel Belt;
 	FHand Hands[2];
 	// Contact and placement edges for this frame, including free-sliding nuts.
 	TArray<FGearSound, TInlineAllocator<6>> Sounds;
 
-	void Initialize(AActor* Owner, UMaterialInterface* Surface);
+	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* PreviewMaterial);
 	void Reset(bool bKeepPlaced);
 	void HideHeld();
 	void Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&Input)[2], int32 Shortcut = INDEX_NONE);
@@ -80,5 +94,9 @@ struct FRack
 	static FTransform Slot(int32 Index, const FVector& Eye);
 	static double RackScale(const FSize& Size) { return Size.bCam ? .55 : .74; }
 	static FTransform Tool(const FTransform& Palm, int32 I);
+
+	int32 Neighbour(int32 Index, int32 Direction) const;
+	void Browse(int32 I, const FClimbInput& Sample, EClimbLevel Level, float Dt);
+	void DrawPicker(int32 I, const FVector& Eye);
 };
 }
