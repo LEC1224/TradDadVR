@@ -30,20 +30,20 @@ namespace
 {
 	// A logarithmic spiral has a constant angle between its radius and
 	// surface normal. Rotate a rigid sector around the opposite axle.
-	constexpr double Angle = 13.75 * UE_DOUBLE_PI / 180.;
-	const double K = FMath::Tan(Angle);
+	constexpr double CamAngle = 13.75 * UE_DOUBLE_PI / 180.;
+	const double SpiralRate = FMath::Tan(CamAngle);
 	const FSize Unit{1., FColor::White, true};
 	const double Base = .5 * Unit.Closed() + Unit.Pivot();
 	const double Stroke = .5 * (1. - Unit.Closed());
 	const auto Profile = []
 	{
 		TStaticArray<FVector2D, FSize::ArcSteps + 1> Points;
-		const double Sweep = FMath::Loge(1. + Stroke / Base) / K;
+		const double Sweep = FMath::Loge(1. + Stroke / Base) / SpiralRate;
 		for (int32 J = 0; J <= FSize::ArcSteps; ++J)
 		{
 			const double Arc = Sweep * J / FSize::ArcSteps;
-			const double R = Base * FMath::Exp(K * Arc) / FMath::Cos(Angle);
-			Points[J] = FVector2D(R * FMath::Cos(Angle + Arc), R * FMath::Sin(Angle + Arc));
+			const double R = Base * FMath::Exp(SpiralRate * Arc) / FMath::Cos(CamAngle);
+			Points[J] = FVector2D(R * FMath::Cos(CamAngle + Arc), R * FMath::Sin(CamAngle + Arc));
 		}
 		return Points;
 	}();
@@ -52,7 +52,7 @@ namespace
 FLobe::FLobe(const FSize& Size, int32 I, double Pull)
 {
 	const double Side = Size.Side(I);
-	const double Turn = FMath::Loge(1. + (1. - Pull) * Stroke / Base) / K;
+	const double Turn = FMath::Loge(1. + (1. - Pull) * Stroke / Base) / SpiralRate;
 	double S, C;
 	FMath::SinCos(&S, &C, Turn);
 	Pivot = FVector(Size.LobeX(I), -Side * Size.Pivot(), 0.);

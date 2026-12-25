@@ -214,7 +214,7 @@ void Ridge(FSurface& Mesh, const FRidge& Hill)
 // Convex granite noses at the foot of the crag and the neighbouring hills.
 // Their split faces point down-valley. Bury the outer ring in the terrain.
 void Knoll(FSurface& Mesh, EClimbLevel Level, FVector2D Centre, FVector2D Radii,
-	float Height, float Yaw, int32 Segments, int32 Rows)
+	float KnollHeight, float Yaw, int32 Segments, int32 Rows)
 {
 	const float Cos = FMath::Cos(Yaw), Sin = FMath::Sin(Yaw);
 	const float Floor = Ground(Centre.X, Centre.Y, Level);
@@ -233,8 +233,8 @@ void Knoll(FSurface& Mesh, EClimbLevel Level, FVector2D Centre, FVector2D Radii,
 		const float WY = Centre.Y + Sin * X + Cos * Y;
 		const float GroundZ = Ground(WX, WY, Level);
 		const float Dirt = Noise(.006f * WX, .006f * WY);
-		const float Z = FMath::Lerp(GroundZ - .24f * Height, Floor + Height, T) +
-			Height * (.12f * N + .04f * Dirt - .044f * Joint);
+		const float Z = FMath::Lerp(GroundZ - .24f * KnollHeight, Floor + KnollHeight, T) +
+			KnollHeight * (.12f * N + .04f * Dirt - .044f * Joint);
 		const FLinearColor Hue = FMath::Lerp(Stone, FLinearColor(.071f, .078f, .041f),
 			FMath::SmoothStep(.1f, .5f, Dirt + .19f * T));
 		Mesh.Point({WX, WY, Z}, Hue * (.89f - .43f * Joint + .23f * Dirt));
@@ -339,12 +339,12 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 	// the rock noses. Exposed pines on the lip are shorter and solitary.
 	auto& Outcrop = Hills.Section.ProcVertexBuffer;
 	const FRidge Hill = Spine(Level);
-	const int32 Stride = Hill.Columns() + 1;
+	const int32 HillStride = Hill.Columns() + 1;
 	for (int32 Row : {0, 1, 4, 8, 13, 19})
 	{
-		for (int32 Col = 8; Col < Stride - 8; Col += Sites.RandRange(3, 10))
+		for (int32 Col = 8; Col < HillStride - 8; Col += Sites.RandRange(3, 10))
 		{
-			const FVector P = Outcrop[(Hill.FaceRows() + Row) * Stride + Col].Position;
+			const FVector P = Outcrop[(Hill.FaceRows() + Row) * HillStride + Col].Position;
 			if (P.Z < 165. || (Row == 0 && FMath::Abs(P.Y) < 620.)) continue;
 			if (Row < 4 && Sites.FRand() < .46f)
 			{
@@ -355,11 +355,11 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 			const int32 Detail = P.Size2D() < 1570. ? 2 : Row < 5 ? 1 : 0;
 			Stand(P, H, Detail, Birch * .41f);
 			for (int32 J = -2; J <= 2; ++J)
-				ShadeSoil(Outcrop[(Hill.FaceRows() + Row) * Stride + Col + J], .79f - .29f * FMath::Abs(J));
+				ShadeSoil(Outcrop[(Hill.FaceRows() + Row) * HillStride + Col + J], .79f - .29f * FMath::Abs(J));
 		}
 	}
 
-	const int32 FirstKnoll = Stride * (Hill.FaceRows() + BackRows + 1);
+	const int32 FirstKnoll = HillStride * (Hill.FaceRows() + BackRows + 1);
 	for (int32 I = FirstKnoll; I < Outcrop.Num(); I += Sites.RandRange(20, 45))
 	{
 		const FVector P = Outcrop[I].Position;
