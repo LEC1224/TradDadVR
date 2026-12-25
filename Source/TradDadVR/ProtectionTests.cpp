@@ -35,6 +35,31 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 	const FFit Uneven = Evaluate(Crack, Cam, At(165., 5., .21), 0.);
 	TestTrue(TEXT("Off-centre hardware has independent stops"), Uneven.bSeated &&
 		Uneven.Pull[1] > Uneven.Pull[0] + .25 && Uneven.Contact < Fit.Contact);
+	for (double Offset : {-.21, .21})
+	{
+		const FTransform Start = At(165., 5., Offset);
+		FTransform Released = Start;
+		OpenCam(Crack, Cam, Released, .4, 1.);
+		TestTrue(TEXT("Squeezing never moves the axle"), Released.Equals(Start));
+		const FFit Stops = Evaluate(Crack, Cam, Start, 0.);
+		const double Mid = FMath::Max(Stops.Pull[0], Stops.Pull[1]) - .08;
+		OpenCam(Crack, Cam, Released, 1., Mid);
+		const FVector Travel = Released.GetLocation() - Start.GetLocation();
+		TestTrue(TEXT("First contact pushes toward the free side during release"),
+			Travel.Y * Offset < 0. && FMath::Abs(Travel.Y) < FMath::Abs(Offset) &&
+			Travel.X == 0. && Travel.Z == 0. && Released.GetRotation().Equals(Start.GetRotation()) &&
+			!Evaluate(Crack, Cam, Released, Mid).bSeated);
+		OpenCam(Crack, Cam, Released, Mid, 0.);
+		const FFit Balanced = Evaluate(Crack, Cam, Released, 0.);
+		TestTrue(TEXT("Opposing faces stop the axle with more even lobe loading"),
+			Balanced.bSeated && Balanced.Contact > Stops.Contact);
+		FTransform Fast = Start;
+		OpenCam(Crack, Cam, Fast, 1., 0.);
+		TestTrue(TEXT("Quick and progressive releases reach the same contacts"), Released.Equals(Fast, .006));
+		FTransform Air = At(165., -7., Offset);
+		OpenCam(Crack, Cam, Air, 1., 0.);
+		TestTrue(TEXT("No spring correction outside the crack"), Air.Equals(At(165., -7., Offset)));
+	}
 	for (int32 I = 0; I < 4; ++I)
 	{
 		double Closest = 100.;
@@ -207,12 +232,14 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Holding the trigger allows insertion"), Piece.Head.GetLocation().Equals(Target, .001) &&
 			Piece.Location == ELocation::InHand && !Motion.Hands[I].IsHolding());
 		Step(Target, 1.f, .12f);
+		const FVector Rest = Piece.Head.GetLocation();
 		TestTrue(TEXT("Easing the trigger sets the cam at first contact"), Piece.Location == ELocation::Placed &&
-			Piece.Head.GetLocation().Equals(Target, .001) && Piece.FlashTime == FlashSeconds);
+			FMath::IsNearlyEqual(Rest.X, Target.X) && FMath::IsNearlyEqual(Rest.Z, Target.Z) &&
+			FMath::Abs(Rest.Y - Target.Y) < .12 && Piece.FlashTime == FlashSeconds);
 		Step(Target + FVector(0., 1., 0.), 1.f, 0.f);
 		Step(Target, 0.f, 0.f);
 		TestTrue(TEXT("The cam stays fixed through grip release"), Piece.Hand == INDEX_NONE &&
-			Piece.Location == ELocation::Placed && Piece.Head.GetLocation().Equals(Target, .001));
+			Piece.Location == ELocation::Placed && Piece.Head.GetLocation().Equals(Rest, .001));
 		for (int32 Frame = 0; Frame < 46; ++Frame) Step(Target, 0.f, 0.f);
 		TestTrue(TEXT("Cam contact and clip each fire once through seating, release and idle"),
 			CamHits == 1 && Clips == 1 && Retracts == 1);

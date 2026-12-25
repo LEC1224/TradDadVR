@@ -295,6 +295,47 @@ FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& Hea
 	return Fit;
 }
 
+void OpenCam(const FClimbCrack& Crack, const FSize& Size, FTransform& Head, double From, double To)
+{
+	const FVector Center = Head.GetLocation();
+	if (!Size.bCam || To >= From || Crack.Inset(Center) <= 0. || !Crack.IsOpen(Center.Z) ||
+		FMath::Abs(Head.GetUnitAxis(EAxis::Y).Y) <= .52) return;
+
+	// Expand the opposing springs together until the second wall starts
+	// resisting. Only a lobe bearing on rock can displace the axle. Once
+	// opposed, the four lobes finish opening independently in Evaluate.
+	auto RoomAt = [&](double Pull)
+	{
+		FFit Envelope;
+		for (double& Stop : Envelope.Pull) Stop = Pull;
+		return Clearance(Crack, Size, Head, Envelope);
+	};
+	FClearance Room = RoomAt(To);
+	if (Room.Fits() || Room.bBlocked || Room.Depth < 0.) return;
+	if (Room.Space() < 0.)
+	{
+		// A fast release may cross both contacts in a single frame.
+		// Bisect wire travel, never the pose or location of the crack.
+		Room = RoomAt(From);
+		if (!Room.Fits()) return;
+		double Low = To, High = From;
+		for (int32 Step = 0; Step < 10; ++Step)
+		{
+			const double Mid = (Low + High) * .5;
+			const FClearance Next = RoomAt(Mid);
+			if (Next.bBlocked || Next.Space() < 0.) Low = Mid;
+			else
+			{
+				High = Mid;
+				Room = Next;
+			}
+		}
+	}
+	const double MaxTravel = .5 * (Size.Width - Size.Closed()) * (From - To);
+	const double Push = FMath::Clamp(0., Room.Left, Room.Right);
+	Head.AddToTranslation(FVector(0., FMath::Clamp(Push, -MaxTravel, MaxTravel), 0.));
+}
+
 bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head, const FTransform& Goal)
 {
 	const FTransform Start = Head;

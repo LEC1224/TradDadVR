@@ -54,6 +54,10 @@ FLinearColor Flash(EGrade Grade, float SecondsLeft);
 // The fit solver never selects a placement or changes the head pose.
 FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger);
 
+// A one-sided spring reaction can move the axle across the opening
+// while the wire pays out. Other axes remain under hand control.
+void OpenCam(const FClimbCrack& Crack, const FSize& Size, FTransform& Head, double From, double To);
+
 // Sweep from the previous head pose toward the hand or along gravity.
 // Return false on a hard stop, leaving the last non-penetrating pose.
 bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head,

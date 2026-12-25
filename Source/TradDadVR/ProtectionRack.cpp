@@ -237,6 +237,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 					Slide(Crack, Size, Envelope, Piece.Head, Along);
 				}
 				const bool bTouch = Piece.Fit.bSeated;
+				OpenCam(Crack, Size, Piece.Head, Piece.Trigger, Trigger);
 				Piece.Fit = Evaluate(Crack, Size, Piece.Head, Trigger);
 				if (Piece.Fit.bSeated && !bTouch) Hand.Pulse = .35f;
 				if (Size.bCam && Piece.bRetracted && Piece.Fit.bSeated) Piece.Seat();

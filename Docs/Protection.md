@@ -6,6 +6,8 @@ These grades describe the fit of a virtual piece in the game's granite. The game
 
 Both heads use the same changing crack profile as the crag and the climber's hands. During movement the game tests the head at short intervals, pushing it sideways only enough to clear rock. It never searches for a better position or angle. In free space the cam trigger has continuous travel from fully open to fully retracted.
 
+As you ease the trigger, the first lobes to touch can push the axle sideways until the opposite wall resists. The push is limited to the travel released on the wire. The lobes then open independently against the rock. The stem keeps the depth, height and angle you chose. A tilted or uneven placement can still leave different amounts of travel on each lobe.
+
 | Factor | Cam | Nut |
 | --- | --- | --- |
 | Size | The slot must admit the folded head and stop all four expanding lobes. The least retracted lobe limits expansion reserve. A very tight fit loses points for access. | Both walls must stop the tapered head. The solver tests how much smaller the opening becomes relative to the piece along the predicted pull. A sideways bend alone does not count. |
