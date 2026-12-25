@@ -245,27 +245,39 @@ void FModel::Initialize(AActor* Owner, UMaterialInterface* Surface)
 void FModel::BuildBelt()
 {
 	FHardware Belt;
-	// Keep the empty loops visible so the player can see which sizes
-	// are already on the wall. The two rows of stitching follow the band.
-	auto At = [](int32 J)
-	{
-		return FRack::Slot(J, FVector::ZeroVector).GetLocation() - FVector(4., 0., 7.);
-	};
 	const FVector Up = FVector::UpVector;
-	for (int32 J = 0; J < Rack().Num(); ++J)
+	for (bool bRight : {false, true})
 	{
-		const FVector A = At(J);
-		const FVector B = J + 1 == Rack().Num() ? A + FVector(-3., 3., 0.) : At(J + 1);
-		const FVector Along = (B - A).GetSafeNormal();
-		const FVector Start = J ? A - Along * .35 : A - Along * 4.;
-		Belt.Sweep({Start, B + Along * .35}, .88, Webbing, 12, Up, 3.2);
-		for (double Edge : {-2.7, 2.7})
-			Belt.Rod(Start + Up * Edge, B + Up * Edge, .48, Rubber);
-		for (double Edge : {-2.35, 2.35})
-			Belt.Rod(Start + Up * Edge, B + Up * Edge, .61, FLinearColor(.2f, .34f, .32f, 0.f));
-		const FVector Front = A + FVector(4., 0., 0.);
-		Belt.Sweep({A - Along * 2., Front - Along * 1.65, Front + FVector(1.2, 0., -.4),
-			Front + Along * 1.65, A + Along * 2.}, .26, Wire);
+		const int32 First = bRight ? NutCount : 0;
+		const int32 End = bRight ? Rack().Num() : NutCount;
+		const FVector Out(0., bRight ? 1. : -1., 0.);
+		auto Loop = [&](int32 J)
+		{
+			const double Height = FRack::RackScale(Rack()[J]) * 12.6;
+			return FRack::Slot(J, FVector::ZeroVector).GetLocation() - Height * Up;
+		};
+		// A single curved cord through the cable eyes on each hip. The
+		// two stitched webbing mounts return toward the body at the ends.
+		for (int32 J = First; J < End - 1; ++J)
+		{
+			const FVector A = Loop(J), B = Loop(J + 1);
+			const FVector Overlap = (B - A).GetSafeNormal() * .12;
+			Belt.Rod(A - Overlap, B + Overlap, .39, Webbing, 10);
+			Belt.Rod(A + Up * .32, B + Up * .32, .11, Alloy, 6);
+		}
+		for (int32 J : {First, End - 1})
+		{
+			const FVector Tip = Loop(J);
+			const FVector Along = J == First ? FVector::ForwardVector : -FVector::ForwardVector;
+			const FVector Tab = Tip + Along * 1.65 - Out * 3.6 + Up * 2.;
+			Belt.Sweep({Tip, Tip + Along * 1.4 - Out * .65, Tab}, .4, Webbing, 10);
+			Belt.Sweep({Tab - Up, Tab + Up * 3.}, .55, Rubber, 10, Along, 1.1);
+			for (double Z : {0., .4, 1.8, 2.2})
+			{
+				const FVector Stitch = Tab + Out * .56 + Up * Z;
+				Belt.Rod(Stitch - Along * .68, Stitch + Along * .68, .065, Thread, 5);
+			}
+		}
 	}
 	Belt.Upload(*Mesh.Get());
 }
@@ -275,7 +287,10 @@ void FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 	if (!Mesh.IsValid()) return;
 	Mesh->SetVisibility(bVisible);
 	if (!bVisible) return;
-	Mesh->SetWorldTransform(Piece.Head);
+	const bool bRacked = Piece.Location == ELocation::Rack;
+	FTransform Pose = Piece.Head;
+	if (bRacked) Pose.SetScale3D(FVector(FRack::RackScale(Size)));
+	Mesh->SetWorldTransform(Pose);
 	const FLinearColor Color = Piece.FlashTime > 0.f ? Flash(Piece.Fit.Grade(), Piece.FlashTime)
 		: bHighlight ? FLinearColor(.29f, .19f, .065f, .12f) : FLinearColor::Transparent;
 	if (Glow != Color)
@@ -286,7 +301,7 @@ void FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 	bool bChanged = !Mesh->GetNumSections() || !LastRotation.Equals(Piece.Head.GetRotation(), .003);
 	for (int32 I = 0; Size.bCam && I < 4; ++I)
 	{
-		const double Next = FMath::Max(Piece.Fit.Pull[I], double(Piece.Trigger));
+		const double Next = bRacked ? 1. : FMath::Max(Piece.Fit.Pull[I], double(Piece.Trigger));
 		if (FMath::Abs(Pull[I] - Next) <= .002) continue;
 		bChanged = true;
 		Pull[I] = Next;

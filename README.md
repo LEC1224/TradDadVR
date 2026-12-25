@@ -38,10 +38,10 @@ Three shorter cracks run alongside blocks between the main lines in the first 8 
 
 ## Place protection
 
-Look down at your waist. From left to right, the rack holds four nuts and six cams, each group ordered from small to large. Every piece has a quickdraw attached. Reach for a piece with either hand and **hold the grip** when it lights up. Start with your thumb up and your fingers pointing toward the wall.
+Look down at your hips. The left loop holds 11 nuts and the right holds 10 cams. The smallest pieces hang at the front of each loop. Reach for a piece with either hand and **hold the grip** when it lights up. The compact piece opens to full size in your hand, with its quickdraw attached. Start with your thumb up and fingers pointing toward the wall.
 
 - **Cam** — Squeeze that hand's index trigger to retract the lobes. Guide the head into the crack, then ease off the trigger while holding the grip. Once all four lobes bear on rock, let go of the grip. Try the red cam in Hallinden's central crack around 1.65 m.
-- **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the red nut around 1.44 m in the same crack.
+- **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the larger gold nut (ninth on the loop) around 1.44 m in the same crack.
 - **Remove** — Grip the stem or wire. Squeeze the trigger to retract a cam or lift a nut out of its constriction. Pull clear and release the grip to return it to the rack. Misses return automatically.
 
 The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. The gear is for practice in the game only. There are no ropes, and placements do not catch falls or support your hands. Respawning or changing levels resets the rack.

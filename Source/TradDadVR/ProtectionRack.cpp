@@ -95,11 +95,14 @@ void FRack::HideHeld()
 
 FTransform FRack::Slot(int32 Index, const FVector& Eye)
 {
-	// Front of a waist harness in the wall-facing playspace. Looking down
-	// or turning to inspect a piece must not rotate it away from the hand.
-	constexpr double Y[] = {-30., -24., -18., -12., -5., .5, 6., 12., 20., 30.};
-	const double Across = Y[Index];
-	return FTransform(FRotator(0., Across * 1.15, 0.), Eye + FVector(16. - .014 * Across * Across, Across, -48.));
+	// Two short loops following the hips, with extra spacing towards
+	// the large cams at the back. Turning your gaze keeps them in reach.
+	const bool bCam = Rack()[Index].bCam;
+	const double T = bCam ? double(Index - NutCount) / (Rack().Num() - NutCount - 1)
+		: double(Index) / (NutCount - 1);
+	const double Curve = 4. * T * (1. - T);
+	const double X = 15. - (bCam ? 21. * T + 6. * T * T : 19. * T + 5. * T * T);
+	return FTransform(Eye + FVector(X, (bCam ? 1. : -1.) * (23. + 4. * Curve), -48. - 2. * Curve));
 }
 
 FTransform FRack::Tool(const FTransform& Palm, int32 I)
@@ -139,7 +142,8 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 				if (!bRack && Piece.Location != ELocation::Placed) continue;
 				const FTransform Frame = bRack ? Slot(J, Motion.Origin + Head) : Piece.Head;
 				const FVector Local = Frame.InverseTransformPosition(Grip);
-				const double Distance = FVector::Dist(Local, FVector(0., 0., FMath::Clamp(Local.Z, -14., 0.)));
+				const double Length = 14. * (bRack ? RackScale(Rack()[J]) : 1.);
+				const double Distance = FVector::Dist(Local, FVector(0., 0., FMath::Clamp(Local.Z, -Length, 0.)));
 				if (Distance < Closest)
 				{
 					Closest = Distance;

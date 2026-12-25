@@ -8,6 +8,16 @@
 #include "Misc/AutomationTest.h"
 #include "ProceduralMeshComponent.h"
 
+namespace
+{
+constexpr int32 BlueNut = 4;
+constexpr int32 GoldNut = 8;
+constexpr int32 SmallCam = Protection::NutCount;
+constexpr int32 PurpleCam = SmallCam + 2;
+constexpr int32 RedCam = SmallCam + 4;
+constexpr int32 BlueCam = SmallCam + 6;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProtectionFitTest, "TradDadVR.Climbing.Protection.Contacts",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -15,7 +25,19 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 {
 	using namespace Protection;
 	const FClimbCrack& Crack = FClimbCrack::Nearest(0.);
-	const FSize& Cam = Rack()[7];
+	const FSize& Cam = Rack()[RedCam];
+	TestEqual(TEXT("Eleven nuts and ten cams"), Rack().Num(), 21);
+	for (int32 J = 0; J < Rack().Num(); ++J)
+	{
+		const FSize& Size = Rack()[J];
+		const FVector P = FRack::Slot(J, FVector::ZeroVector).GetLocation();
+		TestTrue(TEXT("Nuts on the left hip and cams on the right, with a clear front"),
+			Size.bCam == (J >= NutCount) && (Size.bCam ? P.Y >= 22. : P.Y <= -22.));
+		if (J == 0 || J == NutCount) continue;
+		const FVector Previous = FRack::Slot(J - 1, FVector::ZeroVector).GetLocation();
+		TestTrue(TEXT("Each loop increases in size from front to back"),
+			Size.Width > Rack()[J - 1].Width && Previous.X > P.X);
+	}
 	auto At = [&](double Z, double D, double Offset = 0., double Pitch = -25.)
 	{
 		return FTransform(FRotator(Pitch, 0., 0.), Crack.Point(Z) + FVector(D, Offset, 0.));
@@ -24,8 +46,8 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 	const FFit Fit = Evaluate(Crack, Cam, Head, 0.);
 	TestTrue(TEXT("Even lobes behind the bevel, aligned with the fall"), Fit.Grade() == EGrade::Perfect);
 	TestFalse(TEXT("Holding the trigger leaves clearance"), Evaluate(Crack, Cam, Head, 1.).bSeated);
-	TestFalse(TEXT("Undersized does not bridge"), Evaluate(Crack, Rack()[5], Head, 0.).bSeated);
-	TestFalse(TEXT("Oversized does not fit"), Evaluate(Crack, Rack()[9], Head, 0.).bSeated);
+	TestFalse(TEXT("Undersized does not bridge"), Evaluate(Crack, Rack()[PurpleCam], Head, 0.).bSeated);
+	TestFalse(TEXT("Oversized does not fit"), Evaluate(Crack, Rack()[BlueCam], Head, 0.).bSeated);
 	TestFalse(TEXT("Air has no bearing surfaces"), Evaluate(Crack, Cam, At(165., -1.), 0.).bSeated);
 	TestFalse(TEXT("Cannot place through the back"), Evaluate(Crack, Cam, At(165., 28.), 0.).bSeated);
 	TestFalse(TEXT("A closed portion of the seam rejects gear"), Evaluate(Crack, Cam, At(1490., 5.), 0.).bSeated);
@@ -82,18 +104,18 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 	for (double& Pull : Closed.Pull) Pull = 1.;
 	FTransform Small = At(165., -5., .4);
 	const FTransform Loose = At(165., 5., .4);
-	TestTrue(TEXT("Loose gear preserves the hand pose"), Slide(Crack, Rack()[4], Closed, Small, Loose) && Small.Equals(Loose));
+	TestTrue(TEXT("Loose gear preserves the hand pose"), Slide(Crack, Rack()[SmallCam], Closed, Small, Loose) && Small.Equals(Loose));
 	FTransform Large = At(165., -9.);
 	TestFalse(TEXT("A fast insertion cannot push an oversized head through the lip"),
-		Slide(Crack, Rack()[9], Closed, Large, Head));
+		Slide(Crack, Rack()[BlueCam], Closed, Large, Head));
 	TestTrue(TEXT("The large piece stops at the mouth"), Large.GetLocation().X < 1.);
-	TestFalse(TEXT("A nut cannot stick in an open pod"), Evaluate(Crack, Rack()[2], Head, 0.).bSeated);
+	TestFalse(TEXT("A nut cannot stick in an open pod"), Evaluate(Crack, Rack()[GoldNut], Head, 0.).bSeated);
 	FTransform Sideways = At(144., -4.);
 	Sideways.ConcatenateRotation(FQuat(FVector::UpVector, UE_DOUBLE_HALF_PI));
 	FTransform Inside = Sideways;
 	Inside.SetLocation(At(144., 5.).GetLocation());
 	TestFalse(TEXT("The wider taper of the same nut cannot enter that opening"),
-		Slide(Crack, Rack()[2], {}, Sideways, Inside));
+		Slide(Crack, Rack()[GoldNut], {}, Sideways, Inside));
 
 	// A blue nut on the second taper near each training constriction.
 	// A small amount of extra wrist turn used to leave a single corner
@@ -106,11 +128,11 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 		Wide.Head.ConcatenateRotation(FQuat(FVector::UpVector, FMath::DegreesToRadians(90. + Extra)));
 		Wide.Location = ELocation::Sliding;
 		for (int32 Frame = 0; Frame < 30 && Wide.Location == ELocation::Sliding; ++Frame)
-			Wide.Fall(Rack()[0], Crack, 1.f / 90.f);
+			Wide.Fall(Rack()[BlueNut], Crack, 1.f / 90.f);
 		TestTrue(TEXT("A turned nut bears on both real faces and earns yellow or green"),
 			Wide.Location == ELocation::Placed && (Wide.Fit.Grade() == EGrade::Okay || Wide.Fit.Grade() == EGrade::Good));
 		TestTrue(TEXT("Pulling the same nut out past the lip loses the seat"),
-			!Evaluate(Crack, Rack()[0], At(Z, -3.), 0.).bSeated);
+			!Evaluate(Crack, Rack()[BlueNut], At(Z, -3.), 0.).bSeated);
 	}
 
 	for (float Rate : {30.f, 90.f, 144.f})
@@ -118,7 +140,7 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 		FPiece Nut;
 		Nut.Location = ELocation::InHand;
 		Nut.Head = At(144., 5.);
-		const FSize& Size = Rack()[2];
+		const FSize& Size = Rack()[GoldNut];
 		Nut.Fit = Evaluate(Crack, Size, Nut.Head, 0.);
 		Nut.Release(Size, Crack);
 		TestTrue(TEXT("Releasing a loose nut starts motion"), Nut.Location == ELocation::Sliding);
@@ -141,13 +163,13 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 	FPiece Miss;
 	Miss.Head = Head;
 	Miss.Location = ELocation::InHand;
-	Miss.Release(Rack()[4], Crack);
+	Miss.Release(Rack()[SmallCam], Crack);
 	TestTrue(TEXT("No contact gives red without leaving a floating placement"),
 		Miss.Location == ELocation::Dropped && Miss.Fit.Grade() == EGrade::Bad);
 	for (int32 I = 0; I < 50; ++I)
 	{
 		Miss.FlashTime -= 1.f / 90.f;
-		Miss.Fall(Rack()[4], Crack, 1.f / 90.f);
+		Miss.Fall(Rack()[SmallCam], Crack, 1.f / 90.f);
 	}
 	TestTrue(TEXT("Miss returns to rack"), Miss.Location == ELocation::Rack);
 	return true;
@@ -175,14 +197,15 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 	FModel Model;
 	Model.Initialize(Probe, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection")));
 	FPiece Preview;
-	Model.Draw(Rack()[7], Preview, false, true);
+	Preview.Location = ELocation::InHand;
+	Model.Draw(Rack()[RedCam], Preview, false, true);
 	const auto* Mesh = Model.Mesh->GetProcMeshSection(0);
 	const int32 Vertices = Mesh->ProcVertexBuffer.Num();
 	TestTrue(TEXT("The preclipped draw extends below the stem"), Mesh->SectionLocalBox.Min.Z < -38.);
 	const FVector Open = Mesh->ProcVertexBuffer[0].Position;
 	Preview.Trigger = .7f;
 	Preview.FlashTime = .5f;
-	Model.Draw(Rack()[7], Preview, false, true);
+	Model.Draw(Rack()[RedCam], Preview, false, true);
 	TestTrue(TEXT("Trigger rotates lobe geometry without rebuilding topology"),
 		Mesh->ProcVertexBuffer.Num() == Vertices && !Mesh->ProcVertexBuffer[0].Position.Equals(Open));
 	FLinearColor Color;
@@ -198,8 +221,14 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		const FQuat R = FRotator(0., 0., I ? 90. : -90.).Quaternion();
 		const FVector Tip = FRack::Tool(FTransform(R), I).GetLocation();
 		const FVector Target = Crack.Point(165.) + FVector(5., .04, 0.);
-		const FVector Start = Gear.Slot(7, Motion.Origin + Eye).GetLocation();
-		const FPiece& Piece = Gear.Pieces[7];
+		auto Pickup = [&](int32 Index)
+		{
+			// Aim the gripping fingers at the middle of the compact stem.
+			return Gear.Slot(Index, Motion.Origin + Eye).GetLocation() +
+				FRack::Tool(FTransform(R), I).GetUnitAxis(EAxis::Z) * 10.5 - FVector::UpVector * 4.;
+		};
+		const FVector Start = Pickup(RedCam);
+		const FPiece& Piece = Gear.Pieces[RedCam];
 		int32 CamHits = 0, NutHits = 0, Clips = 0, Retracts = 0;
 		auto Step = [&](const FVector& Aim, float Grip, float Trigger, bool Tracked = true)
 		{
@@ -220,11 +249,11 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 			}
 		};
 		Step(Start, 1.f, .32f);
-		if (!TestTrue(TEXT("Grip picks a single cam off the waist"), Gear.Hands[I].Held == 7)) return false;
+		if (!TestTrue(TEXT("Grip picks a single cam off the waist"), Gear.Hands[I].Held == RedCam)) return false;
 		for (double Pull : Piece.Fit.Pull)
 			TestTrue(TEXT("Only that hand's analog trigger affects the lobes"), FMath::IsNearlyEqual(Pull, .32, .001));
 		Step(Start, 0.f, 0.f, false);
-		TestTrue(TEXT("Lost tracking does not release gear"), Gear.Hands[I].Held == 7);
+		TestTrue(TEXT("Lost tracking does not release gear"), Gear.Hands[I].Held == RedCam);
 		Step(Target - FVector(14., 0., 0.), 1.f, 1.f);
 		TestTrue(TEXT("One continuous trigger pull in air makes only a retraction sound"),
 			Retracts == 1 && CamHits == 0 && Clips == 0);
@@ -255,11 +284,11 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		Gear.Reset(false);
 		TestTrue(TEXT("Respawn resets the rack"), Gear.Hands[I].Held == INDEX_NONE && !Gear.Hands[I].bWaitForRelease);
 
-		const FPiece& Nut = Gear.Pieces[2];
+		const FPiece& Nut = Gear.Pieces[GoldNut];
 		const FVector NutTarget = Crack.Point(144.) + FVector(5., 0., 0.);
 		const FVector Outside = NutTarget - FVector(14., 0., 0.);
-		Step(Gear.Slot(2, Motion.Origin + Eye).GetLocation(), 1.f, 0.f);
-		if (!TestTrue(TEXT("Grip picks a nut off the waist"), Gear.Hands[I].Held == 2)) return false;
+		Step(Pickup(GoldNut), 1.f, 0.f);
+		if (!TestTrue(TEXT("Grip picks a nut off the waist"), Gear.Hands[I].Held == GoldNut)) return false;
 		Step(Outside, 1.f, 0.f);
 		Step(NutTarget, 1.f, 0.f);
 		Step(NutTarget, 0.f, 0.f);
@@ -279,7 +308,7 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Cleaning and re-racking never clip"), Clips, 2);
 
 		// Repeatedly press the same nut against rock well outside the slot.
-		Step(Gear.Slot(2, Motion.Origin + Eye).GetLocation(), 1.f, 0.f);
+		Step(Pickup(GoldNut), 1.f, 0.f);
 		const FVector Solid = NutTarget + FVector(0., 22., 0.);
 		for (int32 Frame = 0; Frame < 40; ++Frame) Step(Solid, 1.f, 0.f);
 		TestTrue(TEXT("Sustained rock contact makes one tap without a placement"),

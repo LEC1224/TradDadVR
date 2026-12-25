@@ -6,12 +6,22 @@ TConstArrayView<FSize> Rack()
 {
 	// Ordered small to large within each family. Turning a nut a quarter
 	// turn presents its second, wider taper to the same crack.
+	// Match the two reference sets from smallest to largest. Widths
+	// are tuned for these routes, including the widest Hallinden pods.
 	static const FSize Sizes[] = {
-		{1.45, {105, 179, 246}, false}, {1.95, {243, 163, 38}, false},
-		{2.45, {213, 65, 51}, false},   {3.15, {55, 187, 144}, false},
-		{2.05, {146, 98, 212}, true},   {2.86, {41, 143, 226}, true},
+		{.74,  {164, 87, 152}, false},  {.89, {93, 185, 138}, false},
+		{1.05, {187, 188, 195}, false}, {1.23, {223, 186, 121}, false},
+		{1.45, {54, 100, 177}, false},  {1.68, {191, 51, 60}, false},
+		{1.95, {88, 91, 115}, false},   {2.19, {7, 173, 206}, false},
+		{2.45, {232, 167, 57}, false},  {2.78, {210, 206, 204}, false},
+		{3.15, {116, 208, 164}, false},
+
+		{2.05, {38, 133, 217}, true},   {2.43, {167, 173, 192}, true},
+		{2.86, {119, 72, 196}, true},
 		{3.98, {55, 182, 109}, true},   {5.62, {225, 58, 46}, true},
-		{7.98, {248, 177, 27}, true},   {11.1, {49, 171, 209}, true}
+		{7.98, {248, 177, 27}, true},   {11.1, {49, 171, 209}, true},
+		{12.35, {154, 164, 186}, true}, {13.65, {110, 75, 189}, true},
+		{15., {53, 146, 96}, true}
 	};
 	return Sizes;
 }

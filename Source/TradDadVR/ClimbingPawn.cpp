@@ -177,9 +177,12 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 {
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,
 		EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero};
+	// Keep the original desktop shortcuts on their original widths.
+	constexpr int32 Slots[] = {4, 6, 8, 10, 11, 13, 14, 15, 16, 17};
+	static_assert(UE_ARRAY_COUNT(Keys) == UE_ARRAY_COUNT(Slots));
 	int32 Shortcut = INDEX_NONE;
 	for (int32 J = 0; J < UE_ARRAY_COUNT(Keys); ++J)
-		if (PC.IsInputKeyDown(Keys[J])) Shortcut = J;
+		if (PC.IsInputKeyDown(Keys[J])) Shortcut = Slots[J];
 	const auto Axis = [&PC](FKey Positive, FKey Negative)
 	{
 		return float(PC.IsInputKeyDown(Positive)) - float(PC.IsInputKeyDown(Negative));

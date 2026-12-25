@@ -32,6 +32,7 @@ struct FLobe
 	FVector Point(int32 Step) const;
 };
 
+constexpr int32 NutCount = 11;
 TConstArrayView<FSize> Rack();
 
 enum class EGrade : uint8 { Bad, Okay, Good, Perfect };

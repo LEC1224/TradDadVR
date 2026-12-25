@@ -78,6 +78,7 @@ struct FRack
 	void Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], EClimbLevel Level, float Dt);
 
 	static FTransform Slot(int32 Index, const FVector& Eye);
+	static double RackScale(const FSize& Size) { return Size.bCam ? .55 : .74; }
 	static FTransform Tool(const FTransform& Palm, int32 I);
 };
 }
