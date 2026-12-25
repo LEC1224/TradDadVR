@@ -38,73 +38,75 @@ FVector RopeTangent(const TArray<FRopeSpan::FParticle>& Nodes, int32 I)
 	return Turn * FMath::Min3(5., Before.Size(), After.Size());
 }
 
-// Dressed figure-eight follow-through, in belt space (cm). Each row is
-// one station across the two adjacent strands, laid out with rope-radius
-// clearance in 3D. Traverse the second column backwards after the eye.
+// One retraced figure eight. Paired stations in belt space (cm) from
+// tightening a four-crossing path with strand clearance. The standing
+// part goes down the first column and returns up the second after the eye.
+const FVector TailOffset(0., -1.11, 0.);
+
 TArray<FVector> TiePath()
 {
 	struct FTurn { FVector Standing, Retraced; };
 	static const FTurn Turns[] = {
-		// Standing part and tail leave shoulder to shoulder.
-		{{19.000, 0.000, -55.000}, {19.000, -1.080, -55.000}},
-		{{18.116, -0.042, -54.887}, {18.176, -1.120, -54.909}},
-		{{17.251, -0.130, -54.812}, {17.343, -1.204, -54.890}},
-		{{16.388, -0.224, -54.860}, {16.536, -1.266, -55.106}},
-		{{15.625, -0.310, -55.203}, {15.703, -1.388, -55.213}},
-		{{15.104, -0.495, -55.829}, {14.870, -1.479, -55.451}},
-		{{14.568, -0.570, -56.404}, {14.104, -1.404, -55.898}},
-		// Turn under the eye, then across the front of the knot.
-		{{13.887, -0.241, -56.615}, {13.353, -1.013, -56.079}},
-		{{13.395, 0.312, -56.353}, {12.741, -0.422, -55.907}},
-		{{13.268, 0.776, -55.716}, {12.348, 0.246, -55.518}},
-		{{13.245, 1.057, -54.956}, {12.215, 0.747, -54.852}},
-		{{13.302, 1.141, -54.170}, {12.338, 0.681, -54.014}},
-		{{13.602, 0.802, -53.541}, {12.744, 0.150, -53.469}},
-		{{14.114, 0.240, -53.318}, {13.322, -0.494, -53.344}},
-		{{14.710, -0.325, -53.387}, {13.946, -1.089, -53.389}},
-		{{15.316, -0.882, -53.612}, {14.544, -1.636, -53.596}},
-		{{15.881, -1.471, -53.944}, {15.021, -2.113, -54.054}},
-		{{16.330, -2.097, -54.411}, {15.354, -2.431, -54.731}},
-		// Pass behind the first wrap and around the standing part.
-		{{16.622, -2.425, -55.200}, {15.592, -2.463, -55.520}},
-		{{16.783, -2.522, -56.095}, {15.813, -2.078, -56.259}},
-		{{17.071, -2.149, -56.851}, {16.121, -1.645, -56.941}},
-		{{17.440, -1.397, -57.137}, {16.460, -1.015, -57.385}},
-		{{17.719, -0.548, -57.088}, {16.721, -0.208, -57.326}},
-		{{17.893, 0.247, -56.788}, {16.873, 0.569, -56.938}},
-		{{17.909, 0.733, -56.100}, {16.953, 1.189, -56.308}},
-		{{17.834, 0.960, -55.296}, {16.824, 1.318, -55.436}},
-		{{17.710, 0.974, -54.502}, {16.636, 0.954, -54.614}},
-		// Return over the standing part in the second paired collar.
-		{{17.692, 0.600, -53.831}, {16.636, 0.394, -53.915}},
-		{{17.888, -0.077, -53.533}, {16.874, -0.413, -53.697}},
-		{{18.238, -0.810, -53.627}, {17.232, -1.182, -53.745}},
-		{{18.602, -1.536, -53.929}, {17.574, -1.856, -54.003}},
-		{{18.839, -2.093, -54.568}, {17.781, -2.307, -54.570}},
-		{{18.827, -2.073, -55.454}, {17.789, -2.309, -55.276}},
-		{{18.544, -1.404, -55.997}, {17.592, -1.858, -55.763}},
-		{{17.967, -0.683, -55.989}, {17.141, -1.377, -56.049}},
-		{{17.264, -0.153, -55.920}, {16.554, -0.895, -56.252}},
-		{{16.564, 0.269, -55.834}, {15.976, -0.331, -56.512}},
-		// Pass through the far collar and open up toward the tie-in.
-		{{15.908, 0.660, -55.645}, {15.414, 0.300, -56.535}},
-		{{15.257, 0.771, -55.219}, {14.735, 0.507, -56.127}},
-		{{14.612, 0.580, -54.726}, {14.228, 0.158, -55.644}},
-		{{13.902, 0.227, -54.440}, {13.982, -0.487, -55.246}},
-		{{13.140, -0.062, -54.483}, {13.426, -0.980, -54.975}},
-		{{12.390, -0.297, -54.533}, {12.622, -1.195, -55.085}},
-		{{11.390, -0.080, -54.780}, {11.793, -1.162, -55.246}},
-		{{10.630, 0.690, -55.250}, {10.840, -1.290, -55.400}},
+		// Enter beside the free end. Go under, over and under again.
+		{{19.000, 0.000, -55.000}, {19.000, -1.110, -55.000}},
+		{{18.653, 0.123, -55.056}, {18.634, -0.987, -55.140}},
+		{{18.177, 0.211, -55.065}, {18.145, -0.820, -55.380}},
+		{{17.563, 0.253, -55.038}, {17.544, -0.623, -55.643}},
+		{{16.904, 0.241, -54.912}, {16.888, -0.502, -55.686}},
+		{{16.235, 0.158, -54.698}, {16.300, -0.625, -55.436}},
+		{{15.589, -0.021, -54.414}, {15.797, -0.896, -55.013}},
+		{{14.943, -0.301, -54.192}, {15.288, -1.204, -54.658}},
+		{{14.320, -0.614, -54.171}, {14.683, -1.564, -54.584}},
+		{{13.790, -0.797, -54.489}, {13.988, -1.855, -54.688}},
+		{{13.515, -0.875, -55.085}, {13.249, -1.896, -54.928}},
+		{{13.334, -0.894, -55.736}, {12.621, -1.598, -55.296}},
+		// Curve around the harness-side lobe and back over the centre.
+		{{12.999, -0.655, -56.210}, {12.166, -1.084, -55.707}},
+		{{12.672, -0.171, -56.412}, {11.764, -0.457, -55.935}},
+		{{12.477, 0.380, -56.302}, {11.432, 0.237, -56.027}},
+		{{12.377, 0.800, -55.901}, {11.328, 0.969, -56.100}},
+		{{12.201, 1.050, -55.376}, {11.529, 1.639, -55.971}},
+		{{12.100, 1.360, -54.886}, {12.018, 2.091, -55.700}},
+		{{12.317, 1.632, -54.432}, {12.626, 2.249, -55.298}},
+		{{12.795, 1.685, -54.046}, {13.238, 2.237, -54.889}},
+		{{13.361, 1.442, -53.860}, {13.838, 2.048, -54.617}},
+		{{13.815, 0.992, -53.983}, {14.371, 1.658, -54.604}},
+		{{14.045, 0.526, -54.402}, {14.784, 1.166, -54.830}},
+		{{14.186, 0.109, -54.939}, {15.080, 0.627, -55.189}},
+		// Pass below the entering pair and turn around the free ends.
+		{{14.444, -0.392, -55.332}, {15.321, 0.117, -55.656}},
+		{{14.734, -0.969, -55.584}, {15.482, -0.421, -56.117}},
+		{{15.105, -1.527, -55.660}, {15.792, -1.001, -56.296}},
+		{{15.570, -1.926, -55.415}, {16.256, -1.452, -56.108}},
+		{{16.077, -2.073, -54.897}, {16.714, -1.599, -55.660}},
+		{{16.614, -2.027, -54.311}, {16.988, -1.419, -55.142}},
+		{{17.178, -1.718, -53.873}, {16.952, -1.034, -54.675}},
+		{{17.579, -1.116, -53.691}, {16.725, -0.684, -54.194}},
+		// Fold over the standing part, crossing the centre on the underside.
+		{{17.690, -0.361, -53.749}, {16.598, -0.254, -53.782}},
+		{{17.577, 0.391, -53.929}, {16.486, 0.313, -53.668}},
+		{{17.347, 1.062, -54.247}, {16.303, 0.845, -53.883}},
+		{{17.026, 1.643, -54.675}, {16.095, 1.160, -54.362}},
+		{{16.547, 2.100, -55.082}, {15.999, 1.189, -54.992}},
+		{{15.886, 2.253, -55.395}, {15.888, 1.184, -55.627}},
+		{{15.180, 2.100, -55.588}, {15.476, 1.156, -56.086}},
+		{{14.530, 1.848, -55.682}, {14.888, 0.970, -56.251}},
+		{{13.978, 1.548, -55.593}, {14.279, 0.671, -56.153}},
+		// Emerge through the other lobe and open out toward the webbing.
+		{{13.539, 1.251, -55.280}, {13.706, 0.393, -55.913}},
+		{{13.158, 0.968, -54.846}, {13.212, 0.166, -55.557}},
+		{{12.782, 0.667, -54.440}, {12.750, -0.066, -55.217}},
+		{{12.271, 0.508, -54.241}, {12.318, -0.331, -54.899}},
+		{{11.683, 0.499, -54.411}, {11.764, -0.603, -54.785}},
+		{{11.070, 0.715, -54.939}, {11.104, -0.993, -55.142}},
 	};
 	TArray<FVector> Controls;
 	for (const FTurn& Turn : Turns) Controls.Add(Turn.Standing);
 	// A single bight around the upright tie-in webbing.
-	Controls.Append({{9.89, 1.45, -55.74}, {8.94, 1.51, -56.13}, {8.18, .99, -56.3},
-		{7.95, 0., -56.3}, {8.18, -.99, -56.3}, {8.94, -1.51, -56.13}, {9.93, -1.48, -55.74}});
+	Controls.Append({{10.432, 1.174, -55.468}, {9.740, 1.490, -55.900}, {8.940, 1.490, -56.130},
+		{8.180, 0.990, -56.300}, {7.950, 0.000, -56.300}, {8.180, -0.990, -56.300},
+		{8.940, -1.510, -56.130}, {9.870, -1.480, -55.740}, {10.520, -1.300, -55.477}});
 	for (int32 J = UE_ARRAY_COUNT(Turns) - 1; J >= 0; --J) Controls.Add(Turns[J].Retraced);
-	// The finished tail peels down beside the live rope.
-	Controls.Append({{19.96, -1.1, -55.11}, {20.56, -1.35, -55.85}, {20.55, -1.76, -57.18},
-		{20.13, -2.36, -59.86}, {19.9, -2.52, -61.34}});
 
 	TArray<FVector> Path;
 	Path.Reserve(4 * Controls.Num());
@@ -119,17 +121,41 @@ TArray<FVector> TiePath()
 	return Path;
 }
 
+// The untied end leaves the knot alongside the lead. Give it a little
+// stiffness at the exit and let gravity turn it down earlier at a wall.
+TArray<FVector> FreeTail(const FTransform& Belt, double Clearance)
+{
+	const FVector Forward = Belt.GetUnitAxis(EAxis::X);
+	const FVector Drop = Belt.TransformVector(FVector(0., -.22, -.9755));
+	const FVector Root = Belt.TransformPosition(FClimbRope::Tie(FVector::ZeroVector) + TailOffset);
+	constexpr int32 Links = 14;
+	constexpr double Step = .55;
+	TArray<FVector> Path;
+	Path.Reserve(Links + 1);
+	Path.Add(Root);
+	double Out = 0.;
+	for (int32 I = 1; I <= Links; ++I)
+	{
+		const double T = double(I) / Links;
+		const double Feed = FMath::Clamp((Clearance - Out) / 1.65, 0., 1.);
+		const double X = FMath::Min(1. - .82 * FMath::Square(T), Feed);
+		Out += Step * X;
+		Path.Add(Path.Last() + Step * (X * Forward + FMath::Sqrt(1. - X * X) * Drop));
+	}
+	return Path;
+}
+
 void BuildKnot(FClimbMesh& Mesh)
 {
 	const TArray<FVector> Path = TiePath();
-	constexpr int32 KnotSides = 10;
-	Mesh.Tube(Path, Radius, FLinearColor::White, KnotSides, FVector::RightVector, 0., -RepeatCm);
+	Mesh.Tube(Path, Radius, FLinearColor::White, Sides, FVector::RightVector, 0., -RepeatCm,
+		FClimbMesh::ECaps::None);
 	// Shade contact between wraps once at creation. The mobile renderer
 	// uses no self-shadow passes for the player's gear.
 	for (int32 I = 0; I < Mesh.P.Num(); ++I)
 	{
 		Mesh.UV[I].X = 1. - Mesh.UV[I].X;
-		const int32 Ring = I / (KnotSides + 1);
+		const int32 Ring = I / (Sides + 1);
 		double Occlusion = 0.;
 		for (int32 J = 0; J < Path.Num(); J += 2)
 		{
@@ -140,9 +166,36 @@ void BuildKnot(FClimbMesh& Mesh)
 			const double Facing = FMath::Max(0., D | Mesh.N[I]);
 			Occlusion += Facing * (4. - D2) / FMath::Max(.2, D2);
 		}
-		const float Shade = float(1. / (1. + .085 * Occlusion));
-		const FLinearColor Tint = Ring >= Path.Num() - 3 ? FLinearColor(.07f, .09f, .13f) : FLinearColor::White;
-		Mesh.Colors[I] = (Tint * Shade).QuantizeRound();
+		const float Shade = float(1. / (1. + .135 * Occlusion));
+		Mesh.Colors[I] = FLinearColor(Shade, Shade, Shade).QuantizeRound();
+	}
+}
+
+// Keep the expensive knot geometry static. Start each moving strand on
+// its exact exit ring, carrying the braid across the join without a cap.
+void JoinStrand(FClimbMesh& Mesh, const TArray<FVector>& Path, const FTransform& Belt,
+	const FProcMeshSection& Knot, bool bTail)
+{
+	const auto& Rings = Knot.ProcVertexBuffer;
+	const int32 Root = bTail ? Rings.Num() - Sides - 1 : 0;
+	const int32 First = Mesh.P.Num();
+	Mesh.Tube(Path, Radius, FLinearColor::White, Sides, Belt.TransformVector(Rings[Root].Normal),
+		0., RepeatCm, FClimbMesh::ECaps::EndOnly);
+	if (bTail)
+	{
+		// The retraced strand continues in the same direction as the knot.
+		for (int32 J = First; J < Mesh.P.Num(); ++J)
+		{
+			Mesh.UV[J].X = 1. - Mesh.UV[J].X;
+			Mesh.UV[J].Y += Rings[Root].UV0.Y;
+		}
+	}
+	for (int32 J = 0; J <= Sides; ++J)
+	{
+		const auto& Seam = Rings[Root + (bTail ? J : Sides - J)];
+		Mesh.P[First + J] = Belt.TransformPosition(Seam.Position);
+		Mesh.N[First + J] = Belt.TransformVector(Seam.Normal);
+		Mesh.Colors[First + J] = Seam.Color;
 	}
 }
 }
@@ -158,11 +211,14 @@ void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Hardware, UMateri
 	Mesh.Upload(*Knot.Mesh.Get());
 }
 
-void FClimbRope::Draw(const FTransform& Belt)
+void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 {
 	if (!Line.Mesh.IsValid()) return;
 	const FVector Eye = Belt.GetLocation();
 	Knot.Mesh->SetWorldTransform(Belt);
+	const FVector Exit = Belt.TransformPosition(Tie(FVector::ZeroVector) + TailOffset);
+	const double Clearance = FMath::Clamp((Wall.FaceDepth(Exit) - Exit.X - Radius - .1)
+		/ FMath::Max(.1, Belt.GetUnitAxis(EAxis::X).X), 0., 10.);
 	TArray<FVector> Path;
 	if (Device.bMounted)
 	{
@@ -206,7 +262,8 @@ void FClimbRope::Draw(const FTransform& Belt)
 			if (bAtKnot && !bInPalm)
 			{
 				// Leave the knot alongside its tail before bending under load.
-				TA = Belt.GetUnitAxis(EAxis::X) * FMath::Min(7., (B - A).Size());
+				const double Run = FMath::Clamp(Clearance * 5., 5., 16.);
+				TA = Belt.GetUnitAxis(EAxis::X) * FMath::Min(Run, 2. * (B - A).Size());
 			}
 			const FVector TB = bInPalm ? B - A : Detail == 1 ? FVector::ZeroVector : RopeTangent(Nodes, J);
 			for (int32 L = 1; L <= Detail; ++L)
@@ -218,8 +275,14 @@ void FClimbRope::Draw(const FTransform& Belt)
 	}
 	// The textured seam adds one vertex per ring. Six near samples
 	// replace nine since tracer detail no longer needs extra geometry.
-	FClimbMesh Mesh(Path.Num() * (Sides + 1));
-	Mesh.Tube(Path, Radius, FLinearColor::White, Sides, Belt.GetUnitAxis(EAxis::Y), 0., RepeatCm);
+	const TArray<FVector> Tail = FreeTail(Belt, Clearance);
+	FClimbMesh Mesh((Path.Num() + Tail.Num()) * (Sides + 1));
+	// Keep both exposed ends in the same dynamic mesh and draw call.
+	const FProcMeshSection& TieIn = *Knot.Mesh->GetProcMeshSection(0);
+	JoinStrand(Mesh, Path, Belt, TieIn, false);
+	JoinStrand(Mesh, Tail, Belt, TieIn, true);
+	for (int32 I = Mesh.P.Num() - 2 * (Sides + 1); I < Mesh.P.Num(); ++I)
+		Mesh.Colors[I] = FColor(26, 34, 45);
 	auto& Component = *Line.Mesh.Get();
 	if (const auto* Section = Component.GetProcMeshSection(0))
 	{
@@ -230,6 +293,39 @@ void FClimbRope::Draw(const FTransform& Belt)
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+// Trace each strand independently from the free ends towards the eye.
+// Number crossings by first encounter in the belt's top view. Each is
+// seen twice, once from underneath (-) and once from above (+).
+static bool HasFigureEightCrossings(const TArray<FVector>& Path, bool bRetraced)
+{
+	auto Point = [&](int32 I) { return Path[bRetraced ? Path.Num() - 1 - I : I]; };
+	struct FPass { double Along; int32 Crossing; };
+	TArray<FPass> Passes;
+	for (int32 I = 0; I < Path.Num() / 2; ++I)
+	{
+		const FVector A = Point(I), U = Point(I + 1) - A;
+		for (int32 J = I + 2; J < Path.Num() / 2; ++J)
+		{
+			const FVector B = Point(J), V = Point(J + 1) - B;
+			const double Det = (U ^ V).Z;
+			if (FMath::IsNearlyZero(Det)) continue;
+			const double T = ((B - A) ^ V).Z / Det;
+			const double S = ((B - A) ^ U).Z / Det;
+			if (T < 0. || T >= 1. || S < 0. || S >= 1.) continue;
+			const double Height = A.Z + T * U.Z - B.Z - S * V.Z;
+			const int32 Key = (Passes.Num() / 2 + 1) * (Height > 0. ? 1 : -1);
+			Passes.Add({I + T, Key});
+			Passes.Add({J + S, -Key});
+		}
+	}
+	Passes.Sort([](const FPass& A, const FPass& B) { return A.Along < B.Along; });
+	constexpr int32 FigureEight[] = {-1, 2, -3, 4, -2, 1, -4, 3};
+	if (Passes.Num() != UE_ARRAY_COUNT(FigureEight)) return false;
+	for (int32 I = 0; I < Passes.Num(); ++I)
+		if (Passes[I].Crossing != FigureEight[I]) return false;
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbTieInTest, "TradDadVR.Climbing.Rope.TieIn",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -237,6 +333,19 @@ bool FClimbTieInTest::RunTest(const FString& Parameters)
 {
 	const TArray<FVector> Path = TiePath();
 	TestTrue(TEXT("No gap to the moving lead"), Path[0].Equals(FClimbRope::Tie(FVector::ZeroVector)));
+	TestTrue(TEXT("Standing part traces a figure eight"), HasFigureEightCrossings(Path, false));
+	TestTrue(TEXT("Tail retraces all four crossings"), HasFigureEightCrossings(Path, true));
+	for (double Room : {1.25, 4., 10.})
+	{
+		const TArray<FVector> Tail = FreeTail(FTransform::Identity, Room);
+		TestTrue(TEXT("Tail is continuous with the knot"), Tail[0].Equals(Path.Last()));
+		for (int32 J = 1; J < Tail.Num(); ++J)
+		{
+			const FVector Delta = Tail[J] - Tail[J - 1];
+			if (Delta.X < 0. || Delta.Z > 0. || Tail[J].X > Tail[0].X + Room + .001)
+				return TestTrue(TEXT("Plain tail drapes without looping back or passing through the face"), false);
+		}
+	}
 	int32 Eye = INDEX_NONE;
 	double Closest = TNumericLimits<double>::Max();
 	for (int32 I = 1; I < Path.Num(); ++I)
@@ -257,8 +366,8 @@ bool FClimbTieInTest::RunTest(const FString& Parameters)
 	}
 	// Allow a little compression where two loaded strands meet.
 	TestTrue(TEXT("Wraps cannot cut through one another"), Closest > FMath::Square(1.9 * Radius));
-	if (!TestTrue(TEXT("Threaded eye with a free tail"), Eye > 0 && 2 * Eye < Path.Num() - 1)) return false;
-	for (int32 I = 0; I < Eye && Path[I].X > 11.; ++I)
+	if (!TestTrue(TEXT("Single eye between paired strands"), Eye > 0 && 2 * Eye == Path.Num() - 1)) return false;
+	for (int32 I = 0; I < Eye && Path[I].X > 11.5; ++I)
 	{
 		if (FVector::Distance(Path[I], Path[2 * Eye - I]) > 3. * Radius)
 			return TestTrue(TEXT("Return strand stays beside the original turns"), false);

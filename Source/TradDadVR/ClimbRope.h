@@ -62,5 +62,5 @@ struct FClimbRope
 
 private:
 	int32 Find(const FVector& Grip, double& Along) const;
-	void Draw(const FTransform& Belt);
+	void Draw(const FTransform& Belt, const AClimbingCrag& Wall);
 };

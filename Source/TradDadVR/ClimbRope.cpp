@@ -257,5 +257,5 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		Span.Simulate(Guides, Length - Offset, Wall, Dt, Palms);
 		From = Basket - Protection::FQuickdraw::Front * .85;
 	}
-	Draw(Belt);
+	Draw(Belt, Wall);
 }

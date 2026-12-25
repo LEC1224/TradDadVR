@@ -46,8 +46,11 @@ struct FClimbMesh
 		Tube(MakeArrayView(Path.begin(), int32(Path.size())), Radius, Color, Sides, Wide, Width);
 	}
 
+	enum class ECaps { Both, EndOnly, None };
+
 	void Tube(TConstArrayView<FVector> Points, double Radius, FLinearColor Color,
-		int32 Sides = 8, FVector Wide = FVector::ZeroVector, double Width = 0., double RepeatCm = 0.)
+		int32 Sides = 8, FVector Wide = FVector::ZeroVector, double Width = 0., double RepeatCm = 0.,
+		ECaps Caps = ECaps::Both)
 	{
 		const int32 Last = Points.Num() - 1;
 		// Textured sweeps duplicate the seam so no triangle interpolates
@@ -83,8 +86,8 @@ struct FClimbMesh
 				if (J > 0) Indices.Append({A - Stride, A, B, A - Stride, B, B - Stride});
 				if (K > 0 && K < Sides - 1)
 				{
-					if (!J) Indices.Append({Start, A, B});
-					if (J == Last) Indices.Append({Start, B, A});
+					if (!J && Caps == ECaps::Both) Indices.Append({Start, A, B});
+					if (J == Last && Caps != ECaps::None) Indices.Append({Start, B, A});
 				}
 			}
 		}
