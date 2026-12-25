@@ -35,7 +35,8 @@ struct FClimbRope
 	};
 
 	FHand Hands[2];
-	TArray<int32> Clips; // highest first, independent of placement grades
+	TArray<int32> Clips; // threaded draws, including any being bumped
+	int32 AnchorClip = INDEX_NONE; // highest seated draw
 	TArray<FRopeSpan> Spans; // 0 is the lead. Piece J feeds span J + 1.
 	double LeadLength = 0.;
 	FVector Anchor = FVector::ZeroVector;

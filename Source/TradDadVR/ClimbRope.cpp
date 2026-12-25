@@ -59,6 +59,8 @@ void FClimbRope::Reset(bool bKeepPlaced)
 	Unload();
 	Device = {};
 	if (!bKeepPlaced) Clips.Reset();
+	Anchor = FVector::ZeroVector;
+	AnchorClip = INDEX_NONE;
 	for (FHand& Hand : Hands) Hand = {};
 	Spans.Reset();
 	LeadLength = 0.;
@@ -213,9 +215,6 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		{
 			Rack.Pieces[Target].bClipped = true;
 			Clips.Add(Target);
-			Clips.Sort([&](int32 A, int32 B) { return DrawAt(A).Basket().Z > DrawAt(B).Basket().Z; });
-			if (Clips[0] == Target)
-				LeadLength = bLoaded ? FVector::Dist(KnotEnd, DrawAt(Target).Basket()) : 0.;
 			Rack.Sounds.Add({Protection::EGearSound::Clip, DrawAt(Target).Basket()});
 			Control.Pulse = .56f;
 		}
@@ -225,6 +224,46 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 			Control.bWaitForRelease = Control.bGripping || Input[I].Trigger >= .26f;
 		}
 	}
+
+	// A moving draw still guides both strands. Only a seated piece can
+	// catch a fall. Clean up the outgoing strand if a piece is dropped,
+	// re-racked or cleared by the start of a fall.
+	Clips.RemoveAll([&](int32 J)
+	{
+		if (!Rack.Pieces.IsValidIndex(J) || Rack.Pieces[J].bClipped) return false;
+		Spans[J + 1] = {};
+		for (FHand& Hand : Hands) if (Hand.Span == J + 1) Hand = {};
+		return true;
+	});
+	auto Seated = [&](int32 J)
+	{
+		return !Rack.Pieces.IsValidIndex(J) || Rack.Pieces[J].Location == Protection::ELocation::Placed;
+	};
+	// Don't rethread the rope through neighbouring draws while a hand is
+	// travelling past them. Re-evaluate the order on reseating.
+	const int32 Previous = AnchorClip;
+	AnchorClip = INDEX_NONE;
+	bool bMoving = false, bOrdered = true;
+	double LastHeight = UE_DOUBLE_BIG_NUMBER;
+	for (int32 J : Clips)
+	{
+		const double Z = DrawAt(J).Basket().Z;
+		bOrdered &= Z <= LastHeight;
+		LastHeight = Z;
+		if (!Seated(J)) bMoving = true;
+		else if (AnchorClip == INDEX_NONE || Z > DrawAt(AnchorClip).Basket().Z) AnchorClip = J;
+	}
+	if (!bMoving && !bOrdered)
+		Clips.StableSort([&](int32 A, int32 B) { return DrawAt(A).Basket().Z > DrawAt(B).Basket().Z; });
+	Anchor = AnchorClip == INDEX_NONE ? FVector::ZeroVector : DrawAt(AnchorClip).Basket() + Protection::FQuickdraw::Front * .85;
+	if (AnchorClip != Previous)
+	{
+		if (AnchorClip == INDEX_NONE) Unload();
+		LeadLength = bLoaded ? FVector::Dist(KnotEnd, Anchor) : 0.;
+	}
+	const bool bLooseLead = !Clips.IsEmpty() && Clips[0] != AnchorClip;
+	if (bLooseLead && !bLoaded && AnchorClip != INDEX_NONE)
+		LeadLength = FVector::Dist(KnotEnd, Anchor) + 6.;
 
 	// Start at the harness, cross the inside of each basket, then feed
 	// down to the belayer at the base. Grip order survives crossed hands.
@@ -248,7 +287,6 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		{
 			Basket = DrawAt(Clips[K]).Basket();
 			To = Basket + Protection::FQuickdraw::Front * .85;
-			if (K == 0) Anchor = To;
 		}
 		const int32 First = Hands[0].Along <= Hands[1].Along ? 0 : 1;
 		for (int32 I : {First, 1 - First})
@@ -261,9 +299,9 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		Guides.Add(To);
 		const double Path = PathLength(Guides);
 		const double Desired = K == 0 && Device.bMounted ? FVector::Dist(KnotEnd, Anchor) : Path + (K ? 1.5 : 6.);
-		double& Length = K ? Span.Rest : LeadLength;
+		double& Length = K || bLooseLead ? Span.Rest : LeadLength;
 		// Pay out freely but let released slack fall before taking it in.
-		if (K || !bLoaded) Length = FMath::Max(Desired, Length - 155. * Dt);
+		if (K || bLooseLead || !bLoaded) Length = FMath::Max(Desired, Length - 155. * Dt);
 		const double Offset = K == 0 && Device.bMounted ? FVector::Distance(KnotEnd, Anchor) - FVector::Distance(From, Anchor) : 0.;
 		Span.Simulate(Guides, Length - Offset, Wall, Dt, Palms);
 		From = Basket - Protection::FQuickdraw::Front * .85;

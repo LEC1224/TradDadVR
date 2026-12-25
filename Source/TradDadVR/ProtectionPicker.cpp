@@ -47,7 +47,7 @@ void FRack::Browse(int32 I, const FClimbInput& Sample, EClimbLevel Level, float 
 {
 	FHand& Hand = Hands[I];
 	if (!Sample.bTracked || !Hand.bGripping || Hand.Held == INDEX_NONE ||
-		Pieces[Hand.Held].Location != ELocation::InHand)
+		Pieces[Hand.Held].Location != ELocation::InHand || Pieces[Hand.Held].bClipped)
 	{
 		Hand.Picker = {};
 		return;

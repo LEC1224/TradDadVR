@@ -477,7 +477,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	{
 		if (!Rope || !Rope->bHanging)
 			for (FClimbAnchor& Hand : Hands) Hand.ShakeOut = {};
-		if (!Rope || Rope->Clips.IsEmpty()) return Fall(Wall, Input, Head, Time);
+		if (!Rope || Rope->AnchorClip == INDEX_NONE) return Fall(Wall, Input, Head, Time);
 		UpdateEdgeWarning(0.f, Time);
 		return Rope->Advance(*this, Wall, Input, Head, Time);
 	};

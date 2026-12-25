@@ -74,6 +74,59 @@ struct FRopeRig
 };
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbBumpTest, "TradDadVR.Climbing.Rope.Bump",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbBumpTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	FRopeRig Rig(*Wall);
+	auto& RackState = Rig.Rack;
+	auto& Rope = Rig.Rope;
+	const auto& Seam = FClimbCrack::Nearest(0., Wall->GetClimbLevel());
+	const auto Lower = Rig.Place(8, 118.);
+	Rig.Place(15, 165.);
+	FPiece& Cam = RackState.Pieces[15];
+	Cam.Fit = Evaluate(Seam, Rack()[15], Cam.Head, 0.);
+	Cam.bClipped = RackState.Pieces[8].bClipped = true;
+	Rope.Clips = {15, 8};
+	const FVector Start = Cam.Head.GetLocation();
+	const FVector Finish = Seam.Point(176.) + FVector(5., 0., 0.);
+	auto Reach = [&](FVector P, float Grip, float Trigger)
+	{
+		// Fingers first, beyond the usual stem pickup radius.
+		Rig.Input[0] = {P - Rig.Motion.Origin - FVector(11., 0., 0.), Grip, true, FRotator(0., 0., -90.).Quaternion()};
+		Rig.Input[0].Trigger = Trigger;
+		Rig.Input[0].SizeAxis = 1.f;
+		Rig.Update(true);
+	};
+	Reach(Start, 0.f, 1.f);
+	TestTrue(TEXT("A trigger cannot jam through the cam"), Rig.Input[0].bUsingGear &&
+		!Rig.Motion.Hands[0].IsHolding() && RackState.Hands[0].Held == INDEX_NONE);
+	Reach(Start, 1.f, 1.f);
+	Reach(Start - FVector(12., 0., 0.), 1.f, 1.f);
+	if (!TestTrue(TEXT("Grip and trigger lift the original cam without swapping sizes"),
+		RackState.Hands[0].Held == 15 && Cam.Location == ELocation::InHand && Cam.bClipped)) return false;
+	TestTrue(TEXT("Moving gear guides the strand while the lower piece protects the climber"),
+		Rope.Clips.Num() == 2 && Rope.Anchor.Equals(Lower.Basket(), 1.) &&
+		Rope.Spans[0].Nodes.Last().P.Equals(FQuickdraw(Cam.Head).Basket(), 1.));
+	Reach(Finish - FVector(12., 0., 0.), 1.f, 1.f);
+	Reach(Finish, 1.f, 1.f);
+	Reach(Finish, 1.f, 0.f);
+	Reach(Finish, 0.f, 0.f);
+	TestTrue(TEXT("Reseating protects from the new location without clipping again"),
+		Cam.Location == ELocation::Placed && Cam.Head.GetLocation().Equals(Finish, .1) &&
+		Rope.Clips.Num() == 2 && Rope.Anchor.Equals(FQuickdraw(Cam.Head).Basket(), 1.));
+	Reach(Finish, 1.f, 1.f);
+	Reach(Finish - FVector(12., 0., 0.), 1.f, 1.f);
+	Reach(Finish - FVector(12., 0., 0.), 0.f, 1.f);
+	TestTrue(TEXT("Dropping a bumped piece leaves no clip or grabbable phantom strand"),
+		Rope.Clips.Num() == 1 && Rope.Spans[16].Nodes.IsEmpty() && Rope.Anchor.Equals(Lower.Basket(), 1.));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeClipTest, "TradDadVR.Climbing.Rope.Clip",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -134,9 +187,10 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 		Rig.Rack.Pieces[15].bClipped && Rig.Rack.Sounds.Num() == 1);
 	Rig.Grip(0, Draw.Gate(), 0.f);
 	Rig.Update();
-	Rig.Grip(0, Draw.Top, 1.f, 1.f);
+	Rig.Grip(0, Draw.Top);
 	Rig.Update();
-	TestTrue(TEXT("Cannot pull out a threaded piece"), Rig.Rack.Hands[0].Held == INDEX_NONE);
+	TestTrue(TEXT("Grip picks up a threaded piece without unseating it"), Rig.Rack.Hands[0].Held == 15 &&
+		Rig.Rack.Pieces[15].Location == Protection::ELocation::Placed);
 	Rig.Grip(0, Draw.Top, 0.f);
 	Rig.Update();
 	const FVector Mid = Rope.Spans[0].Nodes[Rope.Spans[0].Nodes.Num() / 2].P;

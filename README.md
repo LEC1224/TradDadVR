@@ -51,6 +51,7 @@ Look down at your hips. The left loop holds 11 nuts and the right holds 10 cams.
 - **Cam** — Squeeze that hand's index trigger to retract the lobes. Guide the head into the crack, then ease off the trigger while holding the grip. Once all four lobes bear on rock, let go of the grip. Try the red cam in Hallinden's central crack around 1.65 m.
 - **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the larger gold nut (ninth on the loop) around 1.44 m in the same crack.
 - **Remove** — Grip the stem or wire. Squeeze the trigger to retract a cam or lift a nut out of its constriction. Pull clear and release the grip to return it to the rack. Misses return automatically.
+- **Bump** — Grip the head, stem or wire of a clipped piece and remove it the same way. Keep holding it while you move and reseat it. The rope stays threaded. Only seated pieces catch a fall. Dropping a loose piece returns it to the rack and clears that clip. You can't jam through a piece or change its size while it's clipped.
 
 The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. Respawning or changing levels resets the rack and rope.
 

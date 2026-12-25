@@ -143,19 +143,35 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 		const FTransform Aim = Tool(Palm, I);
 		const FVector Grip = Palm.TransformPosition(FVector(2.4, 0., -3.1));
 		int32 Near = INDEX_NONE;
+		bool bOccupied = false;
 		if (!Motion.bOnTop && !Motion.Hands[I].IsHolding() && !Hand.bWaitForRelease && Hand.Held == INDEX_NONE)
 		{
 			double Closest = 6.;
 			for (int32 J = 0; J < Pieces.Num(); ++J)
 			{
 				const FPiece& Piece = Pieces[J];
-				if (Piece.Hand != INDEX_NONE || Piece.bClipped) continue;
 				const bool bRack = Piece.Location == ELocation::Rack;
 				if (!bRack && Piece.Location != ELocation::Placed) continue;
 				const FTransform Frame = bRack ? Slot(J, Motion.Origin + Head, Motion.BodyRotation) : Piece.Head;
 				const FVector Local = Frame.InverseTransformPosition(Grip);
 				const double Length = 14. * (bRack ? RackScale(Rack()[J]) : 1.);
-				const double Distance = FVector::Dist(Local, FVector(0., 0., FMath::Clamp(Local.Z, -Length, 0.)));
+				double Distance = FVector::Dist(Local, FVector(0., 0., FMath::Clamp(Local.Z, -Length, 0.)));
+				if (!bRack)
+				{
+					// Open fingers enter a crack ahead of the closed grip centre.
+					// Include their reach and the width of the actual head, even
+					// while the other hand is still holding the placed piece.
+					const FVector P = Palm.GetLocation();
+					const double Radius = .5 * Rack()[J].Width;
+					const double Gap = FMath::PointDistToSegment(Frame.GetLocation(), P,
+						P + 11. * Sample.Rotation.GetAxisX()) - Radius;
+					Distance = FMath::Min(Distance, Gap + 2.);
+					if (Distance >= 6.) continue;
+					if (!bOccupied) { Closest = 6.; Near = INDEX_NONE; }
+					bOccupied = true;
+					if (Piece.Hand != INDEX_NONE) continue;
+				}
+				else if (bOccupied) continue;
 				if (Distance < Closest)
 				{
 					Closest = Distance;
@@ -180,7 +196,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 			}
 		}
 		Hand.Near = Near;
-		Sample.bUsingGear = Hand.Held != INDEX_NONE;
+		Sample.bUsingGear = Hand.Held != INDEX_NONE || bOccupied;
 		// Empty hands retain both ways to climb. A lingering trigger after
 		// letting go of a piece must not immediately catch the rock.
 		Sample.Squeeze = Sample.bUsingGear || Hand.bWaitForRelease ? 0.f : FMath::Max(Sample.Squeeze, Sample.Trigger);

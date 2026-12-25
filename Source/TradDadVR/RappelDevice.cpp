@@ -27,7 +27,7 @@ bool FRappelDevice::Read(int32 I, const FVector& Grip, const FTransform& Belt, F
 		Carry = FTransform(Sample.Rotation, Grip);
 		double Gap = 7.;
 		if (!Rope.Spans.IsEmpty()) Rope.Spans[0].Nearest(Grip, Gap);
-		const bool bFits = !Rope.Clips.IsEmpty() && Rope.Anchor.Z > Belt.GetLocation().Z + Front.Z + 2. && Gap < 7.;
+		const bool bFits = Rope.AnchorClip != INDEX_NONE && Rope.Anchor.Z > Belt.GetLocation().Z + Front.Z + 2. && Gap < 7.;
 		if (bFits && !bReady) Control.Pulse = .22f;
 		bReady = bFits;
 		if (!Control.bGripping)
