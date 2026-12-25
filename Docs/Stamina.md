@@ -1,0 +1,18 @@
+# Grip and stamina
+
+The five marks on a cuff belong to that hand. Both cuffs show the same stamina bar above them. You can recover one tired hand while the other supports you, but your overall stamina keeps falling until you take a hands-free rest on solid footing.
+
+## What makes a move expensive
+
+- **Bent arms.** The headset and controllers give an estimate of shoulder-to-wrist distance. A short reach costs more to hold than a long one. An extended overhead thumbs-down jam keeps its extra purchase. This approximates the [British Mountaineering Council's guidance on straight arms](https://services.thebmc.co.uk/media/files/Skills/FUNdamentals%20Docs/FUNdamentals%201%2C%202%20and%203%20-%20Guidance%20Notes.pdf#page=12).
+- **Steep rock.** The game samples the wall around each catch over roughly 1.3 m. Inside a jam it follows the crack mouth. That keeps the lip of a good jug on an overhang from counting as a slab. In a [study of climbing positions and wall angles](https://link.springer.com/article/10.1007/s00421-025-06047-y), climbers transferred more load from the feet to the hands as the wall steepened.
+- **Poor holds.** Shallow edges and poorly seated jams cost more every second. Sharing the load reduces the cost. [Vigouroux and colleagues](https://pubmed.ncbi.nlm.nih.gov/30326778/) observed lower power and fewer pull-ups on smaller holds. The game uses the existing contact quality score so depth, orientation and finger placement all matter.
+- **Explosive movement.** Faster ascents can demand [more oxygen per minute](https://pubmed.ncbi.nlm.nih.gov/34560669/) while costing [less energy per metre](https://pubmed.ncbi.nlm.nih.gov/34160049/). In the game, a controlled pull pays for time under load. A fast pull also costs stamina per centimetre, ramping up between 75 and 185 cm/s. A free hand exploring the wall, a tracking reset and virtual reach assistance add no burst cost.
+
+## Game tuning
+
+The starting capacity is 100 points. A hands-free rest at the base or on a ledge restores six points per second. Stepping onto a ledge preserves your remaining stamina. Releasing both hands in midair grants no stamina. Respawning and starting a new level refill the bar.
+
+As the bar empties, weaker holds tire each arm faster and strong holds lose their recovery benefit. At zero stamina a fresh hand still has about 9.5 seconds on a perfect jug or 2.9 seconds on a poor hold with 20% purchase, assuming one hand carries the full load. Only the hand that loses its grip slips. These rates are gameplay choices.
+
+`AClimbingPawn::SetMaxStamina(Points)` changes capacity while preserving the fraction remaining. Costs stay in points and the new maximum survives respawns and level changes for the lifetime of the pawn. Progression and saving are separate work.

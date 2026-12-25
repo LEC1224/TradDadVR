@@ -207,7 +207,7 @@ const FDigit Fingers[] = {
 	{{3.42,  2.75,-.08}, {2.95, 1.93, 1.81}, .82f, 10, {21, 53, 72}}
 };
 
-void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float Stamina)
+void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripStrength, float Stamina)
 {
 	// Flared forearm, fitted cuff, wrist, heel, metacarpals and finger web.
 	struct FSection
@@ -248,7 +248,7 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float Stami
 		{
 			// Five woven marks on each cuff show the remaining grip on that side.
 			// Keep the spacing fixed so the mesh topology survives a colour change.
-			const int32 Bars = FMath::CeilToInt(Stamina * 5.f);
+			const int32 Bars = FMath::CeilToInt(GripStrength * 5.f);
 			const FLinearColor Ink = Bars <= 1 ? FLinearColor(.98f, .075f, .012f)
 				: Bars == 2 ? FLinearColor(.95f, .39f, .08f) : FLinearColor(.52f, .81f, .72f);
 			for (int32 Mark = 0; Mark < 5; ++Mark)
@@ -266,6 +266,26 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float Stami
 							bStripe ? (Mark < Bars ? Ink : Rib) : Sleeve * .55f);
 					});
 				}
+			}
+		}
+		if (S.X == -8.7f)
+		{
+			// A single blue strip nearer the fingers, repeated on each face
+			// of the cuff so it stays visible through a turn into a hand jam.
+			const FLinearColor Ink = Stamina <= .2f ? FLinearColor(1.f, .32f, .025f) : FLinearColor(.07f, .52f, 1.f);
+			for (float T : {.1f, .22f, .73f, .85f})
+			{
+				int32 Index = 0;
+				Surface.Ring<32>([&](float Y, float Z)
+				{
+					const FVector P(-10.5f + 1.8f * T, (3.04f - .06f * T) * Y + .05f * (1.f - T),
+						(2.2f - .01f * T) * Z - .2f + .1f * T);
+					const int32 Column = (Index++ + 4) % 8 - 2;
+					const float Fill = FMath::Clamp(5.f * Stamina - Column, 0.f, 1.f);
+					const bool bTrack = T > .1f && T < .85f && Column >= 0 && Column < 5;
+					Surface.Vertex(Wrist + Bend.RotateVector(P - Wrist),
+						bTrack ? FMath::Lerp(Rib, Ink, Fill) : Sleeve * .35f);
+				});
 			}
 		}
 		Surface.Ring<32>([&](float Y, float Z)
@@ -503,7 +523,7 @@ FClimbDigit Bend(const FClimbDigit& A, const FClimbDigit& B, double T)
 }
 
 void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, const FClimbContact& Hit, EClimbGrip Grip,
-	float Stamina, FClimbDigit (&Digits)[5], double Blend)
+	float GripStrength, FClimbDigit (&Digits)[5], double Blend, float Stamina = 1.f)
 {
 	const FTransform& Frame = Placement.Frame;
 	const bool bFist = IsFist(Grip);
@@ -512,7 +532,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 	const FVector Arm = Hit.WristAxis.IsNearlyZero() ? FVector::ForwardVector
 		: Mirror(Frame.InverseTransformVectorNoScale(Hit.WristAxis), bLeft);
 	const FVector Axis = FMath::Lerp(Arm, Upright, Hit.FingerLock).GetSafeNormal();
-	if (!Surface.bProbe) Palm(Surface, Fold, FQuat::FindBetweenNormals(FVector::ForwardVector, Axis), Stamina);
+	if (!Surface.bProbe) Palm(Surface, Fold, FQuat::FindBetweenNormals(FVector::ForwardVector, Axis), GripStrength, Stamina);
 	double Arch = 0.;
 	if (Grip == EClimbGrip::HandJam && Hit.bLoaded)
 	{
@@ -692,29 +712,31 @@ void FClimbingHand::SetVisible(bool bVisible)
 }
 
 void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Contact,
-	EClimbGrip Grip, float DeltaSeconds, float Stamina, EClimbLevel Level)
+	EClimbGrip Grip, float DeltaSeconds, float GripStrength, float Stamina, EClimbLevel Level)
 {
 	using namespace ClimbingHands;
 	if (!Mesh.IsValid()) return;
 
-	const int32 Bars = FMath::CeilToInt(Stamina * 5.f);
+	const int32 Bars = FMath::CeilToInt(GripStrength * 5.f);
+	const int32 Percent = FMath::RoundToInt(Stamina * 100.f);
 	const bool bChanged = Grip != ActiveGrip || Contact.bLoaded != bLoaded;
 	if (bChanged) BlendTime = Contact.bLoaded ? .045f : .065f;
 	if (Level != ActiveLevel) bPlaced = false;
 	if (!bPlaced) BlendTime = 0.f;
 	const bool bContact = Grip != EClimbGrip::Free || !Contact.Normal.IsNearlyZero();
 	const bool bMoved = bContact != bTouching || (bContact && !LastPose.Equals(PalmWorld, .001));
-	if (!bPlaced || bChanged || bMoved || BlendTime > 0.f || Bars != ChargeBars)
+	if (!bPlaced || bChanged || bMoved || BlendTime > 0.f || Bars != GripBars || Percent != StaminaPercent)
 	{
 		const double Blend = BlendTime > DeltaSeconds ? double(DeltaSeconds / BlendTime) : 1.;
 		BlendTime = FMath::Max(0.f, BlendTime - DeltaSeconds);
 		FHandSurface Surface;
-		Shape(Surface, bLeft, FHandPlacement(PalmWorld, Level), Contact, Grip, Stamina, Digits, Blend);
+		Shape(Surface, bLeft, FHandPlacement(PalmWorld, Level), Contact, Grip, GripStrength, Digits, Blend, Percent * .01f);
 		Surface.Upload(*Mesh.Get());
 		ActiveGrip = Grip;
 		ActiveLevel = Level;
 		bLoaded = Contact.bLoaded;
-		ChargeBars = Bars;
+		GripBars = Bars;
+		StaminaPercent = Percent;
 		LastPose = PalmWorld;
 		bTouching = bContact;
 	}

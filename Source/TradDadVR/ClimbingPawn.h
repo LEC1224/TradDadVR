@@ -34,6 +34,7 @@ class TRADDADVR_API AClimbingPawn : public APawn
 
 public:
 	AClimbingPawn();
+	void SetMaxStamina(float Points) { Motion.SetMaxStamina(Points); }
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 

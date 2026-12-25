@@ -51,6 +51,105 @@ static UWorld* ClimbTestWorld()
 	return nullptr;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbStaminaTest, "TradDadVR.Climbing.Stamina",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbStaminaTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const FVector Head(0., 0., 163.);
+	constexpr float Dt = 1.f / 90.f;
+	// Isolate each cost by starting with the same planted edge. Move the
+	// controller down by the same total distance at two different speeds.
+	auto Cost = [&](float Quality, double Reach, int32 Frames, double Travel, bool bRebase = false)
+	{
+		FClimbMotion Motion;
+		Motion.Origin.Z = 180.;
+		Motion.bRebaseGrips = bRebase;
+		FClimbAnchor& Hand = Motion.Hands[0];
+		Hand.Grip = EClimbGrip::Ledge;
+		Hand.Contact.Point = FVector(0., -18., 350.);
+		Hand.Contact.Quality = Quality;
+		Hand.LastGrip = FVector(Reach, -18., 163. + Travel);
+		FClimbInput Samples[2] = {{Hand.LastGrip, 1.f, true}, {}};
+		for (int32 I = 0; I < Frames; ++I)
+		{
+			Samples[0].Palm.Z -= Travel / Frames;
+			Motion.Step(**Wall, Samples, Head, Dt);
+		}
+		return 100.f - Motion.Stamina;
+	};
+	TestTrue(TEXT("Extended arm saves stamina on the same hold"), Cost(.5f, 68., 90, 0.) < Cost(.5f, 27., 90, 0.));
+	TestTrue(TEXT("Poor purchase costs more even when motionless"), Cost(.2f, 55., 90, 0.) > Cost(.9f, 55., 90, 0.));
+	TestTrue(TEXT("Controlled pull costs less than a dynamic pull"), Cost(.5f, 50., 54, 36.) < Cost(.5f, 50., 15, 36.));
+	TestTrue(TEXT("No burst from a recenter or a rejected tracking jump"),
+		FMath::IsNearlyEqual(Cost(.5f, 68., 1, 15., true), Cost(.5f, 68., 1, 0.)) &&
+		FMath::IsNearlyEqual(Cost(.5f, 68., 1, 40.), Cost(.5f, 68., 1, 0.)));
+
+	FClimbMotion Rest;
+	Rest.Stamina = 35.f;
+	Rest.SetMaxStamina(160.f);
+	TestTrue(TEXT("Capacity changes preserve the fraction"), FMath::IsNearlyEqual(Rest.Stamina, 56.f));
+	Rest.SetMaxStamina(0.f);
+	Rest.Place(false);
+	TestEqual(TEXT("Respawn refills the configured capacity"), Rest.Stamina, 160.f);
+	Rest.Stamina = 50.f;
+	FClimbInput Free[2] = {{{}, 0.f, true}, {}};
+	Rest.Origin.Z = 200.;
+	Rest.Step(**Wall, Free, Head, .2f);
+	TestEqual(TEXT("No stamina from the handoff grace period"), Rest.Stamina, 50.f);
+	Rest.Origin.Z = 0.;
+	Rest.Step(**Wall, Free, Head, 1.f);
+	TestEqual(TEXT("Standing at the base replenishes points"), Rest.Stamina, 56.f);
+
+	auto HoldTime = [](float Reserve, float Quality)
+	{
+		FClimbAnchor Hand;
+		Hand.Grip = EClimbGrip::Ledge;
+		Hand.Contact.Quality = Quality;
+		int32 Frames = 0;
+		while (Hand.IsHolding() && Frames < 1800)
+		{
+			Hand.UpdateGrip(false, Reserve, 1.f / 90.f);
+			++Frames;
+		}
+		return Frames;
+	};
+	TestTrue(TEXT("Tired arms give out sooner on the same edge"), HoldTime(.2f, .22f) < HoldTime(1.f, .22f));
+	TestTrue(TEXT("An empty reserve leaves time to act, but even a jug eventually slips"),
+		HoldTime(0.f, 1.f) > 90 && HoldTime(0.f, 1.f) < 1800);
+
+	// Catch on the real central seam of each crag, away from ledges.
+	const EClimbLevel Original = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
+	auto Load = [&](EClimbLevel Level)
+	{
+		Wall->SetClimbLevel(Level);
+		const FClimbCrack& Crack = FClimbCrack::Nearest(0., Level);
+		for (double Z = 345.; Z <= 435.; Z += 5.)
+		{
+			const FVector Mouth = Crack.Point(Z);
+			FClimbMotion Motion;
+			Motion.Origin = Mouth - FVector(50., 0., 158.);
+			const FVector2D Edges = Crack.Section(Mouth.X + 1.5, Z);
+			const FRotator Pose = Edges.Y - Edges.X >= 6. ? FRotator(70., 0., 0.) : FRotator(19., 0., -90.);
+			FClimbInput Samples[2] = {{{55., 0., 158.}, 1.f, true, Pose.Quaternion()}, {}};
+			Motion.Step(**Wall, Samples, Head, Dt);
+			if (Motion.Hands[0].IsHandOrFistJam()) return Motion.Hands[0].TerrainLoad;
+		}
+		AddError(TEXT("No jam for the terrain sample"));
+		return 1.f;
+	};
+	const float Slab = Load(EClimbLevel::BirchSlab);
+	const float Vertical = Load(EClimbLevel::Hallinden);
+	const float Overhang = Load(EClimbLevel::RavensEdge);
+	TestTrue(TEXT("Slab, vertical and overhang progressively load the arms"), Slab < Vertical && Vertical < Overhang);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFingerEntryTest, "TradDadVR.Climbing.FingerEntry",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -493,6 +592,18 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("No out-of-range hand indices"), VertexCount > 0 && !Surface->ProcIndexBuffer.ContainsByPredicate(
 			[VertexCount](uint32 I) { return I >= uint32(VertexCount); }));
 		FClimbContact Contact;
+		auto Cuff = [&](float Stamina)
+		{
+			Hand.Update(FTransform::Identity, Contact, EClimbGrip::Free, 1.f / 90.f, .6f, Stamina);
+			int32 Blue = 0;
+			for (const FProcMeshVertex& V : Mesh->GetProcMeshSection(0)->ProcVertexBuffer)
+				if (V.Position.X > -10.5 && V.Position.X < -8.7 && V.Color.B > 200) ++Blue;
+			return Blue;
+		};
+		const int32 Full = Cuff(1.f);
+		const int32 Half = Cuff(.5f);
+		TestTrue(TEXT("Stamina above a stationary grip updates independently on both cuffs"),
+			Full > Half && Half > 0 && Cuff(0.f) == 0);
 		Contact.Point = FVector(0, 0, -1000);
 		Contact.Normal = -FVector::ForwardVector;
 		Contact.Tangent = FVector::UpVector;
@@ -572,22 +683,22 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	auto Step = [&]() { return Motion.Step(**Wall, Samples, FVector(0., 0., 163.), 1.f / 90.f); };
 	for (int32 I = 0; I < 90; ++I) Step();
 	FClimbAnchor& Arm = Motion.Hands[0];
-	TestTrue(TEXT("Crimp tires only the loaded arm"), Arm.Stamina < .9f && Motion.Hands[1].Stamina == 1.f);
-	const float Tired = Arm.Stamina;
+	TestTrue(TEXT("Crimp tires only the loaded arm"), Arm.GripStrength < .9f && Motion.Hands[1].GripStrength == 1.f);
+	const float Tired = Arm.GripStrength;
 	FClimbAnchor Shared = Arm;
-	Shared.Stamina = 1.f;
-	Shared.UpdateStamina(true, 1.f);
-	TestTrue(TEXT("Sharing load slows fatigue"), Shared.Stamina > Tired && Shared.Stamina < 1.f);
+	Shared.GripStrength = 1.f;
+	Shared.UpdateGrip(true, 1.f, 1.f);
+	TestTrue(TEXT("Sharing load slows fatigue"), Shared.GripStrength > Tired && Shared.GripStrength < 1.f);
 	Shared.Contact = Rest;
-	Shared.UpdateStamina(false, 1.f);
-	TestTrue(TEXT("A jug restores stamina under load"), Shared.Stamina > .96f && Shared.IsHolding());
+	Shared.UpdateGrip(false, 1.f, 1.f);
+	TestTrue(TEXT("A jug restores grip under load"), Shared.GripStrength > .96f && Shared.IsHolding());
 	for (int32 I = 0; I < 1100; ++I) Step();
 	TestTrue(TEXT("An exhausted hand slips and cannot auto-grab"), Arm.bNeedsRelease && !Arm.IsHolding());
 	Samples[0].Squeeze = 0.f;
 	for (int32 I = 0; I < 100; ++I) Step();
 	Samples[0].Squeeze = 1.f;
 	Step();
-	TestTrue(TEXT("Released hand can recover and catch again"), Arm.Stamina >= .18f && Arm.IsHolding());
+	TestTrue(TEXT("Released hand can recover and catch again"), Arm.GripStrength >= .18f && Arm.IsHolding());
 	Motion.Place(false);
 	Samples[0] = {{44., -31., 132.}, 1.f, true, Overhand};
 	Samples[1] = {{40., 33., 158.}, 1.f, true, Overhand};
@@ -648,7 +759,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	Samples[0].Squeeze = 0.f;
 	Step();
 	Samples[0].Squeeze = 1.f;
-	Arm.Stamina = .6f;
+	Arm.GripStrength = .6f;
 	Step();
 	if (!TestTrue(TEXT("A fresh squeeze on bare rock plants the palm"), Arm.Grip == EClimbGrip::Sloper)) return false;
 	const FVector Patch = Arm.Contact.Point;
@@ -664,7 +775,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	Samples[0].Rotation = FRotationMatrix::MakeFromXY(-Normal, Normal ^ Tangent).ToQuat();
 	for (int32 I = 0; I < 90; ++I) Step();
 	TestTrue(TEXT("Normal pressure rests on a supported slope"),
-		Arm.IsHolding() && Arm.Contact.Point == Patch && Arm.Contact.Quality > .99f && Arm.Stamina > .70f);
+		Arm.IsHolding() && Arm.Contact.Point == Patch && Arm.Contact.Quality > .99f && Arm.GripStrength > .70f);
 	Samples[0].Rotation = FRotationMatrix::MakeFromXZ(Tangent - .268 * Normal, Normal).ToQuat();
 	Samples[0].Palm.Z -= 6.;
 	Step();
@@ -724,11 +835,11 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 					Samples[I].Squeeze = 0.f;
 					Step();
 				}
-				Jam.Stamina = .7f;
+				Jam.GripStrength = .7f;
 				Samples[I].Squeeze = 1.f;
 				Step();
 				const float Hanging = Jam.Contact.Quality;
-				TestTrue(TEXT("Good hand jam rests, fists and stacks tire"), bFist ? Jam.Stamina < .7f : Jam.Stamina > .7f);
+				TestTrue(TEXT("Good hand jam rests, fists and stacks tire"), bFist ? Jam.GripStrength < .7f : Jam.GripStrength > .7f);
 				const FTransform Planted = Jam.PalmWorld;
 				Samples[I].Rotation = FQuat::Identity;
 				for (int32 StepIndex = 0; StepIndex < 5; ++StepIndex)
@@ -953,13 +1064,15 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	constexpr int32 Ledges = UE_ARRAY_COUNT(ClimbLedges::Heights);
 	for (int32 I = 0; I < Ledges; ++I)
 	{
-		const float Stamina = Motion.Hands[0].Stamina;
+		const float GripStrength = Motion.Hands[0].GripStrength;
+		const float Reserve = Motion.Stamina;
 		Motion.Stand();
 		const FVector Stance = Wall->StandingBase(I);
 		if (!TestTrue(TEXT("Stand behind the ledge lip"), Motion.bOnLedge && !Motion.bOnTop &&
 			Motion.Origin.Equals(Stance) && Stance.Z == ClimbLedges::Heights[I] &&
 			Stance.X > Crack.MouthX(Stance.Z) && Stance.X < Crack.MouthX(Stance.Z + 1.))) return false;
-		TestEqual(TEXT("Mantling preserves fatigue"), Motion.Hands[0].Stamina, Stamina);
+		TestEqual(TEXT("Mantling preserves fatigue"), Motion.Hands[0].GripStrength, GripStrength);
+		TestEqual(TEXT("Mantling preserves shared stamina"), Motion.Stamina, Reserve);
 		// Hands are completely free well beyond the ordinary fall delay.
 		Samples[0] = {{23., -22., 106.}, 0.f, true};
 		Samples[1] = {{23., 22., 106.}, 0.f, true};
@@ -968,7 +1081,8 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			if (!TestTrue(TEXT("Rest hands-free on the ledge"), Step() == EClimbTransition::None &&
 				Motion.Origin.Equals(Stance) && !Motion.Hands[0].IsHolding() && !Motion.Hands[1].IsHolding())) return false;
 		}
-		TestTrue(TEXT("Free hands recover during the rest"), Motion.Hands[0].Stamina >= FMath::Min(1.f, Stamina + .23f));
+		TestTrue(TEXT("Free hands recover during the rest"), Motion.Hands[0].GripStrength >= FMath::Min(1.f, GripStrength + .23f));
+		TestTrue(TEXT("A ledge rest rebuilds shared stamina"), Motion.Stamina >= FMath::Min(100.f, Reserve + 5.9f));
 		// Release just above the floor after trying the next grip.
 		FClimbMotion Miss = Motion;
 		Miss.Origin.Z += .1;
@@ -1258,13 +1372,15 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Menu opens with Resume selected"), Pawn->MenuPanel->IsVisible() && Pawn->Menu.Selection == 0);
 		Pawn->Motion.Origin.Z = 350.;
 		Pawn->Motion.Hands[0].Grip = EClimbGrip::Ledge;
-		Pawn->Motion.Hands[0].Stamina = .42f;
+		Pawn->Motion.Hands[0].GripStrength = .42f;
+		Pawn->Motion.Stamina = 31.f;
 	}, 0.f));
 	Press(Pawn->NavigateMenu, -1.f);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
 	{
 		TestTrue(TEXT("Navigation freezes grip, height and stamina"), Pawn->Menu.Selection == 1 &&
-			Pawn->Motion.Hands[0].IsHolding() && Pawn->Motion.Hands[0].Stamina == .42f && Pawn->Motion.Origin.Z == 350.);
+			Pawn->Motion.Hands[0].IsHolding() && Pawn->Motion.Hands[0].GripStrength == .42f &&
+			Pawn->Motion.Stamina == 31.f && Pawn->Motion.Origin.Z == 350.);
 	}, 0.f));
 	auto Confirm = [this, Pawn, Press](EClimbLevel Expected)
 	{
@@ -1273,7 +1389,8 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(TEXT("Back at the selected base with fresh hands"), !Pawn->MenuPanel->IsVisible() &&
 				Pawn->Wall->GetClimbLevel() == Expected && Pawn->Motion.Origin.Equals(FClimbMotion::Base) &&
-				!Pawn->Motion.bOnTop && !Pawn->Motion.Hands[0].IsHolding() && Pawn->Motion.Hands[0].Stamina == 1.f);
+				!Pawn->Motion.bOnTop && !Pawn->Motion.Hands[0].IsHolding() && Pawn->Motion.Hands[0].GripStrength == 1.f &&
+				Pawn->Motion.StaminaFraction() == 1.f);
 		}, .5f));
 	};
 	Confirm(EClimbLevel::Hallinden);

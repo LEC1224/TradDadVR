@@ -37,7 +37,8 @@ struct FClimbAnchor
 	double EntryWristZ = 0.;
 	FVector LastGrip = FVector::ZeroVector;
 	float MissingTime = 0.f;
-	float Stamina = 1.f;
+	float GripStrength = 1.f;
+	float TerrainLoad = 1.f;
 	bool bSqueezing = false;
 	bool bNeedsRelease = false;
 
@@ -45,7 +46,7 @@ struct FClimbAnchor
 	bool IsHandOrFistJam() const { return IsFist(Grip) || Grip == EClimbGrip::HandJam; }
 	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft,
 		EClimbLevel Level = EClimbLevel::Hallinden);
-	void UpdateStamina(bool bSharingLoad, float Dt);
+	void UpdateGrip(bool bSharingLoad, float Reserve, float Dt);
 };
 
 enum class EClimbTransition : uint8 { None, ReturnToBase, Stand, TopOut };
@@ -56,6 +57,10 @@ struct FClimbMotion
 	FVector Origin = Base;
 	FVector Landing = Base;
 	FClimbAnchor Hands[2];
+	// Shared between arms. Costs are in points, so increasing capacity buys time.
+	float Stamina = 100.f;
+	float StaminaFraction() const { return Stamina / MaxStamina; }
+	void SetMaxStamina(float Points);
 	float EdgeWarning = 0.f;
 	// Downward cm/s. Retain the impact speed through the landing fade.
 	double FallSpeed = 0.;
@@ -72,6 +77,8 @@ struct FClimbMotion
 	void Place(bool bSummit);
 
 private:
+	float MaxStamina = Stamina;
+	void UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt);
 	void UpdateEdgeWarning(float Target, float Dt);
 	EClimbTransition Fall(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, double Dt);
 };

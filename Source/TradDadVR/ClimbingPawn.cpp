@@ -354,7 +354,7 @@ void AClimbingPawn::Tick(float Dt)
 	const bool bWasFalling = Motion.IsFalling();
 	if (!bWasFalling) Gear.Read(Motion, Head, Input, Shortcut);
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
-	const float PreviousStamina[2] = {Motion.Hands[0].Stamina, Motion.Hands[1].Stamina};
+	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
 	const EClimbTransition Next = Motion.Step(*Wall, Input, Head, Dt);
 	if (Motion.IsFalling())
 	{
@@ -412,7 +412,7 @@ void AClimbingPawn::Tick(float Dt)
 				PulseStrength[I] = .42f;
 			}
 		}
-		if (bVR && PreviousStamina[I] > .2f && Anchor.Stamina <= .2f)
+		if (bVR && PreviousGripStrength[I] > .2f && Anchor.GripStrength <= .2f)
 		{
 			PulseTime[I] = .13f;
 			PulseStrength[I] = .42f;
@@ -429,7 +429,7 @@ void AClimbingPawn::Tick(float Dt)
 		}
 		if (Anchor.IsHolding() != WasHolding[I])
 		{
-			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm, quality %.2f, stamina %.2f"),
+			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm, quality %.2f, grip %.2f, stamina %.2f"),
 				I ? TEXT("right") : TEXT("left"),
 				!Anchor.IsHolding() ? TEXT("release") : Anchor.Grip == EClimbGrip::Ledge ? TEXT("ledge") :
 					Anchor.Grip == EClimbGrip::Undercling ? TEXT("undercling") :
@@ -441,11 +441,11 @@ void AClimbingPawn::Tick(float Dt)
 						(Anchor.Contact.bThumbDown ? TEXT("thumb-down finger jam") : TEXT("thumb-up finger jam")) :
 					Anchor.Grip == EClimbGrip::HandJam ? TEXT("hand jam") :
 					Anchor.Contact.bThumbDown ? TEXT("thumb-down fist jam") : TEXT("thumb-up fist jam"),
-				Anchor.Contact.Point.Z, Motion.Origin.Z, Anchor.Contact.Quality, Anchor.Stamina);
+				Anchor.Contact.Point.Z, Motion.Origin.Z, Anchor.Contact.Quality, Anchor.GripStrength, Motion.Stamina);
 		}
 		const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
 		const FTransform Frame = Motion.bOnTop ? FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm) : Anchor.PalmWorld;
 		Hands[I].Update(Frame, Anchor.Contact, Gear.Hands[I].Held != INDEX_NONE ? EClimbGrip::Gear : Pose,
-			Dt, Anchor.Stamina, Wall->GetClimbLevel());
+			Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel());
 	}
 }

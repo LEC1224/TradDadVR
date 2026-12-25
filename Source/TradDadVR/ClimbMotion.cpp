@@ -4,6 +4,23 @@
 
 namespace
 {
+// Measure a body-length section once at the catch. A shelf's upward normal
+// says little about the wall below it. Inside a jam use the mouth, not the
+// opposing walls or the back of the slot. +X recedes away from the player.
+float TerrainLoad(const AClimbingCrag& Wall, const FClimbAnchor& Hand)
+{
+	const FVector& P = Hand.Contact.Point;
+	const FClimbCrack& Crack = FClimbCrack::NearestAt(P, Wall.GetClimbLevel());
+	const double Top = FMath::Min(P.Z + 30., double(Crack.Height));
+	const double Bottom = FMath::Max(0., Top - 130.);
+	auto Depth = [&](double Z)
+	{
+		return IsJam(Hand.Grip) ? Crack.MouthX(Z) : Wall.FaceDepth(FVector(P.X, P.Y, Z));
+	};
+	const float Slope = float((Depth(Top) - Depth(Bottom)) / FMath::Max(1., Top - Bottom));
+	return FMath::Clamp(1.f - 2.8f * Slope, .62f, 1.65f);
+}
+
 // When the fingertips meet solid rock, bend about the tracked wrist only
 // as much as required to clear the wall. Keep the sleeve on its original axis.
 void Brace(FTransform& Frame, FClimbContact& Hit)
@@ -130,31 +147,80 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	return true;
 }
 
-void FClimbAnchor::UpdateStamina(bool bSharingLoad, float Dt)
+void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt)
 {
 	// Each forearm recovers independently. Sharing weight lightens a poor hold,
 	// but a pair of small crimps will still tire both hands.
 	float Rate = .24f;
 	if (IsHolding())
 	{
-		const float Quality = Contact.Quality;
 		constexpr float Neutral = .68f;
-		Rate = Quality >= Neutral
-			? .14f * (Quality - Neutral) / (1.f - Neutral)
-			: -.17f * (1.f - Quality / Neutral) * (bSharingLoad ? .57f : 1.f);
+		const float Recovery = .14f * FMath::Max(0.f, Contact.Quality - Neutral) / (1.f - Neutral);
+		const float Strain = .17f * FMath::Max(0.f, 1.f - Contact.Quality / Neutral);
+		// Even a jug becomes hard to keep at exhaustion. Never forcibly
+		// detach both hands when the shared reserve reaches zero.
+		const float Fatigue = 1.f - Reserve;
+		Rate = Recovery * FMath::SmoothStep(.08f, .55f, Reserve)
+			- (Strain * (1.f + Fatigue) + .105f * Fatigue * Fatigue * Fatigue) * (bSharingLoad ? .57f : 1.f);
 	}
-	Stamina = FMath::Clamp(Stamina + Rate * Dt, 0.f, 1.f);
-	if (IsHolding() && Stamina <= 0.f)
+	GripStrength = FMath::Clamp(GripStrength + Rate * Dt, 0.f, 1.f);
+	if (IsHolding() && GripStrength <= 0.f)
 	{
 		Grip = EClimbGrip::Free;
 		bNeedsRelease = true;
 	}
 }
 
+void FClimbMotion::SetMaxStamina(float Points)
+{
+	if (!FMath::IsFinite(Points) || Points < 1.f) return;
+	Stamina = StaminaFraction() * Points;
+	MaxStamina = Points;
+}
+
+void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt)
+{
+	const bool bSharing = Hands[0].IsHolding() && Hands[1].IsHolding();
+	float Load = 0.f;
+	for (int32 I = 0; I < 2; ++I)
+	{
+		FClimbAnchor& Hand = Hands[I];
+		if (!Hand.IsHolding()) continue;
+		const FVector Shoulder = Head + FVector(0., I ? 18. : -18., -20.);
+		const FVector Arm = Input[I].Wrist() - Shoulder;
+		// No elbow tracker. Treat a short shoulder-to-wrist distance as a
+		// lock-off and use a neutral estimate during brief tracking loss.
+		const float Extension = Input[I].bTracked ? float(FMath::SmoothStep(32., 65., Arm.Size())) : .5f;
+		if (Hand.IsHandOrFistJam() && Input[I].bTracked)
+		{
+			const float Rest = Hand.Contact.bThumbDown
+				? float(FMath::SmoothStep(48., 66., Arm.Size()) * FMath::SmoothStep(0., 30., Arm.Z)) : 0.f;
+			Hand.Contact.Quality = FMath::Min(1.f, Hand.Purchase * (1.f + .14f * Rest));
+		}
+		const float Hold = .35f + 1.55f * (1.f - Hand.Contact.Quality);
+		Load += Hold * FMath::Lerp(1.48f, .66f, Extension) * Hand.TerrainLoad;
+	}
+	if (Load > 0.f)
+	{
+		// Average the two support costs with a modest benefit for sharing.
+		// Normal pulls pay for time under tension. Explosive pulls also pay
+		// per centimetre, so rushing the same move doesn't make it cheaper.
+		const float Burst = .029f * PullSpeed * FMath::SmoothStep(75.f, 185.f, PullSpeed);
+		Stamina = FMath::Max(0.f, Stamina - (Load * (bSharing ? .4f : 1.f) + Burst) * Dt);
+	}
+	else if (bOnLedge || Origin.Z <= .01)
+	{
+		Stamina = FMath::Min(MaxStamina, Stamina + 6.f * Dt);
+	}
+	for (FClimbAnchor& Hand : Hands) Hand.UpdateGrip(bSharing, StaminaFraction(), Dt);
+}
+
 void FClimbMotion::Place(bool bSummit)
 {
 	const FVector Destination = bSummit ? Landing : Base;
+	const float Capacity = MaxStamina;
 	*this = FClimbMotion();
+	SetMaxStamina(Capacity);
 	bOnTop = bSummit;
 	Origin = Destination;
 }
@@ -170,10 +236,10 @@ void FClimbMotion::Stand()
 	// recover normally, and a held trigger cannot catch the back wall.
 	for (FClimbAnchor& Hand : Hands)
 	{
-		const float Stamina = Hand.Stamina;
+		const float GripStrength = Hand.GripStrength;
 		const bool bSqueezing = Hand.bSqueezing;
 		Hand = FClimbAnchor();
-		Hand.Stamina = Stamina;
+		Hand.GripStrength = GripStrength;
 		Hand.bNeedsRelease = bSqueezing;
 	}
 }
@@ -275,6 +341,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	// Use controller deltas, never a snap from the controller to a selected grip.
 	// Average simultaneous pulls. Releasing either hand leaves the other at zero error.
 	FVector Pull = FVector::ZeroVector;
+	float PullSpeed = 0.f;
 	int32 Pullers = 0;
 	bool StartedSqueeze[2] = {};
 	for (int32 I = 0; I < 2; ++I)
@@ -315,6 +382,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			FVector Delta = Hand.LastGrip - Grip;
 			if (Delta.SizeSquared() < FMath::Square(30.))
 			{
+				// Exclude virtual reach, tracking jumps and recentering.
+				if (Dt > 0.f) PullSpeed += FMath::Min(350.f, float(Delta.Size() / Dt));
 				// Return to 1:1 tracking at chest height. Short reaches
 				// translate to shorter pulls and vice versa. Use only physical
 				// grip movement so head motion and handoffs cannot cause lift.
@@ -479,7 +548,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			!FClimbingHand::HasOpposition(Hand.PalmWorld, I == 0, Hand.Preview, Hand.Contact, Level))
 			Hand.Contact.Quality = 0.f;
 		if (Hand.Preview == EClimbGrip::Free || !Hand.bSqueezing || Hand.bNeedsRelease ||
-			Hand.Stamina < .18f || Hand.Contact.Quality <= 0.f) continue;
+			Hand.GripStrength < .18f || Hand.Contact.Quality <= 0.f) continue;
 		if (Hand.Preview == EClimbGrip::Sloper && !StartedSqueeze[I]) continue;
 		const FClimbAnchor& Other = Hands[1 - I];
 		if (Other.IsHolding() && FVector::DistSquared(Hand.Contact.Point, Other.Contact.Point) < 12. * 12.) continue;
@@ -489,27 +558,13 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		Hand.Grip = Hand.Preview;
 		Hand.Preview = EClimbGrip::Free;
 		Hand.Purchase = Hand.Contact.Quality;
+		Hand.TerrainLoad = TerrainLoad(Wall, Hand);
 		Hand.CatchGripZ = Hand.LastGrip.Z;
 		Hand.CatchOffset = Hand.ReachOffset;
 		Hand.PullToChest = FMath::Max(24., Sample.Palm.Z - Head.Z + 23.);
 	}
 
-	const bool bSharingLoad = Hands[0].IsHolding() && Hands[1].IsHolding();
-	for (int32 I = 0; I < 2; ++I)
-	{
-		FClimbAnchor& Hand = Hands[I];
-		if (Hand.IsHandOrFistJam() && Input[I].bTracked)
-		{
-			// Estimate arm extension from the tracked head and wrist. Only an
-			// overhead hang on a straight arm gets the thumbs-down rest bonus.
-			const FVector Shoulder = Head + FVector(0., I ? 18. : -18., -20.);
-			const FVector Arm = Input[I].Wrist() - Shoulder;
-			const float Rest = Hand.Contact.bThumbDown
-				? float(FMath::SmoothStep(48., 66., Arm.Size()) * FMath::SmoothStep(0., 30., Arm.Z)) : 0.f;
-			Hand.Contact.Quality = FMath::Min(1.f, Hand.Purchase * (1.f + .14f * Rest));
-		}
-		Hand.UpdateStamina(bSharingLoad, Dt);
-	}
+	UpdateEffort(Input, Head, Pullers ? PullSpeed / Pullers : 0.f, Dt);
 
 	// The final pull has brought the lip below chest height. Finish the mantle
 	// behind a brief fade, rather than animating the user's head through the rock.

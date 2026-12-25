@@ -58,7 +58,7 @@ public:
 		EClimbLevel Level);
 	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft);
 	void Update(const FTransform& PalmWorld, const FClimbContact& Contact, EClimbGrip Grip,
-		float DeltaSeconds, float Stamina = 1.f, EClimbLevel Level = EClimbLevel::Hallinden);
+		float DeltaSeconds, float GripStrength = 1.f, float Stamina = 1.f, EClimbLevel Level = EClimbLevel::Hallinden);
 	void SetVisible(bool bVisible);
 
 private:
@@ -68,7 +68,8 @@ private:
 	EClimbGrip ActiveGrip = EClimbGrip::Free;
 	EClimbLevel ActiveLevel = EClimbLevel::Hallinden;
 	float BlendTime = 0.f;
-	int32 ChargeBars = 5;
+	int32 GripBars = 5;
+	int32 StaminaPercent = 100;
 	bool bLeft = false;
 	bool bPlaced = false;
 	bool bTouching = false;
