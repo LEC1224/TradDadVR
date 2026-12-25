@@ -54,6 +54,7 @@ struct FClimbMotion
 	FVector Origin = Base;
 	FVector Landing = Base;
 	FClimbAnchor Hands[2];
+	float EdgeWarning = 0.f;
 	float UnheldTime = 0.f;
 	float RestartTime = 0.f;
 	bool bOnTop = false;

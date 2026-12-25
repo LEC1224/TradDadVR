@@ -163,6 +163,7 @@ void FClimbMotion::Stand()
 {
 	Origin = Landing;
 	bOnLedge = true;
+	EdgeWarning = 0.f;
 	UnheldTime = 0.f;
 	// Release the lip without granting a fresh pair of arms. Free hands
 	// recover normally, and a held trigger cannot catch the back wall.
@@ -268,15 +269,24 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	const FVector Eye = Origin + Head;
 	const double Settle = Hands[0].IsHolding() || Hands[1].IsHolding() ? 0. : 3.;
 	bOnLedge = false;
+	float WarningTarget = 0.f;
 	if (Level == EClimbLevel::Hallinden && Landing.Z > 0. && PreviousZ >= Landing.Z &&
 		Origin.Z <= Landing.Z + Settle && Eye.X <= Landing.X - ClimbLedges::Inset + ClimbLedges::Depth)
 	{
 		// Leaning the head is fine while the stance is still on the shelf.
 		// Pulling the whole rig out over the drop can't extend the floor.
 		const double Overhang = Wall.LedgeOverhang(Landing, Eye);
+		// Keep the warning at full strength during the brief recovery window.
+		WarningTarget = FMath::SmoothStep(-20., ClimbLedges::MaxLean, Overhang);
 		bOnLedge = Overhang <= 0. || (Overhang <= ClimbLedges::MaxLean + UE_DOUBLE_SMALL_NUMBER &&
 			Wall.LedgeOverhang(Landing, Origin) <= 0.);
 		if (bOnLedge) Origin.Z = Landing.Z;
+	}
+	// Filter tracking jitter in the visual effect only. Support is immediate.
+	if (EdgeWarning != WarningTarget)
+	{
+		EdgeWarning = FMath::Lerp(WarningTarget, EdgeWarning, FMath::Exp(-10.f * Dt));
+		if (FMath::Abs(EdgeWarning - WarningTarget) < .001f) EdgeWarning = WarningTarget;
 	}
 
 	// Compute both reaches before placing new grips. Map the free hand and

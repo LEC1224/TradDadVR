@@ -318,6 +318,23 @@ bool FClimbRecenterTest::RunTest(const FString& Parameters)
 	Samples[0].bTracked = false;
 	Motion.Step(**Wall, Samples, Tracking.Head, Dt);
 	TestTrue(TEXT("A controller can return a frame after dashboard focus"), Motion.Hands[0].IsHolding());
+
+	Motion.Place(false);
+	Motion.Landing = Wall->StandingBase(2);
+	Motion.Stand();
+	Tracking.OnPlacement();
+	Tracking.Update(Motion, true, NewPose, 90.);
+	Tracking.Update(Motion, true, NewPose + FVector(0., -80., -20.), -90.);
+	const FClimbInput Free[2] = {{{-10., -20., 100.}, 0.f, true}, {}};
+	Motion.Step(**Wall, Free, Tracking.Head, Dt);
+	TestTrue(TEXT("Leaning out after turning around uses the calibrated lip"),
+		Tracking.Head.Equals(FVector(-80., 0., 149.)) && Motion.bOnLedge && Motion.EdgeWarning > 0.f);
+	Tracking.RequestRecenter();
+	Tracking.Update(Motion, true, NewPose, -90.);
+	Tracking.Update(Motion, true, OldPose, -33.);
+	for (int32 I = 0; I < 75; ++I) Motion.Step(**Wall, Free, Tracking.Head, Dt);
+	TestTrue(TEXT("Recentering on the ledge restores a steady resting view"),
+		Motion.bOnLedge && Motion.Origin.Equals(Motion.Landing) && Motion.EdgeWarning == 0.f);
 	return true;
 }
 
@@ -1009,13 +1026,27 @@ bool FClimbLeanTest::RunTest(const FString& Parameters)
 		const FVector Beyond = Limit - FVector(.1, 0., 0.);
 		TestTrue(TEXT("Measure from the mouth, even over the recessed crack"),
 			FMath::IsNearlyZero(Wall->LedgeOverhang(Stance, Stance + Lip), .001));
+		Look(Centre, 2);
+		TestEqual(TEXT("No warning in the resting position"), Motion.EdgeWarning, 0.f);
+		Look(Lip + FVector(10., 0., 0.), 30);
+		const float Approach = Motion.EdgeWarning;
+		Look(Lip, 30);
+		TestTrue(TEXT("Warning grows before crossing the lip"),
+			Approach > 0.f && Approach < Motion.EdgeWarning && Motion.EdgeWarning < 1.f);
+		const float AtLip = Motion.EdgeWarning;
+		Look(Limit, 1);
+		TestTrue(TEXT("An abrupt lean eases in"), Motion.EdgeWarning > AtLip && Motion.EdgeWarning < 1.f);
 		TestTrue(TEXT("A sustained 40 cm lean leaves feet planted"),
 			Look(Limit, 100) == EClimbTransition::None && Motion.bOnLedge && Motion.Origin.Equals(Stance) &&
 			Motion.UnheldTime == 0.f);
 		TestTrue(TEXT("One millimetre farther starts the grace period"),
 			Look(Beyond, 25) == EClimbTransition::None && !Motion.bOnLedge && Motion.UnheldTime > .25f);
+		TestEqual(TEXT("Warning stays at maximum during recovery"), Motion.EdgeWarning, 1.f);
 		TestTrue(TEXT("Retreat restores support before the fall"),
 			Look(Centre, 1) == EClimbTransition::None && Motion.bOnLedge && Motion.UnheldTime == 0.f);
+		TestTrue(TEXT("Warning eases back after retreat"), Motion.EdgeWarning > 0.f && Motion.EdgeWarning < 1.f);
+		Look(Centre, 75);
+		TestEqual(TEXT("Retreat restores the original view"), Motion.EdgeWarning, 0.f);
 		for (double Side : {-1., 1.})
 		{
 			// Find the corner from outside the rolled lip. Adjacent buttresses
@@ -1033,6 +1064,9 @@ bool FClimbLeanTest::RunTest(const FString& Parameters)
 		Look(Centre, 1);
 		TestTrue(TEXT("Staying beyond the limit still returns to the base"),
 			Look(Beyond, 30) == EClimbTransition::ReturnToBase);
+		Motion.Place(false);
+		TestEqual(TEXT("Respawn clears the warning immediately"), Motion.EdgeWarning, 0.f);
+		Motion.Landing = Stance;
 		Motion.Stand();
 		Motion.Origin.X -= ClimbLedges::Inset + 1.;
 		TestTrue(TEXT("Pulling the stance off the front cannot grant another 40 cm"),

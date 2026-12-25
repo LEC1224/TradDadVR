@@ -5,11 +5,14 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/WidgetComponent.h"
 #include "EnhancedInputComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HeadMountedDisplayFunctionLibrary.h"
 #include "InputAction.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "Misc/App.h"
 #include "Misc/CoreDelegates.h"
 #include "MotionControllerComponent.h"
@@ -34,6 +37,7 @@ AClimbingPawn::AClimbingPawn()
 		PalmPoses[I]->SetTrackingMotionSource(I ? TEXT("RightPalm") : TEXT("LeftPalm"));
 	}
 	Skin = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Hands")).Object;
+	LedgeEffects = ConstructorHelpers::FObjectFinder<UMaterialParameterCollection>(TEXT("/Game/Materials/MPC_Ledge")).Object;
 	Grab[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftGrab")).Object;
 	Grab[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightGrab")).Object;
 	ToggleMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Menu")).Object;
@@ -134,6 +138,11 @@ bool FClimbTracking::Update(FClimbMotion& Motion, bool bValid, const FVector& Po
 void AClimbingPawn::MoveRig()
 {
 	Wall->UpdateDetail(Motion.Origin.Z + 163.);
+	// The same world-space effect reaches both eyes without changing the
+	// OpenXR projection, controller transforms or the contact mesh.
+	UMaterialParameterCollectionInstance* Effects = GetWorld()->GetParameterCollectionInstance(LedgeEffects);
+	Effects->SetScalarParameterValue(TEXT("LedgeHeight"), Motion.Landing.Z);
+	Effects->SetScalarParameterValue(TEXT("EdgeWarning"), Motion.EdgeWarning);
 	const FTransform& Calibration = Tracking.Calibration;
 	SetActorLocationAndRotation(Motion.Origin + Calibration.GetLocation(), Calibration.GetRotation());
 }

@@ -7,6 +7,7 @@
 
 class UCameraComponent;
 class UInputAction;
+class UMaterialParameterCollection;
 class UMotionControllerComponent;
 
 // Map the HMD and both controllers into the same wall-facing playspace.
@@ -59,6 +60,8 @@ private:
 	TObjectPtr<UWidgetComponent> MenuPanel;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Skin;
+	UPROPERTY()
+	TObjectPtr<UMaterialParameterCollection> LedgeEffects;
 	UPROPERTY()
 	TObjectPtr<AClimbingCrag> Wall;
 

@@ -93,9 +93,12 @@ assert ASSETS.save_loaded_asset(texture, False)
 
 if ASSETS.does_asset_exist(FOLDER + "/M_Granite"):
     material = ASSETS.load_asset(FOLDER + "/M_Granite")
+    shaders = {"Crystal relief": RELIEF, "Feldspar and quartz": COLOR}
     for expr in ue.ObjectIterator(ue.MaterialExpressionCustom):
         if expr.get_outer() == material:
-            configure(expr, code=RELIEF if expr.get_editor_property("description") == "Crystal relief" else COLOR)
+            label = expr.get_editor_property("description")
+            if label in shaders:
+                configure(expr, code=shaders[label])
 else:
     material = TOOLS.create_asset("M_Granite", FOLDER, ue.Material, ue.MaterialFactoryNew())
     configure(material, tangent_space_normal=False)
