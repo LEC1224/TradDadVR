@@ -157,6 +157,8 @@ Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD**
 
 For gear, hold **1–4** (nuts) or **5–9, 0** (cams) and press the mouse button for the placing hand. Keep that button held to carry the piece. Use **G/H** for smaller/larger in the left hand and **K/L** in the right. Use the same side's **Ctrl** to pull the cam trigger, **Q/E** to turn the gear, and **Space** for fine movement. Release Ctrl to expand the cam, then release the mouse button. To retrieve a piece, grip near its stem or wire without a number key.
 
+Hold **T** to point the fingers straight into a horizontal crack or turn a held piece so its stem points outward. Hold **Y** with an empty hand to reach sideways for a gaston.
+
 Hold **V** to look down at the rope. For the rear loop, hold **B**, press either mouse button to pick up the device, then release B while keeping that mouse button held. Move the device to the strand and release. Use the same mouse button and **Ctrl** at the mounted device to rappel.
 
 To test the route without rendering, build the editor target and run this from PowerShell in the project folder.

@@ -276,18 +276,27 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 		int32& Direction = DesktopDirection[I];
 		if (PC.WasInputKeyJustPressed(I ? EKeys::E : EKeys::Q)) Direction = (Direction + 1) % 4;
 		const double Side = I ? 1. : -1.;
+		const bool bHorizontal = PC.IsInputKeyDown(EKeys::T);
 		if (Shortcut != INDEX_NONE || Gear.Hands[I].Held != INDEX_NONE || Gear.Hands[I].Near != INDEX_NONE)
 		{
 			// Turn around the cable itself to expose the nut's second taper.
 			const FQuat Turn(FVector::UpVector, Direction * UE_DOUBLE_HALF_PI);
-			Input[I].Rotation = FRotator(-25., 0., 0.).Quaternion() * Turn *
-				FRotator(25., 0., Side * 90.).Quaternion();
+			const FQuat Stem = bHorizontal
+				? FRotationMatrix::MakeFromXZ(FVector::RightVector, FVector::ForwardVector).ToQuat()
+				: FRotator(-25., 0., 0.).Quaternion();
+			Input[I].Rotation = Stem * Turn * FRotator(25., 0., Side * 90.).Quaternion();
 			continue;
 		}
 		const bool bSideways = Direction % 2 != 0;
 		// In the desktop harness the mouse supplies the twist. Lowering the
 		// hand with the movement keys completes the same lock as in VR.
 		const bool bTwist = Motion.Hands[I].Preview == EClimbGrip::FingerJam && Input[I].Squeeze > .5f;
+		if (bHorizontal || PC.IsInputKeyDown(EKeys::Y))
+		{
+			Input[I].Rotation = bHorizontal ? FRotator(0., 0., Side * (90. * Direction + (bTwist ? 30. : 0.))).Quaternion()
+				: FRotator(0., -65. * Side, -90. * Side).Quaternion();
+			continue;
+		}
 		const bool bUndercling = PC.IsInputKeyDown(I ? EKeys::RightShift : EKeys::LeftShift);
 		Input[I].Rotation = bUndercling ? FRotator(-45., 0., 180.).Quaternion()
 			: FRotator(bSideways ? (bTwist ? 25. : 0.) : 59., 0.,
