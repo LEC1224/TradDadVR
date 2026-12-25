@@ -46,24 +46,6 @@ FVector RopeTangent(const TArray<FRopeSpan::FParticle>& Nodes, int32 I)
 void BuildKnot(FClimbMesh& Mesh)
 {
 	const FLinearColor Webbing(.044f, .084f, .102f, 0.f);
-	const FLinearColor Binding(.16f, .32f, .35f, 0.f);
-	const FVector Wide = FVector::RightVector;
-	// Rear loop, stitched to two tabs on the back of the waist belt.
-	const FVector Rear = FRappelDevice::Rear + FVector(0., 0., 8.);
-	Mesh.Sweep({Rear + FVector(6., -10., 2.), Rear + FVector(2., -9., .4),
-		Rear + FVector(2., -3., 0.), Rear + FVector(2., 0., 0.), Rear - FVector(2., 0., 0.),
-		Rear + FVector(-2., 4., 0.), Rear + FVector(1., 9., .4), Rear + FVector(6., 10., 2.)}, .43, Binding, 10);
-	for (double Side : {-1., 1.})
-	{
-		const FVector Tip = Rear + FVector(6., Side * 10., 2.);
-		Mesh.Sweep({Tip - FVector::UpVector, Tip + 3. * FVector::UpVector}, .55, Webbing, 10, Wide, 1.3);
-	}
-	Mesh.Sweep({{4., -13., -52.}, {6., -8., -52.}, {7., 0., -52.},
-		{6., 8., -52.}, {4., 13., -52.}}, .42, Webbing, 10, FVector::UpVector, 2.);
-	Mesh.Sweep({{6., 0., -52.}, {8.4, 0., -51.6}, {9.4, 0., -52.5}, {9.7, 0., -55.6},
-		{9., 0., -58.6}, {7., 0., -59.}, {6., 0., -56.}, {6., 0., -52.}}, .36, Binding, 10, Wide, 1.1);
-	for (double Z : {-52.4, -52.8, -53.2})
-		Mesh.Rod({9.72, -.83, Z}, {9.72, .83, Z}, .065, FLinearColor(.82f, .74f, .48f, 0.f));
 
 	// An open four-crossing figure eight. Follow the three columns of
 	// the braid from the standing part to the tie-in, alternating which

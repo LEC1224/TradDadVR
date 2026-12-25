@@ -1,5 +1,6 @@
 #include "ProtectionRack.h"
 #include "ClimbMesh.h"
+#include "RappelDevice.h"
 
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -13,6 +14,82 @@ const FLinearColor Wire(.39f, .46f, .5f, .37f);
 const FLinearColor Rubber(.025f, .036f, .045f, .01f);
 const FLinearColor Webbing(.055f, .095f, .11f, 0.f);
 const FLinearColor Thread(.83f, .8f, .6f, 0.f);
+
+// The hip loops, rear keeper and tie-in are all sewn to this waist band.
+// Use the same ellipse to locate the outer face and its mounting tabs.
+struct FWaist
+{
+	FVector Centre;
+	FVector Out;
+
+	explicit FWaist(double Angle)
+	{
+		double S, C;
+		FMath::SinCos(&S, &C, Angle);
+		Centre = FVector(-4.75 + 11.75 * C, 18.5 * S, -52.);
+		Out = FVector(18.5 * C, 11.75 * S, 0.).GetSafeNormal();
+	}
+
+	FVector Mount(FClimbMesh& Belt) const
+	{
+		const FVector Along = FVector::UpVector ^ Out;
+		const FVector Tab = Centre + .68 * Out;
+		Belt.Sweep({Tab + FVector(0., 0., -2.35), Tab + FVector(0., 0., 2.35)}, .32, Rubber, 10, Along, 1.18);
+		for (double Z : {-1.85, -1.5, 1.5, 1.85})
+		{
+			const FVector Stitch = Tab + Out * .31 + FVector(0., 0., Z);
+			Belt.Rod(Stitch - Along * .78, Stitch + Along * .78, .063, Thread, 5);
+		}
+		return Tab + Out * .25;
+	}
+};
+
+void WaistBand(FClimbMesh& Belt)
+{
+	const FLinearColor Binding(.09f, .32f, .34f, 0.f);
+	// Rounded piping above and below a broad webbing face. Join the last
+	// section to the first with shared vertices so the band has no end caps.
+	struct FEdge { double Depth, Z, Tilt; FLinearColor Color; };
+	const FEdge BeltProfile[] = {
+		{0., 2.65, 90., Binding}, {.55, 2.58, 60., Binding}, {.72, 2.37, 0., Binding},
+		{.68, 2.04, 0., Webbing}, {.68, 1.65, 0., Webbing}, {.72, 1.47, 0., Rubber},
+		{.72, -1.47, 0., Rubber}, {.68, -1.65, 0., Webbing}, {.68, -2.04, 0., Webbing},
+		{.72, -2.37, 0., Binding}, {.55, -2.58, -60., Binding}, {0., -2.65, -90., Binding},
+		{-.57, -2.45, -140., Rubber}, {-.72, -2., 180., Rubber}, {-.72, 2., 180., Rubber},
+		{-.57, 2.45, 140., Rubber}
+	};
+	constexpr int32 Steps = 64, Count = UE_ARRAY_COUNT(BeltProfile);
+	const int32 Start = Belt.P.Num();
+	for (int32 J = 0; J < Steps; ++J)
+	{
+		const FWaist Waist(2. * UE_DOUBLE_PI * J / Steps);
+		const int32 Here = Start + J * Count, Next = Start + (J + 1) % Steps * Count;
+		for (int32 K = 0; K < Count; ++K)
+		{
+			const FEdge& Edge = BeltProfile[K];
+			double S, C;
+			FMath::SinCos(&S, &C, FMath::DegreesToRadians(Edge.Tilt));
+			Belt.Vertex(Waist.Centre + Edge.Depth * Waist.Out + Edge.Z * FVector::UpVector,
+				C * Waist.Out + S * FVector::UpVector, Edge.Color);
+			const int32 L = (K + 1) % Count;
+			Belt.Indices.Append({Here + K, Next + K, Next + L, Here + K, Next + L, Here + L});
+		}
+	}
+
+	const FVector Rear = FRappelDevice::Rear + FVector(0., 0., 8.);
+	const FVector Left = FWaist(-2.61).Mount(Belt), Right = FWaist(2.61).Mount(Belt);
+	Belt.Sweep({Left, Left + FVector(-2., .45, -.44), Rear + FVector(1.5, -8., -.67),
+		Rear + FVector(1.1, -6.9, -.8), Rear + FVector(1., -4., -.4), Rear,
+		Rear + FVector(-1., 4., -.4), Rear + FVector(-.7, 6., -.8), Rear + FVector(.4, 7.5, -.8),
+		Right + FVector(-2., -.45, -.44), Right}, .43, Binding, 10);
+	// The upright tie-in wraps around the whole depth of the band.
+	Belt.Sweep({{5.7, 0., -52.}, {5.9, 0., -49.45}, {6.65, 0., -48.95},
+		{7.63, 0., -48.95}, {8.26, 0., -49.47}, {9.42, 0., -52.3}, {9.7, 0., -55.6},
+		{9., 0., -58.6}, {7., 0., -59.}, {5.9, 0., -56.}, {5.7, 0., -52.}},
+		.36, Binding, 10, FVector::RightVector, 1.1);
+	for (double Z : {-52.4, -52.8, -53.2})
+		Belt.Rod({9.8, -.83, Z}, {9.8, .83, Z}, .065, Thread);
+}
 
 // One mesh and material per piece, including the draw. Only the held
 // piece needs vertex updates. The flash never rebuilds geometry.
@@ -173,6 +250,7 @@ void FModel::Initialize(AActor* Owner, UMaterialInterface* Surface)
 void FModel::BuildBelt()
 {
 	FHardware Belt;
+	WaistBand(Belt);
 	const FVector Up = FVector::UpVector;
 	for (bool bRight : {false, true})
 	{
@@ -197,14 +275,12 @@ void FModel::BuildBelt()
 		{
 			const FVector Tip = Loop(J);
 			const FVector Along = J == First ? FVector::ForwardVector : -FVector::ForwardVector;
-			const FVector Tab = Tip + Along * 1.65 - Out * 3.6 + Up * 2.;
-			Belt.Sweep({Tip, Tip + Along * 1.4 - Out * .65, Tab}, .4, Webbing, 10);
-			Belt.Sweep({Tab - Up, Tab + Up * 3.}, .55, Rubber, 10, Along, 1.1);
-			for (double Z : {0., .4, 1.8, 2.2})
-			{
-				const FVector Stitch = Tab + Out * .56 + Up * Z;
-				Belt.Rod(Stitch - Along * .68, Stitch + Along * .68, .065, Thread, 5);
-			}
+			const bool bFront = J == First;
+			const FWaist Waist((bRight ? 1. : -1.) * (bFront ? .72 : 2.12));
+			const FVector Tab = Waist.Mount(Belt);
+			Belt.Sweep({Tip, Tip + Along * .85 - Out * .35, Tip + Along * 1.32 - Out * .88,
+				Tip + Along * 1.42 - Out * 1.63, Tip + Along * 1.04 - Out * 2.48,
+				FMath::Lerp(Tip, Tab, .4) - Out * 2., Tab + Waist.Out * 1.7, Tab}, .4, Webbing, 10);
 		}
 	}
 	Belt.Upload(*Mesh.Get());
