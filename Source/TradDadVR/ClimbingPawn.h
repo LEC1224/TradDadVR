@@ -70,6 +70,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> GearMaterial;
 	UPROPERTY()
+	TObjectPtr<UMaterialInterface> BelayMaterial;
+	UPROPERTY()
 	TObjectPtr<UMaterialInterface> RopeMaterial;
 	UPROPERTY()
 	TObjectPtr<UInputAction> ToggleMenu;

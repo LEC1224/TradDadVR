@@ -35,6 +35,20 @@ FVector LoadDirection(const FVector& Tie, const FVector& Basket, EClimbLevel Lev
 }
 }
 
+// At an active belay the panel steps back 90 cm at the lip. Sampling
+// across that discontinuity makes the loaded length jump each time a
+// sample changes sides. Solve the sliding bend on the lip explicitly.
+TOptional<FVector> FClimbRope::BelayBend(const FVector& From, const FVector& Basket, const FVector& Shelf)
+{
+	const FVector2D Edge(Shelf.X - ClimbLedges::Inset - .55, Shelf.Z + .55);
+	const FVector2D Lower = Edge - FVector2D(From.X, From.Z);
+	const FVector2D Upper = FVector2D(Basket.X, Basket.Z) - Edge;
+	if (Lower.Y <= 0. || Lower.X * Upper.Y >= Lower.Y * Upper.X) return {};
+	const double Below = Lower.Size();
+	const double Across = Below + Upper.Size();
+	return FVector(Edge.X, FMath::Lerp(From.Y, Basket.Y, Below / Across), Edge.Y);
+}
+
 void FClimbRope::Unload()
 {
 	bLoaded = bHanging = false;
@@ -45,6 +59,9 @@ void FClimbRope::Unload()
 EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& Wall,
 	const FClimbInput (&Input)[2], const FVector& Head, double Dt)
 {
+	const bool bDirect = OnBelayDraw() && !Device.bMounted;
+	const FVector ShelfBase = bDirect ? Wall.StandingBase(Belay) : FVector::ZeroVector;
+	const double ClearX = ShelfBase.X - ClimbLedges::Inset - 21. - Head.X;
 	// Freeze payout at loss of support, including any loop still in hand.
 	// While the tie passes the draw, the extra length stays in the chain.
 	if (!bLoaded)
@@ -52,6 +69,17 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		bLoaded = true;
 		bHanging = Device.bMounted && Anchor.Z > Tie(Motion.Origin + Head, Motion.BodyRotation).Z;
 		Velocity = bHanging ? FVector::ZeroVector : FVector(-36., 0., -Motion.FallSpeed);
+		if (bDirect && Motion.Origin.Z >= ShelfBase.Z)
+		{
+			// A leader falling directly onto the belay clears the stance.
+			// Travel out to the nose during the drop, before the rope loads.
+			const double Drop = FMath::Max(20., Motion.Origin.Z - ShelfBase.Z);
+			const double Out = Motion.Origin.X - ClearX + 17.;
+			Velocity.X = -FMath::Clamp(Out / FMath::Sqrt(2. * Drop / 981.), 36., 210.);
+			// A short slip still needs enough rope to clear the wide tread.
+			const FVector Clear(ClearX, Motion.Origin.Y, ShelfBase.Z - 20.);
+			LeadLength = FMath::Max(LeadLength, FVector::Dist(Anchor, Tie(Clear + Head, Motion.BodyRotation)));
+		}
 		if (!bHanging)
 		{
 			Device.Hand = INDEX_NONE;
@@ -69,8 +97,23 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		const FVector Eye = Motion.Origin + Head;
 		if (bHanging) LeadLength += Device.Payout(H);
 		const FVector KnotEnd = Tie(Eye, Motion.BodyRotation);
+		if (bDirect && KnotEnd.Z < Anchor.Z && !bHanging)
+		{
+			// A runout longer than the entire first pitch would deck even
+			// on bolts. Take in only that excess as the leader passes the
+			// draw, leaving room for the spring to arrest above the valley.
+			const double ToGround = Anchor.Z - Wall.GroundHeight(Eye) - (KnotEnd.Z - Motion.Origin.Z);
+			LeadLength = FMath::Min(LeadLength, FMath::Max(12., ToGround - 200.));
+		}
 		double Distance = 0.;
-		const FVector Inward = LoadDirection(KnotEnd, Anchor, Level, Distance);
+		FVector Inward;
+		if (bDirect)
+		{
+			const FVector Pivot = BelayBend(KnotEnd, Anchor, ShelfBase).Get(Anchor);
+			Distance = FVector::Dist(KnotEnd, Pivot) + FVector::Dist(Pivot, Anchor);
+			Inward = (Pivot - KnotEnd).GetSafeNormal();
+		}
+		else Inward = LoadDirection(KnotEnd, Anchor, Level, Distance);
 		// Treat the climber as the massive end of the chain. Solve its
 		// series compliance once for the whole loaded length so retessellating
 		// a long run doesn't change arrest distance. Never push on slack.
@@ -88,7 +131,18 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		}
 		const FVector Before = Motion.Origin;
 		Motion.Origin += Velocity * H;
-		const double Limit = Wall.FaceDepth(Motion.Origin + Head) - Head.X - 21.;
+		double Limit = Wall.FaceDepth(Motion.Origin + Head) - Head.X - 21.;
+		if (bDirect && Motion.Origin.Z < ShelfBase.Z)
+		{
+			// Slide over the tread on short slips. Once over the edge the
+			// loaded rope must not pull the lower body back into granite.
+			if (Before.Z >= ShelfBase.Z && Motion.Origin.X > ClearX)
+			{
+				Motion.Origin.Z = ShelfBase.Z;
+				Velocity.Z = 0.;
+			}
+			else Limit = FMath::Min(Limit, ClearX);
+		}
 		if (Motion.Origin.X > Limit)
 		{
 			Motion.Origin.X = Limit;
@@ -113,6 +167,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		{
 			for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
 			{
+				if (bDirect && I == Belay) continue;
 				const double Z = ClimbLedges::Heights[I];
 				if (Before.Z <= Z || Motion.Origin.Z > Z) continue;
 				const FVector Shelf = Wall.StandingBase(I);

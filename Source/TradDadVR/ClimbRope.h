@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ProtectionRack.h"
+#include "ClimbBelay.h"
 #include "RappelDevice.h"
 
 // A span runs from the tie-in or one basket to the next basket or belayer.
@@ -35,9 +35,11 @@ struct FClimbRope
 	};
 
 	FHand Hands[2];
-	TArray<int32> Clips; // threaded draws, including any being bumped
+	Protection::FBelayStation Stations[UE_ARRAY_COUNT(ClimbLedges::Heights)];
+	int32 Belay = INDEX_NONE; // current pitch's lower station, or the ground
+	TArray<int32> Clips; // threaded pieces and fixed draws, including any being bumped
 	int32 AnchorClip = INDEX_NONE; // highest seated draw
-	TArray<FRopeSpan> Spans; // 0 is the lead. Piece J feeds span J + 1.
+	TArray<FRopeSpan> Spans; // 0 is the lead. Clip J feeds span J + 1.
 	double LeadLength = 0.;
 	FVector Anchor = FVector::ZeroVector;
 	FVector Velocity = FVector::ZeroVector;
@@ -51,17 +53,20 @@ struct FClimbRope
 		return Eye + Body.RotateVector(FVector(19., 0., -55.));
 	}
 	static bool Accessible(const Protection::FQuickdraw& Draw, const AClimbingCrag& Wall);
+	static int32 FixedDraw(int32 Ledge, int32 Side) { return Protection::Rack().Num() + 2 * Ledge + Side; }
+	bool OnBelayDraw() const { return Belay != INDEX_NONE && AnchorClip == FixedDraw(Belay, 0); }
 
-	void Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath);
+	void Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath, UMaterialInterface* BelaySurface);
 	void Reset(bool bKeepPlaced);
 	void Unload();
 	EClimbTransition Advance(FClimbMotion& Motion, const AClimbingCrag& Wall,
 		const FClimbInput (&Input)[2], const FVector& Head, double Dt);
 	void Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head, FClimbInput (&Input)[2]);
-	void Update(const FClimbMotion& Motion, Protection::FRack& Rack, const AClimbingCrag& Wall,
+	void Update(FClimbMotion& Motion, Protection::FRack& Rack, const AClimbingCrag& Wall,
 		const FVector& Head, const FClimbInput (&Input)[2], float Dt);
 
 private:
 	int32 Find(const FVector& Grip, double& Along) const;
+	static TOptional<FVector> BelayBend(const FVector& From, const FVector& Basket, const FVector& Shelf);
 	void Draw(const FTransform& Belt, const AClimbingCrag& Wall);
 };

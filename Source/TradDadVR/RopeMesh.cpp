@@ -200,11 +200,12 @@ void JoinStrand(FClimbMesh& Mesh, const TArray<FVector>& Path, const FTransform&
 }
 }
 
-void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath)
+void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath, UMaterialInterface* BelaySurface)
 {
 	Line.Initialize(Owner, Sheath);
 	Knot.Initialize(Owner, Sheath);
 	Tube.Initialize(Owner, Hardware);
+	for (auto& Station : Stations) Station.Model.Initialize(Owner, BelaySurface);
 	FRappelDevice::Build(Tube);
 	FClimbMesh Mesh;
 	BuildKnot(Mesh);
@@ -271,6 +272,26 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 				const double T = double(L) / Detail;
 				Path.Add(Detail == 1 ? B : FMath::CubicInterp(A, TA, B, TB, T));
 			}
+		}
+	}
+	if (Belay != INDEX_NONE)
+	{
+		// Finish the wrap and flake the reserve beside the stance. This
+		// unloaded end is outside the simulated, grippable lead.
+		const FVector Bar = Path.Last();
+		Path.Add(Bar + FVector(-.58, .12, -.12));
+		Path.Add(Bar + FVector(-1.02, .22, -.6));
+		Path.Add(Bar + FVector(-1.32, .4, -1.36));
+		const FVector Foot = Wall.StandingBase(Belay) + FVector(17., 25., 4.8);
+		const FVector Start = Path.Last();
+		for (int32 J = 1; J <= 10; ++J)
+			Path.Add(FMath::CubicInterp(Start, FVector(-6., 14., -105.), Foot, FVector(-6., 36., -4.), J * .1));
+		for (int32 J = 1; J <= 72; ++J)
+		{
+			const double A = J * UE_DOUBLE_PI / 12.;
+			const double T = J / 72.;
+			Path.Add(Foot + FVector((10. + 2. * T) * (FMath::Cos(A) - 1.) - 3. * T,
+				(15. + 2. * T) * FMath::Sin(A) + 2. * T, -3.4 * T));
 		}
 	}
 	// The textured seam adds one vertex per ring. Six near samples

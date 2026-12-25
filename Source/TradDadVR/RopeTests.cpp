@@ -71,6 +71,23 @@ struct FRopeRig
 		Grip(0, Motion.Origin + FVector(16., -34., 130.), 0.f);
 		Update();
 	}
+
+	void StandAt(int32 Ledge)
+	{
+		Motion.Landing = Wall.StandingBase(Ledge);
+		Motion.Stand();
+		Update();
+	}
+
+	void ClipAt(int32 Hand, const FVector& Gate)
+	{
+		Grip(Hand, Tie(), 0.f);
+		Update(true);
+		Grip(Hand, Tie());
+		Update(true);
+		Grip(Hand, Gate);
+		Update(true);
+	}
 };
 }
 
@@ -144,6 +161,163 @@ bool FClimbBumpTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A sliding nut carries the rope and protects again when it wedges"),
 		Nut.Location == ELocation::Placed && Nut.bClipped && Rope.AnchorClip == 8 &&
 		Rope.Anchor.Equals(FQuickdraw(Nut.Head).Basket(), 1.));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbPitchTest, "TradDadVR.Climbing.Rope.Multipitch",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbPitchTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	FRopeRig Rig(*Wall);
+	auto& Rope = Rig.Rope;
+	auto& Pieces = Rig.Rack.Pieces;
+	for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
+	{
+		const double Z = ClimbLedges::Heights[I];
+		if (!I)
+		{
+			Rig.Place(15, Z - 120.);
+			Pieces[15].bClipped = true;
+			Rope.Clips.Add(15);
+		}
+		Rig.Place(4, Z - 170.);
+		Rig.StandAt(I);
+		const auto& Station = Rope.Stations[I];
+		const int32 First = I % 2, Second = 1 - First;
+		for (int32 Side : {0, 1})
+		{
+			const auto Draw = Station.Draw(Side);
+			FClimbContact Surface;
+			TestTrue(TEXT("Bolt touches solid granite"), Wall->FindSloper(Station.Bolts[Side], Surface, true) &&
+				Surface.Point.Equals(Station.Bolts[Side], .01));
+			for (double Down : {1., 4., 7., 13., 19., 23., 25.})
+			{
+				const double Width = Down == 13. ? .8 : 1.5;
+				for (double Offset : {-Width, 0., Width})
+				{
+					const FVector P = Draw.Top + Offset * Draw.Side + Down * FVector::DownVector;
+					TestTrue(TEXT("The hanging quickdraw clears the wall"), P.X + .46 < Wall->FaceDepth(P));
+				}
+			}
+			TestTrue(TEXT("Lower gate clears the rock and is in reach from the stance"), Rope.Accessible(Draw, *Wall) &&
+				FVector::Dist(Draw.Gate(), Rig.Motion.Origin + FVector(0., Side ? 18. : -18., 143.)) < 60.);
+		}
+		const int32 Before = Rope.Clips.Num();
+		Rig.ClipAt(First, Station.Draw(First).Top);
+		TestTrue(TEXT("The hanger carabiner cannot start a pitch"), Rope.Clips.Num() == Before);
+		Rig.Grip(First, Station.Draw(First).Gate());
+		Rig.Update(true);
+		if (!TestTrue(TEXT("Either lower gate clips while keeping all previous protection"),
+			Rope.Clips.Num() == Before + 1 && Rope.Belay == I - 1 && Pieces[15].bClipped &&
+			Rope.Anchor.Equals(Station.Draw(First).Basket(), 1.) && !Rope.Hands[First].IsHolding())) return false;
+		Rig.ClipAt(First, Station.Draw(First).Gate());
+		TestTrue(TEXT("Clipping the same gate twice cannot complete the station"),
+			Rope.Clips.Num() == Before + 1 && Rope.Hands[First].IsHolding());
+		Rig.Grip(First, Rig.Tie(), 0.f);
+		Rig.Update(true);
+		Rig.ClipAt(Second, Station.Draw(Second).Gate());
+		if (!TestTrue(TEXT("Second distinct clip starts a fresh, protected pitch"),
+			Rope.Belay == I && Rope.OnBelayDraw() && Rope.Anchor.Equals(Station.Draw(0).Basket(), 1.) &&
+			Rig.Motion.bOnLedge && Rig.Motion.Origin.Equals(Wall->StandingBase(I)))) return false;
+		TestTrue(TEXT("The old lead is gone and the brake end starts at the master point"),
+			Rope.LeadLength < 65. && Rope.Spans[16].Nodes.IsEmpty() &&
+			Rope.Spans[Rope.Clips[0] + 1].Nodes.Last().P.Equals(Station.Master(), .01));
+		TestTrue(TEXT("Second clip gives feedback and needs a fresh grip"),
+			Rig.Rack.Sounds.Num() == 1 && Rig.Rack.Hands[Second].Pulse > .5f && Rig.Rack.Hands[Second].bWaitForRelease);
+		for (int32 J = 0; J < Pieces.Num(); ++J)
+			TestTrue(TEXT("Every piece returns to its own loop, including unclipped gear"),
+				Pieces[J].Location == Protection::ELocation::Rack && !Pieces[J].bClipped &&
+				Pieces[J].Head.Equals(Protection::FRack::Slot(J, Rig.Motion.Origin + Rig.Head)));
+		Rig.Grip(Second, Rig.Tie(), 0.f);
+		Rig.Update(true);
+		const auto Higher = Rig.Place(15, Z + 202.);
+		Rig.ClipAt(0, Higher.Gate());
+		TestTrue(TEXT("A reused cam takes over as the high point"),
+			Rope.Clips.Num() == 2 && Rope.Anchor.Equals(Higher.Basket(), 1.) && !Rope.OnBelayDraw());
+		Pieces[15].Location = Protection::ELocation::InHand;
+		Rope.Update(Rig.Motion, Rig.Rack, *Wall, Rig.Head, Rig.Input, Rig.Dt);
+		TestTrue(TEXT("Lifting the first cam leaves the fixed draw protecting the pitch"),
+			Rope.Clips.Num() == 2 && Rope.OnBelayDraw() && Rope.Anchor.Equals(Station.Draw(0).Basket(), 1.));
+		Pieces[15].Seat();
+		Rig.Grip(0, Rig.Tie(), 0.f);
+		Rig.Update(true);
+		TestTrue(TEXT("Reseating restores protection above the station"), Rope.AnchorClip == 15);
+		Rig.ClipAt(1, Station.Draw(1).Gate());
+		TestTrue(TEXT("A completed station cannot be farmed to retrieve new gear"), Pieces[15].bClipped);
+		Rig.Grip(1, Rig.Tie(), 0.f);
+		Rig.Update(true);
+		Rope.Reset(true);
+		TestTrue(TEXT("An ordinary landing retains the belay"), Rope.Belay == I && Rope.Clips.Num() == 2);
+	}
+	Rope.Reset(false);
+	TestTrue(TEXT("Respawn starts back with a ground belay"),
+		Rope.Belay == INDEX_NONE && Rope.Clips.IsEmpty() && Rope.Spans.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbBelayFallTest, "TradDadVR.Climbing.Rope.BelayFall",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbBelayFallTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
+	for (int32 Hz : {45, 90, 120})
+	for (double Rise : {15., 40., 80., 160., 300., 650., 1150.})
+	{
+		FRopeRig Rig(*Wall);
+		Rig.Dt = 1.f / Hz;
+		Rig.StandAt(I);
+		auto& Rope = Rig.Rope;
+		for (int32 Side : {0, 1}) Rig.ClipAt(0, Rope.Stations[I].Draw(Side).Gate());
+		if (!TestTrue(TEXT("Started the next pitch"), Rope.OnBelayDraw())) return false;
+		const FVector Shelf = Rig.Motion.Landing;
+		Rig.Motion.Origin.Z += Rise;
+		Rig.Grip(0, Rig.Tie(), 0.f);
+		Rig.Update(true);
+		const double Start = Rig.Tie().Z;
+		const double Above = Start - Rope.Anchor.Z;
+		double Lowest = Start, LargestStep = 0.;
+		EClimbTransition Next = EClimbTransition::None;
+		for (int32 J = 0; J < 6 * Hz && Next == EClimbTransition::None; ++J)
+		{
+			const FVector Before = Rig.Motion.Origin;
+			Next = Rig.Update(true);
+			Lowest = FMath::Min(Lowest, Rig.Tie().Z);
+			LargestStep = FMath::Max(LargestStep, FVector::Dist(Before, Rig.Motion.Origin));
+		}
+		const FString Label = FString::Printf(TEXT("Ledge %d, %d Hz, %.0f cm rise, drop %.1f, end %.1f, step %.1f, speed %.1f"),
+			I, Hz, Rise, Start - Lowest, Rig.Motion.Origin.Z - Shelf.Z, LargestStep, Rope.Velocity.Size());
+		TestTrue(Label, Next == EClimbTransition::None && Rope.bHanging && Rig.Motion.Origin.Z < Shelf.Z &&
+			!Rig.Motion.HasFooting() && Rig.Motion.Origin.Z > 0. && Rope.Velocity.Size() < 10. &&
+			Wall->LedgeOverhang(Shelf, Rig.Motion.Origin + Rig.Head) > 0. && LargestStep < 2300. / Hz);
+		if (Rise == 300.)
+		{
+			TestTrue(TEXT("A clean runout falls about twice the distance above the draw, plus stretch"),
+				Start - Lowest > 1.85 * Above && Start - Lowest < 2.4 * Above);
+			const double LipZ = Shelf.Z + .55;
+			TestTrue(TEXT("The visible rope also turns over the ledge"),
+				Rope.Spans[0].Nodes.ContainsByPredicate([&](const FRopeSpan::FParticle& Node)
+				{
+					return FMath::IsNearlyEqual(Node.P.Z, LipZ, .01) &&
+						FMath::IsNearlyEqual(Node.P.X, Shelf.X - ClimbLedges::Inset - .55, .01);
+				}));
+			const FVector StartHold = Rig.Tie() + FVector(0., 0., 32.);
+			const double Caught = Rig.Tie().Z;
+			for (int32 J = 0; J <= 25; ++J)
+			{
+				Rig.Grip(0, StartHold + FVector(0., 0., Rig.Tie().Z - Caught - J));
+				Rig.Update(true);
+			}
+			Rig.Grip(0, Rig.Tie(), 0.f);
+			for (int32 J = 0; J < Hz; ++J) Rig.Update(true);
+			TestTrue(TEXT("Pulling the rope still works below the belay"), Rope.bHanging && Rig.Tie().Z > Caught + 18.);
+		}
+	}
 	return true;
 }
 

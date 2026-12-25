@@ -67,6 +67,14 @@ Every clipped piece holds in this version, including red placements. The belayer
 
 Once caught, **grip the rope and pull down**. Slide your hand up or regrip higher to repeat. The belayer holds your progress while you rest. You can also take a rock hold and climb again.
 
+## Start the next pitch
+
+On each of Hallinden’s three standing ledges, look for two quickdraws hanging from bolts on the back wall. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
+
+The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. All your nuts and cams return to the harness, and you have a full rope for the next pitch. You can also rest on the ledge without changing pitches.
+
+The rope already runs through the left quickdraw. If you fall before clipping another piece, you’ll swing out past the ledge and the belay will catch you. With only that draw clipped, you can fall about twice as far as you climbed above it, plus slack and stretch. Pull up on the rope or grab the rock to get back on route.
+
 ## Rappel
 
 1. With a clipped draw above your harness, reach behind your waist and **hold the grip** to take the teal device from the rear loop.

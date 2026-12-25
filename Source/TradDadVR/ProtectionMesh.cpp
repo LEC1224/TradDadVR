@@ -1,4 +1,5 @@
 #include "ProtectionRack.h"
+#include "ClimbBelay.h"
 #include "ClimbMesh.h"
 #include "RappelDevice.h"
 
@@ -189,11 +190,10 @@ struct FHardware : FClimbMesh
 		Rod({0., 0., -10.1}, {0., 0., -11.94}, .47, Wire);
 	}
 
-	void Draw(const FQuat& Orientation, FLinearColor Paint)
+	void Draw(const FQuat& Orientation, FLinearColor Paint, const FVector& Eye = FQuickdraw::Eye, bool bTopOnly = false)
 	{
 		// The first basket passes through the wire eye. Gravity keeps the
 		// draw hanging as the player turns the stem, including side-on nuts.
-		const FVector Eye = FQuickdraw::Eye;
 		const FVector Down = Orientation.UnrotateVector(FVector::DownVector);
 		const FVector Side = Orientation.UnrotateVector(FQuickdraw::Side);
 		const FVector Front = Side ^ Down;
@@ -211,6 +211,7 @@ struct FHardware : FClimbMesh
 			Rod(B(1.83, 1.79), B(1.92, 1.05), .43, Wire);
 		};
 		Carabiner(false);
+		if (bTopOnly) return;
 		Carabiner(true);
 		for (double S : {-1., 1.})
 		{
@@ -229,6 +230,24 @@ struct FHardware : FClimbMesh
 	}
 
 };
+}
+
+void FBelayStation::Render(bool bVisible, bool bRigged)
+{
+	if (!Model.Mesh.IsValid()) return;
+	Model.Mesh->SetVisibility(bVisible);
+	if (!bVisible || (Model.Mesh->GetNumSections() && bShowingSling == bRigged)) return;
+	// All stationary hardware shares one draw call. A change of pitch is
+	// the only time the number of vertices or the index buffer changes.
+	FHardware Hardware;
+	BuildAnchor(Hardware, bRigged);
+	for (int32 Side : {0, 1})
+		Hardware.Draw(FQuat::Identity, FLinearColor(.025f, .52f, .66f, .32f), Draw(Side).Top, bRigged && Side == 1);
+	// Only the permanent bolt hardware has weathering coordinates.
+	Hardware.UV.SetNumZeroed(Hardware.P.Num());
+	Model.Mesh->ClearAllMeshSections();
+	Hardware.Upload(*Model.Mesh.Get());
+	bShowingSling = bRigged;
 }
 
 void FModel::Initialize(AActor* Owner, UMaterialInterface* Surface)

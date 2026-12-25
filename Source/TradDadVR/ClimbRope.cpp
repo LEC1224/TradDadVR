@@ -58,7 +58,11 @@ void FClimbRope::Reset(bool bKeepPlaced)
 {
 	Unload();
 	Device = {};
-	if (!bKeepPlaced) Clips.Reset();
+	if (!bKeepPlaced)
+	{
+		Clips.Reset();
+		Belay = INDEX_NONE;
+	}
 	Anchor = FVector::ZeroVector;
 	AnchorClip = INDEX_NONE;
 	for (FHand& Hand : Hands) Hand = {};
@@ -181,20 +185,27 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 	if (TakeIn > 0.) LeadLength = FMath::Max(12., LeadLength - TakeIn);
 }
 
-void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, const AClimbingCrag& Wall,
+void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const AClimbingCrag& Wall,
 	const FVector& Head, const FClimbInput (&Input)[2], float Dt)
 {
 	const FVector Eye = Motion.Origin + Head;
 	const FTransform Belt(Motion.BodyRotation, Eye);
-	if (Device.bClicked)
+	int32 Ledge = INDEX_NONE;
+	const bool bHallinden = Wall.GetClimbLevel() == EClimbLevel::Hallinden;
+	if (bHallinden)
 	{
-		Rack.Sounds.Add({Protection::EGearSound::Clip, Belt.TransformPosition(FRappelDevice::Front)});
-		Device.bClicked = false;
+		for (int32 J = 0; J < UE_ARRAY_COUNT(Stations); ++J)
+		{
+			if (Stations[J].Bolts[0].IsZero()) Stations[J].Place(Wall, J);
+			if (Motion.bOnLedge && J > Belay && Motion.Landing.Z == ClimbLedges::Heights[J]) Ledge = J;
+		}
 	}
-	Device.Render(Belt, Tube);
 	const FVector KnotEnd = Tie(Eye, Motion.BodyRotation);
-	if (Spans.IsEmpty()) Spans.SetNum(Rack.Pieces.Num() + 1);
-	auto DrawAt = [&](int32 J) { return Protection::FQuickdraw(Rack.Pieces[J].Head); };
+	auto DrawAt = [&](int32 J)
+	{
+		const int32 Fixed = J - Rack.Pieces.Num();
+		return Fixed < 0 ? Protection::FQuickdraw(Rack.Pieces[J].Head) : Stations[Fixed / 2].Draw(Fixed % 2);
+	};
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FHand& Hand = Hands[I];
@@ -203,29 +214,64 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		const FVector Grip = Motion.Origin + Hand.Grip;
 		int32 Target = INDEX_NONE;
 		double Best = 6.5;
+		auto CheckGate = [&](int32 J)
+		{
+			const auto Draw = DrawAt(J);
+			const double Distance = FMath::PointDistToSegment(Grip, Draw.Gate(), Draw.Basket());
+			if (Distance >= Best || !Accessible(Draw, Wall)) return;
+			Best = Distance;
+			Target = J;
+		};
 		for (int32 J = 0; J < Rack.Pieces.Num(); ++J)
 		{
 			const auto& Piece = Rack.Pieces[J];
-			if (Piece.Location != Protection::ELocation::Placed || Piece.Hand != INDEX_NONE || Piece.bClipped) continue;
-			const auto Draw = DrawAt(J);
-			const double Distance = FMath::PointDistToSegment(Grip, Draw.Gate(), Draw.Basket());
-			if (Distance >= Best || !Accessible(Draw, Wall)) continue;
-			Best = Distance;
-			Target = J;
+			if (Piece.Location == Protection::ELocation::Placed && Piece.Hand == INDEX_NONE && !Piece.bClipped)
+				CheckGate(J);
+		}
+		if (Ledge != INDEX_NONE)
+		{
+			for (int32 Side : {0, 1})
+			{
+				const int32 J = FixedDraw(Ledge, Side);
+				if (!Clips.Contains(J)) CheckGate(J);
+			}
 		}
 		if (Target != INDEX_NONE)
 		{
-			Rack.Pieces[Target].bClipped = true;
+			if (Rack.Pieces.IsValidIndex(Target)) Rack.Pieces[Target].bClipped = true;
 			Clips.Add(Target);
+			const bool bComplete = Ledge != INDEX_NONE && Clips.Contains(FixedDraw(Ledge, 0)) &&
+				Clips.Contains(FixedDraw(Ledge, 1));
+			if (bComplete)
+			{
+				// Leave just the outgoing draw. No old spans, loose bights,
+				// brake or held gear can carry over into the new pitch.
+				Reset(false);
+				Belay = Ledge;
+				Clips.Add(FixedDraw(Belay, 0));
+				Rack.Reset(false);
+				for (auto& GripHand : Rack.Hands) GripHand.bWaitForRelease = true;
+				Rack.Update(Motion, Head, Input, Wall, 0.f);
+			}
 			Rack.Sounds.Add({Protection::EGearSound::Clip, DrawAt(Target).Basket()});
-			Control.Pulse = .56f;
+			Control.Pulse = bComplete ? .85f : .56f;
 		}
 		if (Target != INDEX_NONE || !Control.bGripping)
 		{
 			Hand = {};
-			Control.bWaitForRelease = Control.bGripping || Input[I].Trigger >= .26f;
+			Control.bWaitForRelease |= Control.bGripping || Input[I].Trigger >= .26f;
 		}
 	}
+
+	for (int32 J = 0; J < UE_ARRAY_COUNT(Stations); ++J)
+		Stations[J].Render(bHallinden, J == Belay);
+	if (Device.bClicked)
+	{
+		Rack.Sounds.Add({Protection::EGearSound::Clip, Belt.TransformPosition(FRappelDevice::Front)});
+		Device.bClicked = false;
+	}
+	Device.Render(Belt, Tube);
+	if (Spans.IsEmpty()) Spans.SetNum(Rack.Pieces.Num() + 1 + 2 * UE_ARRAY_COUNT(Stations));
 
 	// A moving draw still guides both strands. Only a seated piece can
 	// catch a fall. Clean up the outgoing strand if a piece is dropped,
@@ -268,7 +314,7 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		LeadLength = FVector::Dist(KnotEnd, Anchor) + 6.;
 
 	// Start at the harness, cross the inside of each basket, then feed
-	// down to the belayer at the base. Grip order survives crossed hands.
+	// to the pitch's master point or the ground. Grip order survives crossed hands.
 	FVector From = Device.bMounted ? Belt.TransformPosition(FRappelDevice::Front + FRappelDevice::Outlet) : KnotEnd;
 	for (int32 K = 0; K <= Clips.Num(); ++K)
 	{
@@ -280,7 +326,11 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		const bool bLast = K == Clips.Num();
 		FVector Basket = FVector::ZeroVector;
 		FVector To;
-		if (bLast)
+		if (bLast && Belay != INDEX_NONE)
+		{
+			To = Stations[Belay].Master();
+		}
+		else if (bLast)
 		{
 			To = FVector(-110., 42., 0.);
 			To.Z = Wall.GroundHeight(To) + .6;
@@ -297,6 +347,17 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 			const FHand& Other = Hands[1 - I];
 			const FVector Next = I == First && Other.Span == Index ? Motion.Origin + Other.Grip : To;
 			GuideThroughPalm(Guides, Palms, Motion.Origin + Hands[I].Grip, Input[I].Rotation, Hands[I].bReverse, Next);
+		}
+		if (K == 0 && !bLooseLead && bLoaded && OnBelayDraw() && !Device.bMounted)
+		{
+			if (const auto Bend = BelayBend(Guides.Last(), To, Wall.StandingBase(Belay))) Guides.Add(*Bend);
+		}
+		// Enter the master carabiner from behind the spine. The reserve
+		// strand continues over its lower bar onto the ledge.
+		if (bLast && Belay != INDEX_NONE)
+		{
+			Guides.Add(To + FVector(1.55, -1.9, 1.5));
+			Guides.Add(To + FVector(.96, -.35, .29));
 		}
 		Guides.Add(To);
 		const double Path = PathLength(Guides);

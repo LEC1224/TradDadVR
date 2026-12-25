@@ -26,6 +26,7 @@ struct FQuickdraw
 	static constexpr double Length = 26.;
 
 	explicit FQuickdraw(const FTransform& Head) : Top(Head.TransformPosition(Eye)) {}
+	explicit FQuickdraw(const FVector& Hanger) : Top(Hanger) {}
 	FVector Gate() const { return Top - 1.4 * Side + FVector::DownVector * (Length - 3.3); }
 	FVector Basket() const { return Top + FVector::DownVector * (Length - 1.15); }
 	FVector Top;
