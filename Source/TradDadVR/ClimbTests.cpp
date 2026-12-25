@@ -958,8 +958,8 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		for (int32 Frame = 0; Frame < 40; ++Frame) Result = Miss.Step(**Wall, Samples, Head, 1.f / 90.f);
 		TestTrue(TEXT("Releasing above the settling distance still falls"), Result == EClimbTransition::ReturnToBase);
 		Miss = Motion;
-		const FVector Outside(0., ClimbLedges::HalfWidth + 10., 163.);
-		for (int32 Frame = 0; Frame < 40; ++Frame) Result = Miss.Step(**Wall, Samples, Outside, 1.f / 90.f);
+		Miss.Origin.Y += ClimbLedges::HalfWidth + 10.;
+		for (int32 Frame = 0; Frame < 40; ++Frame) Result = Miss.Step(**Wall, Samples, Head, 1.f / 90.f);
 		TestTrue(TEXT("The ledge cannot support a climber beyond its end"), Result == EClimbTransition::ReturnToBase);
 		const double Next = I + 1 < Ledges ? ClimbLedges::Heights[I + 1] : Summit;
 		if (!ClimbPitch(*this, **Wall, Motion, Next)) return false;
@@ -977,6 +977,67 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	Motion.Place(false);
 	TestTrue(TEXT("Restart clears summit and ledge support"), Motion.Origin.Equals(FClimbMotion::Base) &&
 		!Motion.bOnTop && !Motion.bOnLedge);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbLeanTest, "TradDadVR.Climbing.LedgeLean",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbLeanTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
+	const FClimbInput Free[2] = {{{-10., -20., 100.}, 0.f, true}, {{-10., 20., 100.}, 0.f, true}};
+	for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
+	{
+		FClimbMotion Motion;
+		const FVector Stance = Wall->StandingBase(I);
+		Motion.Landing = Stance;
+		Motion.Stand();
+		const auto Look = [&](FVector Head, int32 Frames)
+		{
+			EClimbTransition Next = EClimbTransition::None;
+			for (int32 Frame = 0; Frame < Frames && Next == EClimbTransition::None; ++Frame)
+				Next = Motion.Step(**Wall, Free, Head, 1.f / 90.f);
+			return Next;
+		};
+		const FVector Centre(0., 0., 163.);
+		const FVector Lip(-ClimbLedges::Inset, 0., 145.);
+		const FVector Limit = Lip - FVector(40., 0., 0.);
+		const FVector Beyond = Limit - FVector(.1, 0., 0.);
+		TestTrue(TEXT("Measure from the mouth, even over the recessed crack"),
+			FMath::IsNearlyZero(Wall->LedgeOverhang(Stance, Stance + Lip), .001));
+		TestTrue(TEXT("A sustained 40 cm lean leaves feet planted"),
+			Look(Limit, 100) == EClimbTransition::None && Motion.bOnLedge && Motion.Origin.Equals(Stance) &&
+			Motion.UnheldTime == 0.f);
+		TestTrue(TEXT("One millimetre farther starts the grace period"),
+			Look(Beyond, 25) == EClimbTransition::None && !Motion.bOnLedge && Motion.UnheldTime > .25f);
+		TestTrue(TEXT("Retreat restores support before the fall"),
+			Look(Centre, 1) == EClimbTransition::None && Motion.bOnLedge && Motion.UnheldTime == 0.f);
+		for (double Side : {-1., 1.})
+		{
+			// Find the corner from outside the rolled lip. Adjacent buttresses
+			// can obstruct the head, so check the footprint separately.
+			const FVector Outside(Limit.X, Side * ClimbLedges::HalfWidth, Limit.Z);
+			const FVector Corner = Outside + FVector::ForwardVector * Wall->LedgeOverhang(Stance, Stance + Outside);
+			const FVector Diagonal = Corner + FVector(-24., Side * 32., 0.);
+			TestTrue(TEXT("Corners use one radial allowance"),
+				FMath::IsNearlyEqual(Wall->LedgeOverhang(Stance, Stance + Diagonal), 40., .001) &&
+				Wall->LedgeOverhang(Stance, Stance + Diagonal - FVector::ForwardVector) > 40.);
+			if (Side < 0.)
+				TestTrue(TEXT("Lean around the open left corner"),
+					Look(Diagonal, 40) == EClimbTransition::None && Motion.bOnLedge);
+		}
+		Look(Centre, 1);
+		TestTrue(TEXT("Staying beyond the limit still returns to the base"),
+			Look(Beyond, 30) == EClimbTransition::ReturnToBase);
+		Motion.Stand();
+		Motion.Origin.X -= ClimbLedges::Inset + 1.;
+		TestTrue(TEXT("Pulling the stance off the front cannot grant another 40 cm"),
+			Look(Centre, 30) == EClimbTransition::ReturnToBase);
+	}
 	return true;
 }
 

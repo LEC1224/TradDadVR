@@ -1312,10 +1312,16 @@ FVector AClimbingCrag::CrackPoint(float Z) const
 // Interpolate the actual lip, including the lower, irregular shoulders.
 FVector AClimbingCrag::RimAt(double Y) const
 {
+	return RimAt(Y, Bands.Num() - 1);
+}
+
+FVector AClimbingCrag::RimAt(double Y, int32 BandIndex) const
+{
 	using namespace Crag;
-	const auto& V = Rock->GetProcMeshSection(2 * (Bands.Num() - 1))->ProcVertexBuffer;
-	const int32 Start = Bands.Last().Rows * Stride;
-	int32 Lo = 0, Hi = Stride - 1;
+	const FClimbBand& Band = Bands[BandIndex];
+	const auto& V = Rock->GetProcMeshSection(2 * BandIndex)->ProcVertexBuffer;
+	const int32 Start = Band.Rows * Stride;
+	int32 Lo = HalfColumns - Band.LipStride / 2, Hi = HalfColumns + Band.LipStride / 2;
 	while (Hi - Lo > 1)
 	{
 		const int32 Mid = (Lo + Hi) / 2;
@@ -1325,6 +1331,21 @@ FVector AClimbingCrag::RimAt(double Y) const
 	const FVector A = RimPoint(V, Start, Lo);
 	const FVector B = RimPoint(V, Start, Hi);
 	return B.Y > A.Y ? FMath::Lerp(A, B, FMath::Clamp((Y - A.Y) / (B.Y - A.Y), 0., 1.)) : A;
+}
+
+// Negative on the tread. Follow the rolled nose across the crack and
+// measure diagonally around an end so corners don't grant two allowances.
+double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Position) const
+{
+	const int32 Index = Bands.IndexOfByPredicate([&](const FClimbBand& Band)
+	{
+		return Band.LipStride && Band.Top == Landing.Z;
+	});
+	if (Index == INDEX_NONE) return TNumericLimits<double>::Max();
+	const double Y = FMath::Clamp(Position.Y, Landing.Y - ClimbLedges::HalfWidth, Landing.Y + ClimbLedges::HalfWidth);
+	const double Front = RimAt(Y, Index).X - Position.X;
+	const double Side = FMath::Abs(Position.Y - Landing.Y) - ClimbLedges::HalfWidth;
+	return Front > 0. && Side > 0. ? FVector2D(Front, Side).Size() : FMath::Max(Front, Side);
 }
 
 double AClimbingCrag::FaceDepth(const FVector& Position) const

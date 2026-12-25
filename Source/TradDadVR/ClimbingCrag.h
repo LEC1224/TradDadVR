@@ -67,12 +67,14 @@ public:
 	bool FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace = false) const;
 	FVector RimAt(double Y) const;
 	FVector StandingBase(int32 Index) const;
+	double LedgeOverhang(const FVector& Landing, const FVector& Position) const;
 	void UpdateDetail(double EyeZ);
 	double FaceDepth(const FVector& Position) const;
 	FVector CrackPoint(float Z) const;
 
 private:
 	EClimbLevel ClimbLevel = EClimbLevel::Hallinden;
+	FVector RimAt(double Y, int32 BandIndex) const;
 	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
 	TArray<FClimbBand> Bands;
 	friend class FClimbSloperTest;

@@ -266,12 +266,18 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	// Allow a little controller drift when letting go over a ledge.
 	// While gripping, even a small pull must lift the climber off the floor.
 	const FVector Eye = Origin + Head;
-	const FVector OffsetFromLip = Eye - Landing + FVector(ClimbLedges::Inset, 0., 0.);
 	const double Settle = Hands[0].IsHolding() || Hands[1].IsHolding() ? 0. : 3.;
-	bOnLedge = Level == EClimbLevel::Hallinden && Landing.Z > 0. && PreviousZ >= Landing.Z &&
-		Origin.Z <= Landing.Z + Settle && FMath::Abs(OffsetFromLip.Y) <= ClimbLedges::HalfWidth &&
-		OffsetFromLip.X >= 0. && OffsetFromLip.X <= ClimbLedges::Depth;
-	if (bOnLedge) Origin.Z = Landing.Z;
+	bOnLedge = false;
+	if (Level == EClimbLevel::Hallinden && Landing.Z > 0. && PreviousZ >= Landing.Z &&
+		Origin.Z <= Landing.Z + Settle && Eye.X <= Landing.X - ClimbLedges::Inset + ClimbLedges::Depth)
+	{
+		// Leaning the head is fine while the stance is still on the shelf.
+		// Pulling the whole rig out over the drop can't extend the floor.
+		const double Overhang = Wall.LedgeOverhang(Landing, Eye);
+		bOnLedge = Overhang <= 0. || (Overhang <= ClimbLedges::MaxLean + UE_DOUBLE_SMALL_NUMBER &&
+			Wall.LedgeOverhang(Landing, Origin) <= 0.);
+		if (bOnLedge) Origin.Z = Landing.Z;
+	}
 
 	// Compute both reaches before placing new grips. Map the free hand and
 	// the contact probe together. Ease changes of support to avoid a sudden

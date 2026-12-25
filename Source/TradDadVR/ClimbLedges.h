@@ -7,6 +7,7 @@ inline constexpr float Heights[] = {1000.f, 2500.f, 4500.f};
 inline constexpr double HalfWidth = 80.;
 inline constexpr double Depth = 90.;
 inline constexpr double Inset = 40.;
+inline constexpr double MaxLean = 40.;
 
 inline double Setback(double Z)
 {
