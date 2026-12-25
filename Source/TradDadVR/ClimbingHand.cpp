@@ -406,6 +406,14 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FHandPlacement& Placement, cons
 {
 	const FTransform& Frame = Placement.Frame;
 	const FDigit& Finger = Fingers[I];
+	if (Grip == EClimbGrip::Rope)
+	{
+		// Different phalanx lengths close on the same transverse bore.
+		// Keep the little finger tucked instead of leaving a trigger gap.
+		static const FVector Angles[] = {{88., 184., 238.}, {94., 192., 236.},
+			{89., 184., 238.}, {80., 163., 234.}};
+		return Curl(Finger, Angles[I], 0.);
+	}
 	if (Grip == EClimbGrip::Gear)
 	{
 		// Curl around the wire or stem with the index and middle fingers
@@ -474,6 +482,8 @@ const FVector ThumbBase(-3.3, -2.18, -.56);
 
 FClimbDigit PoseThumb(EClimbGrip Grip, const FClimbContact& Hit)
 {
+	if (Grip == EClimbGrip::Rope)
+		return {{-.38, -3.76, -2.14}, {1.24, -4.01, -4.29}, {3.41, -1.58, -5.06}, {0., -.28, -.96}};
 	if (Grip == EClimbGrip::Gear)
 		return {{-.38, -3.72, -1.32}, {1.86, -3.54, -3.06}, {3.94, -2.04, -3.48}, {0., -.6, -.8}};
 	if (IsFist(Grip))
@@ -527,7 +537,8 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 {
 	const FTransform& Frame = Placement.Frame;
 	const bool bFist = IsFist(Grip);
-	const float Fold = bFist || Grip == EClimbGrip::Gear ? .92f : Grip == EClimbGrip::HandJam ? .25f : .12f;
+	const bool bClosed = bFist || Grip == EClimbGrip::Gear || Grip == EClimbGrip::Rope;
+	const float Fold = bClosed ? .92f : Grip == EClimbGrip::HandJam ? .25f : .12f;
 	const FVector Upright = Mirror(Frame.InverseTransformVectorNoScale(FVector::UpVector), bLeft);
 	const FVector Arm = Hit.WristAxis.IsNearlyZero() ? FVector::ForwardVector
 		: Mirror(Frame.InverseTransformVectorNoScale(Hit.WristAxis), bLeft);
@@ -745,6 +756,38 @@ void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeHandTest, "TradDadVR.Climbing.Rope.FourFingers",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRopeHandTest::RunTest(const FString& Parameters)
+{
+	using namespace ClimbingHands;
+	for (bool bLeft : {false, true})
+	{
+		FHandSurface Surface;
+		FClimbDigit D[5];
+		Shape(Surface, bLeft, FTransform::Identity, {}, EClimbGrip::Rope, 1.f, D, 1.);
+		const FVector Centre = FClimbingHand::RopeCentre;
+		for (int32 I = 0; I < 4; ++I)
+		{
+			const FVector Base = Fingers[I].Base;
+			TestTrue(TEXT("All fingers wrap back past the rope centre"), Base.X + D[I].First.X > Centre.X &&
+				Base.Z + D[I].First.Z < Centre.Z && Base.X + D[I].Tip.X < Centre.X);
+			double Clearance = 100.;
+			for (int32 J = Surface.DigitStart[I]; J < Surface.DigitStart[I + 1]; ++J)
+			{
+				const FVector P = Surface.Positions[J] - Centre;
+				Clearance = FMath::Min(Clearance, FMath::Sqrt(P.X * P.X + P.Z * P.Z));
+			}
+			TestTrue(FString::Printf(TEXT("Digit %d closes around the 10.6 mm strand (%.2f cm)"), I, Clearance),
+				Clearance > .37 && Clearance < .85);
+		}
+		TestTrue(TEXT("Thumb crosses over the curled index toward the middle finger"),
+			D[4].Tip.Y > Fingers[0].Base.Y && D[4].Tip.Z < Centre.Z && D[4].Tip.X > Centre.X);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbHandFitTest, "TradDadVR.Climbing.HandFit",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

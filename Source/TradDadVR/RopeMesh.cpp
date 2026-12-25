@@ -24,7 +24,14 @@ FVector RopeTangent(const TArray<FRopeSpan::FParticle>& Nodes, int32 I)
 	const FVector Before = Nodes[I].P - Nodes[FMath::Max(0, I - 1)].P;
 	const FVector After = Nodes[FMath::Min(I + 1, Nodes.Num() - 1)].P - Nodes[I].P;
 	const FVector In = Before.GetSafeNormal(), Out = After.GetSafeNormal();
-	if ((In | Out) > -.55) return (Before + After) * .5;
+	if ((In | Out) > -.55)
+	{
+		// A short bend at the edge of the palm can border a much longer
+		// link. Limit its handles so it cannot double back on itself.
+		const FVector Handle = (Before + After) * .5;
+		if (I == 0 || I == Nodes.Num() - 1) return Handle;
+		return Handle.GetClampedToMaxSize(1.45 * FMath::Min(Before.Size(), After.Size()));
+	}
 	// A bight reverses direction on the rounded fingers. Keep a finite
 	// bend even when the two tension directions nearly cancel.
 	FVector Turn = (In + Out).GetSafeNormal();
@@ -173,8 +180,11 @@ void FClimbRope::Draw(const FTransform& Belt)
 		{
 			const FVector A = Nodes[J - 1].P, B = Nodes[J].P;
 			const int32 Detail = FVector::DistSquared(Eye, A) < 165. * 165. ? 9 : 1;
-			const FVector TA = Detail == 1 ? FVector::ZeroVector : RopeTangent(Nodes, J - 1);
-			const FVector TB = Detail == 1 ? FVector::ZeroVector : RopeTangent(Nodes, J);
+			// Interpolation must not bow the rope through a finger when
+			// both ends of a lifted loop hang on the same side of the hand.
+			const bool bInPalm = Span.PalmLinks.Contains(J - 1);
+			const FVector TA = bInPalm ? B - A : Detail == 1 ? FVector::ZeroVector : RopeTangent(Nodes, J - 1);
+			const FVector TB = bInPalm ? B - A : Detail == 1 ? FVector::ZeroVector : RopeTangent(Nodes, J);
 			for (int32 L = 1; L <= Detail; ++L)
 			{
 				const double T = double(L) / Detail;

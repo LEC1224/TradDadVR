@@ -19,20 +19,26 @@ struct FRun
 };
 }
 
-void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const AClimbingCrag& Wall, double Dt)
+void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const AClimbingCrag& Wall, double Dt,
+	TConstArrayView<int32> Palms)
 {
 	// A hand is a guide, not a particular particle. Split the paid-out
 	// length in proportion to the current path through both palms.
 	double Path = 0.;
 	for (int32 I = 1; I < Guides.Num(); ++I) Path += FVector::Distance(Guides[I - 1], Guides[I]);
 	Rest = FMath::Max(Path, Length);
-	TArray<FRun, TInlineAllocator<3>> Runs;
+	PalmLinks.Reset();
+	double Free = Path;
+	for (int32 J : Palms) Free -= FVector::Dist(Guides[J], Guides[J + 1]);
+	TArray<FRun, TInlineAllocator<13>> Runs;
 	int32 Last = 0;
 	for (int32 I = 1; I < Guides.Num(); ++I)
 	{
 		const double D = FVector::Distance(Guides[I - 1], Guides[I]);
-		const double Paid = D * Rest / FMath::Max(.01, Path);
-		const int32 N = FMath::Clamp(FMath::RoundToInt(Paid / 7.), 1, 84);
+		const bool bInPalm = Palms.Contains(I - 1);
+		if (bInPalm) PalmLinks.Add(Last);
+		const double Paid = bInPalm ? D : D + D * (Rest - Path) / FMath::Max(.01, Free);
+		const int32 N = bInPalm ? 1 : FMath::Clamp(FMath::RoundToInt(Paid / 7.), 1, 84);
 		Runs.Add({Last, Last + N, Paid / N});
 		Last += N;
 	}

@@ -7,7 +7,43 @@ namespace
 {
 FVector RopeGrip(const FClimbInput& Sample)
 {
-	return Sample.Palm + Sample.Rotation.RotateVector(FVector(2.4, 0., -3.1));
+	return Sample.Palm + Sample.Rotation.RotateVector(FClimbingHand::RopeCentre);
+}
+
+using FGuides = TArray<FVector, TInlineAllocator<14>>;
+
+void GuideThroughPalm(FGuides& Path, TArray<int32, TInlineAllocator<2>>& Palms, const FVector& Grip,
+	const FQuat& Wrist, bool bReverse, const FVector& Next)
+{
+	const FVector Across = Wrist.GetAxisY() * (bReverse ? -1. : 1.);
+	const FVector Previous = Path.Last();
+	for (double Side : {-1., 1.})
+	{
+		const FVector Out = Side * Across;
+		const FVector Exit = Grip + FClimbingHand::RopeHalfGrip * Out;
+		const FVector Outside = (Side < 0. ? Previous : Next) - Exit;
+		const FVector Direction = Outside.GetSafeNormal();
+		// When lifting a bight the strand on the thumb side can double
+		// back down. Lead it around the closed fist before it hangs free.
+		const double Turn = FMath::SmoothStep(.0, .68, -(Direction | Out));
+		const FVector Round = (-Wrist.GetAxisZ() + Wrist.GetAxisX() *
+			FMath::Clamp(Direction | Wrist.GetAxisX(), -.45, 1.)).GetSafeNormal();
+		const FVector Shoulder = Exit + Out * 1.62 + Round * 2.45 * Turn;
+		const FVector Clear = Exit + Round * 5.2 * Turn;
+		if (Side < 0.)
+		{
+			if (Turn > .02) Path.Add(Clear);
+			Path.Add(Shoulder);
+			Palms.Add(Path.Num());
+			Path.Add(Exit);
+		}
+		else
+		{
+			Path.Add(Exit);
+			Path.Add(Shoulder);
+			if (Turn > .02) Path.Add(Clear);
+		}
+	}
 }
 
 double PathLength(TConstArrayView<FVector> Path)
@@ -101,6 +137,16 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 			if (!Hand.bNear || !Control.bPressed) continue;
 			Hand.Span = Near;
 			Hand.Along = U;
+			// Select entry and exit once. A wrist roll must turn the
+			// strand with the hand instead of swapping the two ends.
+			FVector Direction = FVector::DownVector;
+			if (Spans.IsValidIndex(Near) && Spans[Near].Nodes.Num() > 1)
+			{
+				const auto& Nodes = Spans[Near].Nodes;
+				const int32 J = FMath::Min(FMath::FloorToInt(U * (Nodes.Num() - 1)), Nodes.Num() - 2);
+				Direction = Nodes[J + 1].P - Nodes[J].P;
+			}
+			Hand.bReverse = (Direction | Sample.Rotation.GetAxisY()) < 0.;
 			Hand.PullFrom = Hand.Grip.Z;
 			Control.Pulse = .26f;
 		}
@@ -177,25 +223,32 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 	{
 		const int32 Index = K == 0 ? 0 : Clips[K - 1] + 1;
 		FRopeSpan& Span = Spans[Index];
-		TArray<FVector, TInlineAllocator<4>> Guides;
+		FGuides Guides;
+		TArray<int32, TInlineAllocator<2>> Palms;
 		Guides.Add(From);
-		const int32 First = Hands[0].Along <= Hands[1].Along ? 0 : 1;
-		for (int32 I : {First, 1 - First})
-			if (Hands[I].Span == Index) Guides.Add(Motion.Origin + Hands[I].Grip);
 		const bool bLast = K == Clips.Num();
 		FVector Basket = FVector::ZeroVector;
+		FVector To;
 		if (bLast)
 		{
-			FVector Base(-110., 42., 0.);
-			Base.Z = Wall.GroundHeight(Base) + .6;
-			Guides.Add(Base);
+			To = FVector(-110., 42., 0.);
+			To.Z = Wall.GroundHeight(To) + .6;
 		}
 		else
 		{
 			Basket = DrawAt(Clips[K]).Basket();
-			Guides.Add(Basket + Protection::FQuickdraw::Front * .85);
-			if (K == 0) Anchor = Guides.Last();
+			To = Basket + Protection::FQuickdraw::Front * .85;
+			if (K == 0) Anchor = To;
 		}
+		const int32 First = Hands[0].Along <= Hands[1].Along ? 0 : 1;
+		for (int32 I : {First, 1 - First})
+		{
+			if (Hands[I].Span != Index) continue;
+			const FHand& Other = Hands[1 - I];
+			const FVector Next = I == First && Other.Span == Index ? Motion.Origin + Other.Grip : To;
+			GuideThroughPalm(Guides, Palms, Motion.Origin + Hands[I].Grip, Input[I].Rotation, Hands[I].bReverse, Next);
+		}
+		Guides.Add(To);
 		const double Path = PathLength(Guides);
 		const double Desired = K == 0 && Device.bMounted ? FVector::Dist(KnotEnd, Anchor) : Path + (K ? 1.5 : 6.);
 		double& Length = K ? Span.Rest : LeadLength;
@@ -203,7 +256,7 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		if (K || !bLoaded) Length = FMath::Max(Desired, Length - 155. * Dt);
 		Span.Start = Material;
 		const double Offset = K == 0 && Device.bMounted ? FVector::Distance(KnotEnd, Anchor) - FVector::Distance(From, Anchor) : 0.;
-		Span.Simulate(Guides, Length - Offset, Wall, Dt);
+		Span.Simulate(Guides, Length - Offset, Wall, Dt, Palms);
 		Material += Span.Rest + 1.7;
 		From = Basket - Protection::FQuickdraw::Front * .85;
 	}

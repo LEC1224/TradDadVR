@@ -44,7 +44,7 @@ struct FRopeRig
 
 	void Grip(int32 I, const FVector& P, float Squeeze = 1.f, float Trigger = 0.f)
 	{
-		Input[I] = {P - Motion.Origin - FVector(2.4, 0., -3.1), Squeeze, true};
+		Input[I] = {P - Motion.Origin - FClimbingHand::RopeCentre, Squeeze, true};
 		Input[I].Trigger = Trigger;
 	}
 
@@ -141,6 +141,45 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 		Rope.Anchor.Equals(Higher.Basket(), 1.) && Rope.Spans[5].Nodes.Last().P.Equals(Draw.Basket(), 1.));
 	Rope.Reset(false);
 	TestTrue(TEXT("Reset clears the entire route"), Rope.Clips.IsEmpty() && Rope.Spans.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopePalmTest, "TradDadVR.Climbing.Rope.PalmRoute",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRopePalmTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	FRopeRig Rig(*Wall);
+	Rig.Update();
+	for (int32 I : {0, 1})
+	{
+		Rig.Grip(I, Rig.Tie());
+		Rig.Update();
+		for (int32 Roll = 0; Roll <= 180; Roll += 15)
+		{
+			FClimbInput& Sample = Rig.Input[I];
+			const double Side = I ? 1. : -1.;
+			Sample = {FVector(30., Side * 13., 151.), 1.f, true, FRotator(2., -Side * 14., Side * Roll).Quaternion()};
+			Rig.Update();
+			const auto& Span = Rig.Rope.Spans[0];
+			if (!TestEqual(TEXT("One guided length per hand"), Span.PalmLinks.Num(), 1)) return false;
+			const int32 J = Span.PalmLinks[0];
+			const FTransform Frame(Sample.Rotation, Rig.Motion.Origin + Sample.Palm);
+			const FVector A = Frame.InverseTransformPosition(Span.Nodes[J].P);
+			const FVector B = Frame.InverseTransformPosition(Span.Nodes[J + 1].P);
+			TestTrue(TEXT("Entire closed hand contains the straight section through a wrist roll"),
+				FMath::Min(A.Y, B.Y) < -4. && FMath::Max(A.Y, B.Y) > 4. &&
+				((A + B) * .5).Equals(FClimbingHand::RopeCentre, .001) && FMath::Abs(A.Z - B.Z) < .001);
+		}
+		Rig.Grip(I, Rig.Tie(), 0.f);
+		Rig.Update();
+	}
+	Rig.Grip(0, Rig.Tie());
+	Rig.Grip(1, Rig.Tie() - FVector(0., 0., 4.));
+	Rig.Update();
+	TestEqual(TEXT("Both hands can guide the same strand"), Rig.Rope.Spans[0].PalmLinks.Num(), 2);
 	return true;
 }
 

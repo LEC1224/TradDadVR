@@ -21,7 +21,8 @@ enum class EClimbGrip : uint8
 	HandJam,
 	FistJam,
 	ThumbFistStack,
-	Gear
+	Gear,
+	Rope
 };
 
 inline bool IsFist(EClimbGrip Grip)
@@ -44,6 +45,10 @@ class FClimbingHand
 {
 public:
 	static constexpr double WristToPalmCm = 4.75;
+	// Centre of the rope between the palm and the curled fingers. The
+	// strand crosses the hand along local Y, past all four finger pads.
+	inline static const FVector RopeCentre{2.52, 0., -2.05};
+	static constexpr double RopeHalfGrip = 4.6;
 	static FVector FingerBase(int32 I, bool bLeft);
 	static double FingerLength(int32 I);
 	// The bearing surface is on the pad, partway along the last bone.

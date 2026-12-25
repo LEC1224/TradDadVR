@@ -4,7 +4,7 @@
 #include "RappelDevice.h"
 
 // A span runs from the tie-in or one basket to the next basket or belayer.
-// Sliding contacts divide it into as many as three independently fed lengths.
+// Each sliding contact guides one straight link across the gripping hand.
 struct FRopeSpan
 {
 	struct FParticle
@@ -13,10 +13,12 @@ struct FRopeSpan
 		FVector Velocity;
 	};
 	TArray<FParticle> Nodes;
+	TArray<int32, TInlineAllocator<2>> PalmLinks;
 	double Rest = 0.;
 	double Start = 0.;
 
-	void Simulate(TConstArrayView<FVector> Guides, double Length, const AClimbingCrag& Wall, double Dt);
+	void Simulate(TConstArrayView<FVector> Guides, double Length, const AClimbingCrag& Wall, double Dt,
+		TConstArrayView<int32> Palms = {});
 	double Nearest(const FVector& Point, double& Distance) const;
 };
 
@@ -28,6 +30,7 @@ struct FClimbRope
 		double Along = 0.;
 		FVector Grip = FVector::ZeroVector;
 		double PullFrom = 0.;
+		bool bReverse = false;
 		bool bNear = false;
 		bool IsHolding() const { return Span != INDEX_NONE; }
 	};
@@ -42,7 +45,6 @@ struct FClimbRope
 	bool bHanging = false;
 	Protection::FModel Line, Knot, Tube;
 	FRappelDevice Device;
-	bool HasGrip(int32 I) const { return Hands[I].IsHolding() || Device.Hand == I; }
 
 	static FVector Tie(const FVector& Eye, const FQuat& Body = FQuat::Identity)
 	{
