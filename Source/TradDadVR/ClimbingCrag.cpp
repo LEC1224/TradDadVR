@@ -1348,6 +1348,11 @@ double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Posit
 	return Front > 0. && Side > 0. ? FVector2D(Front, Side).Size() : FMath::Max(Front, Side);
 }
 
+double AClimbingCrag::GroundHeight(const FVector& Position) const
+{
+	return Crag::Ground(Position.X, Position.Y, ClimbLevel);
+}
+
 double AClimbingCrag::FaceDepth(const FVector& Position) const
 {
 	FClimbContact Surface;

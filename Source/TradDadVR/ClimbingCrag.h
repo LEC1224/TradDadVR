@@ -70,6 +70,7 @@ public:
 	double LedgeOverhang(const FVector& Landing, const FVector& Position) const;
 	void UpdateDetail(double EyeZ);
 	double FaceDepth(const FVector& Position) const;
+	double GroundHeight(const FVector& Position) const;
 	FVector CrackPoint(float Z) const;
 
 private:

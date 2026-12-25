@@ -57,6 +57,8 @@ struct FClimbMotion
 	FVector Landing = Base;
 	FClimbAnchor Hands[2];
 	float EdgeWarning = 0.f;
+	// Downward cm/s. Retain the impact speed through the landing fade.
+	double FallSpeed = 0.;
 	float UnheldTime = 0.f;
 	float RestartTime = 0.f;
 	bool bOnTop = false;
@@ -64,7 +66,12 @@ struct FClimbMotion
 	bool bRestartArmed = false;
 	bool bRebaseGrips = false;
 
+	bool IsFalling() const { return FallSpeed > 0.; }
 	EClimbTransition Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt);
 	void Stand();
 	void Place(bool bSummit);
+
+private:
+	void UpdateEdgeWarning(float Target, float Dt);
+	EClimbTransition Fall(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, double Dt);
 };

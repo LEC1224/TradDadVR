@@ -101,19 +101,24 @@ static TArray<int16> Synthesize(float Quality, int32 Seed)
 	return PCM;
 }
 
+static USoundWaveProcedural* MakeWave(const TArray<int16>& PCM)
+{
+	USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>();
+	Wave->NumChannels = 1;
+	Wave->SetSampleRate(Rate);
+	Wave->Duration = float(PCM.Num()) / Rate;
+	Wave->bLooping = false;
+	Wave->QueueAudio(reinterpret_cast<const uint8*>(PCM.GetData()), PCM.Num() * int32(sizeof(int16)));
+	return Wave;
+}
+
 void Play(UObject* WorldContext, const FVector& Position, float Quality)
 {
 	if (!GEngine || !GEngine->UseSound()) return;
 
 	// Each grip needs its own queue. Sharing a procedural wave would make
 	// simultaneous left and right sounds consume one another's samples.
-	const TArray<int16> PCM = Synthesize(Quality, FMath::Rand());
-	USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>();
-	Wave->NumChannels = 1;
-	Wave->SetSampleRate(Rate);
-	Wave->Duration = float(Length) / Rate;
-	Wave->bLooping = false;
-	Wave->QueueAudio(reinterpret_cast<const uint8*>(PCM.GetData()), PCM.Num() * int32(sizeof(int16)));
+	USoundWaveProcedural* Wave = MakeWave(Synthesize(Quality, FMath::Rand()));
 	USoundAttenuation* Spatial = NewObject<USoundAttenuation>(Wave);
 	Spatial->Attenuation.bSpatialize = true;
 	Spatial->Attenuation.AttenuationShapeExtents.X = 120.f;
@@ -125,6 +130,57 @@ void Play(UObject* WorldContext, const FVector& Position, float Quality)
 		// stop the auto-destroy component after the last mixer block drains.
 		Source->StopDelayed(Wave->Duration + .05f);
 	}
+}
+
+static TArray<int16> FallSound(bool bImpact, int32 Seed)
+{
+	// Four seconds covers a drop from the tallest summit. Blend two bands
+	// of turbulent air, or a short gravel scrape over a damped landing.
+	TArray<int16> PCM;
+	PCM.SetNumUninitialized(bImpact ? 300 * SamplesPerMs : 4 * Rate);
+	FRandomStream Random(Seed);
+	FResonance Thud(82.f, 48.f), Stone(143.f, 23.f);
+	float Low = 0.f, Mid = 0.f, High = 0.f, Envelope = 1.f;
+	for (int32 I = 0; I < PCM.Num(); ++I)
+	{
+		High += .55f * (Random.FRandRange(-1.f, 1.f) - High);
+		Mid += .105f * (High - Mid);
+		Low += .02f * (Mid - Low);
+		float Value = .92f * (Mid - Low) + .16f * (High - Mid);
+		if (bImpact)
+		{
+			Value = (.43f * Thud.Next() + .18f * Stone.Next()) + Envelope * (Value + .15f * High);
+			Envelope *= .9991f;
+		}
+		Value *= FMath::Min(1.f, float(I) / ((bImpact ? 2 : 80) * SamplesPerMs));
+		Value *= FMath::Min(1.f, float(PCM.Num() - 1 - I) / (20 * SamplesPerMs));
+		PCM[I] = int16(32767.f * FMath::Clamp(Value, -.85f, .85f));
+	}
+	return PCM;
+}
+
+void FFall::Update(UObject* WorldContext, double Speed, bool bImpact)
+{
+	if (!GEngine || !GEngine->UseSound()) return;
+	if (bImpact)
+	{
+		Stop();
+		const float Volume = .13f + .72f * FMath::SmoothStep(0., 1600., Speed);
+		USoundWaveProcedural* Hit = MakeWave(FallSound(true, FMath::Rand()));
+		if (UAudioComponent* Source = UGameplayStatics::SpawnSound2D(WorldContext, Hit, Volume))
+			Source->StopDelayed(Hit->Duration + .05f);
+		return;
+	}
+	if (Speed < 250.) return;
+	const float Volume = .03f + .72f * FMath::SmoothStep(250., 2800., Speed);
+	if (Wind.IsValid()) Wind->SetVolumeMultiplier(Volume);
+	else Wind = UGameplayStatics::SpawnSound2D(WorldContext, MakeWave(FallSound(false, FMath::Rand())), Volume);
+}
+
+void FFall::Stop()
+{
+	if (Wind.IsValid()) Wind->FadeOut(.06f, 0.f);
+	Wind.Reset();
 }
 }
 
@@ -152,6 +208,23 @@ bool FClimbAudioTest::RunTest(const FString& Parameters)
 		for (int32 I = 180 * SamplesPerMs; I < Sound.Num(); ++I) Energy += int64(Sound[I]) * Sound[I];
 		TestTrue(TEXT("Better catches ring out more strongly"), Energy > LastEnergy);
 		LastEnergy = Energy;
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFallAudioTest, "TradDadVR.Climbing.FallAudio",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbFallAudioTest::RunTest(const FString& Parameters)
+{
+	for (bool bImpact : {true, false})
+	{
+		const TArray<int16> Samples = ClimbAudio::FallSound(bImpact, 31);
+		TestTrue(TEXT("Fall sounds start and finish silently"), Samples[0] == 0 && Samples.Last() == 0);
+		TestTrue(TEXT("Fall sounds have audible body and leave room for mixing"),
+			Samples.ContainsByPredicate([](int16 S) { return FMath::Abs(int32(S)) > 4000; }) &&
+			!Samples.ContainsByPredicate([](int16 S) { return FMath::Abs(int32(S)) > 28000; }));
+		if (!bImpact) TestTrue(TEXT("Wind covers the tallest free fall"), Samples.Num() > 3.5 * ClimbAudio::Rate);
 	}
 	return true;
 }

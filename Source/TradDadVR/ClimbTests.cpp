@@ -631,7 +631,12 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Grace period after release"), Step() == EClimbTransition::None);
 	}
 	for (int32 Frame = 0; Frame < 9; ++Frame) Step();
-	TestTrue(TEXT("Missed grab returns to ground"), Step() == EClimbTransition::ReturnToBase);
+	TestTrue(TEXT("Missed grab starts a drop"), Step() == EClimbTransition::None &&
+		Motion.IsFalling() && Motion.Origin.Z > 0. && Motion.Origin.Z < 7.);
+	EClimbTransition Impact = EClimbTransition::None;
+	for (int32 Frame = 0; Frame < 12 && Impact == EClimbTransition::None; ++Frame) Impact = Step();
+	TestTrue(TEXT("Even a short fall reaches the ground before respawn"),
+		Impact == EClimbTransition::ReturnToBase && Motion.Origin.Z == 0.);
 
 	Motion.Place(false);
 	Samples[0] = {BlankPalm - Motion.Origin - FVector(25., 0., 0.), 1.f, true, Press};
@@ -973,12 +978,17 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 			Result == EClimbTransition::None && Miss.bOnLedge && Miss.Origin.Equals(Stance));
 		Miss = Motion;
 		Miss.Origin.Z += 3.1;
-		for (int32 Frame = 0; Frame < 40; ++Frame) Result = Miss.Step(**Wall, Samples, Head, 1.f / 90.f);
-		TestTrue(TEXT("Releasing above the settling distance still falls"), Result == EClimbTransition::ReturnToBase);
+		for (int32 Frame = 0; Frame < 40 && Result == EClimbTransition::None; ++Frame)
+			Result = Miss.Step(**Wall, Samples, Head, 1.f / 90.f);
+		TestTrue(TEXT("A short slip above the shelf lands back on it"),
+			Result == EClimbTransition::Stand && Miss.Origin.Z == Stance.Z && Miss.Landing.Equals(Stance));
+		Miss.Stand();
+		TestTrue(TEXT("Standing cancels downward velocity"), Miss.bOnLedge && !Miss.IsFalling());
 		Miss = Motion;
 		Miss.Origin.Y += ClimbLedges::HalfWidth + 10.;
 		for (int32 Frame = 0; Frame < 40; ++Frame) Result = Miss.Step(**Wall, Samples, Head, 1.f / 90.f);
-		TestTrue(TEXT("The ledge cannot support a climber beyond its end"), Result == EClimbTransition::ReturnToBase);
+		TestTrue(TEXT("The ledge cannot support a climber beyond its end"),
+			Result == EClimbTransition::None && Miss.IsFalling() && Miss.Origin.Z < Stance.Z);
 		const double Next = I + 1 < Ledges ? ClimbLedges::Heights[I + 1] : Summit;
 		if (!ClimbPitch(*this, **Wall, Motion, Next)) return false;
 	}
@@ -1063,16 +1073,94 @@ bool FClimbLeanTest::RunTest(const FString& Parameters)
 					Look(Diagonal, 40) == EClimbTransition::None && Motion.bOnLedge);
 		}
 		Look(Centre, 1);
-		TestTrue(TEXT("Staying beyond the limit still returns to the base"),
-			Look(Beyond, 30) == EClimbTransition::ReturnToBase);
+		TestTrue(TEXT("Staying beyond the limit starts a fall"),
+			Look(Beyond, 30) == EClimbTransition::None && Motion.IsFalling() && Motion.Origin.Z < Stance.Z);
+		TestTrue(TEXT("The departure shelf cannot catch a committed fall"),
+			Look(Beyond, 45) == EClimbTransition::None && Motion.Origin.Z < Stance.Z - 100.);
+		TestTrue(TEXT("A fall off the front clears the lower shelves and reaches the valley"),
+			Look(Beyond, 300) == EClimbTransition::ReturnToBase && Motion.Origin.Z == 0.);
 		Motion.Place(false);
 		TestEqual(TEXT("Respawn clears the warning immediately"), Motion.EdgeWarning, 0.f);
+		TestFalse(TEXT("Respawn stops the fall"), Motion.IsFalling());
 		Motion.Landing = Stance;
 		Motion.Stand();
 		Motion.Origin.X -= ClimbLedges::Inset + 1.;
 		TestTrue(TEXT("Pulling the stance off the front cannot grant another 40 cm"),
-			Look(Centre, 30) == EClimbTransition::ReturnToBase);
+			Look(Centre, 30) == EClimbTransition::None && Motion.IsFalling());
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFallTest, "TradDadVR.Climbing.Fall",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbFallTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
+	const FVector Head(0., 0., 163.);
+	const FClimbInput Open[2] = {{{32., -21., 145.}, 0.f, true}, {{40., 24., 155.}, 0.f, true}};
+	for (int32 Hz : {30, 72, 90, 120})
+	{
+		const float Dt = 1.f / Hz;
+		FClimbMotion Motion;
+		Motion.Origin = FVector(-85., 0., 5800.);
+		const FClimbInput Untracked[2] = {};
+		for (int32 Frame = 0; Frame < Hz; ++Frame) Motion.Step(**Wall, Untracked, Head, Dt);
+		TestTrue(TEXT("Controller loss alone cannot start a fall"),
+			!Motion.IsFalling() && Motion.Origin.Z == 5800. && Motion.UnheldTime == 0.f);
+		EClimbTransition Next = EClimbTransition::None;
+		for (int32 Frame = 0; Frame < Hz; ++Frame)
+		{
+			Next = Motion.Step(**Wall, Open, Head, Dt);
+			if (!TestTrue(TEXT("Grace and free fall stay in the current climb"), Next == EClimbTransition::None)) return false;
+		}
+		TestTrue(TEXT("First second includes 0.32 s of grace and 0.68 s of gravity"),
+			FMath::IsNearlyEqual(Motion.FallSpeed, 981. * .68, .01) &&
+			FMath::IsNearlyEqual(Motion.Origin.Z, 5800. - .5 * 981. * .68 * .68, .01));
+		TestTrue(TEXT("Falling hands follow the tracked palms"),
+			Motion.Hands[0].PalmWorld.GetLocation().Equals(Motion.Origin + Open[0].Palm) &&
+			Motion.Hands[1].PalmWorld.GetLocation().Equals(Motion.Origin + Open[1].Palm));
+		int32 Frames = Hz;
+		while (Next == EClimbTransition::None && Frames < 5 * Hz)
+		{
+			const double Before = Motion.Origin.Z;
+			Next = Motion.Step(**Wall, Open, Head, Dt);
+			if (!TestTrue(TEXT("Height decreases without crossing the ground"),
+				Motion.Origin.Z < Before && Motion.Origin.Z >= 0.)) return false;
+			++Frames;
+		}
+		const double Flight = FMath::Sqrt(2. * 5800. / 981.);
+		TestTrue(TEXT("Impact time scales with drop height across refresh rates"),
+			Next == EClimbTransition::ReturnToBase && Motion.Origin.Z == 0. &&
+			FMath::Abs(Frames * Dt - .32 - Flight) <= Dt &&
+			FMath::IsNearlyEqual(Motion.FallSpeed, 981. * Flight, .01));
+	}
+
+	// A stalled frame can span the whole gap to a shelf. Only the part
+	// of the trajectory directly over the tread should stop there.
+	const FVector Shelf = Wall->StandingBase(1);
+	for (bool bOverRock : {true, false})
+	{
+		FClimbMotion Motion;
+		Motion.Origin = Shelf + FVector(bOverRock ? 0. : -35., 0., 30.);
+		const EClimbTransition Hit = Motion.Step(**Wall, Open, Head, .75f);
+		TestTrue(TEXT("Landing uses the footprint at the crossing without the lean allowance"),
+			bOverRock ? Hit == EClimbTransition::Stand && Motion.Origin.Z == Shelf.Z :
+			Hit == EClimbTransition::None && Motion.Origin.Z < Shelf.Z);
+	}
+	FClimbMotion Motion;
+	Motion.Origin.Z = 390.;
+	Motion.Step(**Wall, Open, Head, .45f);
+	FClimbInput Grab[2] = {{}, {}};
+	Grab[0] = {FVector(-6., -31., 132.) - Motion.Origin, 1.f, true, FRotator(59., 0., 0.).Quaternion()};
+	Motion.Step(**Wall, Grab, Head, .01f);
+	TestTrue(TEXT("Passing a hold in free fall cannot plant a hand"), Motion.IsFalling() &&
+		!Motion.Hands[0].IsHolding() && Motion.Hands[0].Preview == EClimbGrip::Free);
+	Motion.Place(false);
+	TestTrue(TEXT("Manual respawn interrupts flight"), !Motion.IsFalling() && Motion.Origin.Equals(FClimbMotion::Base));
 	return true;
 }
 
@@ -1104,6 +1192,13 @@ bool FClimbLevelTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Respawn at the same wall with free hands"), Wall->GetClimbLevel() == Level &&
 			Motion.Origin.Equals(FClimbMotion::Base) && !Motion.bOnTop &&
 			!Motion.Hands[0].IsHolding() && !Motion.Hands[1].IsHolding());
+		Motion.Origin.Z = Height - 100.;
+		const FClimbInput Free[2] = {{{20., -20., 135.}, 0.f, true}, {}};
+		const FVector Head(0., 0., 163.);
+		TestTrue(TEXT("Falling at this crag starts above ground"),
+			Motion.Step(**Wall, Free, Head, .5f) == EClimbTransition::None && Motion.IsFalling());
+		TestTrue(TEXT("This crag also waits for impact before respawn"),
+			Motion.Step(**Wall, Free, Head, 3.f) == EClimbTransition::ReturnToBase && Motion.Origin.Z == 0.);
 	}
 	return true;
 }
@@ -1182,6 +1277,33 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		}, .5f));
 	};
 	Confirm(EClimbLevel::Hallinden);
+	// Lose support with a piece in one hand. Exercise the live pawn's rack,
+	// pause and manual respawn before it can hit the ground.
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+	{
+		Pawn->Motion.Origin.Z = 3800.;
+		Pawn->Motion.UnheldTime = .32f;
+		Pawn->Gear.Pieces[0].Location = Protection::ELocation::Placed;
+		Pawn->Gear.Pieces[1].Location = Protection::ELocation::InHand;
+		Pawn->Gear.Pieces[1].Hand = 0;
+		Pawn->Gear.Hands[0].Held = 1;
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	Press(Pawn->ToggleMenu);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+	{
+		TestTrue(TEXT("A fall can be paused with the rack attached"), Pawn->Menu.bOpen &&
+			Pawn->Motion.IsFalling() && Pawn->Motion.Origin.Z < 3800. &&
+			Pawn->Gear.Pieces[0].Location == Protection::ELocation::Placed &&
+			Pawn->Gear.Pieces[1].Location == Protection::ELocation::Rack && Pawn->Gear.Hands[0].Held == INDEX_NONE);
+	}, 0.f));
+	Press(Pawn->NavigateMenu, -1.f);
+	Confirm(EClimbLevel::Hallinden);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+	{
+		TestTrue(TEXT("Respawn ends the paused fall and restores the rack"), !Pawn->Motion.IsFalling() &&
+			Pawn->Gear.Pieces[0].Location == Protection::ELocation::Rack);
+	}, 0.f));
 	for (EClimbLevel Destination : {EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Hallinden})
 	{
 		Press(Pawn->ToggleMenu);

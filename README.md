@@ -60,7 +60,8 @@ The piece and its draw flash for half a second. **White** means perfect, **green
 - A jam holds only when the hand presses against both faces inside the crack. A well-seated hand jam rests the arm like a jug. Fists take more effort, and finger locks tire you like crimps.
 - Thumbs down saves stamina when hanging on a straight arm but limits the opposite palm to about 6 cm above eye level at the wall. A normal edge allows about 10 cm. Thumbs-up hand and fist jams and underclings give full overhead extension and up to 6 cm of extra reach. Catching higher gains you more height when you pull down to your chest. Finger locks keep the same reach in either orientation.
 - Each cuff has five stamina marks. A crimp drains that arm. Sharing the load slows fatigue. Rest on a deep jug or let an arm hang to recover. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
-- If you let go with both hands for 0.32 seconds while unsupported, you return to the base. This also applies if you step off a standing ledge.
+- If you lose your last hold away from a ledge or lean past the limit, you have 0.32 seconds to catch a hold or get back over the ledge. Once you start falling, you can still look around and move your hands, but you can't grab the wall in midair. Loose gear returns to the rack.
+- Land on a standing ledge to continue from there with your placements intact. If you hit the ground, the view fades and you respawn at the base. You can also choose **Respawn** in the menu during a fall.
 - Pull the summit rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. To restart there, release both hands, then squeeze both for one second.
 
 ## Set up the project

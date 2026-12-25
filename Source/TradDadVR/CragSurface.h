@@ -85,6 +85,7 @@ inline float Span(float Y, float Start, float End, float Taper)
 }
 
 float Elevation(float X, float Y);
+float Ground(float X, float Y, EClimbLevel Level);
 double MeetRidge(const FVector& P, float Along, EClimbLevel Level);
 void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponent* Foliage,
 	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level);

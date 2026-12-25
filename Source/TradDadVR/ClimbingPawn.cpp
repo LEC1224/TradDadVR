@@ -104,6 +104,7 @@ void AClimbingPawn::BeginPlay()
 
 void AClimbingPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	FallAudio.Stop();
 	FCoreDelegates::VRHeadsetRecenter.RemoveAll(this);
 	Super::EndPlay(EndPlayReason);
 }
@@ -122,8 +123,8 @@ bool FClimbTracking::Update(FClimbMotion& Motion, bool bValid, const FVector& Po
 	}
 	if (State == EState::Calibrate)
 	{
-		const bool bClimbing = !Motion.bOnTop &&
-			((Motion.Origin.Z > .01 && !Motion.bOnLedge) || Motion.Hands[0].IsHolding() || Motion.Hands[1].IsHolding());
+		const bool bClimbing = Motion.IsFalling() || (!Motion.bOnTop &&
+			((Motion.Origin.Z > .01 && !Motion.bOnLedge) || Motion.Hands[0].IsHolding() || Motion.Hands[1].IsHolding()));
 		// At the base or on a shelf, undo any push or sidestep. On the wall,
 		// turn around the last tracked head without moving either anchor.
 		if (!bClimbing)
@@ -221,6 +222,7 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 
 void AClimbingPawn::StartTransition(APlayerController& PC, EClimbTransition Next)
 {
+	FallAudio.Stop();
 	Transition = Next;
 	FadeTime = .16f;
 	PC.PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeTime, FLinearColor::Black, false, true);
@@ -305,10 +307,15 @@ void AClimbingPawn::Tick(float Dt)
 
 	if (bVR && FApp::UseVRFocus() && !FApp::HasVRFocus())
 	{
+		FallAudio.Stop();
 		Motion.bRebaseGrips = true;
 		return;
 	}
-	if (HandleMenu(*PC)) return;
+	if (HandleMenu(*PC))
+	{
+		FallAudio.Stop();
+		return;
+	}
 	FVector Head;
 	FClimbInput Input[2];
 	int32 Shortcut = INDEX_NONE;
@@ -321,7 +328,11 @@ void AClimbingPawn::Tick(float Dt)
 		{
 			UHeadMountedDisplayFunctionLibrary::GetOrientationAndPosition(Orientation, Position);
 		}
-		if (!Tracking.Update(Motion, bValid, Position, Orientation.Yaw)) return;
+		if (!Tracking.Update(Motion, bValid, Position, Orientation.Yaw))
+		{
+			FallAudio.Stop();
+			return;
+		}
 		Head = Tracking.Head;
 		const FTransform& Calibration = Tracking.Calibration;
 		const UEnhancedInputComponent* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
@@ -340,10 +351,18 @@ void AClimbingPawn::Tick(float Dt)
 		Shortcut = ReadDesktop(*PC, Input, Dt);
 	}
 
-	Gear.Read(Motion, Head, Input, Shortcut);
+	const bool bWasFalling = Motion.IsFalling();
+	if (!bWasFalling) Gear.Read(Motion, Head, Input, Shortcut);
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
 	const float PreviousStamina[2] = {Motion.Hands[0].Stamina, Motion.Hands[1].Stamina};
 	const EClimbTransition Next = Motion.Step(*Wall, Input, Head, Dt);
+	if (Motion.IsFalling())
+	{
+		// Free both hands for tracking. Keep placed pieces on the wall
+		// in case this drop ends on a ledge.
+		if (!bWasFalling) Gear.Reset(true);
+		FallAudio.Update(this, Motion.FallSpeed, Next != EClimbTransition::None);
+	}
 	Gear.Update(Motion, Head, Input, Wall->GetClimbLevel(), Dt);
 	if (Next != EClimbTransition::None) StartTransition(*PC, Next);
 	MoveRig();

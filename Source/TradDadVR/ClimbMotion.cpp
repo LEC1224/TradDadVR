@@ -164,6 +164,7 @@ void FClimbMotion::Stand()
 	Origin = Landing;
 	bOnLedge = true;
 	EdgeWarning = 0.f;
+	FallSpeed = 0.;
 	UnheldTime = 0.f;
 	// Release the lip without granting a fresh pair of arms. Free hands
 	// recover normally, and a held trigger cannot catch the back wall.
@@ -177,8 +178,87 @@ void FClimbMotion::Stand()
 	}
 }
 
+void FClimbMotion::UpdateEdgeWarning(float Target, float Dt)
+{
+	// Filter tracking jitter in the visual effect only. Support is immediate.
+	if (EdgeWarning == Target) return;
+	EdgeWarning = FMath::Lerp(Target, EdgeWarning, FMath::Exp(-10.f * Dt));
+	if (FMath::Abs(EdgeWarning - Target) < .001f) EdgeWarning = Target;
+}
+
+EClimbTransition FClimbMotion::Fall(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, double Dt)
+{
+	constexpr double Gravity = 981.; // cm/s²
+	constexpr double OutwardSpeed = 115.; // cm/s away from the face
+	UpdateEdgeWarning(0.f, Dt);
+	EClimbTransition LandingType = EClimbTransition::None;
+
+	// Limit the distance between clearance checks even during a long frame.
+	// Integrate from velocity instead of advancing by the end-of-frame speed.
+	while (Dt > 0.)
+	{
+		// Invert d = v*t + g*t²/2 without subtracting nearly equal speeds.
+		const auto TimeToDrop = [this](double Distance)
+		{
+			return Distance <= 0. ? 0. : 2. * Distance /
+				(FallSpeed + FMath::Sqrt(FallSpeed * FallSpeed + 2. * Gravity * Distance));
+		};
+		const double T = FMath::Min(Dt, TimeToDrop(20.));
+		const double Drop = (FallSpeed + .5 * Gravity * T) * T;
+		double Travel = T;
+		const double Ground = Wall.GroundHeight(Origin + Head - FVector(OutwardSpeed * T, 0., 0.));
+		if (Origin.Z - Drop <= Ground)
+		{
+			Travel = TimeToDrop(Origin.Z - Ground);
+			LandingType = EClimbTransition::ReturnToBase;
+		}
+		else if (Wall.GetClimbLevel() == EClimbLevel::Hallinden)
+		{
+			for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
+			{
+				const double Gap = Origin.Z - ClimbLedges::Heights[I];
+				if (Gap <= 0. || Gap > Drop) continue;
+				// Test the actual crossing, without the allowance for leaning
+				// from an already planted stance. Never catch the departure lip.
+				const double Hit = TimeToDrop(Gap);
+				const FVector Shelf = Wall.StandingBase(I);
+				const FVector Foot(Origin.X + Head.X - OutwardSpeed * Hit, Origin.Y + Head.Y, Shelf.Z);
+				if (Foot.X > Shelf.X - ClimbLedges::Inset + ClimbLedges::Depth ||
+					Wall.LedgeOverhang(Shelf, Foot) > 0.) continue;
+				Landing = Shelf;
+				LandingType = EClimbTransition::Stand;
+				Travel = Hit;
+				break;
+			}
+		}
+		Origin.X -= OutwardSpeed * Travel;
+		Origin.Z -= (FallSpeed + .5 * Gravity * Travel) * Travel;
+		FallSpeed += Gravity * Travel;
+		Origin.X = FMath::Min(Origin.X, Wall.FaceDepth(Origin + Head) - 21. - Head.X);
+		if (LandingType != EClimbTransition::None)
+		{
+			Origin.Z = LandingType == EClimbTransition::Stand ? Landing.Z : Wall.GroundHeight(Origin + Head);
+			break;
+		}
+		Dt -= T;
+	}
+
+	// No contact previews, reach assistance or automatic catches in flight.
+	for (int32 I = 0; I < 2; ++I)
+	{
+		FClimbAnchor& Hand = Hands[I];
+		Hand.Preview = EClimbGrip::Free;
+		Hand.Contact = {};
+		Hand.ReachOffset = 0.;
+		Hand.bSqueezing = Input[I].bTracked && Input[I].Squeeze >= .26f;
+		Hand.PalmWorld = FTransform(Input[I].Rotation, Origin + Input[I].Palm);
+	}
+	return LandingType;
+}
+
 EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt)
 {
+	if (IsFalling()) return Fall(Wall, Input, Head, Dt);
 	if (bOnTop)
 	{
 		const bool bTracked = Input[0].bTracked && Input[1].bTracked;
@@ -282,12 +362,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			Wall.LedgeOverhang(Landing, Origin) <= 0.);
 		if (bOnLedge) Origin.Z = Landing.Z;
 	}
-	// Filter tracking jitter in the visual effect only. Support is immediate.
-	if (EdgeWarning != WarningTarget)
-	{
-		EdgeWarning = FMath::Lerp(WarningTarget, EdgeWarning, FMath::Exp(-10.f * Dt));
-		if (FMath::Abs(EdgeWarning - WarningTarget) < .001f) EdgeWarning = WarningTarget;
-	}
+	UpdateEdgeWarning(WarningTarget, Dt);
 
 	// Compute both reaches before placing new grips. Map the free hand and
 	// the contact probe together. Ease changes of support to avoid a sudden
@@ -470,5 +545,6 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	{
 		UnheldTime += Dt;
 	}
-	return UnheldTime > .32f ? EClimbTransition::ReturnToBase : EClimbTransition::None;
+	// Only the portion of the first frame after the grace period is airborne.
+	return UnheldTime > .32f ? Fall(Wall, Input, Head, UnheldTime - .32f) : EClimbTransition::None;
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ClimbAudio.h"
 #include "ClimbMenu.h"
 #include "ClimbMotion.h"
 #include "ProtectionRack.h"
@@ -72,6 +73,7 @@ private:
 
 	FClimbMotion Motion;
 	Protection::FRack Gear;
+	ClimbAudio::FFall FallAudio;
 	FClimbMenu Menu;
 	TOptional<EClimbLevel> PendingLevel;
 	FClimbingHand Hands[2];
