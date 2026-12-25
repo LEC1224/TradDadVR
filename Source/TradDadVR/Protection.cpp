@@ -55,6 +55,13 @@ FVector FLobe::Point(int32 Step) const
 	return Pivot + Profile[Step].X * Radial + Profile[Step].Y * Tangent;
 }
 
+TConstArrayView<FVector2D> FSize::NutRim()
+{
+	static const FVector2D Rim[] = {{-1., -.8}, {-.82, -1.}, {.82, -1.}, {1., -.8},
+		{1., .8}, {.82, 1.}, {-.82, 1.}, {-1., .8}};
+	return Rim;
+}
+
 FVector FSize::NutPoint(double U, double V, double Height) const
 {
 	const double Taper = Width * (.79 + .21 * Height);
@@ -145,20 +152,23 @@ FClearance Plate(const FClimbCrack& Crack, const FSize& Size,
 FClearance Nut(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double* Coverage = nullptr)
 {
 	FClearance Room;
+	const auto Rim = FSize::NutRim();
+	// Each pair forms a real bearing face. Sample both ends and the
+	// middle, leaving out the four corners cut away by the bevels.
+	const double Band = .06 + Size.Width * .065;
 	for (int32 H = 0; H <= 4; ++H)
 	{
-		for (int32 U = -1; U <= 1; ++U)
+		for (int32 Face = 1; Face < Rim.Num(); Face += 2)
 		{
-			for (int32 V = -1; V <= 1; ++V)
+			for (double Fraction : {0., .5, 1.})
 			{
-				if (!U && !V) continue;
-				const FVector P = Head.TransformPosition(Size.NutPoint(U, V, H * .25));
+				const FVector2D UV = FMath::Lerp(Rim[Face], Rim[(Face + 1) % Rim.Num()], Fraction);
+				const FVector P = Head.TransformPosition(Size.NutPoint(UV.X, UV.Y, H * .25));
 				Room.Include(Crack, P);
 				if (!Coverage || Crack.Inset(P) <= 0.) continue;
 				const FVector2D Walls = Crack.Section(P.X, P.Z);
 				// Count near-bearing patches, separately on each side so one
 				// corner against the rock can't masquerade as two flat faces.
-				const double Band = .05 + Size.Width * .055;
 				Coverage[0] += 1. - FMath::SmoothStep(.015, Band, P.Y - Walls.X);
 				Coverage[1] += 1. - FMath::SmoothStep(.015, Band, Walls.Y - P.Y);
 			}
@@ -175,11 +185,11 @@ FClearance Clearance(const FClimbCrack& Crack, const FSize& Size, const FTransfo
 	return Room;
 }
 
-double DepthScore(double Shallowest, double Center)
+double DepthScore(double Shallowest, double Center, double FullDepth = 3.)
 {
 	// Clear the chipped bevel, with some rock in front of the outside
 	// plate. Very deep placements bury the trigger or wire loop.
-	return FMath::Min(FMath::SmoothStep(0., 3., Shallowest), 1. - .65 * FMath::SmoothStep(9., 16., Center));
+	return FMath::Min(FMath::SmoothStep(0., FullDepth, Shallowest), 1. - .65 * FMath::SmoothStep(9., 16., Center));
 }
 
 void EvaluateNut(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const FTransform& Head,
@@ -204,9 +214,15 @@ void EvaluateNut(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const F
 		Neck = FMath::Max(Neck, -Below.Space());
 	}
 	Fit.bSeated = Neck > .012 && Here.Depth > -.15;
-	Fit.Size = FMath::SmoothStep(.01, .06 * Size.Width, Neck);
+	Fit.Size = FMath::Clamp(Neck / (.04 * Size.Width), 0., 1.);
 	Fit.Contact = FMath::Clamp(FMath::Min(Coverage[0], Coverage[1]) / 5., 0., 1.);
-	Fit.Depth = DepthScore(Here.Depth, Crack.Inset(Head.GetLocation()));
+	// Either taper may carry the load. Do not award the same area to a
+	// placement resting diagonally on the narrow chamfers between them.
+	const FVector Across = Head.InverseTransformVectorNoScale(FVector::RightVector);
+	Fit.Contact *= FMath::SmoothStep(.73, .94, FMath::Max(FMath::Abs(Across.X), FMath::Abs(Across.Y)));
+	// A fully inserted small nut needs less rock in front of its
+	// outer face than a wide cam does. Still require clearing the lip.
+	Fit.Depth = DepthScore(Here.Depth, Crack.Inset(Head.GetLocation()), FMath::Clamp(Size.Width, 1.5, 3.));
 }
 
 void EvaluateCam(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger)

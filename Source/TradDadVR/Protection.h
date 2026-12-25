@@ -19,6 +19,7 @@ struct FSize
 	double LobeX(int32 I) const { return (I - 1.5) * .5 * HalfAxle(); }
 	double HalfPlate() const { return .1 * HalfAxle(); }
 	static double Side(int32 I) { return I == 0 || I == 3 ? -1. : 1.; }
+	static TConstArrayView<FVector2D> NutRim();
 	FVector NutPoint(double U, double V, double Height) const;
 };
 

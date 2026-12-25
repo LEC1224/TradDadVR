@@ -70,6 +70,24 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("The wider taper of the same nut cannot enter that opening"),
 		Slide(Crack, Rack()[2], {}, Sideways, Inside));
 
+	// A blue nut on the second taper near each training constriction.
+	// A small amount of extra wrist turn used to leave a single corner
+	// of the unchamfered collision box touching, grading these red.
+	for (double Z : {132., 456.})
+	for (double Extra : {10., 14.})
+	{
+		FPiece Wide;
+		Wide.Head = At(Z, 4., 0., -15.);
+		Wide.Head.ConcatenateRotation(FQuat(FVector::UpVector, FMath::DegreesToRadians(90. + Extra)));
+		Wide.Location = ELocation::Sliding;
+		for (int32 Frame = 0; Frame < 30 && Wide.Location == ELocation::Sliding; ++Frame)
+			Wide.Fall(Rack()[0], Crack, 1.f / 90.f);
+		TestTrue(TEXT("A turned nut bears on both real faces and earns yellow or green"),
+			Wide.Location == ELocation::Placed && (Wide.Fit.Grade() == EGrade::Okay || Wide.Fit.Grade() == EGrade::Good));
+		TestTrue(TEXT("Pulling the same nut out past the lip loses the seat"),
+			!Evaluate(Crack, Rack()[0], At(Z, -3.), 0.).bSeated);
+	}
+
 	for (float Rate : {30.f, 90.f, 144.f})
 	{
 		FPiece Nut;
@@ -86,7 +104,7 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Gravity never pulls the nut upward"), Nut.Head.GetLocation().Z <= Before);
 		}
 		TestTrue(TEXT("Gravity finds the same constriction at every frame rate"),
-			Nut.Location == ELocation::Placed && FMath::Abs(Nut.Head.GetLocation().Z - 138.06) < .04 &&
+			Nut.Location == ELocation::Placed && FMath::Abs(Nut.Head.GetLocation().Z - 137.72) < .04 &&
 			Nut.Fit.Grade() == EGrade::Good);
 	}
 	TestTrue(TEXT("White perfect"), Flash(EGrade::Perfect, .5f) == FLinearColor::White);

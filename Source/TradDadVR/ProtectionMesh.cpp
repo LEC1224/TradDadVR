@@ -88,11 +88,10 @@ struct FHardware
 
 	void Nut(const FSize& Size, FLinearColor Paint)
 	{
-		const FVector2D Rim[] = {{-1., -.8}, {-.82, -1.}, {.82, -1.}, {1., -.8},
-			{1., .8}, {.82, 1.}, {-.82, 1.}, {-1., .8}};
-		for (int32 I = 0; I < UE_ARRAY_COUNT(Rim); ++I)
+		const auto Rim = FSize::NutRim();
+		for (int32 I = 0; I < Rim.Num(); ++I)
 		{
-			const FVector2D A = Rim[I], B = Rim[(I + 1) % UE_ARRAY_COUNT(Rim)];
+			const FVector2D A = Rim[I], B = Rim[(I + 1) % Rim.Num()];
 			auto Corner = [&](FVector2D R, double H) { return Size.NutPoint(R.X, R.Y, H); };
 			const FVector Up = FVector::UpVector;
 			Face(Corner(A, 0.), Corner(B, 0.), Corner(B, 1.), Corner(A, 1.),

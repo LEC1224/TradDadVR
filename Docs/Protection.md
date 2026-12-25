@@ -10,7 +10,7 @@ Both heads use the same changing crack profile as the crag and the climber's han
 | --- | --- | --- |
 | Size | The slot must admit the folded head and stop all four expanding lobes. The least retracted lobe limits expansion reserve. A very tight fit loses points for access. | Both walls must stop the tapered head. The solver tests how much smaller the opening becomes relative to the piece along the predicted pull. A sideways bend alone does not count. |
 | Depth | Check the outside edges of the plates against the lip. | Check the shallowest part of the wedge, including when turned sideways. |
-| Contact | Test both edges of each curved plate, compare the four stop positions and penalize uneven retraction. | Sample the perimeter at five heights. Use the weaker side's coverage so one corner cannot earn full marks. |
+| Contact | Test both edges of each curved plate, compare the four stop positions and penalize uneven retraction. | Sample the ends and middle of the four actual faces at five heights. Both tapers count equally. Use the weaker side and penalize balancing diagonally on the bevels. |
 | Orientation | Compare the stem with the estimated fall direction. | Compare the wire with the same direction and check that a pull that way encounters a constriction. |
 
 ## Why those factors matter
@@ -24,7 +24,7 @@ Both heads use the same changing crack profile as the crag and the climber's han
 
 Each factor ranges from zero to one. The weakest factor determines the flash. White starts at 0.85, green at 0.58, yellow at 0.30 and red covers the rest, including unsupported attempts. A piece can stay in a poor placement. Unsupported pieces fall out and return to the rack.
 
-The bevel is about 1.5 cm deep in the game. Depth credit increases through the first 3 cm and decreases when the head is buried beyond 9 cm. Cam travel is measured as the fraction of span retracted. Expansion credit tops out at 53% retraction, the retrieval penalty begins at 87%, and differences above 10 percentage points between lobes begin to reduce contact credit. These values and colour boundaries are gameplay choices specific to this geometry.
+The bevel is about 1.5 cm deep in the game. Depth credit increases through the first 3 cm for cams and 1.5–3 cm for nuts, depending on size. It decreases when the head is buried beyond 9 cm. A nut earns full size credit when the narrowing along the pull exceeds 4% of its width. Cam travel is measured as the fraction of span retracted. Expansion credit tops out at 53% retraction, the retrieval penalty begins at 87%, and differences above 10 percentage points between lobes begin to reduce contact credit. These values and colour boundaries are gameplay choices specific to this geometry.
 
 ## Try the four grades in Hallinden
 
