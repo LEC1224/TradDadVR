@@ -225,6 +225,9 @@ void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt)
 		const float Fatigue = 1.f - Reserve;
 		Rate = Recovery * FMath::SmoothStep(.08f, .55f, Reserve)
 			- (Strain * (1.f + Fatigue) + .105f * Fatigue * Fatigue * Fatigue) * (bSharingLoad ? .57f : 1.f);
+		// Pushing out with a raised elbow costs the working arm even
+		// when the crack lip is deep enough to rest on as a sidepull.
+		if (Grip == EClimbGrip::Gaston) Rate -= .085f * (bSharingLoad ? .57f : 1.f);
 	}
 	GripStrength = FMath::Clamp(GripStrength + Rate * Dt, 0.f, 1.f);
 	if (IsHolding() && GripStrength <= 0.f)
@@ -662,6 +665,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 					Hand.Contact = Edge;
 				}
 			}
+			if (!Cross && IsJam(Hand.Preview) && Hand.Contact.Quality == 0.f &&
+				FMath::Abs(Sample.Rotation.GetAxisX().Y) > .55) Hand.Preview = EClimbGrip::Free;
 			if (Hand.Preview == EClimbGrip::FingerJam)
 			{
 				// Accumulate small per-frame turns against the initial roll.

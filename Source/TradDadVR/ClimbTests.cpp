@@ -51,6 +51,53 @@ static UWorld* ClimbTestWorld()
 	return nullptr;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCrackGastonTest, "TradDadVR.Climbing.CrackGaston",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FCrackGastonTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	for (int32 I : {0, 1})
+	{
+		const double Side = I ? -1. : 1.;
+		bool bCaught = false;
+		for (double Z : {170., 200., 270.})
+		for (double X : {-4., -6., -8.})
+		for (double Across = 0.; Across < 12.; Across += 1.)
+		{
+			const FVector Palm = Wall->CrackPoint(Z) + FVector(X, -Across * Side, 0.);
+			const FQuat Q = FRotator(0., 65. * Side, 90. * Side).Quaternion();
+			FClimbMotion Motion;
+			FClimbInput Samples[2] = {};
+			Samples[I] = {Palm - Motion.Origin, 1.f, true, Q};
+			Motion.Step(**Wall, Samples, FVector(0., 0., 163.), 1.f / 90.f);
+			const FClimbAnchor& Hand = Motion.Hands[I];
+			if (Hand.Grip != EClimbGrip::Gaston) continue;
+			TestTrue(TEXT("Pads bear on the bank inside the crack"),
+				Hand.Contact.Normal.Y * Side > .5 && Hand.Contact.Point.X > 0. && Hand.Contact.FingerCount >= 2);
+			bCaught = true;
+		}
+		TestTrue(TEXT("Both hands can gaston the main crack"), bCaught);
+	}
+	for (float Quality : {.3f, .9f})
+	{
+		FClimbAnchor Sidepull;
+		Sidepull.Grip = EClimbGrip::Sidepull;
+		Sidepull.GripStrength = .8f;
+		Sidepull.Contact.Quality = Quality;
+		FClimbAnchor Gaston = Sidepull;
+		Gaston.Grip = EClimbGrip::Gaston;
+		Sidepull.UpdateGrip(false, 1.f, 1.f);
+		Gaston.UpdateGrip(false, 1.f, 1.f);
+		TestTrue(TEXT("A gaston costs more pump at equal depth even on a deep lip"),
+			Gaston.GripStrength < Sidepull.GripStrength - .05f && Gaston.GripStrength < .8f);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCrossGripTest, "TradDadVR.Climbing.HorizontalGrips",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

@@ -1177,6 +1177,43 @@ struct FFaceProbe
 		}
 	}
 
+	// Vertical slot interiors are deliberately absent from the outer
+	// face index. For a lateral reach, expose just the facing bank to
+	// the same finger-plane, clearance and curl tests as a flake.
+	void SampleBank(const FClimbCrack& Crack, const FVector& P)
+	{
+		const double D = Crack.Inset(P);
+		if (D < -14. || D > 1. || FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 16.) return;
+		auto Bank = [&](double Z, double Recess)
+		{
+			const double X = Crack.MouthX(Z) + Recess;
+			const FVector2D Gap = Crack.Section(X, Z);
+			return FVector(X, Bearing.Y > 0. ? Gap.X : Gap.Y, Z);
+		};
+		for (int32 J = -5; J < 5; ++J)
+		{
+			const double Z0 = P.Z + Bearing.Y * J * 2.;
+			const double Z1 = Z0 + Bearing.Y * 2.;
+			const double Mid = .5 * (Z0 + Z1);
+			if (Mid <= 0. || Mid >= Crack.Height || !Crack.IsOpen(Mid)) continue;
+			const FVector2D Gap = Crack.Section(Crack.MouthX(Mid) + 1.5, Mid);
+			if (Gap.Y - Gap.X < 1.3) continue;
+			const FVector Lip0 = Bank(Z0, 0.), Lip1 = Bank(Z1, 0.);
+			FVector A = Lip0, B = Lip1;
+			const double BackLimit = FMath::Min(Crack.DepthAt(Z0), Crack.DepthAt(Z1));
+			for (double Step : {1.5, 4., 9.})
+			{
+				const FVector C = Bank(Z0, FMath::Min(Step, BackLimit));
+				const FVector D1 = Bank(Z1, FMath::Min(Step, BackLimit));
+				Sample(A, C, D1, Lip0, Lip1);
+				Sample(A, D1, B, Lip0, Lip1);
+				if (Step >= BackLimit) break;
+				A = C;
+				B = D1;
+			}
+		}
+	}
+
 	EClimbGrip Finish(const FTransform& Frame, bool bLeft, FClimbContact& Out) const
 	{
 		// Check the actual curl before accepting a triangle intersection.
@@ -1469,6 +1506,10 @@ EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClim
 
 	FFaceProbe Probe(Local, bLeft);
 	const bool bLateral = Probe.Bearing.Y != 0.;
+	// Require fingers reaching across the lip. A vertical blade pressed
+	// against one bank has no purchase, even with the palm turned sideways.
+	if (bLateral && Probe.Along.Y * Probe.Bearing.Y > .4)
+		Probe.SampleBank(FClimbCrack::NearestAt(P, ClimbLevel), P);
 	const FBox Reach = FBox::BuildAABB(P, FVector(14.));
 	VisitFace(Bands, Rock, Reach, true, [&](const auto& V, int32 Start, int32 Count, int32 RowSize)
 	{
