@@ -218,7 +218,6 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 	// Start at the harness, cross the inside of each basket, then feed
 	// down to the belayer at the base. Grip order survives crossed hands.
 	FVector From = Device.bMounted ? Belt.TransformPosition(FRappelDevice::Front + FRappelDevice::Outlet) : KnotEnd;
-	double Material = 0.;
 	for (int32 K = 0; K <= Clips.Num(); ++K)
 	{
 		const int32 Index = K == 0 ? 0 : Clips[K - 1] + 1;
@@ -254,10 +253,8 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		double& Length = K ? Span.Rest : LeadLength;
 		// Pay out freely but let released slack fall before taking it in.
 		if (K || !bLoaded) Length = FMath::Max(Desired, Length - 155. * Dt);
-		Span.Start = Material;
 		const double Offset = K == 0 && Device.bMounted ? FVector::Distance(KnotEnd, Anchor) - FVector::Distance(From, Anchor) : 0.;
 		Span.Simulate(Guides, Length - Offset, Wall, Dt, Palms);
-		Material += Span.Rest + 1.7;
 		From = Basket - Protection::FQuickdraw::Front * .85;
 	}
 	Draw(Belt);

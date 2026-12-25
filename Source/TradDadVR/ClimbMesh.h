@@ -6,6 +6,7 @@
 struct FClimbMesh
 {
 	TArray<FVector> P, N;
+	TArray<FVector2D> UV;
 	TArray<FColor> Colors;
 	TArray<int32> Indices;
 
@@ -46,25 +47,40 @@ struct FClimbMesh
 	}
 
 	void Tube(TConstArrayView<FVector> Points, double Radius, FLinearColor Color,
-		int32 Sides = 8, FVector Wide = FVector::ZeroVector, double Width = 0.)
+		int32 Sides = 8, FVector Wide = FVector::ZeroVector, double Width = 0., double RepeatCm = 0.)
 	{
 		const int32 Last = Points.Num() - 1;
+		// Textured sweeps duplicate the seam so no triangle interpolates
+		// backwards across the tile. Use arc length, even on a short guide
+		// between two fingers or when the particle count changes.
+		const bool bTiled = RepeatCm != 0.;
+		const int32 Stride = bTiled ? Sides + 1 : Sides;
+		if (bTiled) UV.Reserve(P.Num() + Points.Num() * Stride);
+		double Along = 0.;
 		FVector U = Wide, V;
 		for (int32 J = 0; J <= Last; ++J)
 		{
+			if (bTiled && J) Along += FVector::Distance(Points[J - 1], Points[J]) / RepeatCm;
 			const FVector Tangent = (Points[FMath::Min(J + 1, Last)] - Points[FMath::Max(J - 1, 0)]).GetSafeNormal();
 			if (U.IsNearlyZero() || FMath::Abs(Tangent | U) > .9999) Tangent.FindBestAxisVectors(U, V);
 			V = (Tangent ^ U).GetSafeNormal();
 			U = V ^ Tangent;
 			const int32 Start = P.Num();
-			for (int32 K = 0; K < Sides; ++K)
+			for (int32 K = 0; K < Stride; ++K)
 			{
+				if (bTiled) UV.Emplace(double(K) / Sides, Along);
+				if (K == Sides)
+				{
+					const FVector SeamPoint = P[Start], SeamNormal = N[Start];
+					Vertex(SeamPoint, SeamNormal, Color);
+					continue;
+				}
 				double S, C;
 				FMath::SinCos(&S, &C, 2. * UE_DOUBLE_PI * K / Sides);
 				const double R = Width > 0. ? Width : Radius;
 				Vertex(Points[J] + U * (C * R) + V * (S * Radius), (U * (C * Radius) + V * (S * R)).GetSafeNormal(), Color);
-				const int32 A = Start + K, B = Start + (K + 1) % Sides;
-				if (J > 0) Indices.Append({A - Sides, A, B, A - Sides, B, B - Sides});
+				const int32 A = Start + K, B = Start + (K + 1) % Stride;
+				if (J > 0) Indices.Append({A - Stride, A, B, A - Stride, B, B - Stride});
 				if (K > 0 && K < Sides - 1)
 				{
 					if (!J) Indices.Append({Start, A, B});
@@ -81,7 +97,7 @@ struct FClimbMesh
 
 	void Upload(UProceduralMeshComponent& Mesh)
 	{
-		if (Mesh.GetNumSections()) Mesh.UpdateMeshSection(0, P, N, {}, Colors, {});
-		else Mesh.CreateMeshSection(0, P, Indices, N, {}, Colors, {}, false);
+		if (Mesh.GetNumSections()) Mesh.UpdateMeshSection(0, P, N, UV, Colors, {});
+		else Mesh.CreateMeshSection(0, P, Indices, N, UV, Colors, {}, false);
 	}
 };

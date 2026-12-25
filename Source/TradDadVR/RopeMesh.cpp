@@ -6,18 +6,9 @@ namespace
 {
 constexpr int32 Sides = 8;
 constexpr double Radius = .53;
-const FLinearColor Sheath(.98f, .20f, .025f, 0.f);
-const FColor Tracer = FLinearColor(.085f, .038f, .048f, 0.f).QuantizeRound();
-const FColor Gold = FLinearColor(1.f, .68f, .17f, 0.f).QuantizeRound();
-
-void Weave(FClimbMesh& Mesh, int32 Ring, double Cm)
-{
-	// Two spiral tracers and a repeating gold dash follow material distance
-	// from the knot, so a moving guide shows rope sliding through the hand.
-	const int32 Phase = FMath::FloorToInt(Cm * 1.9);
-	Mesh.Colors[Ring + (Phase % Sides)] = Tracer;
-	Mesh.Colors[Ring + ((Phase + 4) % Sides)] = Phase % 12 < 8 ? Gold : Tracer;
-}
+// A 256 x 512 braid tile wraps the circumference once and follows the
+// length of the rope. Its mip chain filters out the yarns at a distance.
+constexpr double RepeatCm = 6.66;
 
 FVector RopeTangent(const TArray<FRopeSpan::FParticle>& Nodes, int32 I)
 {
@@ -93,23 +84,21 @@ void BuildKnot(FClimbMesh& Mesh)
 			for (int32 L = 1; L <= 5; ++L) Path.Add(FMath::CubicInterp(A, TA, B, TB, L * .2));
 		}
 		const int32 Start = Mesh.P.Num();
-		Mesh.Tube(Path, Radius, Sheath, Sides);
-		double D = 0.;
-		for (int32 J = 0; J < Path.Num(); ++J)
+		Mesh.Tube(Path, Radius, FLinearColor::White, Sides, FVector::RightVector, 0., -RepeatCm);
+		if (Side > 0.)
 		{
-			if (J) D += FVector::Distance(Path[J], Path[J - 1]);
-			Weave(Mesh, Start + J * Sides, D);
+			for (int32 J = Start; J < Start + 2 * (Sides + 1); ++J)
+				Mesh.Colors[J] = Webbing.QuantizeRound();
 		}
 	}
-	Mesh.Rod({14., -4.8, -61.}, {14.67, -4.75, -60.63}, .545, Webbing);
 }
 }
 
-void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Surface)
+void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath)
 {
-	Line.Initialize(Owner, Surface);
-	Knot.Initialize(Owner, Surface);
-	Tube.Initialize(Owner, Surface);
+	Line.Initialize(Owner, Sheath);
+	Knot.Initialize(Owner, Sheath);
+	Tube.Initialize(Owner, Hardware);
 	FRappelDevice::Build(Tube);
 	FClimbMesh Mesh;
 	BuildKnot(Mesh);
@@ -122,11 +111,9 @@ void FClimbRope::Draw(const FTransform& Belt)
 	const FVector Eye = Belt.GetLocation();
 	Knot.Mesh->SetWorldTransform(Belt);
 	TArray<FVector> Path;
-	TArray<double> Distance;
 	if (Device.bMounted)
 	{
 		Path.Add(Tie(Eye, Belt.GetRotation()));
-		Distance.Add(0.);
 		// In through one lip, under the locking bar and back up the
 		// other lip. The incoming loaded span starts at the outlet.
 		const FVector Thread[] = {{2.8, -2.7, -4.}, {1.8, -2.8, .8}, {0., -2.6, 2.4},
@@ -135,11 +122,9 @@ void FClimbRope::Draw(const FTransform& Belt)
 		for (const FVector& Local : Thread)
 		{
 			const FVector P = Belt.TransformPosition(FRappelDevice::Front + Local);
-			Distance.Add(Distance.Last() + FVector::Dist(Path.Last(), P));
 			Path.Add(P);
 		}
 	}
-	const double Prefix = Distance.IsEmpty() ? 0. : Distance.Last() + 4.1;
 	for (int32 K = 0; K <= Clips.Num(); ++K)
 	{
 		const FRopeSpan& Span = Spans[K == 0 ? 0 : Clips[K - 1] + 1];
@@ -153,15 +138,13 @@ void FClimbRope::Draw(const FTransform& Belt)
 			{
 				const double T = J * .25;
 				Path.Add(FMath::Lerp(A, Nodes[0].P, T) + FVector::UpVector * (.23 * FMath::Sin(UE_DOUBLE_PI * T)));
-				Distance.Add(Prefix + Span.Start - (1. - T) * 1.7);
 			}
 		}
 		Path.Add(Nodes[0].P);
-		Distance.Add(Prefix + Span.Start);
 		for (int32 J = 1; J < Nodes.Num(); ++J)
 		{
 			const FVector A = Nodes[J - 1].P, B = Nodes[J].P;
-			const int32 Detail = FVector::DistSquared(Eye, A) < 165. * 165. ? 9 : 1;
+			const int32 Detail = FVector::DistSquared(Eye, A) < 165. * 165. ? 6 : 1;
 			// Interpolation must not bow the rope through a finger when
 			// both ends of a lifted loop hang on the same side of the hand.
 			const bool bInPalm = Span.PalmLinks.Contains(J - 1);
@@ -171,13 +154,13 @@ void FClimbRope::Draw(const FTransform& Belt)
 			{
 				const double T = double(L) / Detail;
 				Path.Add(Detail == 1 ? B : FMath::CubicInterp(A, TA, B, TB, T));
-				Distance.Add(Prefix + Span.Start + Span.Rest * (J - 1 + T) / (Nodes.Num() - 1));
 			}
 		}
 	}
-	FClimbMesh Mesh(Path.Num() * Sides);
-	Mesh.Tube(Path, Radius, Sheath, Sides);
-	for (int32 J = 0; J < Path.Num(); ++J) Weave(Mesh, J * Sides, Distance[J]);
+	// The textured seam adds one vertex per ring. Six near samples
+	// replace nine since tracer detail no longer needs extra geometry.
+	FClimbMesh Mesh(Path.Num() * (Sides + 1));
+	Mesh.Tube(Path, Radius, FLinearColor::White, Sides, Belt.GetUnitAxis(EAxis::Y), 0., RepeatCm);
 	auto& Component = *Line.Mesh.Get();
 	if (const auto* Section = Component.GetProcMeshSection(0))
 	{

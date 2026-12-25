@@ -49,6 +49,7 @@ AClimbingPawn::AClimbingPawn()
 	WalkForward = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_WalkForward")).Object;
 	GearPreview = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_GearPreview")).Object;
 	GearMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Protection")).Object;
+	RopeMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Rope")).Object;
 	ToggleMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Menu")).Object;
 	NavigateMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Navigate")).Object;
 	SelectMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Select")).Object;
@@ -108,7 +109,7 @@ void AClimbingPawn::BeginPlay()
 		Hands[I].SetVisible(false);
 	}
 	Gear.Initialize(this, GearMaterial, GearPreview);
-	Rope.Initialize(this, GearMaterial);
+	Rope.Initialize(this, GearMaterial, RopeMaterial);
 	PlacePlayer(EClimbTransition::ReturnToBase);
 }
 

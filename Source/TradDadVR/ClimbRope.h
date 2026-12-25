@@ -15,7 +15,6 @@ struct FRopeSpan
 	TArray<FParticle> Nodes;
 	TArray<int32, TInlineAllocator<2>> PalmLinks;
 	double Rest = 0.;
-	double Start = 0.;
 
 	void Simulate(TConstArrayView<FVector> Guides, double Length, const AClimbingCrag& Wall, double Dt,
 		TConstArrayView<int32> Palms = {});
@@ -52,7 +51,7 @@ struct FClimbRope
 	}
 	static bool Accessible(const Protection::FQuickdraw& Draw, const AClimbingCrag& Wall);
 
-	void Initialize(AActor* Owner, UMaterialInterface* Surface);
+	void Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath);
 	void Reset(bool bKeepPlaced);
 	void Unload();
 	EClimbTransition Advance(FClimbMotion& Motion, const AClimbingCrag& Wall,

@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbCrack.h"
+#include "ClimbMesh.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -180,6 +181,30 @@ bool FClimbRopePalmTest::RunTest(const FString& Parameters)
 	Rig.Grip(1, Rig.Tie() - FVector(0., 0., 4.));
 	Rig.Update();
 	TestEqual(TEXT("Both hands can guide the same strand"), Rig.Rope.Spans[0].PalmLinks.Num(), 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeSheathTest, "TradDadVR.Climbing.Rope.Sheath",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRopeSheathTest::RunTest(const FString& Parameters)
+{
+	const FVector Points[] = {{0., 0., 0.}, {1., 0., 0.}, {1., 4., 0.}, {1., 4., 2.}};
+	FClimbMesh Mesh;
+	Mesh.Tube(Points, .53, FLinearColor::White, 8, FVector::UpVector, 0., 7.);
+	constexpr int32 Stride = 9;
+	const double Distances[] = {0., 1., 5., 7.};
+	if (!TestEqual(TEXT("One duplicated seam per ring"), Mesh.UV.Num(), 4 * Stride)) return false;
+	for (int32 J = 0; J < 4; ++J)
+	{
+		const int32 A = J * Stride, B = A + Stride - 1;
+		TestTrue(TEXT("No split in the surface or normals"), Mesh.P[A] == Mesh.P[B] && Mesh.N[A] == Mesh.N[B]);
+		TestTrue(TEXT("Pattern follows distance across unequal links"),
+			Mesh.UV[A].Equals({0., Distances[J] / 7.}) && Mesh.UV[B].Equals({1., Distances[J] / 7.}));
+	}
+	for (int32 I : Mesh.Indices)
+		if (!Mesh.P.IsValidIndex(I)) return TestTrue(TEXT("Rope index in range"), false);
+	TestEqual(TEXT("UV seam adds no triangles"), Mesh.Indices.Num(), 3 * (3 * 16 + 12));
 	return true;
 }
 
