@@ -43,7 +43,7 @@ int32 FRack::Neighbour(int32 Index, int32 Direction) const
 	return INDEX_NONE;
 }
 
-void FRack::Browse(int32 I, const FClimbInput& Sample, EClimbLevel Level, float Dt)
+void FRack::Browse(int32 I, const FClimbInput& Sample, const AClimbingCrag& Wall, float Dt)
 {
 	FHand& Hand = Hands[I];
 	if (!Sample.bTracked || !Hand.bGripping || Hand.Held == INDEX_NONE ||
@@ -59,7 +59,7 @@ void FRack::Browse(int32 I, const FClimbInput& Sample, EClimbLevel Level, float 
 	// Exchange only the piece. Preserve the wrist, retrieval offset and
 	// actual trigger travel, and never grow a new head through solid rock.
 	FPiece& Old = Pieces[Hand.Held];
-	const FClimbCrack& Crack = FClimbCrack::NearestAt(Old.Head.GetLocation(), Level);
+	const FClimbCrack& Crack = Wall.CrackAt(Old.Head.GetLocation());
 	const float Trigger = Rack()[Next].bCam ? FMath::Clamp(Sample.Trigger, 0.f, 1.f) : 0.f;
 	if (!FitsInHand(Crack, Rack()[Next], Old.Head, Trigger)) return;
 	FPiece& NewPiece = Pieces[Next];

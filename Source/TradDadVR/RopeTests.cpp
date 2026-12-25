@@ -57,7 +57,7 @@ struct FRopeRig
 			Rope.Read(Motion, Rack, Head, Input);
 		}
 		const auto Next = bStep ? Motion.Step(Wall, Input, Head, Dt, &Rope) : EClimbTransition::None;
-		Rack.Update(Motion, Head, Input, Wall.GetClimbLevel(), Dt);
+		Rack.Update(Motion, Head, Input, Wall, Dt);
 		Rope.Update(Motion, Rack, Wall, Head, Input, Dt);
 		return Next;
 	}

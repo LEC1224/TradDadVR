@@ -6,6 +6,8 @@ These grades describe the fit of a virtual piece in the game's granite. The game
 
 Both heads use the same changing crack profile as the crag and the climber's hands. During movement the game tests the head at short intervals, pushing it sideways only enough to clear rock. It never searches for a better position or angle. In free space the cam trigger has continuous travel from fully open to fully retracted.
 
+Horizontal openings use the overlap between the shelf and the roof of a fold in the detailed rock mesh. The game interpolates the gap from the lip to the back at each sample along the seam. The hanging quickdraw pulls a horizontal piece outward over the lower lip. That changes which direction a nut needs to resist and how the game scores the angle of the stem.
+
 As you ease the trigger, the first lobes to touch can push the axle sideways until the opposite wall resists. The push is limited to the travel released on the wire. The lobes then open independently against the rock. The stem keeps the depth, height and angle you chose. A tilted or uneven placement can still leave different amounts of travel on each lobe.
 
 | Factor | Cam | Nut |

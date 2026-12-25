@@ -8,12 +8,15 @@ enum class EClimbLevel : uint8 { Hallinden, BirchSlab, RavensEdge };
 struct FClimbCrack
 {
 	static constexpr float Depth = 26.f;
-	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete };
+	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross };
 
 	struct FStation
 	{
 		float Z, Offset, Width;
 		float Relief = 0.f;
+		// In a cross joint, Relief is the mouth X. The other end of the
+		// section is the measured back of the fold in the generated mesh.
+		float Recess = 0.f, Rise = 0.f, Widen = 0.f;
 	};
 
 	struct FOpening
@@ -33,6 +36,15 @@ struct FClimbCrack
 	static TConstArrayView<FClimbCrack> All(EClimbLevel Level = EClimbLevel::Hallinden);
 	static const FClimbCrack& Nearest(double WorldY, EClimbLevel Level = EClimbLevel::Hallinden);
 	static const FClimbCrack& NearestAt(const FVector& P, EClimbLevel Level = EClimbLevel::Hallinden);
+	// All contact solvers work in slot coordinates. X goes into the face,
+	// Y crosses the opening and Z follows it. Upright slots use world axes.
+	bool IsCross() const { return Profile == EProfile::Cross; }
+	FTransform Frame() const
+	{
+		return IsCross() ? FTransform(FQuat(FVector::ForwardVector, -UE_DOUBLE_HALF_PI), FVector(0., Y, 0.))
+			: FTransform::Identity;
+	}
+	double DepthAt(double Z) const;
 	bool IsOpen(double Z) const { return Exposure(Z) > 0.f; }
 	float Exposure(double Z) const;
 	double MouthX(double Z) const;

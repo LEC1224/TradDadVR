@@ -15,9 +15,9 @@ void FPiece::Release(const FSize& Size, const FClimbCrack& Crack)
 {
 	Hand = INDEX_NONE;
 	if (Location == ELocation::Placed) return;
-	const FVector P = Head.GetLocation();
+	const FVector P = Crack.Frame().InverseTransformPosition(Head.GetLocation());
 	const double D = Crack.Inset(P);
-	if (D <= 0. || D > FClimbCrack::Depth || P.Z <= 0. || P.Z >= Crack.Height ||
+	if (D <= 0. || D > Crack.DepthAt(P.Z) || P.Z <= 0. || P.Z >= Crack.Height ||
 		!Crack.IsOpen(P.Z) || FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 10.)
 	{
 		*this = {};
@@ -45,11 +45,12 @@ void FPiece::Fall(const FSize& Size, const FClimbCrack& Crack, float Dt)
 	if (Location == ELocation::Sliding)
 	{
 		FTransform Goal = Head;
-		Goal.AddToTranslation(FVector(0., 0., -Travel));
+		// In a horizontal seam the hanging draw pulls the wire over the lip.
+		Goal.AddToTranslation(Crack.IsCross() ? FVector(-Travel, 0., 0.) : FVector(0., 0., -Travel));
 		const bool bMoving = Slide(Crack, Size, Fit, Head, Goal);
 		Fit = Evaluate(Crack, Size, Head, 0.);
 		if (Fit.bSeated) Seat();
-		else if (!bMoving || Drop > 18. || Crack.Inset(Head.GetLocation()) < 0.)
+		else if (!bMoving || Drop > 18. || Crack.Inset(Crack.Frame().InverseTransformPosition(Head.GetLocation())) < 0.)
 		{
 			Location = ELocation::Dropped;
 			FlashTime = FlashSeconds;
@@ -203,12 +204,12 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 	}
 }
 
-void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], EClimbLevel Level, float Dt)
+void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], const AClimbingCrag& Wall, float Dt)
 {
 	Sounds.Reset();
 	if (Belt.Mesh.IsValid()) Belt.Mesh->SetWorldLocationAndRotation(Motion.Origin + Head, Motion.BodyRotation);
 	// Complete both exchanges before updating any mesh or contact state.
-	for (int32 I = 0; I < 2; ++I) Browse(I, Input[I], Level, Dt);
+	for (int32 I = 0; I < 2; ++I) Browse(I, Input[I], Wall, Dt);
 	for (int32 J = 0; J < Pieces.Num(); ++J)
 	{
 		const FSize& Size = Rack()[J];
@@ -219,7 +220,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 		Piece.FlashTime = FMath::Max(0.f, Piece.FlashTime - Dt);
 		if (Piece.Location == ELocation::Sliding || Piece.Location == ELocation::Dropped)
 		{
-			Piece.Fall(Size, FClimbCrack::NearestAt(Piece.Head.GetLocation(), Level), Dt);
+			Piece.Fall(Size, Wall.CrackAt(Piece.Head.GetLocation()), Dt);
 		}
 		const int32 I = Piece.Hand;
 		if (I != INDEX_NONE && Input[I].bTracked)
@@ -228,7 +229,13 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 			FTransform& Palm = Motion.Hands[I].PalmWorld;
 			const FTransform Goal = Hand.Offset * Tool(Palm, I);
 			const double Trigger = Size.bCam ? FMath::Clamp(double(Input[I].Trigger), 0., 1.) : 0.;
-			const FClimbCrack& Crack = FClimbCrack::NearestAt(Piece.Head.GetLocation(), Level);
+			const FClimbCrack& Start = Wall.CrackAt(Piece.Head.GetLocation());
+			// A cross joint can be well proud of the nearest vertical seam.
+			// Use its own lip on approach. Stay in the same slot until clear.
+			const FClimbCrack* Arrival = !Start.IsCross() && Piece.Location == ELocation::InHand
+				? Wall.CrossCrack(Goal.GetLocation()) : nullptr;
+			const FClimbCrack& Crack = Arrival ? *Arrival : Start;
+			const FTransform Frame = Crack.Frame();
 			if (Piece.Location == ELocation::Placed)
 			{
 				// Re-squeeze past the rock stops to remove a cam. A nut
@@ -236,7 +243,8 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 				double Tightest = 0.;
 				for (double Pull : Piece.Fit.Pull) Tightest = FMath::Max(Tightest, Pull);
 				const bool bRemove = Size.bCam ? Trigger >= FMath::Min(.99, Tightest + .015)
-					: Goal.GetLocation().Z > Piece.Head.GetLocation().Z + .25;
+					: (Crack.IsCross() ? Goal.GetLocation().X > Piece.Head.GetLocation().X + .25
+						: Goal.GetLocation().Z > Piece.Head.GetLocation().Z + .25);
 				if (Hand.bGripping && bRemove)
 				{
 					Piece.Location = ELocation::InHand;
@@ -259,15 +267,15 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 				for (double& Pull : Envelope.Pull) Pull = FMath::Max(Pull, Trigger);
 				const bool bClear = Slide(Crack, Size, Envelope, Piece.Head, Goal);
 				bHitRock = !bClear;
-				if (!bClear && Crack.Inset(Piece.Head.GetLocation()) < 0.)
+				const FVector P = Frame.InverseTransformPosition(Piece.Head.GetLocation());
+				if (!bClear && Crack.Inset(P) < 0.)
 				{
 					// When pressing against the lip the player can still feel
 					// along the face for the opening without first backing up.
-					const FVector P = Piece.Head.GetLocation();
 					FTransform Along = Goal;
-					FVector Point = Goal.GetLocation();
+					FVector Point = Frame.InverseTransformPosition(Goal.GetLocation());
 					Point.X = Crack.MouthX(Point.Z) + Crack.Inset(P);
-					Along.SetLocation(Point);
+					Along.SetLocation(Frame.TransformPosition(Point));
 					Slide(Crack, Size, Envelope, Piece.Head, Along);
 				}
 				const bool bTouch = Piece.Fit.bSeated;

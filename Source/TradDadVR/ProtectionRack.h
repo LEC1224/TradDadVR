@@ -105,14 +105,14 @@ struct FRack
 	void Reset(bool bKeepPlaced);
 	void HideHeld();
 	void Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&Input)[2], int32 Shortcut = INDEX_NONE);
-	void Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], EClimbLevel Level, float Dt);
+	void Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], const AClimbingCrag& Wall, float Dt);
 
 	static FTransform Slot(int32 Index, const FVector& Eye, const FQuat& Body = FQuat::Identity);
 	static double RackScale(const FSize& Size) { return Size.bCam ? .55 : .74; }
 	static FTransform Tool(const FTransform& Palm, int32 I);
 
 	int32 Neighbour(int32 Index, int32 Direction) const;
-	void Browse(int32 I, const FClimbInput& Sample, EClimbLevel Level, float Dt);
+	void Browse(int32 I, const FClimbInput& Sample, const AClimbingCrag& Wall, float Dt);
 	void DrawPicker(int32 I, const FVector& Eye);
 };
 }

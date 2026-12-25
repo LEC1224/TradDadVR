@@ -175,6 +175,78 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCrossPlacementTest, "TradDadVR.Climbing.Protection.Horizontal",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FCrossPlacementTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	UWorld* World = nullptr;
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		if (Context.WorldType == EWorldType::Game) World = Context.World();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+
+	const auto& Cam = Rack()[PurpleCam];
+	int32 Seats = 0;
+	for (double Y = -62.; Y <= 62.; Y += 2.)
+	{
+		const FClimbCrack* Joint = nullptr;
+		for (double Z = 280.; Z < 320. && !Joint; Z += 4.) Joint = Wall->CrossCrack({0., Y, Z});
+		if (!Joint) continue;
+		const double U = Y - Joint->Y;
+		FVector P = Joint->Point(U);
+		P.X += 4.5;
+		const FVector2D Gap = Joint->Section(P.X, U);
+		P.Y = .5 * (Gap.X + Gap.Y);
+		const FVector Axle = Joint->Point(U - 1.) - Joint->Point(U + 1.);
+		const FQuat Orientation = FRotationMatrix::MakeFromZX(FVector::ForwardVector, Axle).ToQuat();
+		const FTransform Aim = FTransform(Orientation, P) * Joint->Frame();
+		FFit Folded;
+		for (double& Pull : Folded.Pull) Pull = 1.;
+		FTransform Head = Aim;
+		Head.AddToTranslation(FVector(-13., 0., 0.));
+		FTransform Big = Head;
+		if (!Slide(*Joint, Cam, Folded, Head, Aim)) continue;
+		OpenCam(*Joint, Cam, Head, 1., 0.);
+		const FFit Fit = Evaluate(*Joint, Cam, Head, 0.);
+		if (!Fit.bSeated) continue;
+		++Seats;
+		TestTrue(TEXT("The chosen slot is also found by the rack"), &Wall->CrackAt(Head.GetLocation()) == Joint);
+		TestFalse(TEXT("An oversized folded head stops at the lip"), Slide(*Joint, Rack()[BlueCam], Folded, Big, Aim));
+		TestTrue(TEXT("Stem leading out over the shelf aligns with the pull"), Fit.Alignment > .9);
+		if (Seats != 1) continue;
+
+		// Follow the real hand and trigger path from outside the lip.
+		FRack Gear;
+		FClimbMotion Motion;
+		const FVector Eye(0., 0., 163.);
+		Motion.Origin = Aim.GetLocation() - Eye - FVector(50., 0., 0.);
+		const FQuat Basis = Aim.GetRotation() * FRotator(25., 0., 0.).Quaternion();
+		const FQuat R = FRotationMatrix::MakeFromXZ(Basis.GetAxisX(), Basis.GetAxisY()).ToQuat();
+		auto Step = [&](double X, float Trigger, float Grip)
+		{
+			FClimbInput Samples[2] = {};
+			const FVector Palm = Aim.GetLocation() + FVector(X, 0., 0.) - FRack::Tool(FTransform(R), 1).GetLocation();
+			Samples[1] = {Palm - Motion.Origin, Grip, true, R};
+			Samples[1].Trigger = Trigger;
+			Gear.Read(Motion, Eye, Samples, PurpleCam);
+			Motion.Step(**Wall, Samples, Eye, 1.f / 90.f);
+			Gear.Update(Motion, Eye, Samples, **Wall, 1.f / 90.f);
+		};
+		Step(-14., 1.f, 1.f);
+		Step(0., 1.f, 1.f);
+		Step(0., 0.f, 1.f);
+		Step(0., 0.f, 0.f);
+		const FPiece& Placed = Gear.Pieces[PurpleCam];
+		TestTrue(TEXT("The real trigger seats and releases a horizontal piece at the hand"),
+			Placed.Location == ELocation::Placed && Placed.Head.Equals(Head, .01));
+	}
+	TestTrue(TEXT("Purple cam seats across the central cross joint"), Seats >= 8);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProtectionHandsTest, "TradDadVR.Climbing.Protection.Hands",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -228,7 +300,7 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 	auto Tilt = [&](int32 I, float Axis)
 	{
 		BrowseInput.SizeAxis = Axis;
-		Picker.Browse(I, BrowseInput, EClimbLevel::Hallinden, Dt);
+		Picker.Browse(I, BrowseInput, **Wall, Dt);
 		Picker.DrawPicker(I, FVector(-50., 0., 163.));
 	};
 	Tilt(1, 1.f);
@@ -305,7 +377,7 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 			Samples[1-I].Trigger = .84f;
 			Gear.Read(Motion, Eye, Samples);
 			Motion.Step(**Wall, Samples, Eye, Dt);
-			Gear.Update(Motion, Eye, Samples, Wall->GetClimbLevel(), Dt);
+			Gear.Update(Motion, Eye, Samples, **Wall, Dt);
 			for (const FGearSound& Sound : Gear.Sounds)
 			{
 				CamHits += Sound.Type == EGearSound::CamContact;

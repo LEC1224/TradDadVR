@@ -506,7 +506,7 @@ void AClimbingPawn::Tick(float Dt)
 		FallAudio.Stop();
 		for (auto& Hand : Gear.Hands) Hand.Pulse = .42f;
 	}
-	Gear.Update(Motion, Head, Input, Wall->GetClimbLevel(), Dt);
+	Gear.Update(Motion, Head, Input, *Wall, Dt);
 	Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
 	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt);
 	if (Next != EClimbTransition::None) StartTransition(*PC, Next);

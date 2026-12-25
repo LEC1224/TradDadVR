@@ -129,7 +129,7 @@ struct FClearance
 		const double D = Crack.Inset(P);
 		Depth = FMath::Min(Depth, D);
 		if (D < 0.) return;
-		if (P.Z <= 0. || P.Z >= Crack.Height || D > FClimbCrack::Depth * Crack.Exposure(P.Z))
+		if (P.Z <= 0. || P.Z >= Crack.Height || D > Crack.DepthAt(P.Z))
 		{
 			bBlocked = true;
 			return;
@@ -285,28 +285,33 @@ void EvaluateCam(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const F
 }
 }
 
-FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger)
+FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& WorldHead, double Trigger)
 {
 	FFit Fit;
+	const FTransform Head = WorldHead.GetRelativeTransform(Crack.Frame());
 	const FVector P = Head.GetLocation();
 	const double D = Crack.Inset(P);
 	Trigger = FMath::Clamp(Trigger, 0., 1.);
 	if (Size.bCam) for (double& Pull : Fit.Pull) Pull = Trigger;
-	if (D < -Size.Width - 2. || D > FClimbCrack::Depth || P.Z <= 0. || P.Z >= Crack.Height ||
+	if (D < -Size.Width - 2. || D > Crack.DepthAt(P.Z) || P.Z <= 0. || P.Z >= Crack.Height ||
 		!Crack.IsOpen(P.Z) || FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 12.) return Fit;
 
 	// The climber faces +X. Follow the local pitch of the wall when
 	// estimating a downward load slightly away from the face.
 	const double Slope = FMath::Clamp(Crack.MouthX(P.Z + .5) - Crack.MouthX(P.Z - .5), -.3, .3);
-	const FVector Load = FVector(-.4 - Slope, 0., -1.).GetSafeNormal();
+	// At a horizontal lip the cable bends down over the shelf. The part
+	// inside the slot pulls outwards, not sideways along the joint.
+	const FVector Load = Crack.IsCross() ? -FVector::ForwardVector : FVector(-.4 - Slope, 0., -1.).GetSafeNormal();
 	Fit.Alignment = FMath::SmoothStep(.47, .98, -Head.GetUnitAxis(EAxis::Z) | Load);
 	if (Size.bCam) EvaluateCam(Fit, Crack, Size, Head, Trigger);
 	else EvaluateNut(Fit, Crack, Size, Head, Load);
 	return Fit;
 }
 
-void OpenCam(const FClimbCrack& Crack, const FSize& Size, FTransform& Head, double From, double To)
+void OpenCam(const FClimbCrack& Crack, const FSize& Size, FTransform& WorldHead, double From, double To)
 {
+	const FTransform Frame = Crack.Frame();
+	const FTransform Head = WorldHead.GetRelativeTransform(Frame);
 	const FVector Center = Head.GetLocation();
 	if (!Size.bCam || To >= From || Crack.Inset(Center) <= 0. || !Crack.IsOpen(Center.Z) ||
 		FMath::Abs(Head.GetUnitAxis(EAxis::Y).Y) <= .52) return;
@@ -343,18 +348,19 @@ void OpenCam(const FClimbCrack& Crack, const FSize& Size, FTransform& Head, doub
 	}
 	const double MaxTravel = .5 * (Size.Width - Size.Closed()) * (From - To);
 	const double Push = FMath::Clamp(0., Room.Left, Room.Right);
-	Head.AddToTranslation(FVector(0., FMath::Clamp(Push, -MaxTravel, MaxTravel), 0.));
+	WorldHead.AddToTranslation(Frame.GetUnitAxis(EAxis::Y) * FMath::Clamp(Push, -MaxTravel, MaxTravel));
 }
 
-bool FitsInHand(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger)
+bool FitsInHand(const FClimbCrack& Crack, const FSize& Size, const FTransform& WorldHead, double Trigger)
 {
+	const FTransform Head = WorldHead.GetRelativeTransform(Crack.Frame());
 	if (Crack.Inset(Head.GetLocation()) < -Size.Width - 2.) return true;
 	FFit Shape;
 	for (double& Pull : Shape.Pull) Pull = Trigger;
 	return Clearance(Crack, Size, Head, Shape).Fits();
 }
 
-bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head, const FTransform& Goal)
+static bool SlideLocal(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head, const FTransform& Goal)
 {
 	const FTransform Start = Head;
 	const double Travel = FVector::Dist(Start.GetLocation(), Goal.GetLocation()) +
@@ -396,5 +402,15 @@ bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransf
 		return false;
 	}
 	return true;
+}
+
+bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head, const FTransform& Goal)
+{
+	if (!Crack.IsCross()) return SlideLocal(Crack, Size, Fit, Head, Goal);
+	const FTransform Frame = Crack.Frame();
+	FTransform Local = Head.GetRelativeTransform(Frame);
+	const bool bClear = SlideLocal(Crack, Size, Fit, Local, Goal.GetRelativeTransform(Frame));
+	Head = Local * Frame;
+	return bClear;
 }
 }

@@ -160,6 +160,7 @@ struct FJoint
 	float Shelf;
 	float Roof;
 	float Split;
+	float Widen = 0.f;
 };
 
 // A cross break can carry a climber past the end of one jam slot to
@@ -304,7 +305,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	case 299: Split = Span(Y, -97, 865, 82); break;
 	case 552: Split = Span(Y, -1029, -190, 104); break;
 	case 827: Split = Span(Y, 352, 1160, 90); break;
-	case 200: Split = Span(Y, -747, -398, 45); break;
+	case 200: Split = FMath::Max(Span(Y, -747, -398, 45), Span(Y, -85, -24, 14)); break;
 	case 736: Split = Span(Y, -639, -429, 64); break;
 	// Broken edges across the lower, middle and upper face.
 	case 707:
@@ -341,9 +342,11 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	Shelf *= 1.f - FMath::SmoothStep(465.f, 578.f, FMath::Abs(Y));
 	const float Start = Z == 136 ? Span(Y, -39, -23, 18) : Z == 162 ? Span(Y, 22, 43, 16) : 0.f;
 	Shelf = FMath::Lerp(Shelf, 6.05f, Start);
-	Shelf = FMath::Max(Shelf, Split * (11.f + 4.f * Weather));
+	// Some plates open into deeper hand-sized pods along the same joint.
+	const float Widen = Split * (Z == 200 ? Span(Y, -84, -56, 14) : Span(Y, -72, -36, 16));
+	Shelf = FMath::Max(Shelf, Split * (11.f + 4.f * Weather) + Widen * 6.f);
 	return {FMath::Lerp(H, Z, Start), Exposed * Shelf * (1.f - Roof),
-		Exposed * Roof * (8.5f + 2.f * Weather), Split * Exposed};
+		Exposed * Roof * (8.5f + 2.f * Weather), Split * Exposed, Widen * 2.28f};
 }
 
 // Shear whole panels along with the inclined openings. Attenuate the
@@ -547,8 +550,10 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 		if (Step <= 5 && Lower.Split > 0.f)
 		{
 			const bool bRoot = Step == 4;
-			Z = FMath::Lerp(Z, Lower.Z + (bRoot ? 2.7f : 2.2f), Lower.Split);
-			Projection += Lower.Split * (bRoot ? -1.6f : 4.7f);
+			Z = FMath::Lerp(Z, Lower.Z + Lower.Widen + (bRoot ? 2.76f : 2.46f), Lower.Split);
+			// Give the upper lip its own nose. Keep it close enough to the
+			// shelf edge for fingers and the outer cam plates to bear.
+			Projection = FMath::Lerp(Projection, Nose - (bRoot ? Lower.Shelf + .4f : 1.9f), Lower.Split);
 			Recess = Lower.Split * (bRoot ? .86f : .16f);
 		}
 		if (Step >= RowsPerBed - 2 && Upper.Roof > 0.f)
@@ -978,6 +983,59 @@ int32 LipStart(const FClimbBand& Band, int32 Column)
 	return (Band.Rows + 1) * Stride + Column - (Stride - Band.LipStride) / 2;
 }
 
+// Read each open fold from the fine mesh once. Only the overlap of the
+// lower shelf and the roof has two bearing faces. An isolated ledge,
+// overhang or break in the joint must never support a cam by itself.
+void IndexSplits(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel Level)
+{
+	const auto& V = Surface.ProcVertexBuffer;
+	for (int32 Row = 0; Row < Band.Rows; Row += RowsPerBed)
+	{
+		FCrossJoint Run;
+		auto Finish = [&]()
+		{
+			if (Run.Stations.Num() > 1)
+			{
+				Run.Crack.Height = Run.Stations.Last().Z;
+				Run.Crack.Profile = FClimbCrack::EProfile::Cross;
+				Run.Crack.Path = Run.Stations;
+				Band.Splits.Add(MoveTemp(Run));
+			}
+			Run = {};
+		};
+		for (int32 U = 0; U < Stride; ++U)
+		{
+			const int32 Start = Row * Stride + U;
+			const FVector& Lip = V[Start + Stride].Position;
+			const FVector& Floor = V[Start + 3 * Stride].Position;
+			const FVector& Ceiling = V[Start + 4 * Stride].Position;
+			const FVector& Overhang = V[Start + 5 * Stride].Position;
+			const double Front = FMath::Max(Lip.X, Overhang.X);
+			const double Back = FMath::Min(Floor.X, Ceiling.X);
+			if (Back - Front < 1.4 || Overhang.Z >= Ceiling.Z || Overhang.Z <= Lip.Z + .4 ||
+				Ceiling.Z <= Floor.Z + .4 || FMath::Abs(ColumnAt(U - HalfColumns, Level).Offset) <= MouthColumn)
+			{
+				if (!Run.Stations.IsEmpty()) Finish();
+				continue;
+			}
+			const double Y = .5 * (Floor.Y + Ceiling.Y);
+			if (!Run.Stations.IsEmpty() && Y <= Run.Crack.Y + Run.Stations.Last().Z + .01) Finish();
+			if (Run.Stations.IsEmpty()) Run.Crack.Y = float(Y);
+			auto HeightAt = [](const FVector& A, const FVector& B, double X)
+			{
+				return FMath::Lerp(A.Z, B.Z, (X - A.X) / (B.X - A.X));
+			};
+			const double A = HeightAt(Lip, Floor, Front), B = HeightAt(Overhang, Ceiling, Front);
+			const double C = HeightAt(Lip, Floor, Back), D = HeightAt(Overhang, Ceiling, Back);
+			Run.Stations.Add({float(Y - Run.Crack.Y), float(-.5 * (A + B)), float(B - A), float(Front),
+				float(Back - Front), float(.5 * (A + B - C - D)), float((D - C) - (B - A))});
+			Run.Bounds += FVector(Front, Y, A);
+			Run.Bounds += FVector(Back, Y, D);
+		}
+		Finish();
+	}
+}
+
 // Index the generated rock once. The wider shoulders skew in all three
 // axes, so neither the nearest column nor the bed can be inferred from
 // distance to the crack. Leave the slot interior to the jam solver.
@@ -1276,6 +1334,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 		Band.Bottom = Cliff.Section.ProcVertexBuffer[HalfColumns].Position.Z;
 		Band.Top = Cliff.Section.ProcVertexBuffer[Band.Rows * Stride + HalfColumns + MouthColumn].Position.Z;
 		IndexFace(Cliff.Section, Band, ClimbLevel);
+		IndexSplits(Cliff.Section, Band, ClimbLevel);
 		if (I == 0) GroundCover(Cliff, ClimbLevel, WalkMap);
 		if (I == Ends.Num() - 1)
 		{
@@ -1356,6 +1415,37 @@ double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Posit
 	const double Front = RimAt(Y, Index).X - Position.X;
 	const double Side = FMath::Abs(Position.Y - Landing.Y) - ClimbLedges::HalfWidth;
 	return Front > 0. && Side > 0. ? FVector2D(Front, Side).Size() : FMath::Max(Front, Side);
+}
+
+const FClimbCrack* AClimbingCrag::CrossCrack(const FVector& Position) const
+{
+	const FClimbCrack* Best = nullptr;
+	double Distance = UE_DOUBLE_BIG_NUMBER;
+	for (const FClimbBand& Band : Bands)
+	{
+		if (Position.Z < Band.Bounds.Min.Z - 8. || Position.Z > Band.Bounds.Max.Z + 8.) continue;
+		for (const FCrossJoint& Run : Band.Splits)
+		{
+			if (!Run.Bounds.ExpandBy(FVector(22., .01, 7.)).IsInsideOrOn(Position)) continue;
+			const FClimbCrack& Crack = Run.Crack;
+			const double Along = Position.Y - Crack.Y;
+			if (!Crack.IsOpen(Along)) continue;
+			const FVector2D Edges = Crack.Section(Position.X, Along);
+			const double Offset = FMath::Abs(Position.Z + .5 * (Edges.X + Edges.Y));
+			if (Offset < Distance && Offset < .5 * (Edges.Y - Edges.X) + 6.)
+			{
+				Distance = Offset;
+				Best = &Crack;
+			}
+		}
+	}
+	return Best;
+}
+
+const FClimbCrack& AClimbingCrag::CrackAt(const FVector& Position) const
+{
+	if (const FClimbCrack* Cross = CrossCrack(Position)) return *Cross;
+	return FClimbCrack::NearestAt(Position, ClimbLevel);
 }
 
 double AClimbingCrag::FaceDepth(const FVector& Position) const

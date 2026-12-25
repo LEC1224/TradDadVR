@@ -41,11 +41,19 @@ struct FClimbStrip
 	TArray<FBox> Beds;
 };
 
+struct FCrossJoint
+{
+	FBox Bounds{ForceInit};
+	TArray<FClimbCrack::FStation> Stations;
+	FClimbCrack Crack{};
+};
+
 // Each band has two render sections. Contacts always use the fine one.
 struct FClimbBand
 {
 	FBox Bounds{ForceInit};
 	TArray<FClimbStrip> Face;
+	TArray<FCrossJoint> Splits;
 	int32 Rows = 0;
 	int32 LipStride = 0;
 	double Bottom = 0., Top = 0.;
@@ -74,6 +82,8 @@ public:
 	double GroundHeight(const FVector& Position) const;
 	bool WalkHeight(const FVector& Feet, bool bSummit, double& Z) const;
 	FVector CrackPoint(float Z) const;
+	const FClimbCrack* CrossCrack(const FVector& Position) const;
+	const FClimbCrack& CrackAt(const FVector& Position) const;
 
 private:
 	EClimbLevel ClimbLevel = EClimbLevel::Hallinden;

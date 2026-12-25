@@ -247,6 +247,7 @@ const FClimbCrack& FClimbCrack::NearestAt(const FVector& P, EClimbLevel Level)
 
 float FClimbCrack::Exposure(double Z) const
 {
+	if (IsCross()) return Z >= 0. && Z <= Height ? 1.f : 0.f;
 	auto Taper = [Z](float Start, float Finish)
 	{
 		return FMath::SmoothStep(Start, Start + 22.f, float(Z)) *
@@ -271,11 +272,18 @@ static FClimbCrack::FStation Interpolate(TConstArrayView<FClimbCrack::FStation> 
 	const auto& B = Path[I];
 	const float T = (Z - A.Z) / (B.Z - A.Z);
 	return {Z, FMath::Lerp(A.Offset, B.Offset, T), FMath::Lerp(A.Width, B.Width, T),
-		FMath::Lerp(A.Relief, B.Relief, T)};
+		FMath::Lerp(A.Relief, B.Relief, T), FMath::Lerp(A.Recess, B.Recess, T),
+		FMath::Lerp(A.Rise, B.Rise, T), FMath::Lerp(A.Widen, B.Widen, T)};
+}
+
+double FClimbCrack::DepthAt(double Z) const
+{
+	return IsCross() ? Interpolate(Path, float(Z)).Recess : Depth * Exposure(Z);
 }
 
 double FClimbCrack::MouthX(double Z) const
 {
+	if (IsCross()) return Interpolate(Path, float(Z)).Relief;
 	const double H = FMath::Clamp(Z, 0., double(Height));
 	// Shallow changes of angle leave the wall upright for the first
 	// placements from each landing and for the final pull over the rim.
@@ -325,6 +333,11 @@ double FClimbCrack::MouthX(double Z) const
 FVector FClimbCrack::Point(double Z) const
 {
 	const float H = float(Z);
+	if (IsCross())
+	{
+		const FStation S = Interpolate(Path, H);
+		return {S.Relief, S.Offset, Z};
+	}
 	float Offset = Interpolate(Path, H).Offset;
 	if (Profile == EProfile::Mixed)
 	{
@@ -360,6 +373,14 @@ static float TrainingWidth(float Z)
 
 FVector2D FClimbCrack::Section(double WorldX, double Z) const
 {
+	if (IsCross())
+	{
+		const FStation S = Interpolate(Path, float(Z));
+		const double T = FMath::Clamp((WorldX - S.Relief) / S.Recess, 0., 1.);
+		const double Middle = S.Offset + T * S.Rise;
+		const double Half = .5 * (S.Width + T * S.Widen);
+		return {Middle - Half, Middle + Half};
+	}
 	const float Recess = float(WorldX - MouthX(Z));
 	const float Bevel = .6f * FMath::Clamp(1.f - Recess / 1.5f, 0.f, 1.f);
 	// Parallel walls, a funnel and a pocket behind a narrow throat give
