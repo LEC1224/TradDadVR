@@ -266,36 +266,31 @@ void FModel::Initialize(AActor* Owner, UMaterialInterface* Surface)
 	Mesh = Component;
 }
 
-void FModel::BuildBelt()
+void FModel::BuildBelt(int32 Left, int32 Right)
 {
 	FHardware Belt;
 	WaistBand(Belt);
 	const FVector Up = FVector::UpVector;
-	for (bool bRight : {false, true})
+	for (int32 Side : {0, 1})
 	{
-		const int32 First = bRight ? NutCount : 0;
-		const int32 End = bRight ? Rack().Num() : NutCount;
-		const FVector Out(0., bRight ? 1. : -1., 0.);
-		auto Loop = [&](int32 J)
+		const int32 Count = Side ? Right : Left;
+		const FVector Out(0., Side ? 1. : -1., 0.);
+		// Fixed tessellation keeps the index buffer valid when a loop
+		// changes length. Both cable eyes and pickup use this same curve.
+		constexpr int32 Steps = 12;
+		for (int32 J = 0; J < Steps; ++J)
 		{
-			const double Height = FRack::RackScale(Rack()[J]) * 12.6;
-			return FRack::Slot(J, FVector::ZeroVector).GetLocation() - Height * Up;
-		};
-		// A single curved cord through the cable eyes on each hip. The
-		// two stitched webbing mounts return toward the body at the ends.
-		for (int32 J = First; J < End - 1; ++J)
-		{
-			const FVector A = Loop(J), B = Loop(J + 1);
+			const FVector A = FRack::LoopPoint(Side, Count, double(J) / Steps);
+			const FVector B = FRack::LoopPoint(Side, Count, double(J + 1) / Steps);
 			const FVector Overlap = (B - A).GetSafeNormal() * .12;
 			Belt.Rod(A - Overlap, B + Overlap, .39, Webbing, 10);
 			Belt.Rod(A + Up * .32, B + Up * .32, .11, Alloy, 6);
 		}
-		for (int32 J : {First, End - 1})
+		for (bool bFront : {true, false})
 		{
-			const FVector Tip = Loop(J);
-			const FVector Along = J == First ? FVector::ForwardVector : -FVector::ForwardVector;
-			const bool bFront = J == First;
-			const FWaist Waist((bRight ? 1. : -1.) * (bFront ? .72 : 2.12));
+			const FVector Tip = FRack::LoopPoint(Side, Count, bFront ? 0. : 1.);
+			const FVector Along = bFront ? FVector::ForwardVector : -FVector::ForwardVector;
+			const FWaist Waist((Side ? 1. : -1.) * (bFront ? .72 : 1.42 + .12 * (Count - 4)));
 			const FVector Tab = Waist.Mount(Belt);
 			Belt.Sweep({Tip, Tip + Along * .85 - Out * .35, Tip + Along * 1.32 - Out * .88,
 				Tip + Along * 1.42 - Out * 1.63, Tip + Along * 1.04 - Out * 2.48,
@@ -309,10 +304,10 @@ void FModel::Preview(int32 Index, const FTransform& Pose, float Opacity)
 {
 	if (Index != PreviewIndex)
 	{
-		const FSize& Size = Rack()[Index];
+		const FSize& Size = Catalogue()[Index];
 		// Only the distinctive head and stem are shown in the picker.
 		// Size changes within a family keep the same vertex topology.
-		if (PreviewIndex != INDEX_NONE && Rack()[PreviewIndex].bCam != Size.bCam)
+		if (PreviewIndex != INDEX_NONE && Catalogue()[PreviewIndex].bCam != Size.bCam)
 			Mesh->ClearAllMeshSections();
 		FHardware Model;
 		FLinearColor Paint(Size.Color);
@@ -343,7 +338,10 @@ void FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 		Material->SetVectorParameterValue(TEXT("Flash"), Color);
 		Glow = Color;
 	}
-	bool bChanged = !Mesh->GetNumSections() || !LastRotation.Equals(Piece.Head.GetRotation(), .003);
+	if (bWasCam != Size.bCam) Mesh->ClearAllMeshSections();
+	bool bChanged = !Mesh->GetNumSections() || LastWidth != Size.Width || !LastRotation.Equals(Piece.Head.GetRotation(), .003);
+	LastWidth = Size.Width;
+	bWasCam = Size.bCam;
 	for (int32 I = 0; Size.bCam && I < 4; ++I)
 	{
 		const double Next = bRacked ? 1. : FMath::Max(Piece.Fit.Pull[I], double(Piece.Trigger));

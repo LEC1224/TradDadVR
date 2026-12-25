@@ -19,7 +19,7 @@ As you ease the trigger, the first lobes to touch can push the axle sideways unt
 
 ## Why those factors matter
 
-- **Size and travel.** The usable interval depends on the device. The [Metolius range chart](https://www.metoliusclimbing.com/pages/cam-range-chart) distinguishes the mechanical endpoints from usable ranges. [Black Diamond's laboratory testing](https://eu.blackdiamondequipment.com/blogs/stories/qc-lab-the-beauty-and-limitations-of-big-cams) found size-dependent effects of limited retraction and uneven loading. Near-full closure makes removal harder, so the game treats that differently from running out of expansion. The ten virtual cams have overlapping ranges and a 13.75° spiral profile inspired by the [Wild Country Friend](https://www.wildcountry.com/en-us/friend-40-0000003005).
+- **Size and travel.** The usable interval depends on the device. The [Metolius range chart](https://www.metoliusclimbing.com/pages/cam-range-chart) distinguishes the mechanical endpoints from usable ranges. [Black Diamond's laboratory testing](https://eu.blackdiamondequipment.com/blogs/stories/qc-lab-the-beauty-and-limitations-of-big-cams) found size-dependent effects of limited retraction and uneven loading. Near-full closure makes removal harder, so the game treats that differently from running out of expansion. The twelve virtual cams have overlapping ranges and a 13.75° spiral profile inspired by the [Wild Country Friend](https://www.wildcountry.com/en-us/friend-40-0000003005).
 - **Depth and access.** The [British Mountaineering Council](https://services.thebmc.co.uk/climb-skills-how-to-build-a-belay) discusses engagement with the rock and balanced contact. [REI's placement guide](https://www.rei.com/learn/expert-advice/place-trad-gear.html) also describes the removal tradeoff. The simulation rewards clearing the weathered edge of the opening while keeping the stem or wire accessible.
 - **Contact and stability.** [DMM's Wallnut design](https://us.dmmwales.com/products/wallnuts) uses two tapers and spaced contacts to resist disturbance. The game approximates contact with sampled patches. Its nuts can sit on either pair of faces. The [American Alpine Club on micro-cams](https://publications.americanalpineclub.org/articles/13201214432/Essentials-Micro-Cams) explains why small contact areas, little remaining travel and rotation are a problematic combination.
 - **Load direction.** The [American Alpine Club's protection review](https://americanalpineclub.org/publications/accidents/know-the-ropes-protection/) distinguishes a narrowing that resists the expected pull from a parallel feature suitable for a cam. The game grades the piece before clipping and estimates a pull down and out from the local wall, about 22° out from vertical at the start of Hallinden.
@@ -32,10 +32,10 @@ The bevel is about 1.5 cm deep in the game. Depth credit increases through the f
 
 ## Size colours
 
-Each hip loop and the in-hand picker follow the same order, smallest first. Some colours recur on larger pieces. The game uses its own dimensions so all sizes can fit the available cracks.
+Each hip loop sorts nuts and cams together by head width, smallest first. The in-hand picker steps through distinct sizes of the held type on either loop. Some colours recur on larger pieces.
 
 - **Nuts** — purple, green, silver, pale gold, dark blue, red, graphite, turquoise, gold, silver, mint green.
-- **Cams** — blue, silver, purple, green, red, yellow, blue, grey, violet, green.
+- **Cams** — orange, mint green, blue, silver, purple, green, red, yellow, blue, grey, violet, green.
 
 ## Try the four grades in Hallinden
 

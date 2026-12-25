@@ -34,13 +34,17 @@ int32 FSizePicker::Step(float Axis, float Dt)
 
 int32 FRack::Neighbour(int32 Index, int32 Direction) const
 {
-	if (!Pieces.IsValidIndex(Index) || !Direction) return INDEX_NONE;
-	for (int32 J = Index + Direction; Pieces.IsValidIndex(J); J += Direction)
+	if (!Pieces.IsValidIndex(Index) || Loadout[Index].Size == INDEX_NONE || !Direction) return INDEX_NONE;
+	int32 Best = INDEX_NONE;
+	double Distance = UE_DOUBLE_BIG_NUMBER;
+	for (int32 J = 0; J < Pieces.Num(); ++J)
 	{
-		if (Rack()[J].bCam != Rack()[Index].bCam) break;
-		if (Pieces[J].Location == ELocation::Rack) return J;
+		if (Loadout[J].Size == INDEX_NONE || Pieces[J].Location != ELocation::Rack ||
+			Size(J).bCam != Size(Index).bCam) continue;
+		const double Gap = Direction * (Size(J).Width - Size(Index).Width);
+		if (Gap > 0. && Gap < Distance) { Distance = Gap; Best = J; }
 	}
-	return INDEX_NONE;
+	return Best;
 }
 
 void FRack::Browse(int32 I, const FClimbInput& Sample, const AClimbingCrag& Wall, float Dt)
@@ -60,8 +64,8 @@ void FRack::Browse(int32 I, const FClimbInput& Sample, const AClimbingCrag& Wall
 	// actual trigger travel, and never grow a new head through solid rock.
 	FPiece& Old = Pieces[Hand.Held];
 	const FClimbCrack& Crack = Wall.CrackAt(Old.Head.GetLocation());
-	const float Trigger = Rack()[Next].bCam ? FMath::Clamp(Sample.Trigger, 0.f, 1.f) : 0.f;
-	if (!FitsInHand(Crack, Rack()[Next], Old.Head, Trigger)) return;
+	const float Trigger = Size(Next).bCam ? FMath::Clamp(Sample.Trigger, 0.f, 1.f) : 0.f;
+	if (!FitsInHand(Crack, Size(Next), Old.Head, Trigger)) return;
 	FPiece& NewPiece = Pieces[Next];
 	NewPiece.Location = ELocation::InHand;
 	NewPiece.Head = Old.Head;
@@ -94,7 +98,7 @@ void FRack::DrawPicker(int32 I, const FVector& Eye)
 	const FVector Look = (Center - Eye).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, FVector::ForwardVector);
 	const FVector Right = (FVector::UpVector ^ Look).GetSafeNormal(.0001, FVector::RightVector);
 	const FVector Up = Look ^ Right;
-	const double Width = Rack()[Hand.Held].Width;
+	const double Width = Size(Hand.Held).Width;
 	// Keep the outer sizes in view, including when inspecting large cams.
 	const double Radius = FMath::Clamp(12. + Width * 1.1, 17., 25.);
 	const float Fade = FMath::SmoothStep(0.f, .28f, Picker.VisibleTime);
@@ -122,7 +126,7 @@ void FRack::DrawPicker(int32 I, const FVector& Eye)
 			const double Scale = FMath::Clamp(.98 - .21 * Distance, .44, .9) * FMath::Min(1., 9. / Width);
 			const double Opacity = .70 * Fade * FMath::SmoothStep(.38, .9, Distance)
 				* (1. - FMath::SmoothStep(1., 2.74, Distance));
-			Ghost.Preview(Index, FTransform(R, P, FVector(Scale)), float(Opacity));
+			Ghost.Preview(Loadout[Index].Size, FTransform(R, P, FVector(Scale)), float(Opacity));
 		}
 	}
 }

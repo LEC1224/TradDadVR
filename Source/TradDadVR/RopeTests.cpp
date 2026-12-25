@@ -1,6 +1,7 @@
 #include "ClimbRope.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "RackTestKit.h"
 #include "ClimbCrack.h"
 #include "ClimbMesh.h"
 #include "Engine/Engine.h"
@@ -26,7 +27,7 @@ struct FRopeRig
 	const AClimbingCrag& Wall;
 	FClimbMotion Motion;
 	FClimbRope Rope;
-	Protection::FRack Rack;
+	Protection::FRack Rack{TestRackKit()};
 	FVector Head{0., 0., 163.};
 	FClimbInput Input[2];
 	float Dt = 1.f / 90.f;
@@ -107,13 +108,13 @@ bool FClimbBumpTest::RunTest(const FString& Parameters)
 	FPiece& Nut = RackState.Pieces[8];
 	const FVector Pocket = Nut.Head.GetLocation();
 	Nut.Location = ELocation::InHand;
-	Nut.Release(Rack()[8], Seam);
+	Nut.Release(Catalogue()[8], Seam);
 	for (int32 J = 0; J < 30 && Nut.Location == ELocation::Sliding; ++J) Rig.Update();
 	if (!TestTrue(TEXT("Lower nut wedges in the constriction"), Nut.Location == ELocation::Placed)) return false;
 	const FQuickdraw Lower(Nut.Head);
 	Rig.Place(15, 165.);
 	FPiece& Cam = RackState.Pieces[15];
-	Cam.Fit = Evaluate(Seam, Rack()[15], Cam.Head, 0.);
+	Cam.Fit = Evaluate(Seam, Catalogue()[15], Cam.Head, 0.);
 	Cam.bClipped = Nut.bClipped = true;
 	Rope.Clips = {15, 8};
 	const FVector Start = Cam.Head.GetLocation();
@@ -230,7 +231,7 @@ bool FClimbPitchTest::RunTest(const FString& Parameters)
 		for (int32 J = 0; J < Pieces.Num(); ++J)
 			TestTrue(TEXT("Every piece returns to its own loop, including unclipped gear"),
 				Pieces[J].Location == Protection::ELocation::Rack && !Pieces[J].bClipped &&
-				Pieces[J].Head.Equals(Protection::FRack::Slot(J, Rig.Motion.Origin + Rig.Head)));
+				Pieces[J].Head.Equals(Rig.Rack.Slot(J, Rig.Motion.Origin + Rig.Head)));
 		Rig.Grip(Second, Rig.Tie(), 0.f);
 		Rig.Update(true);
 		const auto Higher = Rig.Place(15, Z + 202.);
@@ -334,7 +335,7 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 	Turned.Update();
 	TestTrue(TEXT("The strand begins at the rotated knot"),
 		Turned.Rope.Spans[0].Nodes[0].P.Equals(Eye + FVector(0., 19., -55.), .001));
-	const FVector Slot = Protection::FRack::Slot(0, FVector::ZeroVector).GetLocation();
+	const FVector Slot = Turned.Rack.Slot(0, FVector::ZeroVector).GetLocation();
 	TestTrue(TEXT("Gear follows the same turn as the knot"),
 		Turned.Rack.Pieces[0].Head.GetLocation().Equals(Eye + FVector(-Slot.Y, Slot.X, Slot.Z), .001));
 	Turned.Grip(0, Turned.Tie());

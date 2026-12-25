@@ -8,6 +8,29 @@ class UProceduralMeshComponent;
 
 namespace Protection
 {
+// The rope, the hands and the meshes all refer to the same stable copy
+// number. A change to the order on a loop must never renumber a clip.
+struct FLoadout
+{
+	static constexpr int32 Limit = 10;
+	static constexpr int32 Capacity = 2 * Limit;
+	struct FItem
+	{
+		int32 Size = INDEX_NONE;
+		int32 Side = INDEX_NONE;
+	};
+
+	static FLoadout Starter();
+	int32 Count(int32 Side) const;
+	int32 Add(int32 Size, int32 Side);
+	bool Move(int32 J, int32 Side);
+	void Remove(int32 J) { Items[J] = {}; }
+	const FItem& operator[](int32 J) const { return Items[J]; }
+
+private:
+	FItem Items[Capacity];
+};
+
 enum class ELocation : uint8 { Rack, InHand, Sliding, Placed, Dropped };
 enum class EGearSound : uint8 { NutContact, CamContact, Retract, Clip };
 
@@ -61,9 +84,11 @@ struct FModel
 	double Pull[4] = {};
 	FLinearColor Glow = FLinearColor::Transparent;
 	int32 PreviewIndex = INDEX_NONE;
+	double LastWidth = 0.;
+	bool bWasCam = false;
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
-	void BuildBelt();
+	void BuildBelt(int32 Left, int32 Right);
 	void Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible);
 	void Preview(int32 Index, const FTransform& Pose, float Opacity);
 };
@@ -93,11 +118,13 @@ struct FHand
 
 struct FRack
 {
-	FRack();
+	explicit FRack(const FLoadout& Kit = FLoadout::Starter());
+	FLoadout Loadout;
 	TArray<FPiece> Pieces;
 	TArray<FModel> Models;
 	FModel Previews[2][4]; // two smaller and two larger per hand
 	FModel Belt;
+	int32 LoopSizes[2] = {};
 	FHand Hands[2];
 	// Contact and placement edges for this frame, including free-sliding nuts.
 	TArray<FGearSound, TInlineAllocator<6>> Sounds;
@@ -108,7 +135,10 @@ struct FRack
 	void Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&Input)[2], int32 Shortcut = INDEX_NONE);
 	void Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], const AClimbingCrag& Wall, float Dt);
 
-	static FTransform Slot(int32 Index, const FVector& Eye, const FQuat& Body = FQuat::Identity);
+	const FSize& Size(int32 J) const { return Catalogue()[Loadout[J].Size]; }
+	int32 OnLoop(int32 Side) const;
+	static FVector LoopPoint(int32 Side, int32 Count, double T);
+	FTransform Slot(int32 Index, const FVector& Eye, const FQuat& Body = FQuat::Identity) const;
 	static double RackScale(const FSize& Size) { return Size.bCam ? .55 : .74; }
 	static FTransform Tool(const FTransform& Palm, int32 I);
 

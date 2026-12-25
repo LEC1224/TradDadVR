@@ -64,9 +64,44 @@ void FPiece::Fall(const FSize& Size, const FClimbCrack& Crack, float Dt)
 	}
 }
 
-FRack::FRack()
+FLoadout FLoadout::Starter()
 {
-	Pieces.SetNum(Rack().Num());
+	FLoadout Kit;
+	for (int32 Id : {2, 4, 8, 11, 14, 16}) Kit.Add(Id, 0);
+	for (int32 Id : {5, 6, 10, 13, 15, 17}) Kit.Add(Id, 1);
+	return Kit;
+}
+
+int32 FLoadout::Count(int32 Side) const
+{
+	int32 N = 0;
+	for (const FItem& Item : Items) N += Item.Side == Side;
+	return N;
+}
+
+int32 FLoadout::Add(int32 Size, int32 Side)
+{
+	if (!Catalogue().IsValidIndex(Size) || (Side != 0 && Side != 1) || Count(Side) >= Limit) return INDEX_NONE;
+	for (int32 J = 0; J < Capacity; ++J)
+	{
+		if (Items[J].Size != INDEX_NONE) continue;
+		Items[J] = {Size, Side};
+		return J;
+	}
+	return INDEX_NONE;
+}
+
+bool FLoadout::Move(int32 J, int32 Side)
+{
+	if (J < 0 || J >= Capacity || Items[J].Size == INDEX_NONE || (Side != 0 && Side != 1)) return false;
+	if (Items[J].Side != Side && Count(Side) >= Limit) return false;
+	Items[J].Side = Side;
+	return true;
+}
+
+FRack::FRack(const FLoadout& Kit) : Loadout(Kit)
+{
+	Pieces.SetNum(FLoadout::Capacity);
 }
 
 void FRack::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* PreviewMaterial)
@@ -74,7 +109,6 @@ void FRack::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInte
 	Models.SetNum(Pieces.Num());
 	for (FModel& Model : Models) Model.Initialize(Owner, Surface);
 	Belt.Initialize(Owner, Surface);
-	Belt.BuildBelt();
 	for (auto& Row : Previews)
 	for (FModel& Ghost : Row)
 	{
@@ -104,16 +138,35 @@ void FRack::HideHeld()
 		if (Ghost.Mesh.IsValid()) Ghost.Mesh->SetVisibility(false);
 }
 
-FTransform FRack::Slot(int32 Index, const FVector& Eye, const FQuat& Body)
+int32 FRack::OnLoop(int32 Side) const
 {
-	// Two short loops following the hips, with extra spacing towards
-	// the large cams at the back. Turning your gaze keeps them in reach.
-	const bool bCam = Rack()[Index].bCam;
-	const double T = bCam ? double(Index - NutCount) / (Rack().Num() - NutCount - 1)
-		: double(Index) / (NutCount - 1);
+	int32 N = 0;
+	for (int32 J = 0; J < Pieces.Num(); ++J)
+		if (Loadout[J].Side == Side && Pieces[J].Location == ELocation::Rack) ++N;
+	return N;
+}
+
+FVector FRack::LoopPoint(int32 Side, int32 Count, double T)
+{
+	const double Length = 3.45 * (FMath::Max(4, Count) - 1);
 	const double Curve = 4. * T * (1. - T);
-	const double X = 15. - (bCam ? 21. * T + 6. * T * T : 19. * T + 5. * T * T);
-	const FVector Local(X, (bCam ? 1. : -1.) * (23. + 4. * Curve), -48. - 2. * Curve);
+	return {14. - Length * T, (Side ? 1. : -1.) * (23. + 4. * Curve), -55.5 - 2. * Curve};
+}
+
+FTransform FRack::Slot(int32 Index, const FVector& Eye, const FQuat& Body) const
+{
+	const int32 Side = Loadout[Index].Side;
+	int32 Rank = 0, Count = 0;
+	const FSize& Here = Size(Index);
+	for (int32 J = 0; J < Pieces.Num(); ++J)
+	{
+		if (Loadout[J].Side != Side || Pieces[J].Location != ELocation::Rack) continue;
+		const double Width = Size(J).Width;
+		if (Width < Here.Width || (Width == Here.Width && J < Index)) ++Rank;
+		++Count;
+	}
+	const double T = Count > 1 ? double(Rank) / (Count - 1) : .5;
+	const FVector Local = LoopPoint(Side, Count, T) + FVector::UpVector * (12.6 * RackScale(Here));
 	return FTransform(Body, Eye + Body.RotateVector(Local));
 }
 
@@ -151,11 +204,12 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 			for (int32 J = 0; J < Pieces.Num(); ++J)
 			{
 				const FPiece& Piece = Pieces[J];
+				if (Loadout[J].Size == INDEX_NONE) continue;
 				const bool bRack = Piece.Location == ELocation::Rack;
 				if (!bRack && Piece.Location != ELocation::Placed) continue;
 				const FTransform Frame = bRack ? Slot(J, Motion.Origin + Head, Motion.BodyRotation) : Piece.Head;
 				const FVector Local = Frame.InverseTransformPosition(Grip);
-				const double Length = 14. * (bRack ? RackScale(Rack()[J]) : 1.);
+				const double Length = 14. * (bRack ? RackScale(Size(J)) : 1.);
 				double Distance = FVector::Dist(Local, FVector(0., 0., FMath::Clamp(Local.Z, -Length, 0.)));
 				if (!bRack)
 				{
@@ -163,7 +217,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 					// Include their reach and the width of the actual head, even
 					// while the other hand is still holding the placed piece.
 					const FVector P = Palm.GetLocation();
-					const double Radius = .5 * Rack()[J].Width;
+					const double Radius = .5 * Size(J).Width;
 					const double Gap = FMath::PointDistToSegment(Frame.GetLocation(), P,
 						P + 11. * Sample.Rotation.GetAxisX()) - Radius;
 					Distance = FMath::Min(Distance, Gap + 2.);
@@ -179,7 +233,9 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 					Near = J;
 				}
 			}
-			if (Pieces.IsValidIndex(Shortcut) && Pieces[Shortcut].Location == ELocation::Rack) Near = Shortcut;
+			if (Shortcut != INDEX_NONE)
+				for (int32 J = 0; J < Pieces.Num(); ++J)
+					if (Loadout[J].Size == Shortcut && Pieces[J].Location == ELocation::Rack) { Near = J; break; }
 			if (Near != INDEX_NONE && Near != Hand.Near) Hand.Pulse = .12f;
 			if (Near != INDEX_NONE && Hand.bPressed)
 			{
@@ -189,8 +245,8 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 				Hand.Pulse = .28f;
 				if (Piece.Location == ELocation::Rack)
 				{
-					Piece.Location = ELocation::InHand;
 					Piece.Head = Slot(Near, Motion.Origin + Head, Motion.BodyRotation);
+					Piece.Location = ELocation::InHand;
 					Hand.Offset = FTransform::Identity;
 				}
 				else Hand.Offset = Piece.Head.GetRelativeTransform(Aim);
@@ -212,7 +268,8 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 	for (int32 I = 0; I < 2; ++I) Browse(I, Input[I], Wall, Dt);
 	for (int32 J = 0; J < Pieces.Num(); ++J)
 	{
-		const FSize& Size = Rack()[J];
+		if (Loadout[J].Size == INDEX_NONE) continue;
+		const FSize& Size = this->Size(J);
 		FPiece& Piece = Pieces[J];
 		const bool bWasPlaced = Piece.Location == ELocation::Placed;
 		bool bHitRock = false;
@@ -308,10 +365,27 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 		if (bPlaced && !bWasPlaced)
 			Sounds.Add({EGearSound::Clip, Piece.Head.TransformPosition(FVector(0., 0., -17.))});
 		Piece.Trigger = Piece.Hand != INDEX_NONE ? Input[Piece.Hand].Trigger : 0.f;
+	}
+	// Resolve both releases before sizing the loops or drawing any slots.
+	const int32 Left = FMath::Max(4, OnLoop(0)), Right = FMath::Max(4, OnLoop(1));
+	if (Belt.Mesh.IsValid() && (LoopSizes[0] != Left || LoopSizes[1] != Right))
+	{
+		Belt.BuildBelt(Left, Right);
+		LoopSizes[0] = Left;
+		LoopSizes[1] = Right;
+	}
+	for (int32 J = 0; J < Pieces.Num(); ++J)
+	{
+		if (Loadout[J].Size == INDEX_NONE)
+		{
+			if (Models.IsValidIndex(J)) Models[J].Mesh->SetVisibility(false);
+			continue;
+		}
+		FPiece& Piece = Pieces[J];
 		if (Piece.Location == ELocation::Rack) Piece.Head = Slot(J, Motion.Origin + Head, Motion.BodyRotation);
 		if (!Models.IsValidIndex(J)) continue;
 		const bool bHighlight = Piece.Location == ELocation::Rack && (Hands[0].Near == J || Hands[1].Near == J);
-		Models[J].Draw(Size, Piece, bHighlight, Piece.Hand == INDEX_NONE || Input[Piece.Hand].bTracked);
+		Models[J].Draw(Size(J), Piece, bHighlight, Piece.Hand == INDEX_NONE || Input[Piece.Hand].bTracked);
 	}
 	for (int32 I = 0; I < 2; ++I) DrawPicker(I, Motion.Origin + Head);
 }

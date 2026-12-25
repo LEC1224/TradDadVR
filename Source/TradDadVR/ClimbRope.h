@@ -53,7 +53,7 @@ struct FClimbRope
 		return Eye + Body.RotateVector(FVector(19., 0., -55.));
 	}
 	static bool Accessible(const Protection::FQuickdraw& Draw, const AClimbingCrag& Wall);
-	static int32 FixedDraw(int32 Ledge, int32 Side) { return Protection::Rack().Num() + 2 * Ledge + Side; }
+	static int32 FixedDraw(int32 Ledge, int32 Side) { return Protection::FLoadout::Capacity + 2 * Ledge + Side; }
 	bool OnBelayDraw() const { return Belay != INDEX_NONE && AnchorClip == FixedDraw(Belay, 0); }
 
 	void Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath, UMaterialInterface* BelaySurface);

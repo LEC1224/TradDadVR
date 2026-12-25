@@ -33,7 +33,7 @@ struct FLobe
 };
 
 constexpr int32 NutCount = 11;
-TConstArrayView<FSize> Rack();
+TConstArrayView<FSize> Catalogue();
 
 enum class EGrade : uint8 { Bad, Okay, Good, Perfect };
 

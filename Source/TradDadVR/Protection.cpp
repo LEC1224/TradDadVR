@@ -2,12 +2,10 @@
 
 namespace Protection
 {
-TConstArrayView<FSize> Rack()
+TConstArrayView<FSize> Catalogue()
 {
-	// Ordered small to large within each family. Turning a nut a quarter
-	// turn presents its second, wider taper to the same crack.
-	// Match the two reference sets from smallest to largest. Widths
-	// are tuned for these routes, including the widest Hallinden pods.
+	// Saved racks refer to these IDs. Append new sizes here and sort by
+	// physical width where displayed, independently of catalogue order.
 	static const FSize Sizes[] = {
 		{.74,  {164, 87, 152}, false},  {.89, {93, 185, 138}, false},
 		{1.05, {187, 188, 195}, false}, {1.23, {223, 186, 121}, false},
@@ -21,7 +19,8 @@ TConstArrayView<FSize> Rack()
 		{3.98, {55, 182, 109}, true},   {5.62, {225, 58, 46}, true},
 		{7.98, {248, 177, 27}, true},   {11.1, {49, 171, 209}, true},
 		{12.35, {154, 164, 186}, true}, {13.65, {110, 75, 189}, true},
-		{15., {53, 146, 96}, true}
+		{15., {53, 146, 96}, true},
+		{1.47, {228, 119, 43}, true},   {1.74, {76, 195, 164}, true}
 	};
 	return Sizes;
 }
