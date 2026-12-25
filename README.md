@@ -12,6 +12,13 @@ The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslä
 
 You can also traverse either way across each face and finish on a lower shoulder. Look for chipped edges, projecting flakes and undercuts along diagonal fractures.
 
+## Walk around the crag
+
+- **Left stick** walks forward, backward or sideways relative to where you're looking. Push lightly to make small adjustments. Full speed is 1.5 m/s.
+- **Right stick** turns you smoothly left or right around the headset, up to 90° per second. Looking up or down keeps movement level with the ground.
+- Explore the approach and woodland up to 60 m from the base. The ground follows the terrain. You can also walk on the summit and take slower steps on standing ledges. Stick movement stops at the lip, where you can lean out to look down.
+- Grabbing the rock or losing your footing stops both sticks. While carrying gear, that hand's stick changes size and the other stick still works. Center the sticks after a pause or handoff before moving again.
+
 ## Pause, respawn or change level
 
 Press **B** on the right controller to pause. Move the **right stick** up or down and press **A** to select. On desktop, press **M** or **Esc**, use **Up/Down** or **W/S**, then press **Enter**.
@@ -138,6 +145,8 @@ To reposition the wall, release both hands at the base, face where you want the 
 The launcher looks for the standard Epic installation. For a custom location, set `UE_5_9_ROOT` to the directory containing the `Engine` folder. You can also run `Play.cmd build`, open `TradDadVR.uproject` and choose **VR Preview**.
 
 ## Desktop testing
+
+Use the numeric keypad with Num Lock on to walk with **8/2**, strafe with **4/6** and turn with **7/9**.
 
 Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
 

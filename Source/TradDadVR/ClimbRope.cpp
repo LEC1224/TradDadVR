@@ -70,7 +70,7 @@ int32 FClimbRope::Find(const FVector& Grip, double& Along) const
 void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head, FClimbInput (&Input)[2])
 {
 	double TakeIn = 0.;
-	const FTransform Belt(FQuat::Identity, Motion.Origin + Head);
+	const FTransform Belt(Motion.BodyRotation, Motion.Origin + Head);
 	Device.Feed = 0.;
 	for (int32 I = 0; I < 2; ++I)
 	{
@@ -95,7 +95,7 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 		{
 			if (Device.Read(I, Grip, Belt, Sample, Control, *this)) continue;
 			double U = 0.;
-			const int32 Near = FVector::Dist(Grip, Tie(Motion.Origin + Head)) < 7. ? 0 : Find(Grip, U);
+			const int32 Near = FVector::Dist(Grip, Tie(Motion.Origin + Head, Motion.BodyRotation)) < 7. ? 0 : Find(Grip, U);
 			if (Near != INDEX_NONE && !Hand.bNear) Control.Pulse = .11f;
 			Hand.bNear = Near != INDEX_NONE;
 			if (!Hand.bNear || !Control.bPressed) continue;
@@ -124,14 +124,14 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 	const FVector& Head, const FClimbInput (&Input)[2], float Dt)
 {
 	const FVector Eye = Motion.Origin + Head;
-	const FTransform Belt(FQuat::Identity, Eye);
+	const FTransform Belt(Motion.BodyRotation, Eye);
 	if (Device.bClicked)
 	{
 		Rack.Sounds.Add({Protection::EGearSound::Clip, Belt.TransformPosition(FRappelDevice::Front)});
 		Device.bClicked = false;
 	}
 	Device.Render(Belt, Tube);
-	const FVector KnotEnd = Tie(Eye);
+	const FVector KnotEnd = Tie(Eye, Motion.BodyRotation);
 	if (Spans.IsEmpty()) Spans.SetNum(Rack.Pieces.Num() + 1);
 	auto DrawAt = [&](int32 J) { return Protection::FQuickdraw(Rack.Pieces[J].Head); };
 	for (int32 I = 0; I < 2; ++I)
@@ -207,5 +207,5 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		Material += Span.Rest + 1.7;
 		From = Basket - Protection::FQuickdraw::Front * .85;
 	}
-	Draw(Eye);
+	Draw(Belt);
 }

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "ClimbCrack.h"
+#include "CragWalk.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 
@@ -88,5 +89,5 @@ float Elevation(float X, float Y);
 float Ground(float X, float Y, EClimbLevel Level);
 double MeetRidge(const FVector& P, float Along, EClimbLevel Level);
 void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponent* Foliage,
-	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level);
+	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level, FCragWalk& WalkMap);
 }

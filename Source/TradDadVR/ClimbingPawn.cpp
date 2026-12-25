@@ -43,8 +43,10 @@ AClimbingPawn::AClimbingPawn()
 	Grab[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightGrab")).Object;
 	Trigger[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftTrigger")).Object;
 	Trigger[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightTrigger")).Object;
-	GearSize[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftGearSize")).Object;
-	GearSize[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightGearSize")).Object;
+	// Each horizontal axis is shared with its hand's gear picker.
+	StickX[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftGearSize")).Object;
+	StickX[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightGearSize")).Object;
+	WalkForward = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_WalkForward")).Object;
 	GearPreview = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_GearPreview")).Object;
 	GearMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Protection")).Object;
 	ToggleMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Menu")).Object;
@@ -69,8 +71,9 @@ void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindActionValue(Grab[1]);
 	Enhanced->BindActionValue(Trigger[0]);
 	Enhanced->BindActionValue(Trigger[1]);
-	Enhanced->BindActionValue(GearSize[0]);
-	Enhanced->BindActionValue(GearSize[1]);
+	Enhanced->BindActionValue(StickX[0]);
+	Enhanced->BindActionValue(StickX[1]);
+	Enhanced->BindActionValue(WalkForward);
 	Enhanced->BindActionValue(ToggleMenu);
 	Enhanced->BindActionValue(NavigateMenu);
 	Enhanced->BindActionValue(SelectMenu);
@@ -122,6 +125,7 @@ bool FClimbTracking::Update(FClimbMotion& Motion, bool bValid, const FVector& Po
 	// before the new poses are available. Sample once on a later frame.
 	if (State == EState::AwaitSpace || !bValid)
 	{
+		Suspend();
 		if (State == EState::AwaitSpace) State = EState::Calibrate;
 		// Ignore movement across spaces without counting time in the
 		// dashboard against either controller's tracking grace period.
@@ -130,23 +134,67 @@ bool FClimbTracking::Update(FClimbMotion& Motion, bool bValid, const FVector& Po
 	}
 	if (State == EState::Calibrate)
 	{
-		const bool bClimbing = Motion.IsFalling() || (!Motion.bOnTop &&
-			((Motion.Origin.Z > .01 && !Motion.bOnLedge) || Motion.Hands[0].IsHolding() || Motion.Hands[1].IsHolding()));
-		// At the base or on a shelf, undo any push or sidestep. On the wall,
-		// turn around the last tracked head without moving either anchor.
-		if (!bClimbing)
+		// Undo a physical sidestep at spawn or on a shelf. Keep deliberate
+		// travel and the summit position when the runtime resets the space.
+		if (Motion.CanWalk())
 		{
-			if (!Motion.bOnTop) Motion.Origin = Motion.bOnLedge ? Motion.Landing : FClimbMotion::Base;
+			if (Motion.bOnLedge) Motion.Origin = Motion.Landing;
+			else if (!Motion.bOnTop && !Motion.bWalked)
+			{
+				Motion.Origin = FClimbMotion::Base;
+				Motion.GroundZ = 0.;
+			}
 			// A local-space runtime may report the initial eye as Z=0.
 			Head = FVector(0., 0., Position.Z < 60. ? 163. : Position.Z);
 		}
 		const FQuat Facing = FRotator(0., -Yaw, 0.).Quaternion();
+		Motion.BodyRotation = FQuat::Identity;
 		Calibration = FTransform(Facing, Head - Facing.RotateVector(Position));
 		for (FClimbAnchor& Hand : Motion.Hands) Hand.Preview = EClimbGrip::Free;
 		State = EState::Tracking;
 	}
 	Head = Calibration.TransformPosition(Position);
 	return true;
+}
+
+void FClimbTracking::Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, double ViewYaw,
+	FVector2D Stick, double Turn, bool bLeftBusy, bool bRightBusy, float Dt)
+{
+	// A paused menu, a held piece or a released climbing grip must not
+	// turn a deflected stick into a sudden step or turn.
+	constexpr double DeadZone = .18;
+	if (!Motion.CanWalk() || Motion.bRebaseGrips || Dt <= 0.)
+	{
+		Suspend();
+		return;
+	}
+	const double Amount = Stick.Size();
+	if (bLeftBusy) bCenterMove = true;
+	else if (Amount <= DeadZone) bCenterMove = false;
+	if (bRightBusy) bCenterTurn = true;
+	else if (FMath::Abs(Turn) <= DeadZone) bCenterTurn = false;
+	auto Response = [](double Value)
+	{
+		const double Linear = FMath::Clamp((Value - DeadZone) / (1. - DeadZone), 0., 1.);
+		return Linear * (.55 + .45 * Linear);
+	};
+	const double Time = FMath::Min(double(Dt), .1);
+	const double Degrees = bCenterTurn ? 0. : FMath::Sign(Turn) * Response(FMath::Abs(Turn)) * 90. * Time;
+	const double Heading = Calibration.Rotator().Yaw + ViewYaw + .5 * Degrees;
+	if (Degrees != 0.)
+	{
+		// Pivot around the eyes, including after a room-scale sidestep.
+		const FQuat Rotation(FVector::UpVector, FMath::DegreesToRadians(Degrees));
+		Calibration.SetLocation(Head + Rotation.RotateVector(Calibration.GetLocation() - Head));
+		Calibration.SetRotation((Rotation * Calibration.GetRotation()).GetNormalized());
+		Motion.BodyRotation = (Rotation * Motion.BodyRotation).GetNormalized();
+	}
+	if (!bCenterMove && Amount > DeadZone)
+	{
+		const FVector Direction = FRotator(0., Heading, 0.).RotateVector(FVector(Stick.Y, Stick.X, 0.) / Amount);
+		const double Speed = Motion.bOnLedge ? 45. : 150.;
+		Motion.Walk(Wall, Head, Direction * (Speed * Response(Amount) * Time));
+	}
 }
 
 void AClimbingPawn::MoveRig()
@@ -176,6 +224,8 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 	Felt[0] = Felt[1] = false;
 	FeltTwist[0] = FeltTwist[1] = false;
 	Tracking.OnPlacement();
+	Tracking.Suspend();
+	if (!bVR) Tracking.Calibration = FTransform::Identity;
 	MoveRig();
 }
 
@@ -263,6 +313,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 	}
 	if (Menu.bOpen != bWasOpen)
 	{
+		Tracking.Suspend();
 		MenuPanel->SetVisibility(Menu.bOpen);
 		// Controllers may move a long way during a pause. Resume with
 		// fresh pull deltas while keeping the original anchors in place.
@@ -323,6 +374,7 @@ void AClimbingPawn::Tick(float Dt)
 
 	if (bVR && FApp::UseVRFocus() && !FApp::HasVRFocus())
 	{
+		Tracking.Suspend();
 		ClimbSounds->SetPaused(true);
 		FallAudio.Stop();
 		Motion.bRebaseGrips = true;
@@ -334,9 +386,21 @@ void AClimbingPawn::Tick(float Dt)
 		FallAudio.Stop();
 		return;
 	}
-	FVector Head;
 	FClimbInput Input[2];
 	int32 Shortcut = INDEX_NONE;
+	const auto* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
+	float X[2] = {};
+	bool Busy[2] = {};
+	for (int32 I = 0; I < 2; ++I)
+	{
+		X[I] = Enhanced->GetBoundActionValue(StickX[I]).Get<float>();
+		Busy[I] = Gear.Hands[I].Held != INDEX_NONE || (bVR && (!Controllers[I]->IsTracked() ||
+			Enhanced->GetBoundActionValue(Grab[I]).Get<float>() >= .26f ||
+			Enhanced->GetBoundActionValue(Trigger[I]).Get<float>() >= .26f));
+	}
+	FVector2D Stick(X[0], Enhanced->GetBoundActionValue(WalkForward).Get<float>());
+	double Turn = X[1];
+	double Yaw = 0.;
 	if (bVR)
 	{
 		FRotator Orientation = FRotator::ZeroRotator;
@@ -352,9 +416,20 @@ void AClimbingPawn::Tick(float Dt)
 			FallAudio.Stop();
 			return;
 		}
-		Head = Tracking.Head;
+		Yaw = Orientation.Yaw;
+	}
+	else
+	{
+		Tracking.Head = Eyes->GetRelativeLocation();
+		Stick.X += int32(PC->IsInputKeyDown(EKeys::NumPadSix)) - int32(PC->IsInputKeyDown(EKeys::NumPadFour));
+		Stick.Y += int32(PC->IsInputKeyDown(EKeys::NumPadEight)) - int32(PC->IsInputKeyDown(EKeys::NumPadTwo));
+		Turn += int32(PC->IsInputKeyDown(EKeys::NumPadNine)) - int32(PC->IsInputKeyDown(EKeys::NumPadSeven));
+	}
+	Tracking.Drive(Motion, *Wall, Yaw, Stick, Turn, Busy[0], Busy[1], Dt);
+	const FVector Head = Tracking.Head;
+	if (bVR)
+	{
 		const FTransform& Calibration = Tracking.Calibration;
-		const UEnhancedInputComponent* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
 		for (int32 I = 0; I < 2; ++I)
 		{
 			if (!Controllers[I]->IsTracked()) continue;
@@ -362,13 +437,21 @@ void AClimbingPawn::Tick(float Dt)
 			const FTransform Surface = PalmPoses[I]->IsTracked() ? PalmPoses[I]->GetRelativeTransform() * Calibration : Grip;
 			Input[I] = FClimbInput::FromController(Grip, Surface, I == 0, Enhanced->GetBoundActionValue(Grab[I]).Get<float>());
 			Input[I].Trigger = Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
-			Input[I].SizeAxis = Enhanced->GetBoundActionValue(GearSize[I]).Get<float>();
+			// A strafe or turn already in progress when picking up a piece
+			// must not select a different size.
+			if (Gear.Hands[I].Held == INDEX_NONE) bCenterSize[I] = true;
+			if (FMath::Abs(X[I]) < .18f) bCenterSize[I] = false;
+			Input[I].SizeAxis = bCenterSize[I] ? 0.f : X[I];
 		}
 	}
 	else
 	{
-		Head = Eyes->GetRelativeLocation();
 		Shortcut = ReadDesktop(*PC, Input, Dt);
+		for (FClimbInput& Sample : Input)
+		{
+			Sample.Palm = Tracking.Calibration.TransformPosition(Sample.Palm);
+			Sample.Rotation = Tracking.Calibration.GetRotation() * Sample.Rotation;
+		}
 	}
 
 	const bool bWasFalling = Motion.IsFalling();

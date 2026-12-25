@@ -89,16 +89,16 @@ void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Surface)
 	Mesh.Upload(*Knot.Mesh.Get());
 }
 
-void FClimbRope::Draw(const FVector& Eye)
+void FClimbRope::Draw(const FTransform& Belt)
 {
 	if (!Line.Mesh.IsValid()) return;
-	Knot.Mesh->SetWorldLocation(Eye);
+	const FVector Eye = Belt.GetLocation();
+	Knot.Mesh->SetWorldTransform(Belt);
 	TArray<FVector> Path;
 	TArray<double> Distance;
 	if (Device.bMounted)
 	{
-		const FTransform Frame(FQuat::Identity, Eye);
-		Path.Add(Tie(Eye));
+		Path.Add(Tie(Eye, Belt.GetRotation()));
 		Distance.Add(0.);
 		// In through one lip, under the locking bar and back up the
 		// other lip. The incoming loaded span starts at the outlet.
@@ -107,7 +107,7 @@ void FClimbRope::Draw(const FVector& Eye)
 			{-.77, -.96, -3.4}, {0., -.96, -3.68}, {.77, -.96, -3.4}, {1.1, -.96, -2.6}};
 		for (const FVector& Local : Thread)
 		{
-			const FVector P = Frame.TransformPosition(FRappelDevice::Front + Local);
+			const FVector P = Belt.TransformPosition(FRappelDevice::Front + Local);
 			Distance.Add(Distance.Last() + FVector::Dist(Path.Last(), P));
 			Path.Add(P);
 		}

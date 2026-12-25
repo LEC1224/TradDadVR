@@ -146,6 +146,140 @@ bool FClimbPullTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbWalkTest, "TradDadVR.Climbing.Walking",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbWalkTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const EClimbLevel Original = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
+	const FVector Head(0., 0., 163.);
+	const FClimbInput Open[2] = {{{}, 0.f, true}, {}};
+	constexpr float Dt = 1.f / 90.f;
+
+	for (int32 Hz : {30, 72, 90, 120})
+	{
+		FClimbMotion Motion;
+		FClimbTracking Tracking;
+		const FVector Raw(25., -18., 163.);
+		Tracking.Update(Motion, true, Raw, -37.);
+		for (int32 I = 0; I < Hz; ++I)
+			Tracking.Drive(Motion, **Wall, -37., {1., -1.}, 0., false, false, 1.f / Hz);
+		const FVector Delta = Motion.Origin - FClimbMotion::Base;
+		TestTrue(TEXT("A diagonal metre and a half follows the calibrated view without a speed boost"),
+			FMath::IsNearlyEqual(Delta.Size(), 150., .001) && FMath::IsNearlyEqual(Delta.X, -Delta.Y, .001));
+		const FVector Lean = Raw + FVector(18., 22., -7.);
+		Tracking.Update(Motion, true, Lean, -37.);
+		const FVector Eye = Motion.Origin + Tracking.Head;
+		const FVector Palm = Lean + FVector(40., 0., -30.);
+		const FVector Before = Tracking.Calibration.TransformPosition(Palm) - Tracking.Head;
+		for (int32 I = 0; I < Hz; ++I)
+		{
+			Tracking.Drive(Motion, **Wall, -37., {}, 1., false, false, 1.f / Hz);
+			Tracking.Update(Motion, true, Lean, -37.);
+		}
+		const FVector After = Tracking.Calibration.TransformPosition(Palm) - Tracking.Head;
+		TestTrue(TEXT("Smooth turn pivots the hands and belt about the tracked eyes"),
+			(Motion.Origin + Tracking.Head).Equals(Eye, .001) &&
+			After.Equals(FVector(-Before.Y, Before.X, Before.Z), .001) &&
+			Motion.BodyRotation.GetAxisX().Equals(FVector::RightVector, .001));
+		Tracking.Drive(Motion, **Wall, -37., {0., 1.}, 0., false, false, .1f);
+		TestTrue(TEXT("Forward follows the new heading"), (Motion.Origin + Tracking.Head).Equals(Eye + FVector(0., 15., 0.), .001));
+	}
+
+	FClimbMotion Motion;
+	FClimbTracking Tracking;
+	Tracking.Update(Motion, true, Head, 0.);
+	Tracking.Drive(Motion, **Wall, 0., {.1, .1}, -.1, false, false, Dt);
+	Tracking.Drive(Motion, **Wall, 0., {1., -1.}, 1., true, true, Dt);
+	Tracking.Drive(Motion, **Wall, 0., {1., -1.}, 1., false, false, Dt);
+	TestTrue(TEXT("Drift and size selection cannot move the player even on gear release"),
+		Motion.Origin.Equals(FClimbMotion::Base) && Motion.BodyRotation.IsIdentity());
+	Tracking.Drive(Motion, **Wall, 0., {}, 0., false, false, Dt);
+	Tracking.Drive(Motion, **Wall, 90., {0., .5}, 0., false, false, .1f);
+	TestTrue(FString::Printf(TEXT("Head-relative half stick moves sideways, got %s"), *Motion.Origin.ToString()),
+		FMath::IsNearlyEqual(Motion.Origin.X, -50., .001) && Motion.Origin.Y > 0. && Motion.Origin.Y < 7.5);
+	Motion.Place(false);
+	for (int32 I = 0; I < 60; ++I)
+		Tracking.Drive(Motion, **Wall, 0., {0., 1.}, 0., false, false, Dt);
+	TestTrue(TEXT("Walking respects eye clearance at the crack"), Motion.Origin.X <= -21. && Motion.Origin.X > -24.);
+	const double Approach = Motion.Origin.X;
+	Motion.Walk(**Wall, Head, FVector(8., 8., 0.));
+	TestTrue(TEXT("Diagonal motion can slide along the rock"),
+		Motion.Origin.X >= Approach && Motion.Origin.X <= -21. && Motion.Origin.Y > 7.);
+	Motion.Place(false);
+	FClimbInput Gripping[2] = {{{44., -31., 132.}, 1.f, true, FRotator(59., 0., 0.).Quaternion()}, {}};
+	Motion.Step(**Wall, Gripping, Head, Dt);
+	Tracking.Drive(Motion, **Wall, 0., {0., -1.}, 1., false, false, Dt);
+	TestTrue(TEXT("A planted hand blocks walking and turning even at the base"),
+		Motion.Hands[0].IsHolding() && Motion.Origin.Equals(FClimbMotion::Base) && Motion.BodyRotation.IsIdentity());
+	Motion.Place(false);
+	Motion.Origin.Z = 270.;
+	Tracking.Drive(Motion, **Wall, 0., {}, 0., false, false, Dt);
+	Tracking.Drive(Motion, **Wall, 0., {0., -1.}, 1., false, false, Dt);
+	TestTrue(TEXT("No locomotion during a handoff"), Motion.Origin.X == -50. && Motion.BodyRotation.IsIdentity());
+	Motion.Step(**Wall, Open, Head, .4f);
+	const FVector Air = Motion.Origin;
+	Tracking.Drive(Motion, **Wall, 0., {0., -1.}, 1., false, false, Dt);
+	TestTrue(TEXT("Sticks have no effect in free fall"), Motion.IsFalling() && Motion.Origin.Equals(Air));
+	Motion.Place(false);
+	Motion.Landing = Wall->StandingBase(0);
+	Motion.Stand();
+	for (int32 I = 0; I < 150; ++I)
+	{
+		Motion.Walk(**Wall, Head, FVector(-.5, 0., 0.));
+		Motion.Step(**Wall, Open, Head, Dt);
+	}
+	TestTrue(TEXT("The stick stops on the lip without using the physical lean allowance"),
+		Motion.bOnLedge && Motion.EdgeWarning > .18f &&
+		FMath::IsNearlyZero(Wall->LedgeOverhang(Motion.Landing, Motion.Origin), .51));
+
+	FCragWalk Obstacle;
+	Obstacle.Block(FVector(-89., 85., 3.), 38.f);
+	TestTrue(TEXT("Trunk clearance crosses cell boundaries"), Obstacle.Blocked(FVector(-106., 110., 0.)) &&
+		!Obstacle.Blocked(FVector(-136., 110., 0.)));
+	for (EClimbLevel Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge})
+	{
+		Wall->SetClimbLevel(Level);
+		Motion.Place(false);
+		Motion.Stamina = 10.f;
+		double Excursion = 0.;
+		for (int32 I = 0; I < 350; ++I)
+		{
+			Motion.Walk(**Wall, Head, FVector(-5., 0., 0.));
+			Motion.Step(**Wall, Open, Head, 1.f / 30.f);
+			Excursion = FMath::Max(Excursion, FMath::Abs(Motion.Origin.Z));
+			if (!TestTrue(TEXT("Walking follows the valley without a fall or hover"),
+				Motion.CanWalk() && FMath::IsNearlyEqual(Motion.Origin.Z, Wall->GroundHeight(Motion.Origin), .001)))
+				return false;
+		}
+		TestTrue(TEXT("Walk 17.5 m down the open approach and recover on uneven ground"),
+			Motion.Origin.X == -1800. && Excursion > 1. && Motion.Stamina > 75.f);
+		const FVector Rest = Motion.Origin;
+		Tracking.RequestRecenter();
+		Tracking.Update(Motion, true, Head, 0.);
+		Tracking.Update(Motion, true, Head, 45.);
+		TestTrue(TEXT("Recentring on a slope keeps the walked position and support"),
+			Motion.Origin.Equals(Rest) && Motion.CanWalk());
+		for (int32 I = 0; I < 350; ++I) Motion.Walk(**Wall, Head, FVector(5., 0., 0.));
+		TestTrue(TEXT("Walk back to the starting holds"), Motion.Origin.Equals(FClimbMotion::Base));
+		Motion.Landing = Wall->RimAt(0.) + FVector(110., 0., 0.);
+		Motion.Place(true);
+		const FVector Summit = Motion.Origin;
+		Tracking.OnPlacement();
+		Tracking.Update(Motion, true, Head, 0.);
+		TestTrue(TEXT("Headset calibration after topping out keeps the summit"), Motion.Origin.Equals(Summit));
+		for (int32 I = 0; I < 30; ++I) Motion.Walk(**Wall, Head, FVector(2., 0., 0.));
+		TestTrue(TEXT("The summit supports walking on the cap"),
+			Motion.Origin.X > Summit.X + 50. && FMath::Abs(Motion.Origin.Z - Summit.Z) < 15.);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbStaminaTest, "TradDadVR.Climbing.Stamina",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -665,6 +799,13 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		for (const TCHAR* Profile : {TEXT("OculusTouch"), TEXT("ValveIndex"), TEXT("Vive"), TEXT("MixedReality")})
 		{
 			const TCHAR* Stick = FCString::Strcmp(Profile, TEXT("Vive")) == 0 ? TEXT("Trackpad") : TEXT("Thumbstick");
+			const FKey ForwardKey(*FString::Printf(TEXT("%s_Left_%s_Y"), Profile, Stick));
+			if (FCString::Strcmp(Side, TEXT("Left")) == 0)
+				TestTrue(ForwardKey.ToString(), Context->GetMappings().ContainsByPredicate([&](const FEnhancedActionKeyMapping& M)
+				{
+					return M.Key == ForwardKey && M.Action && M.Action->GetName() == TEXT("IA_WalkForward") &&
+						M.Action->ValueType == EInputActionValueType::Axis1D;
+				}));
 			const FKey SizeKey(*FString::Printf(TEXT("%s_%s_%s_X"), Profile, Side, Stick));
 			const FString SizeAction = FString::Printf(TEXT("IA_%sGearSize"), Side);
 			TestTrue(SizeKey.ToString(), Context->GetMappings().ContainsByPredicate([&](const FEnhancedActionKeyMapping& M)
@@ -1435,6 +1576,15 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		}, 0.f));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	};
+	Press(Pawn->WalkForward, -1.f);
+	Press(Pawn->StickX[0], 1.f);
+	Press(Pawn->StickX[1], 1.f);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+	{
+		TestTrue(TEXT("Enhanced input moves, strafes and turns the rig"),
+			Pawn->Motion.Origin.X < FClimbMotion::Base.X && Pawn->Motion.Origin.Y > 0. &&
+			Pawn->Motion.BodyRotation.GetAxisX().Y > 0.);
+	}, 0.f));
 	Press(Pawn->ToggleMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
 	{
@@ -1445,11 +1595,15 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		Pawn->Motion.Stamina = 31.f;
 	}, 0.f));
 	Press(Pawn->NavigateMenu, -1.f);
+	Press(Pawn->WalkForward, 1.f);
+	Press(Pawn->StickX[1], -1.f);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
 	{
 		TestTrue(TEXT("Navigation freezes grip, height and stamina"), Pawn->Menu.Selection == 1 &&
 			Pawn->Motion.Hands[0].IsHolding() && Pawn->Motion.Hands[0].GripStrength == .42f &&
 			Pawn->Motion.Stamina == 31.f && Pawn->Motion.Origin.Z == 350.);
+		TestTrue(TEXT("Walking and turning stay paused in the menu"),
+			Pawn->Motion.Origin.X < FClimbMotion::Base.X && Pawn->Motion.BodyRotation.GetAxisX().Y > 0.);
 	}, 0.f));
 	auto Confirm = [this, Pawn, Press](EClimbLevel Expected)
 	{
@@ -1458,6 +1612,7 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(TEXT("Back at the selected base with fresh hands"), !Pawn->MenuPanel->IsVisible() &&
 				Pawn->Wall->GetClimbLevel() == Expected && Pawn->Motion.Origin.Equals(FClimbMotion::Base) &&
+				Pawn->Motion.BodyRotation.IsIdentity() && Pawn->Tracking.Calibration.GetRotation().IsIdentity() &&
 				!Pawn->Motion.bOnTop && !Pawn->Motion.Hands[0].IsHolding() && Pawn->Motion.Hands[0].GripStrength == 1.f &&
 				Pawn->Motion.StaminaFraction() == 1.f);
 		}, .5f));

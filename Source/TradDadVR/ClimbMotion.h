@@ -56,6 +56,8 @@ struct FClimbMotion
 	inline static const FVector Base = FVector(-50., 0., 0.);
 	FVector Origin = Base;
 	FVector Landing = Base;
+	FQuat BodyRotation = FQuat::Identity;
+	double GroundZ = 0.;
 	FClimbAnchor Hands[2];
 	// Shared between arms. Costs are in points, so increasing capacity buys time.
 	float Stamina = 100.f;
@@ -68,10 +70,14 @@ struct FClimbMotion
 	float RestartTime = 0.f;
 	bool bOnTop = false;
 	bool bOnLedge = false;
+	bool bWalked = false;
 	bool bRestartArmed = false;
 	bool bRebaseGrips = false;
 
 	bool IsFalling() const { return FallSpeed > 0.; }
+	bool HasFooting() const { return !IsFalling() && (bOnTop || bOnLedge || Origin.Z <= GroundZ + .01); }
+	bool CanWalk() const { return HasFooting() && !Hands[0].IsHolding() && !Hands[1].IsHolding(); }
+	void Walk(const AClimbingCrag& Wall, const FVector& Head, const FVector& Travel);
 	EClimbTransition Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt,
 		struct FClimbRope* Rope = nullptr);
 	void Stand();

@@ -19,6 +19,7 @@ for %%F in (
     "%content%\Input\IA_LeftGrab.uasset" "%content%\Input\IA_RightGrab.uasset" "%content%\Input\IMC_Climb.uasset"
     "%content%\Input\IA_LeftTrigger.uasset" "%content%\Input\IA_RightTrigger.uasset"
     "%content%\Input\IA_LeftGearSize.uasset" "%content%\Input\IA_RightGearSize.uasset"
+    "%content%\Input\IA_WalkForward.uasset"
     "%content%\Materials\M_GearPreview.uasset"
     "%content%\Materials\M_Protection.uasset"
     "%content%\Input\IA_Menu.uasset" "%content%\Input\IA_Select.uasset"

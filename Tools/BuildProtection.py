@@ -1,4 +1,4 @@
-"""Rebuild gear controls and materials with Unreal Python and -AllowCommandletRendering."""
+"""Rebuild climb controls and gear materials with Unreal Python and -AllowCommandletRendering."""
 
 import unreal as ue
 
@@ -19,6 +19,7 @@ def save(obj):
 # OpenXR combines bindings before injecting an action. Split the trigger
 # from the grip here, then combine the two only for an empty hand in C++.
 context = assets.load_asset("/Game/Input/IMC_Climb")
+profiles = ("ValveIndex", "OculusTouch", "Vive", "MixedReality")
 for hand in ("Left", "Right"):
     trigger = asset("/Game/Input", f"IA_{hand}Trigger", ue.InputAction, ue.InputAction_Factory)
     trigger.set_editor_property("value_type", ue.InputActionValueType.AXIS1D)
@@ -29,7 +30,7 @@ for hand in ("Left", "Right"):
     size.set_editor_property("action_description", f"Change size in {hand.lower()} hand")
     save(size)
     grab = assets.load_asset(f"/Game/Input/IA_{hand}Grab")
-    for profile in ("ValveIndex", "OculusTouch", "Vive", "MixedReality"):
+    for profile in profiles:
         key = ue.Key()
         key.set_editor_property("key_name", ue.Name(f"{profile}_{hand}_Trigger_Axis"))
         assert ue.InputLibrary.key_is_valid(key)
@@ -42,8 +43,22 @@ for hand in ("Left", "Right"):
         assert ue.InputLibrary.key_is_valid(axis)
         context.unmap_key(size, axis)
         context.map_key(size, axis)
+
+# X already drives the size picker on each hand. Read those same axes for
+# strafe and turn when empty, leaving the right Y axis to menu navigation.
+forward = asset("/Game/Input", "IA_WalkForward", ue.InputAction, ue.InputAction_Factory)
+forward.set_editor_property("value_type", ue.InputActionValueType.AXIS1D)
+forward.set_editor_property("action_description", "Walk forward or backward")
+save(forward)
+for profile in profiles:
+    stick = "Trackpad" if profile == "Vive" else "Thumbstick"
+    axis = ue.Key()
+    axis.set_editor_property("key_name", ue.Name(f"{profile}_Left_{stick}_Y"))
+    assert ue.InputLibrary.key_is_valid(axis)
+    context.unmap_key(forward, axis)
+    context.map_key(forward, axis)
 mappings = context.get_editor_property("default_key_mappings").get_editor_property("mappings")
-assert len(mappings) == 24
+assert len(mappings) == 28
 save(context)
 
 # Shade anodised hardware from vertex colour. Fade the lit base while the

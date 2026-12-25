@@ -122,7 +122,7 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 				// per frame. The draw itself can sit just inside the mouth.
 				const FClimbCrack& Panel = FClimbCrack::Nearest(Point.Y, Level);
 				if (Point.Z < Panel.Height) Point.X = FMath::Min(Point.X, Panel.MouthX(Point.Z) - .55);
-				if (Point.Z < 40.) Point.Z = FMath::Max(Point.Z, Wall.GroundHeight(Point) + .55);
+				if (Point.Z < 450.) Point.Z = FMath::Max(Point.Z, Wall.GroundHeight(Point) + .55);
 				P[J].Velocity = ((Point - Previous[J]) / H).GetClampedToMaxSize(2500.);
 			}
 		}

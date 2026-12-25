@@ -103,7 +103,7 @@ void FRack::HideHeld()
 		if (Ghost.Mesh.IsValid()) Ghost.Mesh->SetVisibility(false);
 }
 
-FTransform FRack::Slot(int32 Index, const FVector& Eye)
+FTransform FRack::Slot(int32 Index, const FVector& Eye, const FQuat& Body)
 {
 	// Two short loops following the hips, with extra spacing towards
 	// the large cams at the back. Turning your gaze keeps them in reach.
@@ -112,7 +112,8 @@ FTransform FRack::Slot(int32 Index, const FVector& Eye)
 		: double(Index) / (NutCount - 1);
 	const double Curve = 4. * T * (1. - T);
 	const double X = 15. - (bCam ? 21. * T + 6. * T * T : 19. * T + 5. * T * T);
-	return FTransform(Eye + FVector(X, (bCam ? 1. : -1.) * (23. + 4. * Curve), -48. - 2. * Curve));
+	const FVector Local(X, (bCam ? 1. : -1.) * (23. + 4. * Curve), -48. - 2. * Curve);
+	return FTransform(Body, Eye + Body.RotateVector(Local));
 }
 
 FTransform FRack::Tool(const FTransform& Palm, int32 I)
@@ -151,7 +152,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 				if (Piece.Hand != INDEX_NONE || Piece.bClipped) continue;
 				const bool bRack = Piece.Location == ELocation::Rack;
 				if (!bRack && Piece.Location != ELocation::Placed) continue;
-				const FTransform Frame = bRack ? Slot(J, Motion.Origin + Head) : Piece.Head;
+				const FTransform Frame = bRack ? Slot(J, Motion.Origin + Head, Motion.BodyRotation) : Piece.Head;
 				const FVector Local = Frame.InverseTransformPosition(Grip);
 				const double Length = 14. * (bRack ? RackScale(Rack()[J]) : 1.);
 				const double Distance = FVector::Dist(Local, FVector(0., 0., FMath::Clamp(Local.Z, -Length, 0.)));
@@ -172,7 +173,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 				if (Piece.Location == ELocation::Rack)
 				{
 					Piece.Location = ELocation::InHand;
-					Piece.Head = Slot(Near, Motion.Origin + Head);
+					Piece.Head = Slot(Near, Motion.Origin + Head, Motion.BodyRotation);
 					Hand.Offset = FTransform::Identity;
 				}
 				else Hand.Offset = Piece.Head.GetRelativeTransform(Aim);
@@ -189,7 +190,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], EClimbLevel Level, float Dt)
 {
 	Sounds.Reset();
-	if (Belt.Mesh.IsValid()) Belt.Mesh->SetWorldLocation(Motion.Origin + Head);
+	if (Belt.Mesh.IsValid()) Belt.Mesh->SetWorldLocationAndRotation(Motion.Origin + Head, Motion.BodyRotation);
 	// Complete both exchanges before updating any mesh or contact state.
 	for (int32 I = 0; I < 2; ++I) Browse(I, Input[I], Level, Dt);
 	for (int32 J = 0; J < Pieces.Num(); ++J)
@@ -283,7 +284,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 		if (bPlaced && !bWasPlaced)
 			Sounds.Add({EGearSound::Clip, Piece.Head.TransformPosition(FVector(0., 0., -17.))});
 		Piece.Trigger = Piece.Hand != INDEX_NONE ? Input[Piece.Hand].Trigger : 0.f;
-		if (Piece.Location == ELocation::Rack) Piece.Head = Slot(J, Motion.Origin + Head);
+		if (Piece.Location == ELocation::Rack) Piece.Head = Slot(J, Motion.Origin + Head, Motion.BodyRotation);
 		if (!Models.IsValidIndex(J)) continue;
 		const bool bHighlight = Piece.Location == ELocation::Rack && (Hands[0].Near == J || Hands[1].Near == J);
 		Models[J].Draw(Size, Piece, bHighlight, Piece.Hand == INDEX_NONE || Input[Piece.Hand].bTracked);

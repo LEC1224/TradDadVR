@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "ClimbingHand.h"
+#include "CragWalk.h"
 #include "ClimbingCrag.generated.h"
 
 class UMaterialInterface;
@@ -71,6 +72,7 @@ public:
 	void UpdateDetail(double EyeZ);
 	double FaceDepth(const FVector& Position) const;
 	double GroundHeight(const FVector& Position) const;
+	bool WalkHeight(const FVector& Feet, bool bSummit, double& Z) const;
 	FVector CrackPoint(float Z) const;
 
 private:
@@ -78,6 +80,7 @@ private:
 	FVector RimAt(double Y, int32 BandIndex) const;
 	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
 	TArray<FClimbBand> Bands;
+	FCragWalk WalkMap;
 	friend class FClimbSloperTest;
 
 	UPROPERTY()

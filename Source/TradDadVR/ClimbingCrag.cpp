@@ -1200,7 +1200,7 @@ void Scree(FSurface& Mesh, const FVector& Origin, float Size, FRandomStream& Ran
 
 // Jointed blocks weather off the outside buttresses. Keep the central
 // landing open, with only loose fragments close to the starts.
-void GroundCover(FSurface& Mesh, EClimbLevel Level)
+void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk& WalkMap)
 {
 	FRandomStream Random(271 + 103 * int32(Level));
 	for (int32 I = 0; I < 295; ++I)
@@ -1208,7 +1208,9 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level)
 		const float Y = Random.FRandRange(92.f, 1410.f) * ((I & 1) ? 1.f : -1.f);
 		const float X = Random.FRandRange(-421.f, -62.f);
 		const float Size = 1.4f + (FMath::Abs(Y) > 684.f ? 57.f : 15.f) * FMath::Pow(Random.FRand(), 5.f);
-		Scree(Mesh, {X, Y, Elevation(X, Y)}, Size, Random);
+		const FVector P(X, Y, Ground(X, Y, Level));
+		Scree(Mesh, P, Size, Random);
+		if (Size > 30.f) WalkMap.Block(P, Size * .8f + 16.f);
 	}
 	for (int32 Side : {-1, 1})
 	{
@@ -1218,7 +1220,9 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level)
 			const float Edge = FMath::SmoothStep(675.f, 1390.f, Dist);
 			const float X = Random.FRandRange(-230.f, -52.f) - 93.f * Edge;
 			const float Size = Random.FRandRange(43.f, 105.f) * (.38f + Edge);
-			Scree(Mesh, {X, Dist * Side, -Size * .12f}, Size, Random);
+			const FVector P(X, Dist * Side, Ground(X, Dist * Side, Level) - Size * .12f);
+			Scree(Mesh, P, Size, Random);
+			WalkMap.Block(P, Size * .8f + 16.f);
 		}
 	}
 }
@@ -1246,6 +1250,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	using namespace Crag;
 	Rock->ClearAllMeshSections();
 	Bands.Reset();
+	WalkMap.Cells.Reset();
 
 	// Keep the original bed heights and add new, irregular intervals above
 	// them. Band boundaries include the standing ledges and the final rim.
@@ -1271,14 +1276,19 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 		Band.Bottom = Cliff.Section.ProcVertexBuffer[HalfColumns].Position.Z;
 		Band.Top = Cliff.Section.ProcVertexBuffer[Band.Rows * Stride + HalfColumns + MouthColumn].Position.Z;
 		IndexFace(Cliff.Section, Band, ClimbLevel);
-		if (I == 0) GroundCover(Cliff, ClimbLevel);
+		if (I == 0) GroundCover(Cliff, ClimbLevel, WalkMap);
+		if (I == Ends.Num() - 1)
+		{
+			const int32 Start = Band.Rows * (Stride - 1) * 6;
+			WalkMap.Index(Cliff.Section, FCragWalk::Summit, Start, Start + ShelfRows * (Stride - 1) * 6);
+		}
 		DistantWall(Distant, Cliff.Section, Band.Rows);
 		Cliff.Upload(Rock, Material, 2 * I);
 		Distant.Upload(Rock, Material, 2 * I + 1);
 	}
 	UpdateDetail(163.);
 
-	BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, ClimbLevel);
+	BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, ClimbLevel, WalkMap);
 }
 
 void AClimbingCrag::UpdateDetail(double EyeZ)
@@ -1346,11 +1356,6 @@ double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Posit
 	const double Front = RimAt(Y, Index).X - Position.X;
 	const double Side = FMath::Abs(Position.Y - Landing.Y) - ClimbLedges::HalfWidth;
 	return Front > 0. && Side > 0. ? FVector2D(Front, Side).Size() : FMath::Max(Front, Side);
-}
-
-double AClimbingCrag::GroundHeight(const FVector& Position) const
-{
-	return Crag::Ground(Position.X, Position.Y, ClimbLevel);
 }
 
 double AClimbingCrag::FaceDepth(const FVector& Position) const

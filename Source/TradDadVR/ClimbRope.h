@@ -44,7 +44,10 @@ struct FClimbRope
 	FRappelDevice Device;
 	bool HasGrip(int32 I) const { return Hands[I].IsHolding() || Device.Hand == I; }
 
-	static FVector Tie(const FVector& Eye) { return Eye + FVector(19., 0., -55.); }
+	static FVector Tie(const FVector& Eye, const FQuat& Body = FQuat::Identity)
+	{
+		return Eye + Body.RotateVector(FVector(19., 0., -55.));
+	}
 	static bool Accessible(const Protection::FQuickdraw& Draw, const AClimbingCrag& Wall);
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
@@ -58,5 +61,5 @@ struct FClimbRope
 
 private:
 	int32 Find(const FVector& Grip, double& Along) const;
-	void Draw(const FVector& Eye);
+	void Draw(const FTransform& Belt);
 };

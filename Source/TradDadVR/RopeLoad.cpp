@@ -50,7 +50,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 	if (!bLoaded)
 	{
 		bLoaded = true;
-		bHanging = Device.bMounted && Anchor.Z > Tie(Motion.Origin + Head).Z;
+		bHanging = Device.bMounted && Anchor.Z > Tie(Motion.Origin + Head, Motion.BodyRotation).Z;
 		Velocity = bHanging ? FVector::ZeroVector : FVector(-36., 0., -Motion.FallSpeed);
 		if (!bHanging)
 		{
@@ -68,7 +68,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		Dt -= H;
 		const FVector Eye = Motion.Origin + Head;
 		if (bHanging) LeadLength += Device.Payout(H);
-		const FVector KnotEnd = Tie(Eye);
+		const FVector KnotEnd = Tie(Eye, Motion.BodyRotation);
 		double Distance = 0.;
 		const FVector Inward = LoadDirection(KnotEnd, Anchor, Level, Distance);
 		// Treat the climber as the massive end of the chain. Solve its
@@ -101,6 +101,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 			if (Device.bMounted && bHanging)
 			{
 				Motion.FallSpeed = 0.;
+				Motion.GroundZ = Ground;
 				Unload();
 				Device = {};
 				return EClimbTransition::None;

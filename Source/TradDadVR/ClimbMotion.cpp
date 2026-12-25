@@ -200,7 +200,7 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 	{
 		FClimbAnchor& Hand = Hands[I];
 		if (!Hand.IsHolding()) continue;
-		const FVector Shoulder = Head + FVector(0., I ? 18. : -18., -20.);
+		const FVector Shoulder = Head + BodyRotation.RotateVector(FVector(0., I ? 18. : -18., -20.));
 		const FVector Arm = Input[I].Wrist() - Shoulder;
 		// No elbow tracker. Treat a short shoulder-to-wrist distance as a
 		// lock-off and use a neutral estimate during brief tracking loss.
@@ -222,7 +222,7 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 		const float Burst = .029f * PullSpeed * FMath::SmoothStep(75.f, 185.f, PullSpeed);
 		Stamina = FMath::Max(0.f, Stamina - (Load * (bSharing ? .4f : 1.f) + Burst) * Dt);
 	}
-	else if (bOnLedge || Origin.Z <= .01)
+	else if (HasFooting())
 	{
 		Stamina = FMath::Min(MaxStamina, Stamina + 6.f * Dt);
 	}
@@ -242,6 +242,7 @@ void FClimbMotion::Place(bool bSummit)
 void FClimbMotion::Stand()
 {
 	Origin = Landing;
+	BodyRotation = FQuat::Identity;
 	bOnLedge = true;
 	EdgeWarning = 0.f;
 	FallSpeed = 0.;
@@ -255,6 +256,48 @@ void FClimbMotion::Stand()
 		Hand = FClimbAnchor();
 		Hand.GripStrength = GripStrength;
 		Hand.bNeedsRelease = bSqueezing;
+	}
+}
+
+void FClimbMotion::Walk(const AClimbingCrag& Wall, const FVector& Head, const FVector& Travel)
+{
+	if (!CanWalk() || Travel.IsNearlyZero()) return;
+	// Small steps keep a slow frame from crossing a tree or a narrow ledge.
+	const int32 Steps = FMath::Max(1, FMath::CeilToInt(Travel.Size2D() / 4.));
+	const FVector Step = Travel / Steps;
+	auto TryStep = [&](double X, double Y)
+	{
+		FVector Feet = Origin + FVector(X, Y, 0.);
+		if (bOnLedge)
+		{
+			// A stick moves the feet. The 40 cm allowance is for leaning.
+			if (Wall.LedgeOverhang(Landing, Feet) > 0. ||
+				Feet.X > Landing.X - ClimbLedges::Inset + ClimbLedges::Depth - 18.) return false;
+		}
+		else
+		{
+			double Floor;
+			if (!Wall.WalkHeight(Feet, bOnTop, Floor) ||
+				FMath::Abs(Floor - Origin.Z) > 2. + .8 * FMath::Sqrt(X * X + Y * Y)) return false;
+			Feet.Z = Floor;
+		}
+		if (!bOnTop)
+		{
+			const FVector Eye = Feet + Head;
+			if (Eye.X > Wall.FaceDepth(Eye) - 21. ||
+				Feet.X > Wall.FaceDepth(Feet + FVector(0., 0., 85.)) - 16.) return false;
+		}
+		Origin = Feet;
+		bWalked = true;
+		if (!bOnLedge && !bOnTop) GroundZ = Feet.Z;
+		return true;
+	};
+	for (int32 I = 0; I < Steps; ++I)
+	{
+		if (TryStep(Step.X, Step.Y)) continue;
+		// Slide along a blocked axis so a diagonal input can follow the wall.
+		if (!FMath::IsNearlyZero(Step.X)) TryStep(Step.X, 0.);
+		if (!FMath::IsNearlyZero(Step.Y)) TryStep(0., Step.Y);
 	}
 }
 
@@ -347,6 +390,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	if (IsFalling()) return Airborne(Dt);
 	if (bOnTop)
 	{
+		bRebaseGrips = false;
 		const bool bTracked = Input[0].bTracked && Input[1].bTracked;
 		if (bTracked && Input[0].Squeeze < .26f && Input[1].Squeeze < .26f)
 		{
@@ -438,11 +482,14 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	if (Pullers)
 	{
 		Origin += Pull / Pullers;
-		Origin.Z = FMath::Clamp(Origin.Z, 0., Limit);
+		Origin.Z = FMath::Min(Origin.Z, Limit);
 	}
 	// Arm extension sets the distance to the wall. Only the eyes need
 	// clearance, regardless of where the player stands in the playspace.
 	Origin.X = FMath::Min(Origin.X, Wall.FaceDepth(Origin + Head) - 21. - Head.X);
+
+	GroundZ = Wall.GroundHeight(Origin);
+	Origin.Z = FMath::Max(Origin.Z, GroundZ);
 
 	// Allow a little controller drift when letting go over a ledge.
 	// While gripping, even a small pull must lift the climber off the floor.
@@ -596,7 +643,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			return EClimbTransition::TopOut;
 		}
 	}
-	if (Hands[0].IsHolding() || Hands[1].IsHolding() || Origin.Z <= .01 || bOnLedge)
+	if (Hands[0].IsHolding() || Hands[1].IsHolding() || HasFooting())
 	{
 		if (Rope) Rope->Unload();
 		UnheldTime = 0.f;

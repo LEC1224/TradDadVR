@@ -13,7 +13,7 @@ class UInputAction;
 class UMaterialParameterCollection;
 class UMotionControllerComponent;
 
-// Map the HMD and both controllers into the same wall-facing playspace.
+// Map the HMD and both controllers into the same calibrated playspace.
 struct FClimbTracking
 {
 	FTransform Calibration = FTransform::Identity;
@@ -22,8 +22,12 @@ struct FClimbTracking
 	void RequestRecenter() { State = EState::AwaitSpace; }
 	void OnPlacement() { if (State == EState::Tracking) State = EState::Calibrate; }
 	bool Update(FClimbMotion& Motion, bool bValid, const FVector& Position, double Yaw);
+	void Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, double ViewYaw,
+		FVector2D Stick, double Turn, bool bLeftBusy, bool bRightBusy, float Dt);
+	void Suspend() { bCenterMove = bCenterTurn = true; }
 
 private:
+	bool bCenterMove = false, bCenterTurn = false;
 	enum class EState { AwaitSpace, Calibrate, Tracking };
 	EState State = EState::Calibrate;
 };
@@ -57,7 +61,9 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInputAction> Trigger[2];
 	UPROPERTY()
-	TObjectPtr<UInputAction> GearSize[2];
+	TObjectPtr<UInputAction> StickX[2];
+	UPROPERTY()
+	TObjectPtr<UInputAction> WalkForward;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> GearPreview;
 	UPROPERTY()
@@ -91,6 +97,7 @@ private:
 	float FeelCooldown[2] = {};
 	bool Felt[2] = {};
 	bool FeltTwist[2] = {};
+	bool bCenterSize[2] = {};
 	FClimbTracking Tracking;
 	bool bVR = false;
 	EClimbTransition Transition = EClimbTransition::None;

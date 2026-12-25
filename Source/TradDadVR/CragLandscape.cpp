@@ -274,7 +274,7 @@ void Foothills(FSurface& Mesh, EClimbLevel Level)
 // evaluation of the height field would leave floating trees out on the
 // coarser rings of the valley mesh, particularly on the steep slopes.
 void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
-	FSurface& ValleyMesh, FSurface& Hills, EClimbLevel Level)
+	FSurface& ValleyMesh, FSurface& Hills, EClimbLevel Level, FCragWalk& WalkMap)
 {
 	using namespace ClimbForest;
 	FRandomStream Sites(7013 + 253 * int32(Level));
@@ -290,6 +290,7 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 	auto Stand = [&](FVector P, float H, int32 Detail, float Chance)
 	{
 		const EPlant Kind = Sites.FRand() < Chance ? EPlant::Birch : EPlant::Pine;
+		WalkMap.Block(P, 22.f + H * (Kind == EPlant::Birch ? .014f : .019f));
 		Add(Detail == 2 ? NearTrees : Woods, Twigs, Kind, P, H, Detail);
 		if (Detail == 2)
 		{
@@ -407,14 +408,16 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 }
 
 void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponent* Foliage,
-	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level)
+	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level, FCragWalk& WalkMap)
 {
 	FSurface Terrain, Hills;
 	Valley(Terrain, Level);
 	Ridge(Hills, Spine(Level));
 	Foothills(Hills, Level);
 	FProcMeshSection NearTrees, Woods;
-	Woodland(NearTrees, Woods, Terrain, Hills, Level);
+	Woodland(NearTrees, Woods, Terrain, Hills, Level, WalkMap);
+	WalkMap.Index(Terrain.Section, FCragWalk::Valley);
+	WalkMap.Index(Hills.Section, FCragWalk::Hills);
 	Terrain.Upload(Landscape, TerrainMaterial);
 	Hills.Upload(Landscape, Material, 1);
 	Landscape->SetMaterial(2, Foliage->GetMaterial(0));

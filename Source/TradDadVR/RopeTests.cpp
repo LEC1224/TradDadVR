@@ -31,7 +31,7 @@ struct FRopeRig
 	float Dt = 1.f / 90.f;
 
 	explicit FRopeRig(const AClimbingCrag& InWall) : Wall(InWall) {}
-	FVector Tie() const { return Rope.Tie(Motion.Origin + Head); }
+	FVector Tie() const { return Rope.Tie(Motion.Origin + Head, Motion.BodyRotation); }
 
 	Protection::FQuickdraw Place(int32 J, double Height, double Depth = 5.)
 	{
@@ -80,6 +80,21 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 {
 	auto* Wall = RopeWall();
 	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	FRopeRig Turned(*Wall);
+	Turned.Motion.BodyRotation = FRotator(0., 90., 0.).Quaternion();
+	const FVector Eye = Turned.Motion.Origin + Turned.Head;
+	Turned.Update();
+	TestTrue(TEXT("The strand begins at the rotated knot"),
+		Turned.Rope.Spans[0].Nodes[0].P.Equals(Eye + FVector(0., 19., -55.), .001));
+	const FVector Slot = Protection::FRack::Slot(0, FVector::ZeroVector).GetLocation();
+	TestTrue(TEXT("Gear follows the same turn as the knot"),
+		Turned.Rack.Pieces[0].Head.GetLocation().Equals(Eye + FVector(-Slot.Y, Slot.X, Slot.Z), .001));
+	Turned.Grip(0, Turned.Tie());
+	Turned.Update();
+	TestTrue(TEXT("The rotated knot can be picked up"), Turned.Rope.Hands[0].IsHolding());
+	Turned.Grip(1, Eye + Turned.Motion.BodyRotation.RotateVector(FRappelDevice::Rear));
+	Turned.Update();
+	TestTrue(TEXT("The rear loop turns with the belt"), Turned.Rope.Device.Hand == 1);
 	FRopeRig Rig(*Wall);
 	auto& Rope = Rig.Rope;
 	const auto Draw = Rig.Place(15, 165.);
@@ -187,6 +202,7 @@ bool FClimbRopeFallTest::RunTest(const FString& Parameters)
 		const double Depth = Top.Z - Rig.Tie().Z;
 		TestTrue(TEXT("Free fall continues past the highest basket"), bPassed && Fastest > 620.);
 		TestTrue(TEXT("Catch preserves the length already paid out"), bCaught && FMath::IsNearlyEqual(Paid, Rope.LeadLength, .01));
+		TestFalse(TEXT("Hanging on the rope does not enable walking"), Rig.Motion.CanWalk());
 		TestTrue(FString::Printf(TEXT("Catch depth %.1f, max %.1f, speed %.1f"), Depth, Deepest, Rope.Velocity.Size()),
 			Depth >= 145. && Depth < 180. && Deepest > Depth + 5. && Deepest < 220. && Rope.Velocity.Size() < 5.);
 		TestTrue(TEXT("No single frame warps the view to the draw"), LargestStep < 900. / Hz);
@@ -298,6 +314,7 @@ bool FClimbRappelTest::RunTest(const FString& Parameters)
 	const double Half = Rig.Motion.Origin.Z;
 	for (int32 J = 0; J < 90; ++J) Reach(1, Front, 1.f, 1.f);
 	const double Full = Rig.Motion.Origin.Z;
+	TestFalse(TEXT("The sticks cannot take over during a rappel"), Rig.Motion.CanWalk());
 	TestTrue(FString::Printf(TEXT("Analog descent %.1f then %.1f cm"), Start - Half, Half - Full),
 		Start - Half > 22. && Start - Half < 80. && Half - Full > 95. && Half - Full < 145.);
 	Rig.Input[1] = {};
@@ -321,6 +338,7 @@ bool FClimbRappelTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A controlled landing preserves the route and avoids a fall reset"),
 		Rig.Motion.Origin.Z <= .01 && Landing == EClimbTransition::None &&
 		!Device.bMounted && !Rope.bLoaded && !Rig.Motion.IsFalling() && Rope.Clips.Num() == 1);
+	TestTrue(TEXT("Walking resumes after touching down"), Rig.Motion.CanWalk());
 	return true;
 }
 #endif

@@ -107,7 +107,7 @@ struct FRack
 	void Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&Input)[2], int32 Shortcut = INDEX_NONE);
 	void Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], EClimbLevel Level, float Dt);
 
-	static FTransform Slot(int32 Index, const FVector& Eye);
+	static FTransform Slot(int32 Index, const FVector& Eye, const FQuat& Body = FQuat::Identity);
 	static double RackScale(const FSize& Size) { return Size.bCam ? .55 : .74; }
 	static FTransform Tool(const FTransform& Palm, int32 I);
 
