@@ -749,6 +749,17 @@ bool FClimbRecenterTest::RunTest(const FString& Parameters)
 	Motion.Step(**Wall, Samples, Tracking.Head, Dt);
 	TestTrue(TEXT("A controller can return a frame after dashboard focus"), Motion.Hands[0].IsHolding());
 
+	const FVector Before = Motion.Origin + Tracking.Head;
+	const FVector Controller = OldPose + FVector(-21., 34., -25.);
+	const FVector WorldGrip = Motion.Origin + Tracking.Calibration.TransformPosition(Controller);
+	const FQuat Facing = Tracking.Calibration.GetRotation();
+	Tracking.CenterStance(Motion);
+	Tracking.Update(Motion, true, OldPose, -33.);
+	TestTrue(TEXT("Centering for a mantle preserves the tracked view and controllers"),
+		Tracking.Head.Size2D() < .001 && (Motion.Origin + Tracking.Head).Equals(Before) &&
+		(Motion.Origin + Tracking.Calibration.TransformPosition(Controller)).Equals(WorldGrip) &&
+		Tracking.Calibration.GetRotation().Equals(Facing));
+
 	Motion.Place(false);
 	Motion.Landing = Wall->StandingBase(2);
 	Motion.Stand();
@@ -765,6 +776,36 @@ bool FClimbRecenterTest::RunTest(const FString& Parameters)
 	for (int32 I = 0; I < 75; ++I) Motion.Step(**Wall, Free, Tracking.Head, Dt);
 	TestTrue(TEXT("Recentering on the ledge restores a steady resting view"),
 		Motion.bOnLedge && Motion.Origin.Equals(Motion.Landing) && Motion.EdgeWarning == 0.f);
+	return true;
+}
+
+// Finish real ascents on the same path the rig takes in play.
+static bool FinishMantle(FAutomationTestBase& Test, const AClimbingCrag& Wall, FClimbMotion& Motion, bool bSummit)
+{
+	const FVector Start = Motion.Origin;
+	const FVector Head(0., 0., 163.);
+	const FClimbInput Samples[2] = {{{44., -25., 130.}, 1.f, true}, {{44., 25., 130.}, 1.f, true}};
+	Motion.BeginMantle(bSummit);
+	for (int32 Hz : {45, 90, 120})
+	{
+		FClimbMotion Trial = Motion;
+		int32 Steps = 0;
+		while (Trial.IsMantling() && Steps < 3 * Hz)
+		{
+			const FVector From = Trial.Origin;
+			const auto Next = Trial.Step(Wall, Samples, Head, 1.f / Hz);
+			++Steps;
+			if (Next != EClimbTransition::None || Trial.IsFalling() || Trial.Origin.Z < From.Z ||
+				FVector::Dist(Trial.Origin, From) > 310. / Hz || (Trial.IsMantling() && Trial.CanWalk()))
+				return Test.TestTrue(TEXT("Continuous supported motion over the lip"), false);
+			if (Steps == Hz / 5 && (Trial.Origin.Z <= Start.Z || Trial.Origin.X != Start.X))
+				return Test.TestTrue(TEXT("Rise before moving onto the shelf"), false);
+		}
+		if (!Test.TestTrue(TEXT("Settle onto the exact landing with hands released"),
+			Steps >= Hz && Trial.Origin.Equals(Motion.Landing) && Trial.CanWalk() &&
+			Trial.bOnTop == bSummit && Trial.bOnLedge != bSummit)) return false;
+		if (Hz == 120) Motion = Trial;
+	}
 	return true;
 }
 
@@ -1377,7 +1418,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	{
 		const float GripStrength = Motion.Hands[0].GripStrength;
 		const float Reserve = Motion.Stamina;
-		Motion.Stand();
+		if (!FinishMantle(*this, **Wall, Motion, false)) return false;
 		const FVector Stance = Wall->StandingBase(I);
 		if (!TestTrue(TEXT("Stand behind the ledge lip"), Motion.bOnLedge && !Motion.bOnTop &&
 			Motion.Origin.Equals(Stance) && Stance.Z == ClimbLedges::Heights[I] &&
@@ -1418,7 +1459,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 		const double Next = I + 1 < Ledges ? ClimbLedges::Heights[I + 1] : Summit;
 		if (!ClimbPitch(*this, **Wall, Motion, Next)) return false;
 	}
-	Motion.Place(true);
+	if (!FinishMantle(*this, **Wall, Motion, true)) return false;
 	TestTrue(TEXT("Standing at sixty metres"), Motion.bOnTop && FMath::IsNearlyEqual(Motion.Origin.Z, Summit, .01));
 	Samples[0].Squeeze = Samples[1].Squeeze = 1.f;
 	for (int32 Frame = 0; Frame < 92; ++Frame) Result = Step();
@@ -1612,7 +1653,7 @@ bool FClimbLevelTest::RunTest(const FString& Parameters)
 
 		FClimbMotion Motion;
 		if (!ClimbPitch(*this, **Wall, Motion, Height)) return false;
-		Motion.Place(true);
+		if (!FinishMantle(*this, **Wall, Motion, true)) return false;
 		TestTrue(TEXT("Standing at the selected summit"), FMath::IsNearlyEqual(Motion.Origin.Z, Height, .01));
 		Motion.Place(false);
 		TestTrue(TEXT("Respawn at the same wall with free hands"), Wall->GetClimbLevel() == Level &&
@@ -1840,7 +1881,7 @@ bool FClimbTraverseTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Stay on the wall until chest clears the lip"), Step() == EClimbTransition::None);
 		Samples[I].Palm.Z -= 19.;
 		TestTrue(TEXT("Mantle at the local rim"), Step() == EClimbTransition::TopOut);
-		Motion.Place(true);
+		if (!FinishMantle(*this, **Wall, Motion, true)) return false;
 		TestTrue(TEXT("Stand above the climb on the same shoulder"),
 			Motion.Origin.Y == Exit.Y && Motion.Origin.Z == Exit.Z && Exit.Z < FClimbCrack::Nearest(0.).Height);
 	}

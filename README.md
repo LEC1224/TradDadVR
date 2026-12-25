@@ -31,7 +31,7 @@ On Vive and Windows Mixed Reality controllers, use the left menu button and move
 
 ## Find a line at Hallinden
 
-The central crack has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height to stand on the ledge. Release both grips and rest while your stamina recovers.
+The central crack has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height. You’ll rise and move forward onto the ledge, just as you do at the summit. Release both grips and rest while your stamina recovers.
 
 While standing on a ledge, you can lean your head up to **40 cm past the edge** to look down. Starting 20 cm inside the edge, the ground appears to recede and the scenery loses colour. Lean back to reverse the effect. Beyond the 40 cm limit, lean back or catch a hold within 0.32 seconds to avoid falling.
 

@@ -21,6 +21,7 @@ struct FClimbTracking
 
 	void RequestRecenter() { State = EState::AwaitSpace; }
 	void OnPlacement() { if (State == EState::Tracking) State = EState::Calibrate; }
+	void CenterStance(FClimbMotion& Motion);
 	bool Update(FClimbMotion& Motion, bool bValid, const FVector& Position, double Yaw);
 	void Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, double ViewYaw,
 		FVector2D Stick, double Turn, bool bLeftBusy, bool bRightBusy, float Dt);

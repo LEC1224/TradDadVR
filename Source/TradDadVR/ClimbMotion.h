@@ -88,6 +88,7 @@ struct FClimbMotion
 	bool bRebaseGrips = false;
 
 	bool IsFalling() const { return FallSpeed > 0.; }
+	bool IsMantling() const { return MantleTime >= 0.; }
 	bool HasFooting() const { return !IsFalling() && (bOnTop || bOnLedge || Origin.Z <= GroundZ + .01); }
 	bool CanWalk() const { return HasFooting() && !Hands[0].IsHolding() && !Hands[1].IsHolding(); }
 	void Walk(const AClimbingCrag& Wall, const FVector& Head, const FVector& Travel);
@@ -95,8 +96,14 @@ struct FClimbMotion
 		struct FClimbRope* Rope = nullptr);
 	void Stand();
 	void Place(bool bSummit);
+	void BeginMantle(bool bSummit);
 
 private:
+	FVector MantleStart = FVector::ZeroVector;
+	TOptional<FTransform> Planted[2];
+	double MantleTime = -1.;
+	bool bMantleToSummit = false;
+	void Mantle(const FClimbInput (&Input)[2], float Dt);
 	float MaxStamina = Stamina;
 	void UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt);
 	void UpdateEdgeWarning(float Target, float Dt);

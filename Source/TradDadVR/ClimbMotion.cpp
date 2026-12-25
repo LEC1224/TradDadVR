@@ -303,6 +303,49 @@ void FClimbMotion::Stand()
 	}
 }
 
+void FClimbMotion::BeginMantle(bool bSummit)
+{
+	MantleStart = Origin;
+	MantleTime = 0.;
+	bMantleToSummit = bSummit;
+	UnheldTime = EdgeWarning = 0.f;
+	for (int32 I = 0; I < 2; ++I)
+	{
+		Planted[I].Reset();
+		if (Hands[I].IsHolding()) Planted[I] = Hands[I].PalmWorld;
+	}
+}
+
+void FClimbMotion::Mantle(const FClimbInput (&Input)[2], float Dt)
+{
+	// Push up on the lip, then carry the hips forward as the feet come
+	// over it. Ease both ends and limit progress on a stalled frame.
+	const double Duration = FMath::Max(1., FVector::Dist(MantleStart, Landing) / 150.);
+	MantleTime = FMath::Min(1., MantleTime + FMath::Min(Dt, .05f) / Duration);
+	Origin = FMath::Lerp(MantleStart, Landing, FMath::SmoothStep(.24, 1., MantleTime));
+	Origin.Z = FMath::Lerp(MantleStart.Z, Landing.Z, FMath::SmoothStep(0., .9, MantleTime));
+	for (int32 I = 0; I < 2; ++I)
+	{
+		FClimbAnchor& Hand = Hands[I];
+		const FClimbInput& Sample = Input[I];
+		const FTransform Tracked(Sample.Rotation, Origin + Sample.Palm);
+		// Leave the planted palm on the rock for the initial press.
+		if (Hand.IsHolding() && MantleTime < .1) continue;
+		Hand.Grip = Hand.Preview = EClimbGrip::Free;
+		Hand.Contact = {};
+		Hand.ShakeOut = {};
+		Hand.PalmWorld = Tracked;
+		if (Planted[I] && MantleTime < .4)
+			Hand.PalmWorld.Blend(*Planted[I], Tracked, FMath::SmoothStep(.1, .4, MantleTime));
+		Hand.bNeedsRelease = true;
+	}
+	if (MantleTime < 1.) return;
+	Origin = Landing;
+	bOnTop = bMantleToSummit;
+	bOnLedge = !bOnTop;
+	MantleTime = -1.;
+}
+
 void FClimbMotion::Walk(const AClimbingCrag& Wall, const FVector& Head, const FVector& Travel)
 {
 	if (!CanWalk() || Travel.IsNearlyZero()) return;
@@ -425,6 +468,11 @@ EClimbTransition FClimbMotion::Fall(const AClimbingCrag& Wall, const FClimbInput
 EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt,
 	FClimbRope* Rope)
 {
+	if (IsMantling())
+	{
+		Mantle(Input, Dt);
+		return EClimbTransition::None;
+	}
 	auto Airborne = [&](double Time)
 	{
 		if (!Rope || !Rope->bHanging)
@@ -669,8 +717,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 
 	UpdateEffort(Input, Head, Pullers ? PullSpeed / Pullers : 0.f, Dt);
 
-	// The final pull has brought the lip below chest height. Finish the mantle
-	// behind a brief fade, rather than animating the user's head through the rock.
+	// Start the mantle once the last pull brings the lip below chest height.
 	for (const FClimbAnchor& Hand : Hands)
 	{
 		if (!Hand.IsHolding()) continue;

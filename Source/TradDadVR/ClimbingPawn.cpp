@@ -158,6 +158,16 @@ bool FClimbTracking::Update(FClimbMotion& Motion, bool bValid, const FVector& Po
 	return true;
 }
 
+void FClimbTracking::CenterStance(FClimbMotion& Motion)
+{
+	// Move the playspace origin under the eyes without moving either
+	// controller or the camera in world space, or changing the view yaw.
+	const FVector Offset(Head.X, Head.Y, 0.);
+	Calibration.AddToTranslation(-Offset);
+	Head -= Offset;
+	Motion.Origin += Offset;
+}
+
 void FClimbTracking::Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, double ViewYaw,
 	FVector2D Stick, double Turn, bool bLeftBusy, bool bRightBusy, float Dt)
 {
@@ -289,6 +299,16 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 void AClimbingPawn::StartTransition(APlayerController& PC, EClimbTransition Next)
 {
 	FallAudio.Stop();
+	if (!Motion.IsFalling() && (Next == EClimbTransition::Stand || Next == EClimbTransition::TopOut))
+	{
+		if (bVR) Tracking.CenterStance(Motion);
+		Motion.BeginMantle(Next == EClimbTransition::TopOut);
+		Gear.Reset(true);
+		Rope.Unload();
+		Rope.Device = {};
+		for (auto& Hand : Rope.Hands) Hand = {};
+		return;
+	}
 	Transition = Next;
 	FadeTime = .16f;
 	PC.PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeTime, FLinearColor::Black, false, true);
@@ -456,7 +476,12 @@ void AClimbingPawn::Tick(float Dt)
 	}
 
 	const bool bWasFalling = Motion.IsFalling();
-	if (!bWasFalling)
+	if (Motion.IsMantling())
+	{
+		// A squeeze carried over the lip must not take gear or grab the back wall.
+		for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
+	}
+	else if (!bWasFalling)
 	{
 		Gear.Read(Motion, Head, Input, Shortcut);
 		Rope.Read(Motion, Gear, Head, Input);
