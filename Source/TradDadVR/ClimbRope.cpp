@@ -21,6 +21,7 @@ double PathLength(TConstArrayView<FVector> Path)
 void FClimbRope::Reset(bool bKeepPlaced)
 {
 	Unload();
+	Device = {};
 	if (!bKeepPlaced) Clips.Reset();
 	for (FHand& Hand : Hands) Hand = {};
 	Spans.Reset();
@@ -69,6 +70,8 @@ int32 FClimbRope::Find(const FVector& Grip, double& Along) const
 void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head, FClimbInput (&Input)[2])
 {
 	double TakeIn = 0.;
+	const FTransform Belt(FQuat::Identity, Motion.Origin + Head);
+	Device.Feed = 0.;
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FHand& Hand = Hands[I];
@@ -78,12 +81,19 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 			Control.Held != INDEX_NONE || Control.bWaitForRelease)
 		{
 			Hand = {};
+			if (Device.Hand == I)
+			{
+				Device.Hand = INDEX_NONE;
+				Device.bReady = false;
+			}
+			Device.bNear[I] = false;
 			continue;
 		}
 		Hand.Grip = RopeGrip(Sample);
 		const FVector Grip = Motion.Origin + Hand.Grip;
 		if (!Hand.IsHolding())
 		{
+			if (Device.Read(I, Grip, Belt, Sample, Control, *this)) continue;
 			double U = 0.;
 			const int32 Near = FVector::Dist(Grip, Tie(Motion.Origin + Head)) < 7. ? 0 : Find(Grip, U);
 			if (Near != INDEX_NONE && !Hand.bNear) Control.Pulse = .11f;
@@ -114,6 +124,13 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 	const FVector& Head, const FClimbInput (&Input)[2], float Dt)
 {
 	const FVector Eye = Motion.Origin + Head;
+	const FTransform Belt(FQuat::Identity, Eye);
+	if (Device.bClicked)
+	{
+		Rack.Sounds.Add({Protection::EGearSound::Clip, Belt.TransformPosition(FRappelDevice::Front)});
+		Device.bClicked = false;
+	}
+	Device.Render(Belt, Tube);
 	const FVector KnotEnd = Tie(Eye);
 	if (Spans.IsEmpty()) Spans.SetNum(Rack.Pieces.Num() + 1);
 	auto DrawAt = [&](int32 J) { return Protection::FQuickdraw(Rack.Pieces[J].Head); };
@@ -154,7 +171,7 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 
 	// Start at the harness, cross the inside of each basket, then feed
 	// down to the belayer at the base. Grip order survives crossed hands.
-	FVector From = KnotEnd;
+	FVector From = Device.bMounted ? Belt.TransformPosition(FRappelDevice::Front + FRappelDevice::Outlet) : KnotEnd;
 	double Material = 0.;
 	for (int32 K = 0; K <= Clips.Num(); ++K)
 	{
@@ -180,12 +197,13 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 			if (K == 0) Anchor = Guides.Last();
 		}
 		const double Path = PathLength(Guides);
-		const double Desired = Path + (K ? 1.5 : 6.);
+		const double Desired = K == 0 && Device.bMounted ? FVector::Dist(KnotEnd, Anchor) : Path + (K ? 1.5 : 6.);
 		double& Length = K ? Span.Rest : LeadLength;
 		// Pay out freely but let released slack fall before taking it in.
 		if (K || !bLoaded) Length = FMath::Max(Desired, Length - 155. * Dt);
 		Span.Start = Material;
-		Span.Simulate(Guides, Length, Wall, Dt);
+		const double Offset = K == 0 && Device.bMounted ? FVector::Distance(KnotEnd, Anchor) - FVector::Distance(From, Anchor) : 0.;
+		Span.Simulate(Guides, Length - Offset, Wall, Dt);
 		Material += Span.Rest + 1.7;
 		From = Basket - Protection::FQuickdraw::Front * .85;
 	}

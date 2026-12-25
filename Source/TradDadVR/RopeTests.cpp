@@ -258,4 +258,69 @@ bool FClimbRopeFallTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Ground still intercepts a fall before the rope runs out"), Next == EClimbTransition::ReturnToBase);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRappelTest, "TradDadVR.Climbing.Rope.Rappel",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRappelTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	FRopeRig Rig(*Wall);
+	auto& Rope = Rig.Rope;
+	auto& Device = Rope.Device;
+	auto Reach = [&](int32 I, FVector Offset, float Squeeze, float Trigger = 0.f)
+	{
+		Rig.Grip(I, Rig.Motion.Origin + Rig.Head + Offset, Squeeze, Trigger);
+		return Rig.Update(true);
+	};
+	const FVector Rear = FRappelDevice::Rear;
+	const FVector Front = FRappelDevice::Front;
+	const FVector Knot(19., 0., -55.);
+	Reach(1, Rear, 1.f);
+	TestTrue(TEXT("Right grip takes the device from behind the harness"),
+		Device.Hand == 1 && Rig.Input[1].bUsingGear && Rig.Input[1].Squeeze == 0.f);
+	Reach(1, Knot, 0.f);
+	TestTrue(TEXT("No overhead protection returns the device to the loop"), !Device.bMounted && Device.Hand == INDEX_NONE);
+
+	Rig.Lead(655., -85.);
+	for (int32 J = 0; J < 180; ++J) Rig.Update(true);
+	const bool bHanging = Rope.bHanging;
+	Reach(0, Rear, 1.f);
+	Reach(0, Knot, 1.f);
+	TestTrue(TEXT("Reach the loaded rope with the device"), bHanging && Device.bReady);
+	Reach(0, Knot, 0.f);
+	if (!TestTrue(TEXT("Release threads the device"), Device.bMounted && Device.Hand == INDEX_NONE)) return false;
+	TestTrue(TEXT("The visible lead exits the forward aperture"), Rope.Spans[0].Nodes[0].P.Equals(
+		Rig.Motion.Origin + Rig.Head + Front + FRappelDevice::Outlet, .001));
+	const double Start = Rig.Motion.Origin.Z;
+	for (int32 J = 0; J < 90; ++J) Reach(1, Front, 1.f, .5f);
+	const double Half = Rig.Motion.Origin.Z;
+	for (int32 J = 0; J < 90; ++J) Reach(1, Front, 1.f, 1.f);
+	const double Full = Rig.Motion.Origin.Z;
+	TestTrue(FString::Printf(TEXT("Analog descent %.1f then %.1f cm"), Start - Half, Half - Full),
+		Start - Half > 22. && Start - Half < 80. && Half - Full > 95. && Half - Full < 145.);
+	Rig.Input[1] = {};
+	for (int32 J = 0; J < 90; ++J) Rig.Update(true);
+	const double Braked = Rig.Motion.Origin.Z;
+	for (int32 J = 0; J < 90; ++J) Rig.Update(true);
+	TestTrue(TEXT("Tracking loss stops payout and leaves the loaded device mounted"),
+		Device.bMounted && Device.Speed == 0. && Full - Braked < 32. &&
+		FMath::Abs(Rig.Motion.Origin.Z - Braked) < 1.);
+	Reach(1, Front, 0.f);
+	Reach(1, Front, 1.f);
+	Reach(1, Front + FVector(0., 25., 0.), 1.f);
+	TestTrue(TEXT("A separate sideways grip stows it without dropping the climber"),
+		!Device.bMounted && Device.Hand == INDEX_NONE && Rope.bHanging);
+	Reach(1, Front, 0.f);
+	Reach(1, Rear, 1.f);
+	Reach(1, Knot, 0.f);
+	EClimbTransition Landing = EClimbTransition::None;
+	for (int32 J = 0; J < 450 && Landing == EClimbTransition::None && Rig.Motion.Origin.Z > .01; ++J)
+		Landing = Reach(1, Front, 1.f, 1.f);
+	TestTrue(TEXT("A controlled landing preserves the route and avoids a fall reset"),
+		Rig.Motion.Origin.Z <= .01 && Landing == EClimbTransition::None &&
+		!Device.bMounted && !Rope.bLoaded && !Rig.Motion.IsFalling() && Rope.Clips.Num() == 1);
+	return true;
+}
 #endif

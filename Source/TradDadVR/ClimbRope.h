@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ProtectionRack.h"
+#include "RappelDevice.h"
 
 // A span runs from the tie-in or one basket to the next basket or belayer.
 // Sliding contacts divide it into as many as three independently fed lengths.
@@ -39,7 +40,9 @@ struct FClimbRope
 	FVector Velocity = FVector::ZeroVector;
 	bool bLoaded = false;
 	bool bHanging = false;
-	Protection::FModel Line, Knot;
+	Protection::FModel Line, Knot, Tube;
+	FRappelDevice Device;
+	bool HasGrip(int32 I) const { return Hands[I].IsHolding() || Device.Hand == I; }
 
 	static FVector Tie(const FVector& Eye) { return Eye + FVector(19., 0., -55.); }
 	static bool Accessible(const Protection::FQuickdraw& Draw, const AClimbingCrag& Wall);

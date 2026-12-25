@@ -24,6 +24,16 @@ void BuildKnot(FClimbMesh& Mesh)
 	const FLinearColor Webbing(.044f, .084f, .102f, 0.f);
 	const FLinearColor Binding(.16f, .32f, .35f, 0.f);
 	const FVector Wide = FVector::RightVector;
+	// Rear loop, stitched to two tabs on the back of the waist belt.
+	const FVector Rear = FRappelDevice::Rear + FVector(0., 0., 8.);
+	Mesh.Sweep({Rear + FVector(6., -10., 2.), Rear + FVector(2., -9., .4),
+		Rear + FVector(2., -3., 0.), Rear + FVector(2., 0., 0.), Rear - FVector(2., 0., 0.),
+		Rear + FVector(-2., 4., 0.), Rear + FVector(1., 9., .4), Rear + FVector(6., 10., 2.)}, .43, Binding, 10);
+	for (double Side : {-1., 1.})
+	{
+		const FVector Tip = Rear + FVector(6., Side * 10., 2.);
+		Mesh.Sweep({Tip - FVector::UpVector, Tip + 3. * FVector::UpVector}, .55, Webbing, 10, Wide, 1.3);
+	}
 	Mesh.Sweep({{4., -13., -52.}, {6., -8., -52.}, {7., 0., -52.},
 		{6., 8., -52.}, {4., 13., -52.}}, .42, Webbing, 10, FVector::UpVector, 2.);
 	Mesh.Sweep({{6., 0., -52.}, {8.4, 0., -51.6}, {9.4, 0., -52.5}, {9.7, 0., -55.6},
@@ -72,6 +82,8 @@ void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Surface)
 {
 	Line.Initialize(Owner, Surface);
 	Knot.Initialize(Owner, Surface);
+	Tube.Initialize(Owner, Surface);
+	FRappelDevice::Build(Tube);
 	FClimbMesh Mesh;
 	BuildKnot(Mesh);
 	Mesh.Upload(*Knot.Mesh.Get());
@@ -83,12 +95,30 @@ void FClimbRope::Draw(const FVector& Eye)
 	Knot.Mesh->SetWorldLocation(Eye);
 	TArray<FVector> Path;
 	TArray<double> Distance;
+	if (Device.bMounted)
+	{
+		const FTransform Frame(FQuat::Identity, Eye);
+		Path.Add(Tie(Eye));
+		Distance.Add(0.);
+		// In through one lip, under the locking bar and back up the
+		// other lip. The incoming loaded span starts at the outlet.
+		const FVector Thread[] = {{2.8, -2.7, -4.}, {1.8, -2.8, .8}, {0., -2.6, 2.4},
+			{-1.1, -1.7, 2.5}, {-1.1, -.96, 1.5}, {-1.12, -.96, -2.6},
+			{-.77, -.96, -3.4}, {0., -.96, -3.68}, {.77, -.96, -3.4}, {1.1, -.96, -2.6}};
+		for (const FVector& Local : Thread)
+		{
+			const FVector P = Frame.TransformPosition(FRappelDevice::Front + Local);
+			Distance.Add(Distance.Last() + FVector::Dist(Path.Last(), P));
+			Path.Add(P);
+		}
+	}
+	const double Prefix = Distance.IsEmpty() ? 0. : Distance.Last() + 4.1;
 	for (int32 K = 0; K <= Clips.Num(); ++K)
 	{
 		const FRopeSpan& Span = Spans[K == 0 ? 0 : Clips[K - 1] + 1];
 		const auto& Nodes = Span.Nodes;
 		Path.Add(Nodes[0].P);
-		Distance.Add(Span.Start);
+		Distance.Add(Prefix + Span.Start);
 		for (int32 J = 1; J < Nodes.Num(); ++J)
 		{
 			const FVector A = Nodes[J - 1].P, B = Nodes[J].P;
@@ -99,7 +129,7 @@ void FClimbRope::Draw(const FVector& Eye)
 			{
 				const double T = double(L) / Detail;
 				Path.Add(Detail == 1 ? B : FMath::CubicInterp(A, TA, B, TB, T));
-				Distance.Add(Span.Start + Span.Rest * (J - 1 + T) / (Nodes.Num() - 1));
+				Distance.Add(Prefix + Span.Start + Span.Rest * (J - 1 + T) / (Nodes.Num() - 1));
 			}
 		}
 	}

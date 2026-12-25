@@ -38,6 +38,7 @@ FVector LoadDirection(const FVector& Tie, const FVector& Basket, EClimbLevel Lev
 void FClimbRope::Unload()
 {
 	bLoaded = bHanging = false;
+	Device.Speed = 0.;
 	Velocity = FVector::ZeroVector;
 }
 
@@ -49,7 +50,13 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 	if (!bLoaded)
 	{
 		bLoaded = true;
-		Velocity = FVector(-36., 0., -Motion.FallSpeed);
+		bHanging = Device.bMounted && Anchor.Z > Tie(Motion.Origin + Head).Z;
+		Velocity = bHanging ? FVector::ZeroVector : FVector(-36., 0., -Motion.FallSpeed);
+		if (!bHanging)
+		{
+			Device.Hand = INDEX_NONE;
+			Device.bReady = false;
+		}
 		for (FHand& Hand : Hands) Hand = {};
 	}
 	Motion.UnheldTime = 0.f;
@@ -60,6 +67,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		const double H = FMath::Min(Dt, 1. / 180.);
 		Dt -= H;
 		const FVector Eye = Motion.Origin + Head;
+		if (bHanging) LeadLength += Device.Payout(H);
 		const FVector KnotEnd = Tie(Eye);
 		double Distance = 0.;
 		const FVector Inward = LoadDirection(KnotEnd, Anchor, Level, Distance);
@@ -90,6 +98,13 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		if (Motion.Origin.Z <= Ground)
 		{
 			Motion.Origin.Z = Ground;
+			if (Device.bMounted && bHanging)
+			{
+				Motion.FallSpeed = 0.;
+				Unload();
+				Device = {};
+				return EClimbTransition::None;
+			}
 			Result = EClimbTransition::ReturnToBase;
 			break;
 		}

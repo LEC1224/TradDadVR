@@ -182,6 +182,7 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 // Two independent virtual controllers for testing in the editor without an HMD.
 int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt)
 {
+	Eyes->SetRelativeRotation(FRotator(PC.IsInputKeyDown(EKeys::V) ? -70. : -10., 0., 0.));
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,
 		EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero};
 	// Keep the original desktop shortcuts on their original widths.
@@ -205,6 +206,8 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 		Palm.Y = FMath::Clamp(Palm.Y, -74., 74.);
 		Palm.Z = FMath::Clamp(Palm.Z, 95., 199.);
 		Input[I] = {Palm, PC.IsInputKeyDown(I ? EKeys::RightMouseButton : EKeys::LeftMouseButton) ? 1.f : 0.f, true};
+		if (PC.IsInputKeyDown(EKeys::B))
+			Input[I].Palm = Eyes->GetRelativeLocation() + FRappelDevice::Rear;
 		const bool bPull = PC.IsInputKeyDown(I ? EKeys::RightControl : EKeys::LeftControl);
 		DesktopTrigger[I] = FMath::FInterpConstantTo(DesktopTrigger[I], bPull ? 1.f : 0.f, Dt, 4.f);
 		Input[I].Trigger = DesktopTrigger[I];
@@ -477,7 +480,7 @@ void AClimbingPawn::Tick(float Dt)
 		}
 		const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
 		const FTransform Frame = Motion.bOnTop ? FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm) : Anchor.PalmWorld;
-		Hands[I].Update(Frame, Anchor.Contact, Gear.Hands[I].Held != INDEX_NONE || Rope.Hands[I].IsHolding() ? EClimbGrip::Gear : Pose,
+		Hands[I].Update(Frame, Anchor.Contact, Gear.Hands[I].Held != INDEX_NONE || Rope.HasGrip(I) ? EClimbGrip::Gear : Pose,
 			Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel());
 	}
 }

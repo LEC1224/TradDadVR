@@ -57,6 +57,15 @@ Every clipped piece holds in this version, including red placements. The belayer
 
 Once caught, **grip the rope and pull down**. Slide your hand up or regrip higher to repeat. The belayer holds your progress while you rest. You can also take a rock hold and climb again.
 
+## Rappel
+
+1. With a clipped draw above your harness, reach behind your waist and **hold the grip** to take the teal device from the rear loop.
+2. Bring it to the rope just above the knot. Release the grip when the device lights up green. It sits at the front of the harness.
+3. While hanging, **grip the device and squeeze that hand’s trigger** to lower yourself. More trigger gives a faster descent. Release the trigger or grip to brake.
+4. To put it away, take a fresh grip on the device and pull it sideways without squeezing the trigger. Reaching the ground also returns it to the loop.
+
+These are assisted game controls. The placement grades, catches and automatic brake are for play only.
+
 A metal tap means the piece touched rock. The carabiner clicks when the piece seats, including when a nut settles after sliding. Use the flash to judge the fit.
 
 ## Climb
@@ -133,6 +142,8 @@ The launcher looks for the standard Epic installation. For a custom location, se
 Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
 
 For gear, hold **1–4** (nuts) or **5–9, 0** (cams) and press the mouse button for the placing hand. Keep that button held to carry the piece. Use **G/H** for smaller/larger in the left hand and **K/L** in the right. Use the same side's **Ctrl** to pull the cam trigger, **Q/E** to turn the gear, and **Space** for fine movement. Release Ctrl to expand the cam, then release the mouse button. To retrieve a piece, grip near its stem or wire without a number key.
+
+Hold **V** to look down at the rope. For the rear loop, hold **B**, press either mouse button to pick up the device, then release B while keeping that mouse button held. Move the device to the strand and release. Use the same mouse button and **Ctrl** at the mounted device to rappel.
 
 To test the route without rendering, build the editor target and run this from PowerShell in the project folder.
 
