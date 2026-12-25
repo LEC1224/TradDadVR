@@ -140,14 +140,18 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 	};
 	static constexpr FOpening ShieldRuns[] = {{1575, 1965}, {2220, 2490}, {2790, 3478}, {4090, 4352}, {4820, 5390}};
 	static constexpr FOpening EastRuns[] = {{-100, 1160}, {1760, 2680}, {3290, 3850}, {4400, 4670}, {5300, 5910}};
+	// Small, isolated seams in the solid stretches between larger flakes.
+	static constexpr FOpening LeftThin[] = {{805, 890}, {2225, 2310}, {4740, 4814}};
+	static constexpr FOpening NearThin[] = {{114, 206}, {896, 972}, {2510, 2590}, {4180, 4260}};
+	static constexpr FOpening RightThin[] = {{127, 209}, {836, 913}, {2560, 2630}, {5560, 5650}};
 	static const FClimbCrack Cracks[] = {
 		{-76.f, -561.f, 5905.f, EProfile::Stepped, West, 0, 0, WestRuns},
-		{-81.f, -414.f, 5957.f, EProfile::Branch, LowFlake, 139, 437, LowRuns},
+		{-81.f, -414.f, 5957.f, EProfile::Branch, LowFlake, 139, 437, LowRuns, LeftThin},
 		{ 24.f, -258.f, 5982.f, EProfile::Fingers, Thin, 0, 0, ThinRuns},
-		{-11.f, -158.f, 5999.f, EProfile::Branch, HighFlake, 490, 777, HighRuns},
+		{-11.f, -158.f, 5999.f, EProfile::Branch, HighFlake, 490, 777, HighRuns, NearThin},
 		{  0.f,    0.f, 6000.f, EProfile::Mixed, Centre, 0, 0, CentreRuns},
 		{-32.f,  189.f, 5956.f, EProfile::Splitter, Hands, 0, 0, HandRuns},
-		{-66.f,  352.f, 5983.f, EProfile::Branch, Shield, 301, 722, ShieldRuns},
+		{-66.f,  352.f, 5983.f, EProfile::Branch, Shield, 301, 722, ShieldRuns, RightThin},
 		{-38.f,  524.f, 6034.f, EProfile::Flare, East, 0, 0, EastRuns}
 	};
 
@@ -170,10 +174,10 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{ 52, -640, 518, EProfile::Stepped, West},
 		{ 31, -474, 556, EProfile::Branch, LowFlake, 139, 437},
 		{-24, -285, 637, EProfile::Slab, Ramp},
-		{-11, -142, 663, EProfile::Branch, Spur, 262, 578},
+		{-11, -142, 663, EProfile::Branch, Spur, 262, 578, {}, {NearThin, 1}},
 		{  0,    0, 700, EProfile::Slab, Birch},
 		{ 49,  228, 676, EProfile::Stepped, West},
-		{ 61,  411, 642, EProfile::Branch, Spur, 262, 578},
+		{ 61,  411, 642, EProfile::Branch, Spur, 262, 578, {}, {RightThin, 1}},
 		{-15,  570, 595, EProfile::Flare, East}
 	};
 
@@ -203,10 +207,10 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{-84, -668, 1654, EProfile::Flare, East},
 		{-23, -450, 1760, EProfile::Branch, Shield, 301, 722},
 		{ 37, -318, 1838, EProfile::Splitter, Crest},
-		{ 55, -184, 1914, EProfile::Branch, Feather, 708, 1128},
+		{ 55, -184, 1914, EProfile::Branch, Feather, 708, 1128, {}, {NearThin, 1}},
 		{  0,    0, 2000, EProfile::Arete, Raven},
 		{ 82,  154, 1895, EProfile::Stepped, Crest},
-		{ 34,  324, 1731, EProfile::Branch, LowFlake, 139, 437},
+		{ 34,  324, 1731, EProfile::Branch, LowFlake, 139, 437, {}, {LeftThin, 1}},
 		{-36,  502, 1591, EProfile::Fingers, Thin}
 	};
 	switch (Level)
@@ -253,6 +257,8 @@ float FClimbCrack::Exposure(double Z) const
 		return FMath::SmoothStep(Start, Start + 22.f, float(Z)) *
 			(1.f - FMath::SmoothStep(Finish - 29.f, Finish, float(Z)));
 	};
+	for (const FOpening& Run : Hairlines)
+		if (Z >= Run.Start && Z <= Run.Finish) return Taper(Run.Start, Run.Finish);
 	if (Profile == EProfile::Branch && Z <= End) return Taper(Bottom, End);
 	if (Openings.IsEmpty()) return Profile == EProfile::Branch ? 0.f : 1.f;
 	for (const FOpening& Run : Openings)
@@ -356,6 +362,16 @@ FVector FClimbCrack::Point(double Z) const
 		const float Lower = FMath::SmoothStep(Bottom - 135.f, Bottom, H) * (1.f - FMath::SmoothStep(End, End + 135.f, H));
 		const float Upper = Openings.IsEmpty() ? 0.f : FMath::SmoothStep(1000.f, 1140.f, H);
 		Offset *= Lower + Upper;
+		// Don't inherit a neighbouring flake's sharp turn across the
+		// tiny neck. Blend the gentler trace back into the closed panel.
+		for (const FOpening& Run : Hairlines)
+		{
+			if (H < Run.Start - 30.f || H > Run.Finish + 30.f) continue;
+			const float Weight = FMath::SmoothStep(Run.Start - 30.f, Run.Start, H) *
+				(1.f - FMath::SmoothStep(Run.Finish, Run.Finish + 30.f, H));
+			const float T = H - .5f * (Run.Start + Run.Finish);
+			Offset = FMath::Lerp(Offset, 1.8f * FMath::Sin(T * .024f + Y) + .0007f * T * T, Weight);
+		}
 	}
 	return {MouthX(Z), Y + Offset, Z};
 }
@@ -383,6 +399,16 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	}
 	const float Recess = float(WorldX - MouthX(Z));
 	const float Bevel = .6f * FMath::Clamp(1.f - Recess / 1.5f, 0.f, 1.f);
+	for (const FOpening& Run : Hairlines)
+	{
+		if (Z < Run.Start || Z > Run.Finish) continue;
+		// Widen to a small pod above a neck, still too narrow to admit
+		// a finger behind the bevel. The ordinary nut sweep finds the stop.
+		const double Mid = .5 * (Run.Start + Run.Finish);
+		const double Half = Exposure(Z) * (.28 + .30 * FMath::SmoothStep(Mid - 8., Mid + 9., Z) + .32 * Bevel);
+		const double Centre = Point(Z).Y;
+		return {Centre - Half, Centre + Half};
+	}
 	// Parallel walls, a funnel and a pocket behind a narrow throat give
 	// different cross-sections even at the same opening width.
 	const float Back = Profile == EProfile::Splitter ? 0.f : Profile == EProfile::Flare ? .65f :

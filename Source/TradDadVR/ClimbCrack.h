@@ -32,6 +32,7 @@ struct FClimbCrack
 	// A branch keeps its original Bottom..End segment. Separate openings
 	// higher on that panel can lean in entirely different directions.
 	TConstArrayView<FOpening> Openings = {};
+	TConstArrayView<FOpening> Hairlines = {};
 
 	static TConstArrayView<FClimbCrack> All(EClimbLevel Level = EClimbLevel::Hallinden);
 	static const FClimbCrack& Nearest(double WorldY, EClimbLevel Level = EClimbLevel::Hallinden);

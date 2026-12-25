@@ -53,6 +53,7 @@ Look down at your hips. The left loop holds 11 nuts and the right holds 10 cams.
 - **Remove** — Grip the stem or wire. Squeeze the trigger to retract a cam or lift a nut out of its constriction. Pull clear and release the grip to return it to the rack. Misses return automatically.
 - **Bump** — Grip the head, stem or wire of a clipped piece and remove it the same way. Keep holding it while you move and reseat it. The rope stays threaded. Only seated pieces catch a fall. Dropping a loose piece returns it to the rack and clears that clip. You can't jam through a piece or change its size while it's clipped.
 - **Horizontal cracks** — Turn the axle along the seam so the cam opens against the floor and roof. Aim the stem out over the lower lip. For a nut, pull outward into a narrowing and push back in to free it.
+- **Thin seams** — Look for short cracks that taper to a hairline at both ends. Try the smallest nuts just above the middle. At Hallinden there's one around chest height about 1.6 m left of the starting crack.
 
 The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. Respawning or changing levels resets the rack and rope.
 

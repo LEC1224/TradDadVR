@@ -175,6 +175,47 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHairlinePlacementTest, "TradDadVR.Climbing.Protection.Hairlines",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FHairlinePlacementTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	for (EClimbLevel Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge})
+	{
+		int32 Seats = 0;
+		for (const FClimbCrack& Crack : FClimbCrack::All(Level))
+		for (const auto& Run : Crack.Hairlines)
+		{
+			const double Z = .5 * (Run.Start + Run.Finish) + 6.;
+			const FVector P = Crack.Point(Z) + FVector(5., 0., 0.);
+			const FVector2D Gap = Crack.Section(P.X, Z);
+			TestTrue(TEXT("No finger fits behind the bevel"), Gap.Y - Gap.X < 1.3);
+			TestTrue(TEXT("Hairline is a selectable opening"), &FClimbCrack::NearestAt(P, Level) == &Crack);
+			TestFalse(TEXT("Too small for a fully retracted cam"),
+				FitsInHand(Crack, Rack()[SmallCam], FTransform(P), 1.));
+			const int32 Before = Seats;
+			for (int32 J : {0, 1, 2})
+			{
+				FPiece Nut;
+				Nut.Head = FTransform(FRotator(-25., 0., 0.), P);
+				if (!FitsInHand(Crack, Rack()[J], Nut.Head, 0.)) continue;
+				Nut.Location = ELocation::InHand;
+				Nut.Release(Rack()[J], Crack);
+				for (int32 Step = 0; Step < 30 && Nut.Location == ELocation::Sliding; ++Step)
+					Nut.Fall(Rack()[J], Crack, 1.f / 90.f);
+				if (Nut.Location != ELocation::Placed) continue;
+				TestTrue(TEXT("A small nut wedges below its release"), Nut.Head.GetLocation().Z < Z && Nut.Fit.bSeated);
+				++Seats;
+				break;
+			}
+			TestTrue(FString::Printf(TEXT("Small nut seats at %.0f cm on level %d"), Z, int32(Level)), Seats > Before);
+		}
+		TestTrue(TEXT("Multiple small nuts can seat on each crag"), Seats >= 2);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCrossPlacementTest, "TradDadVR.Climbing.Protection.Horizontal",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
