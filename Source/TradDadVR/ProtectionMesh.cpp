@@ -86,9 +86,9 @@ void WaistBand(FClimbMesh& Belt)
 	Belt.Sweep({{5.7, 0., -52.}, {5.9, 0., -49.45}, {6.65, 0., -48.95},
 		{7.63, 0., -48.95}, {8.26, 0., -49.47}, {9.42, 0., -52.3}, {9.7, 0., -55.6},
 		{9., 0., -58.6}, {7., 0., -59.}, {5.9, 0., -56.}, {5.7, 0., -52.}},
-		.36, Binding, 10, FVector::RightVector, 1.1);
+		.33, Binding, 10, FVector::RightVector, .8);
 	for (double Z : {-52.4, -52.8, -53.2})
-		Belt.Rod({9.8, -.83, Z}, {9.8, .83, Z}, .065, Thread);
+		Belt.Rod({9.8, -.62, Z}, {9.8, .62, Z}, .065, Thread);
 }
 
 // One mesh and material per piece, including the draw. Only the held
