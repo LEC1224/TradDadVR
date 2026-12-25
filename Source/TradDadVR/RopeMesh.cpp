@@ -14,9 +14,26 @@ void Weave(FClimbMesh& Mesh, int32 Ring, double Cm)
 {
 	// Two spiral tracers and a repeating gold dash follow material distance
 	// from the knot, so a moving guide shows rope sliding through the hand.
-	const int32 Phase = FMath::FloorToInt(Cm * 1.4);
+	const int32 Phase = FMath::FloorToInt(Cm * 1.9);
 	Mesh.Colors[Ring + (Phase % Sides)] = Tracer;
 	Mesh.Colors[Ring + ((Phase + 4) % Sides)] = Phase % 12 < 8 ? Gold : Tracer;
+}
+
+FVector RopeTangent(const TArray<FRopeSpan::FParticle>& Nodes, int32 I)
+{
+	const FVector Before = Nodes[I].P - Nodes[FMath::Max(0, I - 1)].P;
+	const FVector After = Nodes[FMath::Min(I + 1, Nodes.Num() - 1)].P - Nodes[I].P;
+	const FVector In = Before.GetSafeNormal(), Out = After.GetSafeNormal();
+	if ((In | Out) > -.55) return (Before + After) * .5;
+	// A bight reverses direction on the rounded fingers. Keep a finite
+	// bend even when the two tension directions nearly cancel.
+	FVector Turn = (In + Out).GetSafeNormal();
+	if (Turn.IsNearlyZero())
+	{
+		FVector Other;
+		In.FindBestAxisVectors(Turn, Other);
+	}
+	return Turn * FMath::Min3(5., Before.Size(), After.Size());
 }
 
 void BuildKnot(FClimbMesh& Mesh)
@@ -41,30 +58,51 @@ void BuildKnot(FClimbMesh& Mesh)
 	for (double Z : {-52.4, -52.8, -53.2})
 		Mesh.Rod({9.72, -.83, Z}, {9.72, .83, Z}, .065, FLinearColor(.82f, .74f, .48f, 0.f));
 
-	// A doubled figure-eight (4_1) with a short opening in the outer arc.
-	// Offset the returning strand in the plane normal to the tangent.
-	auto Curve = [](double T)
-	{
-		const double R = 2. + FMath::Cos(2. * T);
-		return FVector(14. + 1.58 * R * FMath::Cos(3. * T), 1.15 * R * FMath::Sin(3. * T),
-			-54.5 + 1.57 * FMath::Sin(4. * T));
+	// An open four-crossing figure eight. Follow the three columns of
+	// the braid from the standing part to the tie-in, alternating which
+	// pair is above the other at each crossing.
+	const FVector Braid[] = {
+		{18.3, 0., -.4}, {17.6, -.95, -1.32}, {16.45, -1.93, -.95}, {15.27, -2.02, .45},
+		{13.67, -1., 1.35}, {12.72, .1, 0.}, {11.6, 1., -1.36}, {10.83, 2.26, -.94},
+		{11.35, 3.42, 0.}, {13.5, 3.95, .15}, {16.45, 3.86, -.4}, {18.25, 3.15, -.64},
+		{18.5, 1.95, 0.}, {17.4, 1.84, 1.18}, {15.66, .97, 1.42}, {14.65, 0., 0.},
+		{13.67, -1., -1.35}, {12.4, -1.95, -1.04}, {11.1, -2.37, .1}, {11.48, -3.64, .77},
+		{13.5, -4.1, .32}, {16.3, -3.91, -.25}, {18.43, -3.47, 0.}, {18.9, -2.27, .88},
+		{17.6, -.95, 1.32}, {16.69, .08, 0.}, {15.66, .97, -1.42}, {14.32, 1.92, -.59},
+		{13.1, 1.96, .65}, {11.6, 1., 1.36}, {10.76, 0., .3}
 	};
 	for (double Side : {-1., 1.})
 	{
-		TArray<FVector> Path;
-		Path.Add(Side < 0. ? FClimbRope::Tie(FVector::ZeroVector) : FVector(16., 5., -60.));
-		Path.Add(Side < 0. ? FVector(19.2, 1.2, -54.) : FVector(18.9, 4.2, -56.));
-		for (int32 J = 0; J <= 128; ++J)
+		TArray<FVector> Controls;
+		if (Side < 0.) Controls.Add(FClimbRope::Tie(FVector::ZeroVector));
+		else
 		{
-			const double T = FMath::Lerp(.21, 2. * UE_DOUBLE_PI - .21, J / 128.);
-			const FVector Tangent = Curve(T + .001) - Curve(T - .001);
-			Path.Add(Curve(T) + Side * .56 * (Tangent ^ FVector::UpVector).GetSafeNormal());
+			Controls.Add({14., -4.8, -61.});
+			Controls.Add({17.6, -4.3, -59.});
+			Controls.Add({19.48, -2.31, -57.6});
+			Controls.Add({19.51, -.81, -56.2});
 		}
-		Path.Add({16.2, -3.1 - Side * .58, -56.6});
-		Path.Add({12., -3. - Side * .58, -57.2});
-		Path.Add({8.5, -1.7, -56. + Side * .6});
-		Path.Add({8., 0., -56. + Side * .6});
-		if (Side > 0.) Path.Add({8., 0., -56.6});
+		for (int32 J = 0; J < UE_ARRAY_COUNT(Braid); ++J)
+		{
+			const FVector Tangent = (Braid[FMath::Min(J + 1, int32(UE_ARRAY_COUNT(Braid)) - 1)]
+				- Braid[FMath::Max(J - 1, 0)]).GetSafeNormal();
+			const FVector Across = (Tangent ^ FVector::UpVector).GetSafeNormal();
+			const FVector Offset = .47 * Across + .29 * (Across ^ Tangent);
+			Controls.Add(FVector(0., 0., -54.6) + Braid[J] + Side * Offset);
+		}
+		Controls.Add({10.3, Side * 1.64, -55.4});
+		Controls.Add({9.12, Side * 2.05, -56.1});
+		Controls.Add({8.1, Side * 1.43, -56.25});
+		Controls.Add({8., 0., -56.25});
+		TArray<FVector> Path;
+		Path.Add(Controls[0]);
+		for (int32 J = 1; J < Controls.Num(); ++J)
+		{
+			const FVector A = Controls[J - 1], B = Controls[J];
+			const FVector TA = (B - Controls[FMath::Max(0, J - 2)]) * .5;
+			const FVector TB = (Controls[FMath::Min(J + 1, Controls.Num() - 1)] - A) * .5;
+			for (int32 L = 1; L <= 5; ++L) Path.Add(FMath::CubicInterp(A, TA, B, TB, L * .2));
+		}
 		const int32 Start = Mesh.P.Num();
 		Mesh.Tube(Path, Radius, Sheath, Sides);
 		double D = 0.;
@@ -74,7 +112,7 @@ void BuildKnot(FClimbMesh& Mesh)
 			Weave(Mesh, Start + J * Sides, D);
 		}
 	}
-	Mesh.Rod({16., 5., -60.}, {16.42, 4.88, -59.42}, .55, Webbing);
+	Mesh.Rod({14., -4.8, -61.}, {14.67, -4.75, -60.63}, .545, Webbing);
 }
 }
 
@@ -117,14 +155,26 @@ void FClimbRope::Draw(const FTransform& Belt)
 	{
 		const FRopeSpan& Span = Spans[K == 0 ? 0 : Clips[K - 1] + 1];
 		const auto& Nodes = Span.Nodes;
+		if (K && FVector::DistSquared(Nodes[0].P, Eye) < 165. * 165.)
+		{
+			// Finish the wrap around the lower bar between the pinned
+			// ends. Keep the centre of the passage inside the carabiner.
+			const FVector A = Path.Last();
+			for (int32 J = 1; J < 4; ++J)
+			{
+				const double T = J * .25;
+				Path.Add(FMath::Lerp(A, Nodes[0].P, T) + FVector::UpVector * (.23 * FMath::Sin(UE_DOUBLE_PI * T)));
+				Distance.Add(Prefix + Span.Start - (1. - T) * 1.7);
+			}
+		}
 		Path.Add(Nodes[0].P);
 		Distance.Add(Prefix + Span.Start);
 		for (int32 J = 1; J < Nodes.Num(); ++J)
 		{
 			const FVector A = Nodes[J - 1].P, B = Nodes[J].P;
-			const FVector TA = (B - Nodes[FMath::Max(0, J - 2)].P) * .5;
-			const FVector TB = (Nodes[FMath::Min(J + 1, Nodes.Num() - 1)].P - A) * .5;
-			const int32 Detail = FVector::DistSquared(Eye, A) < 165. * 165. ? 5 : 1;
+			const int32 Detail = FVector::DistSquared(Eye, A) < 165. * 165. ? 9 : 1;
+			const FVector TA = Detail == 1 ? FVector::ZeroVector : RopeTangent(Nodes, J - 1);
+			const FVector TB = Detail == 1 ? FVector::ZeroVector : RopeTangent(Nodes, J);
 			for (int32 L = 1; L <= Detail; ++L)
 			{
 				const double T = double(L) / Detail;
