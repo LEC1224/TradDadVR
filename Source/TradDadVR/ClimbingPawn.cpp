@@ -376,7 +376,7 @@ void AClimbingPawn::Tick(float Dt)
 	}
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
-	const EClimbTransition Next = Motion.Step(*Wall, Input, Head, Dt);
+	const EClimbTransition Next = Motion.Step(*Wall, Input, Head, Dt, &Rope);
 	if (Motion.IsFalling())
 	{
 		// Free both hands for tracking. Keep placed pieces on the wall
@@ -387,6 +387,11 @@ void AClimbingPawn::Tick(float Dt)
 			for (auto& Hand : Rope.Hands) Hand = {};
 		}
 		FallAudio.Update(this, Motion.FallSpeed, Next != EClimbTransition::None);
+	}
+	else if (bWasFalling)
+	{
+		FallAudio.Stop();
+		for (auto& Hand : Gear.Hands) Hand.Pulse = .42f;
 	}
 	Gear.Update(Motion, Head, Input, Wall->GetClimbLevel(), Dt);
 	Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);

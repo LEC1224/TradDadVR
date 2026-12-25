@@ -1,6 +1,7 @@
 #include "ClimbMotion.h"
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
+#include "ClimbRope.h"
 
 namespace
 {
@@ -334,9 +335,16 @@ EClimbTransition FClimbMotion::Fall(const AClimbingCrag& Wall, const FClimbInput
 	return LandingType;
 }
 
-EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt)
+EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt,
+	FClimbRope* Rope)
 {
-	if (IsFalling()) return Fall(Wall, Input, Head, Dt);
+	auto Airborne = [&](double Time)
+	{
+		if (!Rope || Rope->Clips.IsEmpty()) return Fall(Wall, Input, Head, Time);
+		UpdateEdgeWarning(0.f, Time);
+		return Rope->Advance(*this, Wall, Input, Head, Time);
+	};
+	if (IsFalling()) return Airborne(Dt);
 	if (bOnTop)
 	{
 		const bool bTracked = Input[0].bTracked && Input[1].bTracked;
@@ -590,12 +598,18 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 	if (Hands[0].IsHolding() || Hands[1].IsHolding() || Origin.Z <= .01 || bOnLedge)
 	{
+		if (Rope) Rope->Unload();
 		UnheldTime = 0.f;
+	}
+	else if (Rope && Rope->bLoaded)
+	{
+		Stamina = FMath::Min(MaxStamina, Stamina + 6.f * Dt);
+		return Airborne(Dt);
 	}
 	else if (Input[0].bTracked || Input[1].bTracked)
 	{
 		UnheldTime += Dt;
 	}
 	// Only the portion of the first frame after the grace period is airborne.
-	return UnheldTime > .32f ? Fall(Wall, Input, Head, UnheldTime - .32f) : EClimbTransition::None;
+	return UnheldTime > .32f ? Airborne(UnheldTime - .32f) : EClimbTransition::None;
 }

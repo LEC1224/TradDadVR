@@ -53,6 +53,10 @@ The orange rope starts at a doubled figure eight on the front of your harness. C
 
 Move the held rope to the gate of the **lower carabiner** on a placed quickdraw. A click and a stronger pulse confirm the clip. Release the grip before grabbing again. A gate buried in the rock won't take the rope. Reposition that piece so the draw hangs clear. Threaded gear stays on the wall.
 
+Every clipped piece holds in this version, including red placements. The belayer feeds rope as you climb and takes in loose loops. If you fall with your knot 1.5 m above your highest clipped draw, expect to pass it and hang roughly 1.5 m below it, plus slack and stretch. Hitting a ledge or the ground first still counts as a landing.
+
+Once caught, **grip the rope and pull down**. Slide your hand up or regrip higher to repeat. The belayer holds your progress while you rest. You can also take a rock hold and climb again.
+
 A metal tap means the piece touched rock. The carabiner clicks when the piece seats, including when a nut settles after sliding. Use the flash to judge the fit.
 
 ## Climb
@@ -71,7 +75,7 @@ A metal tap means the piece touched rock. The carabiner clicks when the piece se
 - The five marks on each cuff show **grip strength** for that hand. A crimp tires the hand quickly. Share your weight, switch to a jug or let the arm hang to recover. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
 - The blue bar above the marks shows **stamina** for the whole climb. It turns orange at 20%. Extend your arms, move smoothly and seek good holds. Hanging close to your chest, pulling explosively and climbing overhangs drain the bar faster. A slab costs less than a vertical wall. Low stamina shortens your grip time, even on good holds. Let go with both hands at the base or on a standing ledge to refill it. See [how stamina works](Docs/Stamina.md).
 - Listen for deeper breathing as stamina runs down. A sudden change to panicked breaths can also mean that one hand is about to slip. Check the grip marks to see which hand needs a rest.
-- If you lose your last hold away from a ledge or lean past the limit, you have 0.32 seconds to catch a hold or get back over the ledge. Once you start falling, you can still look around and move your hands, but you can't grab the wall in midair. Loose gear returns to the rack.
+- If you lose your last hold away from a ledge or lean past the limit, you have 0.32 seconds to catch a hold or get back over the ledge. During free fall you can look around and move your hands. Wait for the rope to catch you before grabbing the wall again. Loose gear returns to the rack.
 - Land on a standing ledge to continue from there with your placements intact. If you hit the ground, the view fades and you respawn at the base. You can also choose **Respawn** in the menu during a fall.
 - Pull the summit rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. To restart there, release both hands, then squeeze both for one second.
 

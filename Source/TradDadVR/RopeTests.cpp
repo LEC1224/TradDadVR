@@ -48,12 +48,27 @@ struct FRopeRig
 		Input[I].Trigger = Trigger;
 	}
 
-	void Update()
+	EClimbTransition Update(bool bStep = false)
 	{
-		Rack.Read(Motion, Head, Input);
-		Rope.Read(Motion, Rack, Head, Input);
+		if (!Motion.IsFalling())
+		{
+			Rack.Read(Motion, Head, Input);
+			Rope.Read(Motion, Rack, Head, Input);
+		}
+		const auto Next = bStep ? Motion.Step(Wall, Input, Head, Dt, &Rope) : EClimbTransition::None;
 		Rack.Update(Motion, Head, Input, Wall.GetClimbLevel(), Dt);
 		Rope.Update(Motion, Rack, Wall, Head, Input, Dt);
+		return Next;
+	}
+
+	void Lead(double ClipHeight, double Above)
+	{
+		const auto Draw = Place(15, ClipHeight + 37.7);
+		Motion.Origin.Z = Draw.Basket().Z + Above - Tie().Z;
+		Rack.Pieces[15].bClipped = true;
+		Rope.Clips.Add(15);
+		Grip(0, Motion.Origin + FVector(16., -34., 130.), 0.f);
+		Update();
 	}
 };
 }
@@ -137,6 +152,110 @@ bool FClimbRopeDynamicsTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("Release retains inertia and swings back, %.1f to %.1f"), Released.X, Middle().X),
 		Released.X < -70. && Middle().X > Released.X + 8.);
 	TestTrue(TEXT("Both ends stay pinned"), Span.Nodes[0].P.Equals(Ends[0]) && Span.Nodes.Last().P.Equals(Ends[1]));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeFallTest, "TradDadVR.Climbing.Rope.Arrest",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRopeFallTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	double PreviousDepth = 0.;
+	for (double Hz : {45., 90., 120.})
+	{
+		FRopeRig Rig(*Wall);
+		Rig.Dt = 1.f / Hz;
+		Rig.Lead(520., 150.);
+		auto& Rope = Rig.Rope;
+		const double Paid = Rope.LeadLength;
+		const FVector Top = Rope.Anchor;
+		double Fastest = 0., Deepest = 0., LargestStep = 0.;
+		bool bCaught = false, bPassed = false;
+		for (int32 J = 0; J < 4 * Hz; ++J)
+		{
+			const double Before = Rig.Tie().Z;
+			if (Rig.Update(true) != EClimbTransition::None)
+				return TestTrue(TEXT("Protected fall never starts a fade"), false);
+			Deepest = FMath::Max(Deepest, Top.Z - Rig.Tie().Z);
+			LargestStep = FMath::Max(LargestStep, FMath::Abs(Before - Rig.Tie().Z));
+			Fastest = FMath::Max(Fastest, Rig.Motion.FallSpeed);
+			bPassed |= Rig.Motion.IsFalling() && Rig.Tie().Z < Top.Z - 100.;
+			bCaught |= Rope.bHanging && !Rig.Motion.IsFalling();
+		}
+		const double Depth = Top.Z - Rig.Tie().Z;
+		TestTrue(TEXT("Free fall continues past the highest basket"), bPassed && Fastest > 620.);
+		TestTrue(TEXT("Catch preserves the length already paid out"), bCaught && FMath::IsNearlyEqual(Paid, Rope.LeadLength, .01));
+		TestTrue(FString::Printf(TEXT("Catch depth %.1f, max %.1f, speed %.1f"), Depth, Deepest, Rope.Velocity.Size()),
+			Depth >= 145. && Depth < 180. && Deepest > Depth + 5. && Deepest < 220. && Rope.Velocity.Size() < 5.);
+		TestTrue(TEXT("No single frame warps the view to the draw"), LargestStep < 900. / Hz);
+		if (PreviousDepth) TestTrue(TEXT("Similar settled length across frame rates"), FMath::Abs(PreviousDepth - Depth) < 2.);
+		PreviousDepth = Depth;
+
+		// Moving a loaded hand down takes in rope. A rebase must not hoist.
+		const FVector Middle = Rope.Spans[0].Nodes[Rope.Spans[0].Nodes.Num() / 2].P;
+		const FVector Start = Middle - Rig.Motion.Origin;
+		Rig.Grip(0, Middle);
+		Rig.Update(true);
+		if (!TestTrue(TEXT("Grab after catch"), Rope.Hands[0].IsHolding())) return false;
+		Rig.Motion.bRebaseGrips = true;
+		Rig.Grip(0, Rig.Motion.Origin + Start - FVector(0., 0., 12.));
+		Rig.Update(true);
+		TestTrue(TEXT("Recenter does not pull"), FMath::IsNearlyEqual(Paid, Rope.LeadLength, .01));
+		for (int32 J = 1; J <= 45; ++J)
+		{
+			Rig.Grip(0, Rig.Motion.Origin + Start - FVector(0., 0., 12. + J));
+			Rig.Update(true);
+		}
+		Rig.Grip(0, Rig.Tie(), 0.f);
+		for (int32 J = 0; J < 2 * Hz; ++J) Rig.Update(true);
+		TestTrue(TEXT("A downward stroke raises the harness and persists after release"),
+			Rig.Tie().Z > Top.Z - Depth + 38. && Rope.bHanging && !Rope.Hands[0].IsHolding());
+
+		// Find a real hand or fist jam on the rendered pitch. The trigger
+		// remains available even when the rope passes close to that hold.
+		const auto& Hold = Rig.Motion.Hands[1];
+		const auto& Crack = FClimbCrack::Nearest(0., Wall->GetClimbLevel());
+		for (int32 J = 0; J <= 22 && !Hold.IsHolding(); ++J)
+		{
+			const double Z = Rig.Motion.Origin.Z + 160. + J;
+			const FVector Palm = Crack.Point(Z) + FVector(5., 0., 0.);
+			const FVector2D Edges = Crack.Section(Palm.X - 3.5, Z);
+			const bool bFist = Edges.Y - Edges.X >= FClimbContact::FistWidthCm;
+			const FRotator Pose = bFist ? FRotator(70., 0., 0.) : FRotator(19., 0., 90.);
+			Rig.Input[1] = {Palm - Rig.Motion.Origin, 0.f, true, Pose.Quaternion()};
+			Rig.Input[1].Trigger = 1.f;
+			Rig.Update(true);
+		}
+		TestTrue(TEXT("A real jam is available from the hanging stance"), Hold.IsHandOrFistJam());
+		const double HangingZ = Rig.Motion.Origin.Z;
+		Rig.Input[1].Palm.Z -= 12.;
+		Rig.Update(true);
+		TestTrue(TEXT("Rock support takes over and climbs from the hanging position"),
+			!Rope.bLoaded && Hold.IsHolding() && Rig.Motion.Origin.Z >= HangingZ + 11.);
+	}
+	FRopeRig Slack(*Wall);
+	Slack.Lead(520., 150.);
+	Slack.Rope.LeadLength += 65.;
+	Slack.Motion.UnheldTime = .32f;
+	for (int32 J = 0; J < 360; ++J) Slack.Update(true);
+	TestTrue(TEXT("A loop paid out before a fall adds to the arrest distance"),
+		Slack.Rope.bHanging && Slack.Rope.Anchor.Z - Slack.Tie().Z > PreviousDepth + 55.);
+	FRopeRig Shelf(*Wall);
+	Shelf.Lead(1120., 120.);
+	Shelf.Motion.Origin.X = Wall->StandingBase(0).X;
+	Shelf.Motion.Origin.Y = Wall->StandingBase(0).Y;
+	Shelf.Rope.LeadLength = 400.;
+	Shelf.Motion.UnheldTime = .32f;
+	EClimbTransition Landing = EClimbTransition::None;
+	for (int32 I = 0; I < 200 && Landing == EClimbTransition::None; ++I) Landing = Shelf.Update(true);
+	TestTrue(TEXT("A ledge still interrupts a protected fall"), Landing == EClimbTransition::Stand);
+	FRopeRig Low(*Wall);
+	Low.Lead(175., 130.);
+	EClimbTransition Next = EClimbTransition::None;
+	for (int32 I = 0; I < 200 && Next == EClimbTransition::None; ++I) Next = Low.Update(true);
+	TestTrue(TEXT("Ground still intercepts a fall before the rope runs out"), Next == EClimbTransition::ReturnToBase);
 	return true;
 }
 #endif

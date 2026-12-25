@@ -20,6 +20,7 @@ double PathLength(TConstArrayView<FVector> Path)
 
 void FClimbRope::Reset(bool bKeepPlaced)
 {
+	Unload();
 	if (!bKeepPlaced) Clips.Reset();
 	for (FHand& Hand : Hands) Hand = {};
 	Spans.Reset();
@@ -67,6 +68,7 @@ int32 FClimbRope::Find(const FVector& Grip, double& Along) const
 
 void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head, FClimbInput (&Input)[2])
 {
+	double TakeIn = 0.;
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FHand& Hand = Hands[I];
@@ -89,11 +91,23 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 			if (!Hand.bNear || !Control.bPressed) continue;
 			Hand.Span = Near;
 			Hand.Along = U;
+			Hand.PullFrom = Hand.Grip.Z;
 			Control.Pulse = .26f;
 		}
+		if (bHanging && Control.bGripping && !Motion.bRebaseGrips)
+		{
+			// A downward stroke takes rope in. Sliding a hand back up
+			// resets its stroke. Ignore grip jitter and tracking jumps.
+			const double Travel = Hand.PullFrom - Hand.Grip.Z;
+			if (Travel > .4 && Travel < 30.)
+				TakeIn = FMath::Max(TakeIn, Travel);
+			if (Travel > .4 || Travel < -2.) Hand.PullFrom = Hand.Grip.Z;
+		}
+		else Hand.PullFrom = Hand.Grip.Z;
 		Sample.bUsingGear = true;
 		Sample.Squeeze = 0.f;
 	}
+	if (TakeIn > 0.) LeadLength = FMath::Max(12., LeadLength - TakeIn);
 }
 
 void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, const AClimbingCrag& Wall,
@@ -126,7 +140,8 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 			Rack.Pieces[Target].bClipped = true;
 			Clips.Add(Target);
 			Clips.Sort([&](int32 A, int32 B) { return DrawAt(A).Basket().Z > DrawAt(B).Basket().Z; });
-			LeadLength = 0.;
+			if (Clips[0] == Target)
+				LeadLength = bLoaded ? FVector::Dist(KnotEnd, DrawAt(Target).Basket()) : 0.;
 			Rack.Sounds.Add({Protection::EGearSound::Clip, DrawAt(Target).Basket()});
 			Control.Pulse = .56f;
 		}
@@ -168,7 +183,7 @@ void FClimbRope::Update(const FClimbMotion& Motion, Protection::FRack& Rack, con
 		const double Desired = Path + (K ? 1.5 : 6.);
 		double& Length = K ? Span.Rest : LeadLength;
 		// Pay out freely but let released slack fall before taking it in.
-		Length = FMath::Max(Desired, Length - 155. * Dt);
+		if (K || !bLoaded) Length = FMath::Max(Desired, Length - 155. * Dt);
 		Span.Start = Material;
 		Span.Simulate(Guides, Length, Wall, Dt);
 		Material += Span.Rest + 1.7;

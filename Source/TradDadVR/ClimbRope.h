@@ -26,6 +26,7 @@ struct FClimbRope
 		int32 Span = INDEX_NONE;
 		double Along = 0.;
 		FVector Grip = FVector::ZeroVector;
+		double PullFrom = 0.;
 		bool bNear = false;
 		bool IsHolding() const { return Span != INDEX_NONE; }
 	};
@@ -35,6 +36,9 @@ struct FClimbRope
 	TArray<FRopeSpan> Spans; // 0 is the lead. Piece J feeds span J + 1.
 	double LeadLength = 0.;
 	FVector Anchor = FVector::ZeroVector;
+	FVector Velocity = FVector::ZeroVector;
+	bool bLoaded = false;
+	bool bHanging = false;
 	Protection::FModel Line, Knot;
 
 	static FVector Tie(const FVector& Eye) { return Eye + FVector(19., 0., -55.); }
@@ -42,6 +46,9 @@ struct FClimbRope
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
 	void Reset(bool bKeepPlaced);
+	void Unload();
+	EClimbTransition Advance(FClimbMotion& Motion, const AClimbingCrag& Wall,
+		const FClimbInput (&Input)[2], const FVector& Head, double Dt);
 	void Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head, FClimbInput (&Input)[2]);
 	void Update(const FClimbMotion& Motion, Protection::FRack& Rack, const AClimbingCrag& Wall,
 		const FVector& Head, const FClimbInput (&Input)[2], float Dt);

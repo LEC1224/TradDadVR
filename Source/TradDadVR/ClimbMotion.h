@@ -72,7 +72,8 @@ struct FClimbMotion
 	bool bRebaseGrips = false;
 
 	bool IsFalling() const { return FallSpeed > 0.; }
-	EClimbTransition Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt);
+	EClimbTransition Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt,
+		struct FClimbRope* Rope = nullptr);
 	void Stand();
 	void Place(bool bSummit);
 
