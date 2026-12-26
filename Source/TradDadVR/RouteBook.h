@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ClimbMenu.h"
 #include "VanMenu.h"
 
 // The book lives at the approach. An open spread belongs to one crag and
@@ -18,10 +19,11 @@ struct FRouteBook
 		TArray<FRow, TInlineAllocator<5>> Rows;
 		int32 Selection = 0;
 		uint32 Completed = 0;
-		bool bVR = false;
+		FClimbControls Controls;
 	};
 
 	static FTransform OnStand();
+	const TCHAR* ApproachHint() const;
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
 	void Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask, bool bVR,
 		int32 NoseBelay = INDEX_NONE, int32 FreeBelay = INDEX_NONE);

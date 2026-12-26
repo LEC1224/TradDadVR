@@ -142,8 +142,10 @@ struct FPrint
 			if (bTicked) Line({{422, Mid}, {435, Mid + 13}, {460, Mid - 16}}, Tick, 7);
 		}
 		Box(21, End, 458, 2, Border);
-		Text(250, 660, Spread.bVR ? TEXT("Trigger or A to select     B to close") :
-			TEXT("Up / Down     Enter to select     Esc to close"), 21, Ink, 457, .5f);
+		const TCHAR* Hint = !Spread.Controls.bVR ? TEXT("Up / Down     Enter to select     Esc to close") :
+			Spread.Controls.bClickToSelect ? TEXT("Trigger or click to select     Left menu to close") :
+			TEXT("Trigger or A to select     B to close");
+		Text(250, 660, Hint, 21, Ink, 457, .5f);
 	}
 
 	// Fit the map to the playable lines. The wall shoulders continue beyond
@@ -330,6 +332,14 @@ FTransform FRouteBook::OnStand()
 		Protection::FGearMat::Approach;
 }
 
+const TCHAR* FRouteBook::ApproachHint() const
+{
+	if (!Spread.Controls.bVR) return TEXT("G   Choose route");
+	if (Spread.Controls.bTrackpad) return TEXT("Click right pad   Choose route");
+	if (Spread.Controls.bClickToSelect) return TEXT("Click right stick   Choose route");
+	return TEXT("A   Choose route");
+}
+
 void FRouteBook::Initialize(AActor* Owner, UMaterialInterface* Surface)
 {
 	Book.Bind(Owner, Surface, OnStand(), RouteGuide::Binding);
@@ -383,7 +393,7 @@ void FRouteBook::Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask
 	const auto Routes = ClimbRoutes::For(Level);
 	if (Routes.IsEmpty()) return;
 	Spread.Level = Level;
-	Spread.bVR = bVR;
+	Spread.Controls = FClimbControls::Detect(bVR);
 	Spread.Completed = CompletedMask & ((1u << Routes.Num()) - 1);
 	if (!Routes.IsValidIndex(ActiveRoute))
 		ActiveRoute = IsElCap(Level) ? int32(Level == EClimbLevel::Freerider) : Routes.Num() / 2;
@@ -462,7 +472,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 		// Moving a hand to another row takes focus. A resting hand must
 		// not undo a stick or keyboard selection on the following frame.
 		if (Hover[I] != Last) Focus = Hover[I];
-		if (bPull || (bGrip && !Spread.bVR)) Click = Hover[I];
+		if (bPull || (bGrip && !Spread.Controls.bVR)) Click = Hover[I];
 	}
 
 	int32 Result = INDEX_NONE;
@@ -474,10 +484,11 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 		bReading = true;
 		bResume = false;
 		Spread.Selection = InitialRow;
+		const bool bVR = Spread.Controls.bVR;
 		const FRotator Yaw(0., Look.Rotator().Yaw, 0.);
-		const FVector Offset = Spread.bVR ? FVector(49., 12., -14.) : FVector(43., 13., -7.5);
-		Reading = FTransform(FRotator(Spread.bVR ? -16. : -10., Yaw.Yaw + 13.5, 0.),
-			Eye + Yaw.RotateVector(Offset), FVector(Spread.bVR ? 1.45 : 1.6));
+		const FVector Offset = bVR ? FVector(49., 12., -14.) : FVector(43., 13., -7.5);
+		Reading = FTransform(FRotator(bVR ? -16. : -10., Yaw.Yaw + 13.5, 0.),
+			Eye + Yaw.RotateVector(Offset), FVector(bVR ? 1.45 : 1.6));
 		LiftFrom = Book.Home;
 		// Calling up the guide at a distant start should not fly the book
 		// through the reader's head. Bring it up from below their field of view.

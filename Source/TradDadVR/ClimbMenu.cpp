@@ -11,6 +11,17 @@
 #include "Styling/CoreStyle.h"
 #include "Widgets/SLeafWidget.h"
 
+FClimbControls FClimbControls::Detect(bool bInVR)
+{
+	if (!bInVR) return {};
+	FString Profile;
+	UHeadMountedDisplayFunctionLibrary::GetCurrentInteractionProfile(EControllerHand::Right, Profile);
+	if (Profile.IsEmpty())
+		UHeadMountedDisplayFunctionLibrary::GetCurrentInteractionProfile(EControllerHand::Left, Profile);
+	const bool bPad = Profile.Contains(TEXT("vive_controller"));
+	return {true, bPad, bPad || Profile.Contains(TEXT("motion_controller"))};
+}
+
 namespace
 {
 constexpr const TCHAR* Actions[] = {TEXT("Resume"), TEXT("Respawn"), TEXT("Return to van")};
@@ -29,7 +40,7 @@ public:
 	{
 		Current = InCurrent;
 		Selection = InSelection;
-		bVR = bInVR;
+		Controls = FClimbControls::Detect(bInVR);
 		if (const auto* Route = Attempt.Line)
 		{
 			LineName = Route->Name;
@@ -54,13 +65,6 @@ public:
 					Delta < 0. ? TEXT("left") : TEXT("right"));
 			}
 		}
-		if (bVR)
-		{
-			FString Profile;
-			UHeadMountedDisplayFunctionLibrary::GetCurrentInteractionProfile(EControllerHand::Right, Profile);
-			bTrackpad = Profile.Contains(TEXT("vive_controller"));
-			bClickToSelect = bTrackpad || Profile.Contains(TEXT("motion_controller"));
-		}
 	}
 
 	float ProgressSpace() const { return LineName.IsEmpty() ? 0.f : 80.f; }
@@ -83,13 +87,19 @@ public:
 		};
 		const auto Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 		auto Text = [&](float X, float Y, const FString& Label, int32 Size, FLinearColor Color,
-			bool bBold = false, bool bRight = false)
+			bool bBold = false, bool bRight = false, float MaxWidth = 0.f)
 		{
-			const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(bBold ? TEXT("Bold") : TEXT("Regular"), Size);
-			const FVector2f Extent = Measure->Measure(Label, Font);
+			FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(bBold ? TEXT("Bold") : TEXT("Regular"), Size);
+			FVector2f Extent = Measure->Measure(Label, Font);
+			while (MaxWidth > 0.f && Extent.X > MaxWidth && Size > 12)
+			{
+				Font.Size = --Size;
+				Extent = Measure->Measure(Label, Font);
+			}
 			const FVector2f Pos(bRight ? X - Extent.X : X, Y - Extent.Y * .5f);
 			FSlateDrawElement::MakeText(Out, Layer++, Geo.ToPaintGeometry(Extent, FSlateLayoutTransform(Pos)),
 				Label, Font, ESlateDrawEffect::None, Color);
+			return Extent.X;
 		};
 		auto Line = [&](TArray<FVector2f> Points, FLinearColor Color)
 		{
@@ -108,12 +118,13 @@ public:
 
 		if (!LineName.IsEmpty())
 		{
-			Text(49, 146, LineName, 23, Amber, true);
-			Text(337, 146, Status, 20, Chalk);
 			const FString Elevation = IsElCap(Current) ?
 				FString::Printf(TEXT("%d / 900 m"), FMath::FloorToInt(Climbed / 100.f)) :
 				FString::Printf(TEXT("%.1f / %.1f m"), Climbed / 100.f, Height / 100.f);
-			Text(910, 146, Elevation, 22, Muted, false, true);
+			const float Right = 910.f - Text(910, 146, Elevation, 22, Muted, false, true);
+			const float NameWidth = Text(49, 146, LineName, 23, Amber, true, false, 266.f);
+			const float Start = FMath::Min(337.f, 49.f + NameWidth + 44.f);
+			Text(Start, 146, Status, 20, Chalk, false, false, Right - Start - 22.f);
 			const float Scale = 868.f / Height;
 			Box(46, 187, 868, 10, RowColor);
 			if (Climbed > 0.f) Box(46, 187, Climbed * Scale, 10, Amber);
@@ -141,22 +152,21 @@ public:
 			Text(X + 15, 536 + Extra, Key, 22, Chalk, true);
 			Text(X + W + 45, 536 + Extra, Action, 23, Muted);
 		};
-		Hint(46, !bVR ? TEXT("Up / Down") : bTrackpad ? TEXT("Right pad") : TEXT("Right stick"), TEXT("Move"));
-		Hint(402, !bVR ? TEXT("Enter") : bClickToSelect ? TEXT("Click") : TEXT("A"), TEXT("Select"));
-		Hint(bClickToSelect ? 635 : 763, !bVR ? TEXT("M") : bClickToSelect ? TEXT("Left menu") : TEXT("B"), TEXT("Close"));
+		Hint(46, !Controls.bVR ? TEXT("Up / Down") : Controls.bTrackpad ? TEXT("Right pad") : TEXT("Right stick"), TEXT("Move"));
+		Hint(402, !Controls.bVR ? TEXT("Enter") : Controls.bClickToSelect ? TEXT("Click") : TEXT("A"), TEXT("Select"));
+		Hint(Controls.bClickToSelect ? 635 : 763, !Controls.bVR ? TEXT("M") :
+			Controls.bClickToSelect ? TEXT("Left menu") : TEXT("B"), TEXT("Close"));
 		return Layer;
 	}
 
 private:
 	EClimbLevel Current;
 	int32 Selection;
-	bool bVR;
+	FClimbControls Controls;
 	float Climbed = 0.f;
 	float Height = 0.f;
 	FString LineName, Status;
 	float RespawnZ = 0.f;
-	bool bTrackpad = false;
-	bool bClickToSelect = false;
 };
 }
 

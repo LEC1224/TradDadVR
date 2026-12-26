@@ -741,7 +741,7 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 		}
 		if (FVector::DistSquared2D(Eye, FVanMenu::Approach) < FMath::Square(132.))
 		{
-			Camp.Prompt.Show(bVR ? TEXT("A   Choose route") : TEXT("G   Choose route"),
+			Camp.Prompt.Show(Guide.ApproachHint(),
 				FRouteBook::OnStand().GetLocation() + FVector(0., 0., 25.), Eye, 8.);
 			return;
 		}

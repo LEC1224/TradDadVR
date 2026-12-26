@@ -4,6 +4,16 @@
 
 class UWidgetComponent;
 
+// Snapshot the current OpenXR bindings when preparing a menu or guide.
+struct FClimbControls
+{
+	bool bVR = false;
+	bool bTrackpad = false;
+	bool bClickToSelect = false;
+
+	static FClimbControls Detect(bool bInVR);
+};
+
 // In-climb pause only. The van owns destination selection.
 struct FClimbMenu
 {
