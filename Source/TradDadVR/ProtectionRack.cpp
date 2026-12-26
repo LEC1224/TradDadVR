@@ -7,6 +7,7 @@ namespace Protection
 void FPiece::Seat()
 {
 	Location = ELocation::Placed;
+	CamGrab.Reset();
 	bTriggerDown = false;
 	FlashTime = FlashSeconds;
 }
@@ -14,6 +15,7 @@ void FPiece::Seat()
 void FPiece::Release(const FSize& Size, const FClimbCrack& Crack)
 {
 	Hand = INDEX_NONE;
+	CamGrab.Reset();
 	if (Location == ELocation::Placed) return;
 	const FVector P = Crack.Frame().InverseTransformPosition(Head.GetLocation());
 	const double D = Crack.Inset(P);
@@ -124,7 +126,11 @@ void FRack::Reset(bool bKeepPlaced)
 	HideHeld();
 	for (FPiece& Piece : Pieces)
 	{
-		if (bKeepPlaced && Piece.Location == ELocation::Placed) Piece.Hand = INDEX_NONE;
+		if (bKeepPlaced && Piece.Location == ELocation::Placed)
+		{
+			Piece.Hand = INDEX_NONE;
+			Piece.CamGrab.Reset();
+		}
 		else Piece = {};
 	}
 	for (FHand& Hand : Hands) Hand = {};
@@ -267,7 +273,11 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 					Piece.Location = ELocation::InHand;
 					Hand.Offset = FTransform::Identity;
 				}
-				else Hand.Offset = Piece.Head.GetRelativeTransform(Aim);
+				else
+				{
+					Hand.Offset = Piece.Head.GetRelativeTransform(Aim);
+					if (Size(Near).bCam) Piece.CamGrab = Motion.Origin + Sample.Palm + Sample.GripOffset;
+				}
 			}
 		}
 		Hand.Near = Near;
@@ -312,17 +322,22 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 				? Wall.CrossCrack(Goal.GetLocation()) : nullptr;
 			const FClimbCrack& Crack = Arrival ? *Arrival : Start;
 			const bool bFromRack = Hand.bPressed && Piece.Location == ELocation::InHand;
+			const bool bWasAssisted = Piece.CamGrab.IsSet() && Piece.Location == ELocation::InHand;
 			if (Piece.Location == ELocation::Placed)
 			{
-				// Re-squeeze past the rock stops to remove a cam. A nut
-				// lifts back the way it slid in, without teleporting to the palm.
+				// Measure the controller, not the end of the stem. A wrist roll
+				// or grip jitter alone shouldn't unseat a clipped cam.
+				const FVector Controller = Motion.Origin + Input[I].Palm + Input[I].GripOffset;
+				const bool bDrag = Piece.CamGrab.IsSet() &&
+					FVector::DistSquared(Controller, *Piece.CamGrab) >= FMath::Square(1.5);
 				double Tightest = 0.;
 				for (double Pull : Piece.Fit.Pull) Tightest = FMath::Max(Tightest, Pull);
 				const bool bRemove = Size.bCam ? Trigger >= FMath::Min(.99, Tightest + .015)
 					: (Crack.IsCross() ? Goal.GetLocation().X > Piece.Head.GetLocation().X + .25
 						: Goal.GetLocation().Z > Piece.Head.GetLocation().Z + .25);
-				if (Hand.bGripping && bRemove)
+				if (Hand.bGripping && (bRemove || bDrag))
 				{
+					if (bRemove) Piece.CamGrab.Reset();
 					Piece.Location = ELocation::InHand;
 					Piece.FlashTime = 0.f;
 					Hand.Pulse = .22f;
@@ -330,21 +345,30 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 			}
 			if (Piece.Location == ELocation::InHand)
 			{
-				if (Size.bCam && Trigger > .24 && !Piece.bTriggerDown)
+				// A pull on a re-grabbed stem also pulls its wire bar. A fresh
+				// squeeze or easing off the trigger restores analogue control.
+				if (!Hand.bGripping || Trigger >= .9 || (bWasAssisted && Piece.Trigger >= .18f && Trigger < .18))
+					Piece.CamGrab.Reset();
+				const double WirePull = Piece.CamGrab.IsSet() ? 1. : Trigger;
+				if (Size.bCam && WirePull > .24 && !Piece.bTriggerDown)
 				{
 					Piece.bTriggerDown = true;
 					Sounds.Add({EGearSound::Retract, Piece.Head.GetLocation()});
 				}
-				if (Trigger < .08) Piece.bTriggerDown = false;
-				Piece.bRetracted |= Trigger > .08;
+				if (WirePull < .08) Piece.bTriggerDown = false;
+				Piece.bRetracted |= WirePull > .08;
 				// Close first when squeezing. When releasing, move the existing
 				// envelope to the tracked pose before letting the springs open.
 				FFit Envelope = Piece.Fit;
-				for (double& Pull : Envelope.Pull) Pull = FMath::Max(Pull, Trigger);
+				for (double& Pull : Envelope.Pull) Pull = FMath::Max(Pull, WirePull);
 				bHitRock = !MoveHeld(Crack, Size, Envelope, Piece.Head, Goal, bFromRack);
 				const bool bTouch = Piece.Fit.bSeated;
-				OpenCam(Crack, Size, Piece.Head, Piece.Trigger, Trigger);
-				Piece.Fit = Evaluate(Crack, Size, Piece.Head, Trigger);
+				if (Piece.CamGrab.IsSet() &&
+					Crack.Inset(Crack.Frame().InverseTransformPosition(Piece.Head.GetLocation())) < -Size.Width - 2.)
+					Piece.CamGrab.Reset();
+				const double Stop = Piece.CamGrab.IsSet() ? 1. : Trigger;
+				OpenCam(Crack, Size, Piece.Head, bWasAssisted ? 1. : Piece.Trigger, Stop);
+				Piece.Fit = Evaluate(Crack, Size, Piece.Head, Stop);
 				if (Piece.Fit.bSeated && !bTouch) Hand.Pulse = .35f;
 				if (Size.bCam && Piece.bRetracted && Piece.Fit.bSeated) Piece.Seat();
 			}

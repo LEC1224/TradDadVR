@@ -165,6 +165,70 @@ bool FClimbBumpTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCamWithdrawalTest, "TradDadVR.Climbing.Rope.CamWithdrawal",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FCamWithdrawalTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const auto& Seam = FClimbCrack::Nearest(0., Wall->GetClimbLevel());
+	for (int32 I : {0, 1})
+	for (float Pull : {0.f, .32f, 1.f})
+	{
+		FRopeRig Rig(*Wall);
+		auto& Piece = Rig.Rack.Pieces[15];
+		Rig.Place(15, 165.);
+		const FTransform Start = Piece.Head;
+		Piece.Fit = Evaluate(Seam, Rig.Rack.Size(15), Start, 0.);
+		if (!TestTrue(TEXT("Initial placement has four contacts"), Piece.Fit.bSeated)) return false;
+		const bool bClipped = I == 1;
+		Piece.bClipped = bClipped;
+		if (bClipped) Rig.Rope.Clips.Add(15);
+		const FQuat R = FRotator(0., 0., I ? 90. : -90.).Quaternion();
+		const FVector Tip = FRack::Tool(FTransform(R), I).GetLocation();
+		auto Move = [&](FVector Aim, float Grip, float Trigger, double Roll = 0.)
+		{
+			const FQuat Rot = R * FRotator(0., 0., Roll).Quaternion();
+			Rig.Input[I] = {Aim - Tip - Rig.Motion.Origin, Grip, true, Rot};
+			Rig.Input[I].Trigger = Trigger;
+			Rig.Update(true);
+		};
+		const FVector P = Start.GetLocation();
+		Move(P, 1.f, 0.f);
+		Move(P + FVector(.2, 0., .1), 1.f, 0.f);
+		TestTrue(TEXT("Just gripping the stem leaves the draw protecting"),
+			Rig.Rack.Hands[I].Held == 15 && Piece.Location == ELocation::Placed && Piece.Head.Equals(Start, .01));
+		const FVector Clear = P - FVector(18., 0., 0.);
+		// The wrist often turns while the thumb and fingers withdraw the stem.
+		const double Twist = Pull == 1.f ? 70. : 0.;
+		for (int32 K = 1; K <= 12; ++K) Move(FMath::Lerp(P, Clear, K / 12.), 1.f, Pull, Twist * K / 12.);
+		TestTrue(FString::Printf(TEXT("Hand can withdraw the cam at %.2f trigger travel"), Pull),
+			Piece.Location == ELocation::InHand && Rig.Motion.Hands[I].PalmWorld.GetLocation().Equals(Clear - Tip, .05) &&
+			Rig.Rope.AnchorClip == INDEX_NONE && Piece.bClipped == bClipped);
+		const FVector Next = Seam.Point(176.) + FVector(5., 0., 0.);
+		Move(Next - FVector(18., 0., 0.), 1.f, 1.f);
+		Move(Next, 1.f, 1.f);
+		Move(Next, 1.f, 0.f);
+		Move(Next, 0.f, 0.f);
+		TestTrue(TEXT("Normal trigger placement works after withdrawal"),
+			Piece.Location == ELocation::Placed && Piece.Head.GetLocation().Equals(Next, .1) &&
+			Rig.Rope.AnchorClip == (bClipped ? 15 : INDEX_NONE));
+		Move(Next, 1.f, 0.f);
+		for (int32 J = 1; J <= 11; ++J)
+			Move(Seam.Point(176. - J) + FVector(5., 0., 0.), 1.f, 0.f);
+		TestTrue(TEXT("A grip-only bump slides in the seam without setting again mid-move"),
+			Piece.Location == ELocation::InHand && Piece.Head.GetLocation().Equals(P, .1) &&
+			Rig.Rope.AnchorClip == INDEX_NONE && Rig.Rope.Clips.Contains(15) == bClipped);
+		Move(P, 0.f, 0.f);
+		TestTrue(TEXT("Letting go seats the shifted cam where the lobes find rock"),
+			Piece.Location == ELocation::Placed && Piece.Head.GetLocation().Equals(P, .1) &&
+			Rig.Rope.AnchorClip == (bClipped ? 15 : INDEX_NONE));
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbPitchTest, "TradDadVR.Climbing.Rope.Multipitch",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

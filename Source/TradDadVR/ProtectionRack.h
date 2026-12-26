@@ -62,6 +62,10 @@ struct FPiece
 	int32 Hand = INDEX_NONE;
 	FTransform Head = FTransform::Identity;
 	FFit Fit;
+	// Only a fresh grip on a seated cam can initiate a grip-only bump.
+	// While withdrawing, hold the wires until the head clears or the
+	// player takes over with the trigger.
+	TOptional<FVector> CamGrab;
 	float Trigger = 0.f;
 	float FlashTime = 0.f;
 	double Drop = 0.;

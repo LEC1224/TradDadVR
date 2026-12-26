@@ -395,6 +395,38 @@ bool FCrossPlacementTest::RunTest(const FString& Parameters)
 	OpenCam(*Groove, Size, Green, 1., 0.);
 	TestTrue(TEXT("The two opposing rock projections stop the lobes"), Evaluate(*Groove, Size, Green, 0.).bSeated);
 
+	// Grip a sideways stem below a jam and roll the wrist while pulling.
+	// The shape may have to clear the narrow lip before it can turn.
+	FRack Gear(TestRackKit());
+	FClimbMotion Motion;
+	const FVector Eye(0., 0., 163.);
+	const FVector Bar = Green.TransformPosition(FVector(0., 0., -8.));
+	Motion.Origin = FVector(Bar.X - 50., Bar.Y, 0.);
+	FPiece& Placed = Gear.Pieces[PurpleCam + 1];
+	Placed.Head = Green;
+	Placed.Fit = Evaluate(*Groove, Size, Green, 0.);
+	Placed.Seat();
+	auto PullStem = [&](double Out, double TurnDegrees, float Trigger)
+	{
+		const FQuat R = FRotator(0., 0., 90. + TurnDegrees).Quaternion();
+		const FVector Grip = Bar - FVector(Out, 0., 0.);
+		const FVector Offset = R.RotateVector(FVector(2.4, 0., -3.1));
+		FClimbInput Samples[2] = {};
+		Samples[1] = {Grip - Offset - Motion.Origin, 1.f, true, R, Offset, Trigger};
+		Gear.Read(Motion, Eye, Samples);
+		Motion.Step(**Wall, Samples, Eye, 1.f / 90.f);
+		Gear.Update(Motion, Eye, Samples, **Wall, 1.f / 90.f);
+	};
+	PullStem(0., 0., 0.f);
+	PullStem(0., 30., 0.f);
+	TestTrue(TEXT("Turning about the controller alone leaves a held green cam seated"),
+		Placed.Hand == 1 && Placed.Location == ELocation::Placed);
+	for (int32 J = 1; J <= 14; ++J) PullStem(J, 60., .2f);
+	TestTrue(TEXT("A twisting withdrawal clears the horizontal groove"),
+		Placed.Location == ELocation::InHand && Placed.Head.GetLocation().Equals(Green.GetLocation() - FVector(14., 0., 0.), .05));
+	for (double Pull : Placed.Fit.Pull)
+		TestTrue(TEXT("Each lobe follows the index trigger again in air"), FMath::IsNearlyEqual(Pull, .2, .001));
+
 	// Thread a nut through the wide end of the break, then walk it
 	// across to the neck. A direct approach to the same seat is too big.
 	const FClimbCrack* Pod = Wall->CrossCrack({0., -64., 200.});
