@@ -3,6 +3,8 @@
 Keep the shared T_Granite, world-space palm marks and ledge effects.
 The broad western slabs need quieter mineral colours than the forest crags.
 """
+from pathlib import Path
+import runpy
 import unreal as ue
 
 
@@ -38,7 +40,9 @@ float4 chip = Texture2DSample(Rock,RockSampler,uv);
 float3 flakes = along*(chip.g-.5) + up*(chip.b-.5);
 float2 grain = a.ra*w.x + b.ra*w.y + c.ra*w.z;
 float mineral = grain.x + dot(float3(grain.y,chip.r,chip.a)-.5,float3(.15,.26,.23));
-return float4(normalize(n + (1.-remote)*(1.37*fine + 1.08*flakes)), lerp(mineral,.5,remote));
+float panel = 1.-RouteMask;
+float3 relief = (1.37+.24*panel)*fine + (1.08+.91*panel)*flakes;
+return float4(normalize(n + (1.-remote)*relief), lerp(mineral,.5,remote));
 """
 
 COLOR = """
@@ -56,6 +60,15 @@ float3 tint = lerp(float3(.94,.99,1.04),float3(1.095,.985,.94),smoothstep(-.24,.
 float3 stone = Color.rgb * lerp(tint,float3(1.05,1.07,1.085),silica);
 stone *= (1. + .43*bed + .21*(run.r-.5)) * (1. - .32*wet);
 stone *= clamp(1. + 1.53*(Crystal-.5) + .21*silica, .12, 1.85) * (1.-.56*mica);
+// Fine fractures follow the mineral boundaries, tapering out
+// where one bed ends. Filter the narrow lip at grazing angles.
+float fault = bed + .21*(run.a-.5) - .064;
+float feather = max(.012, fwidth(fault));
+float edge = 1.-smoothstep(.0,feather+.023,abs(fault));
+float joint = smoothstep(-.17,.23,run.a-.5-.17*bed);
+float scar = .41*bed + .22*(sheet.r-.5) + .21*(run.r-.5);
+scar += joint * edge * lerp(-.36,.29,smoothstep(-feather,feather,fault));
+stone *= 1. + (1.-RouteMask) * (scar + .49*(Crystal-.5));
 // The small crags store centimetres in the first three components
 // and the remaining vertical distance in alpha (zero when hidden).
 float3 l = Place - LeftPalm.xyz;
@@ -92,5 +105,6 @@ if not any(str(pin.get_editor_property("input_name")) == "Eye" for pin in pins):
 assert edit.connect_material_expressions(eye, "", relief, "Eye")
 relief.set_editor_property("code", RELIEF)
 shaders["Feldspar and quartz"].set_editor_property("code", COLOR)
+runpy.run_path(str(Path(__file__).with_name("WallMaterials.py")))["connect_rock_mask"](material)
 assert assets.save_loaded_asset(material, False)
 ue.log("Hallinden granite saved with ledge effects")

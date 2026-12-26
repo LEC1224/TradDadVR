@@ -4,6 +4,7 @@ The packed texture and material are checked in. This script recreates them
 without replacing textures used by the rest of the scenery.
 """
 from pathlib import Path
+import runpy
 import unreal as ue
 
 FOLDER = "/Game/Materials"
@@ -62,7 +63,7 @@ float4 chip = Texture2DSample(Rock,RockSampler,uv);
 float3 flakes = along*(chip.g-.5) + up*(chip.b-.5);
 float2 grain = a.ra*w.x + b.ra*w.y + c.ra*w.z;
 float mineral = grain.x + dot(float3(grain.y,chip.r,chip.a)-.5,float3(.15,.26,.23));
-return float4(normalize(n + 1.49*delta + 1.51*flakes),mineral);
+return float4(normalize(n + (1.49+.21*(1.-RouteMask))*delta + (1.51+.65*(1.-RouteMask))*flakes),mineral);
 """
 
 COLOR = """
@@ -83,6 +84,11 @@ float silica = .56*smoothstep(.57,.84,Crystal) + .36*seam;
 float3 stone = lerp(base,dot(base,float3(.33,.54,.13)).xxx*1.14,silica);
 float moss = smoothstep(.789,.88,vein.a + .51*(patch.a-.5) + .21*(Crystal-.5));
 stone *= lerp(1., float3(.69,.85,.58),moss);
+float boundary = patch.a-.46+.22*(vein.a-.5);
+float width = max(.012, fwidth(boundary));
+float lip = 1.-smoothstep(.0,width+.021,abs(boundary));
+float cut = lip * lerp(-.28,.25,smoothstep(-width,width,boundary));
+stone *= 1. + (1.-RouteMask) * (.31*mottling + .39*(Crystal-.5) + cut*smoothstep(.35,.68,vein.a));
 // Subtract the coarse height first, then its small remainder. Adding
 // the two half-precision inputs before subtracting would lose the detail.
 float3 l = Place - LeftPalm.xyz;
@@ -95,13 +101,17 @@ stone *= 1. - .62 * contact * contact;
 return stone * clamp(1. + 1.73*(Crystal-.5) + .18*seam, .096, 1.78);
 """
 
-source = Path(__file__).resolve().parents[1] / "Saved" / "T_Granite.tga"
-task = configure(ue.AssetImportTask(), filename=str(source), destination_path=FOLDER,
-                 automated=True, replace_existing=True, save=False)
-TOOLS.import_asset_tasks([task])
-texture = ASSETS.load_asset(FOLDER + "/T_Granite")
-configure(texture, srgb=False, compression_settings=ue.TextureCompressionSettings.TC_MASKS)
-assert ASSETS.save_loaded_asset(texture, False)
+if "-KeepGraniteTexture" in ue.SystemLibrary.get_command_line():
+    texture = ASSETS.load_asset(FOLDER + "/T_Granite")
+    assert texture
+else:
+    source = Path(__file__).resolve().parents[1] / "Saved" / "T_Granite.tga"
+    task = configure(ue.AssetImportTask(), filename=str(source), destination_path=FOLDER,
+                     automated=True, replace_existing=True, save=False)
+    TOOLS.import_asset_tasks([task])
+    texture = ASSETS.load_asset(FOLDER + "/T_Granite")
+    configure(texture, srgb=False, compression_settings=ue.TextureCompressionSettings.TC_MASKS)
+    assert ASSETS.save_loaded_asset(texture, False)
 
 if ASSETS.does_asset_exist(FOLDER + "/M_Granite"):
     material = ASSETS.load_asset(FOLDER + "/M_Granite")
@@ -152,13 +162,15 @@ if not any(str(pin.get_editor_property("input_name")) == "Crag" for pin in pins)
 # warning parameters. Avoid extra draws or per-hand shadow maps.
 collection = ASSETS.load_asset(FOLDER + "/MPC_Ledge")
 params = list(collection.get_editor_property("vector_parameters"))
+initial = len(params)
 names = ("LeftPalm", "RightPalm")
 for name in names:
     if not any(str(v.get_editor_property("parameter_name")) == name for v in params):
         params.append(configure(ue.CollectionVectorParameter(), parameter_name=name,
                                 default_value=ue.LinearColor(0, 0, 0, 0)))
-configure(collection, vector_parameters=params)
-assert ASSETS.save_loaded_asset(collection, False)
+if len(params) != initial:
+    configure(collection, vector_parameters=params)
+    assert ASSETS.save_loaded_asset(collection, False)
 pins = list(color.get_editor_property("inputs"))
 if not any(str(pin.get_editor_property("input_name")) == names[0] for pin in pins):
     pins.extend(configure(ue.CustomInput(), input_name=key) for key in names)
@@ -166,5 +178,6 @@ if not any(str(pin.get_editor_property("input_name")) == names[0] for pin in pin
     for i, name in enumerate(names):
         palm = node("CollectionParameter", -805, -490 - 130*i, collection=collection, parameter_name=name)
         connect(palm, color, name)
+runpy.run_path(str(Path(__file__).with_name("WallMaterials.py")))["connect_rock_mask"](material)
 assert ASSETS.save_loaded_asset(material, False)
 ue.log("Granite material and packed crystal field saved")

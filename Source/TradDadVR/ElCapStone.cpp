@@ -267,6 +267,8 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel L
 	{
 		if (Level == EClimbLevel::ElCapitan && FMath::Abs(Z - GreatRoof.Z) < 141.f) RoofPlates(P, Color, GreatRoof);
 		Mesh.SetPoint(Vertex, P, Color);
+		const float Distance = FMath::Abs(Column.Y - Crack.Y);
+		Vertex.Color.A = FMath::RoundToInt(255.f * (1.f - FMath::SmoothStep(76.f, 159.f, Distance)));
 	};
 	if (K <= Crag::MouthColumn)
 	{

@@ -875,6 +875,9 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const float Light = 1.f + Contrast * (.24f * Weather + .19f * Grain - .34f * Streak - .20f * Block);
 	const float Ground = .44f + .56f * FMath::SmoothStep(0.f, 33.f, WorldZ);
 	Mesh.SetPoint(Vertex, {X, Y, WorldZ}, Stone * Tint * Light * Shade * Ground * (1.f - Recess));
+	// Vertex alpha is a material mask. Leave the slot, its holds and
+	// the standing ledges unchanged, weather the open granite between.
+	Vertex.Color.A = FMath::RoundToInt(255.f * (1.f - FMath::SmoothStep(70.f, 146.f, Distance)));
 }
 
 bool IsLedge(EClimbLevel Level, float Z)

@@ -3,6 +3,8 @@
 The shared T_Granite contains the crystal and weathering masks. Retain the
 original world position, ledge perspective, desaturation and lighting graph.
 """
+from pathlib import Path
+import runpy
 import unreal as ue
 
 
@@ -45,7 +47,7 @@ float4 t = Texture2DSample(Rock,RockSampler,q.xy);
 float3 chip = w.x*float3(0.,u.gb-.5) + w.y*float3(v.g-.5,0.,v.b-.5) + w.z*float3(t.gb-.5,0.);
 float3 density = float3(a.a,b.a,c.a) + float3(u.a,v.a,t.a) - 1.;
 float mineral = dot(w,float3(a.r,b.r,c.r) + .43*(float3(u.r,v.r,t.r)-.5) + .18*density);
-return float4(normalize(n + (1.-smoothstep(3100.,6500.,range)) * (1.22*fine + .87*chip)),mineral);
+return float4(normalize(n + (1.-smoothstep(3100.,6500.,range)) * ((1.22+.25*(1.-RouteMask))*fine + (.87+.78*(1.-RouteMask))*chip)),mineral);
 """
 
 COLOR = """
@@ -67,6 +69,11 @@ float quartz = smoothstep(.61,.84,Crystal);
 float3 light = lerp(tint,float3(1.04,1.04,1.03),quartz);
 float value = (1. + 1.23*(Crystal-.5) + .17*quartz) * (1. - .76*mica);
 float3 stone = light * weather * max(.045,value);
+float faultLine = wash - .08 + .19*stain;
+float width = max(.012, fwidth(faultLine));
+float lip = 1.-smoothstep(.0,width+.024,abs(faultLine));
+float cut = lip * lerp(-.31,.27,smoothstep(-width,width,faultLine));
+stone *= 1. + (1.-RouteMask) * (.36*wash + .51*(Crystal-.5) + cut * smoothstep(-.15,.22,stain));
 float range = length(Eye - Place);
 [branch] if (range < 525.) {
     // Match the projected palms on the smaller crags, including the
@@ -158,5 +165,6 @@ material.set_editor_property("fully_rough", True)
 # The 90,000 cm rim exceeds the finite range of mobile half floats even
 # before projecting the rock in the valley. Keep this override local.
 material.set_editor_property("float_precision_mode", ue.MaterialFloatPrecisionMode.MFPM_FULL)
+runpy.run_path(str(Path(__file__).with_name("WallMaterials.py")))["connect_rock_mask"](material)
 assert assets.save_loaded_asset(material, False)
 ue.log("El Capitan granite saved with ledge effects")
