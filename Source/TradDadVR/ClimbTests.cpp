@@ -17,11 +17,13 @@
 #include "UnrealClient.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "MotionControllerComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Tests/AutomationCommon.h"
+#include <limits>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbControllerTest, "TradDadVR.Climbing.Controller",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
@@ -835,6 +837,13 @@ bool FClimbRecenterTest::RunTest(const FString& Parameters)
 {
 	UWorld* World = ClimbTestWorld();
 	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
+	TActorIterator<AClimbingPawn> Player(World);
+	if (!TestTrue(TEXT("Player has spawned"), bool(Player))) return false;
+	TInlineComponentArray<UMotionControllerComponent*> Sources(*Player);
+	TestEqual(TEXT("Two grip and two palm sources"), Sources.Num(), 4);
+	for (const auto* Source : Sources)
+		TestTrue(TEXT("Only childless pose sources skip render-thread polling"),
+			Source->bDisableLowLatencyUpdate && Source->GetNumChildrenComponents() == 0);
 	TActorIterator<AClimbingCrag> Wall(World);
 	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
 
@@ -843,6 +852,11 @@ bool FClimbRecenterTest::RunTest(const FString& Parameters)
 	FClimbTracking Tracking;
 	const FVector OldPose(36., -24., 171.);
 	TestFalse(TEXT("The dashboard cannot set the starting pose"), Tracking.Update(Motion, false, {}, 0.));
+	FVector Invalid = OldPose;
+	Invalid.Z = std::numeric_limits<double>::quiet_NaN();
+	TestFalse(TEXT("Ignore invalid head coordinates before calibration"), Tracking.Update(Motion, true, Invalid, 0.));
+	TestFalse(TEXT("Ignore invalid yaw before calibration"), Tracking.Update(Motion, true, OldPose, Invalid.Z));
+	TestTrue(TEXT("Lost poses leave calibration intact"), Tracking.Calibration.Equals(FTransform::Identity));
 	Tracking.Update(Motion, true, OldPose, -33.);
 	Motion.Origin = FVector(-74., 17., 0.);
 	Motion.Hands[1].Preview = EClimbGrip::FingerJam;

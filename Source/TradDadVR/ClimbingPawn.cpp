@@ -6,11 +6,13 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "EnhancedInputComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HeadMountedDisplayFunctionLibrary.h"
 #include "InputAction.h"
+#include "IXRTrackingSystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -52,6 +54,11 @@ AClimbingPawn::AClimbingPawn()
 		PalmPoses[I] = CreateDefaultSubobject<UMotionControllerComponent>(I ? TEXT("RightPalm") : TEXT("LeftPalm"));
 		PalmPoses[I]->SetupAttachment(RootComponent);
 		PalmPoses[I]->SetTrackingMotionSource(I ? TEXT("RightPalm") : TEXT("LeftPalm"));
+		// These components supply simulation poses only. Both rendered
+		// hands are attached to the playspace, with contacts solved there.
+		// A second pose poll on the render thread has no children to move.
+		Controllers[I]->bDisableLowLatencyUpdate = true;
+		PalmPoses[I]->bDisableLowLatencyUpdate = true;
 	}
 	Skin = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Hands")).Object;
 	LedgeEffects = ConstructorHelpers::FObjectFinder<UMaterialParameterCollection>(TEXT("/Game/Materials/MPC_Ledge")).Object;
@@ -148,7 +155,7 @@ bool FClimbTracking::Update(FClimbMotion& Motion, bool bValid, const FVector& Po
 {
 	// SteamVR can announce the same reset for Local, Stage and LocalFloor
 	// before the new poses are available. Sample once on a later frame.
-	if (State == EState::AwaitSpace || !bValid)
+	if (State == EState::AwaitSpace || !bValid || Position.ContainsNaN() || !FMath::IsFinite(Yaw))
 	{
 		Suspend();
 		if (State == EState::AwaitSpace) State = EState::Calibrate;
@@ -432,6 +439,14 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 	return Menu.bOpen || Action != FClimbMenu::EAction::None;
 }
 
+// IsTracked reports whether a pose is available. OpenXR can supply an
+// inferred pose after losing tracking, including the last known position.
+static bool HasHandPose(const UMotionControllerComponent& Source)
+{
+	return Source.IsTracked() && Source.CurrentTrackingStatus == ETrackingStatus::Tracked &&
+		Source.GetRelativeTransform().IsValid();
+}
+
 void AClimbingPawn::Tick(float Dt)
 {
 	Super::Tick(Dt);
@@ -473,10 +488,12 @@ void AClimbingPawn::Tick(float Dt)
 	const auto* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
 	float X[2] = {};
 	bool Busy[2] = {};
+	bool Tracked[2] = {};
 	for (int32 I = 0; I < 2; ++I)
 	{
 		X[I] = Enhanced->GetBoundActionValue(StickX[I]).Get<float>();
-		Busy[I] = Gear.Hands[I].IsCarrying() || (bVR && (!Controllers[I]->IsTracked() ||
+		Tracked[I] = bVR && HasHandPose(*Controllers[I]);
+		Busy[I] = Gear.Hands[I].IsCarrying() || (bVR && (!Tracked[I] ||
 			Enhanced->GetBoundActionValue(Grab[I]).Get<float>() >= .26f ||
 			Enhanced->GetBoundActionValue(Trigger[I]).Get<float>() >= .26f));
 	}
@@ -485,22 +502,21 @@ void AClimbingPawn::Tick(float Dt)
 	double Yaw = 0.;
 	if (bVR)
 	{
-		FRotator Orientation = FRotator::ZeroRotator;
+		FQuat Orientation = FQuat::Identity;
 		FVector Position = FVector::ZeroVector;
-		const bool bValid = UHeadMountedDisplayFunctionLibrary::HasValidTrackingPosition();
-		if (bValid)
-		{
-			UHeadMountedDisplayFunctionLibrary::GetOrientationAndPosition(Orientation, Position);
-		}
+		const auto& XR = GEngine->XRSystem;
+		constexpr int32 Hmd = IXRTrackingSystem::HMDDeviceId;
+		const bool bValid = XR.IsValid() && XR->IsTracking(Hmd) &&
+			XR->GetCurrentPose(Hmd, Orientation, Position) && Orientation.IsNormalized();
+		Yaw = bValid ? Orientation.Rotator().Yaw : 0.;
 		const double HomeYaw = !bClimbing ? FVanMenu::Site.Rotator().Yaw :
 			Tutorial.AtMat() ? Gear.Mat.Frame.Rotator().Yaw : 0.;
-		if (!Tracking.Update(Motion, bValid, Position, Orientation.Yaw, HomeYaw))
+		if (!Tracking.Update(Motion, bValid, Position, Yaw, HomeYaw))
 		{
 			ClimbSounds->SetPaused(true);
 			FallAudio.Stop();
 			return;
 		}
-		Yaw = Orientation.Yaw;
 	}
 	else
 	{
@@ -518,9 +534,9 @@ void AClimbingPawn::Tick(float Dt)
 		const FTransform& Calibration = Tracking.Calibration;
 		for (int32 I = 0; I < 2; ++I)
 		{
-			if (!Controllers[I]->IsTracked()) continue;
+			if (!Tracked[I]) continue;
 			const FTransform Grip = Controllers[I]->GetRelativeTransform() * Calibration;
-			const FTransform Surface = PalmPoses[I]->IsTracked() ? PalmPoses[I]->GetRelativeTransform() * Calibration : Grip;
+			const FTransform Surface = HasHandPose(*PalmPoses[I]) ? PalmPoses[I]->GetRelativeTransform() * Calibration : Grip;
 			Input[I] = FClimbInput::FromController(Grip, Surface, I == 0, Enhanced->GetBoundActionValue(Grab[I]).Get<float>());
 			Input[I].Trigger = Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
 			// A strafe or turn already in progress when picking up a piece
