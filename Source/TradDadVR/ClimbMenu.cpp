@@ -1,4 +1,5 @@
 #include "ClimbMenu.h"
+#include "VanMenu.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/WidgetComponent.h"
@@ -12,39 +13,8 @@
 
 namespace
 {
-struct FRoute
-{
-	EClimbLevel Level;
-	const TCHAR* Name;
-	const TCHAR* Style;
-};
-
-constexpr FRoute Routes[] = {
-	{EClimbLevel::Hallinden, TEXT("Hallinden"), TEXT("Mixed cracks")},
-	{EClimbLevel::BirchSlab, TEXT("Birch Slab"), TEXT("Hand jams")},
-	{EClimbLevel::RavensEdge, TEXT("Raven's Edge"), TEXT("Hands and fists")}
-};
-constexpr int32 RowCount = 2 + UE_ARRAY_COUNT(Routes) - 1;
-
-const FRoute& RouteAt(EClimbLevel Current, int32 Row)
-{
-	int32 Index = 2;
-	for (const FRoute& Route : Routes)
-	{
-		if (Route.Level == Current)
-		{
-			if (Row < 2) return Route;
-		}
-		else if (Index++ == Row) return Route;
-	}
-	checkNoEntry();
-	return Routes[0];
-}
-
-FString HeightOf(const FRoute& Route)
-{
-	return FString::Printf(TEXT("%.0f m"), FClimbCrack::Nearest(0., Route.Level).Height / 100.f);
-}
+constexpr const TCHAR* Actions[] = {TEXT("Resume"), TEXT("Respawn"), TEXT("Return to van")};
+constexpr int32 RowCount = UE_ARRAY_COUNT(Actions);
 
 // Draw once per selection change into a stereo-visible world panel.
 class SClimbMenu : public SLeafWidget
@@ -67,7 +37,7 @@ public:
 		}
 	}
 
-	virtual FVector2D ComputeDesiredSize(float) const override { return {960., 864.}; }
+	virtual FVector2D ComputeDesiredSize(float) const override { return {960., 594.}; }
 
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&,
 		FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
@@ -100,42 +70,31 @@ public:
 				ESlateDrawEffect::None, Color, true, 6.f);
 		};
 
-		Box(0, 0, 960, 864, Ink);
+		Box(0, 0, 960, 594, Ink);
 		Box(50, 56, 13, 46, Amber);
 		Box(75, 56, 13, 46, Amber);
 		Text(113, 78, TEXT("Paused"), 44, Chalk, true);
-		const FRoute& Here = RouteAt(Current, 0);
-		Text(910, 80, FString(Here.Name) + TEXT("  /  ") + HeightOf(Here), 26, Muted, false, true);
-		Text(50, 422, TEXT("Change level"), 28, Chalk, true);
+		for (const auto& Here : Destinations)
+			if (Here.Level == Current) Text(910, 80, Here.Name, 26, Muted, false, true);
 
 		for (int32 Row = 0; Row < RowCount; ++Row)
 		{
 			const bool bSelected = Row == Selection;
 			const FLinearColor Primary = bSelected ? Ink : Chalk;
 			const FLinearColor Detail = bSelected ? Ink : Muted;
-			const float Y = Row < 2 ? 200.f + 116.f * Row : 530.f + 147.f * (Row - 2);
-			const float Half = Row < 2 ? 50.f : 65.f;
-			Box(46, Y - Half, 868, 2 * Half, bSelected ? Amber : RowColor);
-			if (Row < 2)
-			{
-				Text(90, Y, Row ? TEXT("Respawn") : TEXT("Resume"), 32, Primary, true);
-				if (Row == 1) Text(802, Y, TEXT("Return to base"), 24, Detail, false, true);
-			}
-			else
-			{
-				const FRoute& Route = RouteAt(Current, Row);
-				Text(90, Y - 23, Route.Name, 31, Primary, true);
-				Text(90, Y + 27, Route.Style, 23, Detail);
-				Text(802, Y, HeightOf(Route), 30, Primary, true, true);
-			}
+			const float Y = 200.f + 116.f * Row;
+			Box(46, Y - 50, 868, 100, bSelected ? Amber : RowColor);
+			Text(90, Y, Actions[Row], 32, Primary, true);
+			if (Row == 1) Text(802, Y, TEXT("Return to base"), 24, Detail, false, true);
+			if (Row == 2) Text(802, Y, TEXT("End this climb"), 24, Detail, false, true);
 			if (bSelected) Line({{849, Y - 16}, {866, Y}, {849, Y + 16}}, Primary);
 		}
 		auto Hint = [&](float X, const FString& Key, const TCHAR* Action)
 		{
 			const float W = Measure->Measure(Key, FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 22)).X;
-			Box(X, 776, W + 30, 48, RowColor);
-			Text(X + 15, 800, Key, 22, Chalk, true);
-			Text(X + W + 45, 800, Action, 23, Muted);
+			Box(X, 512, W + 30, 48, RowColor);
+			Text(X + 15, 536, Key, 22, Chalk, true);
+			Text(X + W + 45, 536, Action, 23, Muted);
 		};
 		Hint(46, !bVR ? TEXT("Up / Down") : bTrackpad ? TEXT("Right pad") : TEXT("Right stick"), TEXT("Move"));
 		Hint(402, !bVR ? TEXT("Enter") : bClickToSelect ? TEXT("Click") : TEXT("A"), TEXT("Select"));
@@ -152,7 +111,7 @@ private:
 };
 }
 
-TOptional<EClimbLevel> FClimbMenu::Update(EClimbLevel Current, bool bToggle, float Axis, bool bAccept)
+FClimbMenu::EAction FClimbMenu::Update(bool bToggle, float Axis, bool bAccept)
 {
 	const bool bTogglePressed = bToggle && !bWasToggling;
 	const bool bAcceptPressed = bAccept && !bWasAccepting;
@@ -175,10 +134,10 @@ TOptional<EClimbLevel> FClimbMenu::Update(EClimbLevel Current, bool bToggle, flo
 		else if (bAcceptPressed)
 		{
 			bOpen = false;
-			if (Selection != 0) return RouteAt(Current, Selection).Level;
+			return static_cast<EAction>(Selection);
 		}
 	}
-	return {};
+	return EAction::None;
 }
 
 void FClimbMenu::Draw(UWidgetComponent& Panel, EClimbLevel Current, bool bVR) const

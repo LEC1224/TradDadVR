@@ -5,6 +5,7 @@
 #include "ClimbMotion.h"
 #include "ClimbRope.h"
 #include "ProtectionRack.h"
+#include "VanMenu.h"
 #include "GameFramework/Pawn.h"
 #include "ClimbingPawn.generated.h"
 
@@ -22,9 +23,9 @@ struct FClimbTracking
 	void RequestRecenter() { State = EState::AwaitSpace; }
 	void OnPlacement() { if (State == EState::Tracking) State = EState::Calibrate; }
 	void CenterStance(FClimbMotion& Motion);
-	bool Update(FClimbMotion& Motion, bool bValid, const FVector& Position, double Yaw);
+	bool Update(FClimbMotion& Motion, bool bValid, const FVector& Position, double Yaw, double HomeYaw = 0.);
 	void Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, double ViewYaw,
-		FVector2D Stick, double Turn, bool bLeftBusy, bool bRightBusy, float Dt);
+		FVector2D Stick, double Turn, bool bLeftBusy, bool bRightBusy, float Dt, const FVanMenu* Camp = nullptr);
 	void Suspend() { bCenterMove = bCenterTurn = true; }
 
 private:
@@ -95,7 +96,8 @@ private:
 	FClimbRope Rope;
 	ClimbAudio::FFall FallAudio;
 	FClimbMenu Menu;
-	TOptional<EClimbLevel> PendingLevel;
+	FVanMenu Camp;
+	TOptional<EPlayScene> PendingScene;
 	FClimbingHand Hands[2];
 	float PulseTime[2] = {};
 	float PulseStrength[2] = {};

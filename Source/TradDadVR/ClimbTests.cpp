@@ -12,6 +12,8 @@
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
+#include "Kismet/GameplayStatics.h"
+#include "UnrealClient.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "ProceduralMeshComponent.h"
@@ -1802,21 +1804,59 @@ bool FClimbLevelTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVanControlsTest, "TradDadVR.Climbing.VanControls",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FVanControlsTest::RunTest(const FString& Parameters)
+{
+	FVanMenu Camp;
+	FClimbMotion Motion;
+	Protection::FRack Gear;
+	Camp.Enter(EPlayScene::Cabin, Motion, Gear);
+	FClimbTracking Tracking;
+	Tracking.Update(Motion, true, {0., 0., 165.}, 35., FVanMenu::Site.Rotator().Yaw);
+	const FVector Eye = Motion.Origin + Tracking.Head;
+	FClimbInput Input[2];
+	auto Reach = [&](FVector P, float Squeeze, bool bBack = false)
+	{
+		Input[1] = {P - Motion.Origin, Squeeze, true};
+		return Camp.Update(Eye, Motion.BodyRotation, Motion, Input, Gear, false, bBack, 1.f / 72.f);
+	};
+	const FVector Board = FVanMenu::Site.TransformPosition({9., 85., 191.});
+	Reach(Board, 0.f);
+	TestTrue(TEXT("Fingerboard has no action or prompt"), !Reach(Board, 1.f) && Camp.Hover == FVanMenu::ETarget::None);
+	const FVector Shelf = FVanMenu::Site.TransformPosition(FVanMenu::Shelf);
+	Reach(Shelf, 0.f);
+	Reach(Shelf, 1.f);
+	for (int32 I = 0; I < 40; ++I) Reach(Shelf, 1.f);
+	TestTrue(TEXT("Grip brings guides into view in calibrated space"), Camp.bBrowsing &&
+		(Camp.Books[1].Pose.GetLocation() - Eye | Motion.BodyRotation.GetAxisX()) > 35.);
+	const FVector Title = Camp.Books[1].Pose.TransformPosition({-11., 0., 0.});
+	TestTrue(TEXT("Holding the shelf cannot also start a climb"), !Reach(Title, 1.f) && Camp.BookIndex == 1);
+	Reach(Title, 0.f, true);
+	TestFalse(TEXT("Back shelves all guides"), Camp.bBrowsing);
+	for (int32 I = 0; I < 32; ++I) Reach(Eye, 0.f);
+	TestTrue(TEXT("Every book closes and returns to its own shelf position"),
+		Camp.Books[1].Open == 0.f && Camp.Books[1].Pose.Equals(Camp.Books[1].Home));
+	TestTrue(TEXT("A fresh grip on the harness opens racking"),
+		Reach(FVanMenu::Site.TransformPosition(FVanMenu::Seat), 1.f) == EPlayScene::Table);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbMenuTest, "TradDadVR.Climbing.Menu",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
 bool FClimbMenuTest::RunTest(const FString& Parameters)
 {
 	FClimbMenu Menu;
-	const auto Level = EClimbLevel::RavensEdge;
-	Menu.Update(Level, true, 0.f, false);
-	Menu.Update(Level, true, -1.f, false);
-	Menu.Update(Level, false, -.8f, false);
+	Menu.Update(true, 0.f, false);
+	Menu.Update(true, -1.f, false);
+	Menu.Update(false, -.8f, false);
 	TestTrue(TEXT("A held button and stick give a single step"), Menu.bOpen && Menu.Selection == 1);
-	TestTrue(TEXT("Cancel preserves the climb"), !Menu.Update(Level, true, 0.f, false) && !Menu.bOpen);
-	Menu.Update(Level, false, 0.f, false);
-	Menu.Update(Level, true, 0.f, false);
-	TestTrue(TEXT("Resume closes without respawning"), !Menu.Update(Level, false, 0.f, true) && !Menu.bOpen);
+	TestTrue(TEXT("Cancel preserves the climb"), Menu.Update(true, 0.f, false) == FClimbMenu::EAction::None && !Menu.bOpen);
+	Menu.Update(false, 0.f, false);
+	Menu.Update(true, 0.f, false);
+	TestTrue(TEXT("Resume closes without respawning"), Menu.Update(false, 0.f, true) == FClimbMenu::EAction::None && !Menu.bOpen);
 
 	UWorld* World = ClimbTestWorld();
 	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
@@ -1851,6 +1891,118 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		}, 0.f));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	};
+	// Exercise the real world-space targets and SaveGame path without
+	// reading back into, or overwriting, the player's standard rack.
+	const auto Original = Pawn->Camp.Standard;
+	const FString Slot = Pawn->Camp.SaveSlot;
+	Pawn->Camp.SaveSlot = TEXT("TestRack_") + FGuid::NewGuid().ToString();
+	TestTrue(TEXT("Play starts inside the van"), Pawn->Camp.Scene == EPlayScene::Cabin &&
+		Pawn->Camp.Van.Mesh->IsVisible() && !Pawn->Gear.Mat.bVisible && !Pawn->Rope.Knot.Mesh->IsVisible());
+	auto Shot = [](FString Name)
+	{
+		if (!FParse::Param(FCommandLine::Get(), TEXT("VanShots"))) return;
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Name]()
+		{
+			FScreenshotRequest::RequestScreenshot(Name, false, false);
+		}, .25f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	};
+	Shot(TEXT("VanInterior"));
+	auto Face = [Pawn](double Degrees)
+	{
+		if (!FParse::Param(FCommandLine::Get(), TEXT("VanShots"))) return;
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Degrees]()
+		{
+			const FQuat R = FVanMenu::Site.GetRotation() * FRotator(0., Degrees, 0.).Quaternion();
+			Pawn->Tracking.Calibration.SetRotation(R);
+			Pawn->Motion.BodyRotation = R;
+		}, 0.f));
+	};
+	Face(-46.);
+	Shot(TEXT("Kitchen"));
+	Face(62.);
+	Shot(TEXT("SideDoor"));
+	Face(0.);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+	{
+		Pawn->Camp.Walk(Pawn->Motion, FVanMenu::Site.TransformVector({140., 0., 0.}));
+		Pawn->DesktopPalm[1] = FVector(64., 43., 79.);
+	}, 0.f));
+	Shot(TEXT("PassengerSeat"));
+	Press(Pawn->SelectMenu);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+	{
+		TestTrue(TEXT("Harness opens the gear table"), Pawn->Camp.Scene == EPlayScene::Table &&
+			Pawn->Gear.Mat.bVisible && Pawn->Gear.Belt.Mesh->IsVisible());
+		Pawn->Gear.Loadout = Protection::FLoadout::Starter();
+		Pawn->Gear.Loadout.Add(15, 1);
+	}, .55f));
+	Shot(TEXT("VanTable"));
+	Face(-90.);
+	Shot(TEXT("VanExterior"));
+	Face(0.);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+	{
+		Pawn->DesktopPalm[0] = FVector(20., -74., 134.);
+	}, 0.f));
+	Press(Pawn->SelectMenu);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+	{
+		FVanMenu Reload;
+		Reload.SaveSlot = Pawn->Camp.SaveSlot;
+		Reload.LoadStandard();
+		TestTrue(TEXT("Sliding door returns and persists both red cams"), Pawn->Camp.Scene == EPlayScene::Cabin &&
+			Reload.Standard.Count(1) == 7 && Reload.Standard[12].Size == 15 && Reload.Standard[12].Side == 1);
+	}, .55f));
+	auto ChooseBook = [this, Pawn, Press, Shot](int32 J)
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+		{
+			TestTrue(TEXT("Ready to choose a book"), Pawn->Camp.Scene == EPlayScene::Cabin);
+			Pawn->Camp.Walk(Pawn->Motion, FVanMenu::Site.TransformVector({70., 0., 0.}));
+			Pawn->DesktopPalm[0] = FVector(51., -53., 135.);
+		}, .55f));
+		if (J == 0) Shot(TEXT("ShelfFocus"));
+		Press(Pawn->SelectMenu);
+		if (J == 0)
+		{
+			ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.37f));
+			Shot(TEXT("TopoCovers"));
+		}
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J]()
+		{
+			TestTrue(TEXT("All guides leave the shelf"), Pawn->Camp.bBrowsing &&
+				!Pawn->Camp.Books[J].Pose.Equals(Pawn->Camp.Books[J].Home));
+			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(
+				Pawn->Camp.Books[J].Pose.TransformPosition({-12., 0., -3.}) - Pawn->Motion.Origin);
+		}, .58f));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J]()
+		{
+			TestTrue(TEXT("Hand opens the corresponding cliff page"), Pawn->Camp.BookIndex == J &&
+				Pawn->Camp.Books[J].Open == 1.f && Pawn->Camp.Books[J].Topo->IsVisible());
+			Pawn->DesktopPalm[0].Z = 91.;
+		}, .36f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+		Shot(FString::Printf(TEXT("TopoOpen%d"), J));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J]()
+		{
+			TestTrue(TEXT("Lowering the hand leaves the cliff visible"), Pawn->Camp.BookIndex == J &&
+				Pawn->Camp.Hover == FVanMenu::ETarget::None);
+			Pawn->DesktopPalm[0].Z = 146.;
+		}, 0.f));
+		Press(Pawn->SelectMenu);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J]()
+		{
+			TestTrue(TEXT("Book starts a fresh climb with the saved configuration"), Pawn->Camp.Scene == EPlayScene::Crag &&
+				Pawn->Wall->GetClimbLevel() == Destinations[J].Level && Pawn->Gear.Mat.bVisible &&
+				!Pawn->Camp.Van.Mesh->IsVisible() && Pawn->Gear.Loadout.Count(1) == 7 &&
+				Pawn->Motion.Origin.Equals(FVanMenu::Approach));
+			Pawn->Gear.Loadout.Add(15, 0);
+			TestEqual(TEXT("Crag edits leave the standard alone"), Pawn->Camp.Standard.Count(0), 6);
+		}, .56f));
+	};
+	ChooseBook(0);
+	Shot(TEXT("Arrival"));
 	Press(Pawn->WalkForward, -1.f);
 	Press(Pawn->StickX[0], 1.f);
 	Press(Pawn->StickX[1], 1.f);
@@ -1920,13 +2072,21 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Respawn ends the paused fall and restores the rack"), !Pawn->Motion.IsFalling() &&
 			Pawn->Gear.Pieces[0].Location == Protection::ELocation::Rack);
 	}, 0.f));
-	for (EClimbLevel Destination : {EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Hallinden})
+	for (int32 J : {1, 2, 0})
 	{
 		Press(Pawn->ToggleMenu);
 		Press(Pawn->NavigateMenu, 1.f);
-		if (Destination != EClimbLevel::RavensEdge) Press(Pawn->NavigateMenu, 1.f);
-		Confirm(Destination);
+		Press(Pawn->SelectMenu);
+		ChooseBook(J);
 	}
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Original, Slot]()
+	{
+		UGameplayStatics::DeleteGameInSlot(Pawn->Camp.SaveSlot, 0);
+		Pawn->Camp.SaveSlot = Slot;
+		Pawn->Camp.Standard = Original;
+		Pawn->PendingScene = EPlayScene::Cabin;
+		Pawn->PlacePlayer(EClimbTransition::ReturnToBase);
+	}, 0.f));
 	return true;
 }
 

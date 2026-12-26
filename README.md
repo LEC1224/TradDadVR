@@ -1,6 +1,14 @@
 # Trad Dad VR
 
-The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-content/uploads/2022/12/Uppdatering-till-Klattring-i-Bohuslan-V1.pdf#page=28). The hands, cliffs, surrounding hills and woodland are generated when play starts, so the level looks empty in the editor until you press Play.
+You start in a converted camper van. The van, hands, cliffs, surrounding hills and woodland are generated when play starts, so the level looks empty in the editor until you press Play.
+
+## In the van
+
+Walk with the left stick and turn with the right. Reach towards an object with either hand. Squeeze the grip or trigger, or press **A**, to select it.
+
+- **Topo books** on the left let you choose a crag. Select the shelf to bring all three guides in front of you. Hold a hand in front of a book to open it and inspect the cliff. Select the book to start there, or press **B** to put the books back.
+- **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Select the van’s sliding door to save and go inside. The game loads that rack each time you choose a crag, even after restarting.
+- The **fingerboard** above the side door has no training controls yet.
 
 ## Levels
 
@@ -10,7 +18,7 @@ The game starts at the foot of a granite crag inspired by [Hallinden in Bohuslä
 | Birch Slab | 7 m | Follow a hand crack to the right on a gently sloping face. Broad steps on alternating sides offer rests. |
 | Raven's Edge | 20 m | Pull left past a mild overhang and back right along the rib. The crack widens for fist jams near 4, 8 and 16 m. |
 
-You can also traverse either way across each face and finish on a lower shoulder. Look for chipped edges, projecting flakes and undercuts along diagonal fractures.
+The tallest crag is inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-content/uploads/2022/12/Uppdatering-till-Klattring-i-Bohuslan-V1.pdf#page=28). You can also traverse either way across each face and finish on a lower shoulder. Look for chipped edges, projecting flakes and undercuts along diagonal fractures.
 
 ## Walk around the crag
 
@@ -25,7 +33,7 @@ Press **B** on the right controller to pause. Move the **right stick** up or dow
 
 - **Resume** continues the climb. Keep squeezing your holds as you resume. Pressing the menu button again also resumes.
 - **Respawn** returns you to the base of the current level with full stamina.
-- Under **Change level**, select another climb to start at its base. This ends your current attempt.
+- **Return to van** ends your attempt. Select another topo book there to change crags.
 
 On Vive and Windows Mixed Reality controllers, use the left menu button and move and click the right trackpad or stick.
 
@@ -45,9 +53,9 @@ Three shorter cracks run alongside blocks between the main lines in the first 8 
 
 ## Rack at a climb
 
-At the base, turn left and look back for the rope mat on the picnic table. Walk up to its open side. The front row holds 12 cams and the back row holds 11 nuts. Reach for a piece to see its width. **Hold the grip**, move the piece to either hip and release when it glows green. The mat always has another of the same size.
+When you arrive, the picnic table is on your left. Walk up to the open side of the rope mat. The front row holds 12 cams and the back row holds 11 nuts. Reach for a piece to see its width. **Hold the grip**, move the piece to either hip and release when it glows green. The mat always has another of the same size.
 
-Grip a piece on your harness and release it over the mat to put it back, or over the opposite loop to move it. Each side holds at most **10 pieces**, including gear in use. A full loop rejects the transfer. Each loop shortens as you take gear off, down to the length for four pieces.
+Grip a piece on your harness and release it over the mat to put it back, or over the opposite loop to move it. Each side holds at most **10 pieces**, including gear in use. A full loop rejects the transfer. Each loop shortens as you take gear off, down to the length for four pieces. Changes at a crag last through respawns on that climb. Only the van door saves a new standard rack.
 
 ## Place protection
 
@@ -159,17 +167,17 @@ Open **Trad Dad VR** in Lepton Development. This installs a separate copy and le
 1. Connect Steam Frame to the PC, start SteamVR and make it your active OpenXR runtime.
 2. Stand facing the direction you want to climb and open **Play.cmd**. It builds the project and starts the game in VR. The first launch can take several minutes while Unreal compiles shaders.
 
-To reposition the wall, release both hands at the base, face where you want the wall and reset your view in SteamVR. Keep facing that way as you close the dashboard. The crack will be centered about 50 cm in front of you. During a climb, resetting turns you toward the wall without moving your holds or changing your height.
+To face the wall, release both hands at the base and reset your view in SteamVR. Keep facing that way as you close the dashboard. Resetting keeps your walking position. **Respawn** puts the starting crack about 50 cm in front of you. During a climb, resetting turns you toward the wall without moving your holds or changing your height.
 
 The launcher looks for the standard Epic installation. For a custom location, set `UE_5_9_ROOT` to the directory containing the `Engine` folder. You can also run `Play.cmd build`, open `TradDadVR.uproject` and choose **VR Preview**.
 
 ## Desktop testing
 
-Use the numeric keypad with Num Lock on to walk with **8/2**, strafe with **4/6** and turn with **7/9**.
+Use the numeric keypad with Num Lock on to walk with **8/2**, strafe with **4/6** and turn with **7/9**. In the van, move a hand to the shelf, book, harness or sliding door and press that hand’s mouse button or **Enter**. Press **M** or **Esc** to close the books. At a gear table, hold the mouse button to pick up a piece, move that hand to a hip, then release.
 
 Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
 
-For gear, hold **1–4** (nuts) or **5–9, 0** (cams) and press the mouse button for the placing hand. Keep that button held to carry the piece. Use **G/H** for smaller/larger in the left hand and **K/L** in the right. Use the same side's **Ctrl** to pull the cam trigger, **Q/E** to turn the gear, and **Space** for fine movement. Release Ctrl to expand the cam, then release the mouse button. To retrieve a piece, grip near its stem or wire without a number key.
+For gear on your harness, hold **1–4** (nuts) or **5–9, 0** (cams) and press the mouse button for the placing hand. Shortcuts only pick sizes you have racked. Keep that button held to carry the piece. Use **G/H** for smaller/larger in the left hand and **K/L** in the right. Use the same side's **Ctrl** to pull the cam trigger, **Q/E** to turn the gear, and **Space** for fine movement. Release Ctrl to expand the cam, then release the mouse button. To retrieve a piece, grip near its stem or wire without a number key.
 
 Hold **T** to point the fingers straight into a horizontal crack or turn a held piece so its stem points outward. Hold **Y** with an empty hand to reach sideways for a gaston.
 

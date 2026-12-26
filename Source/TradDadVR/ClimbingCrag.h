@@ -85,6 +85,7 @@ public:
 	EClimbGrip SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	bool FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace = false) const;
 	FVector RimAt(double Y) const;
+	static double Skyline(double Y, EClimbLevel Level);
 	FVector StandingBase(int32 Index) const;
 	double LedgeOverhang(const FVector& Landing, const FVector& Position) const;
 	void UpdateDetail(double EyeZ);

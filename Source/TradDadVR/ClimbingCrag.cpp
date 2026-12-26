@@ -1427,6 +1427,17 @@ FVector AClimbingCrag::CrackPoint(float Z) const
 	return GetActorTransform().TransformPosition(FClimbCrack::Nearest(0., ClimbLevel).Point(Z));
 }
 
+// The guidebooks can sample the planned cliff line without constructing
+// two more high-detail walls in the headset.
+double AClimbingCrag::Skyline(double Y, EClimbLevel Level)
+{
+	const double Z = Crag::SlabAt(Y, Level).Z;
+	const double Extension = FClimbCrack::Nearest(0., Level).Height - Crag::SlabAt(0.f, Level).Z;
+	const double Shoulder = (Level == EClimbLevel::Hallinden ? .24 : 1.) *
+		FMath::SmoothStep(675., 1730., FMath::Abs(Y));
+	return Z + Extension * (1. - .76 * Shoulder);
+}
+
 // Interpolate the actual lip, including the lower, irregular shoulders.
 FVector AClimbingCrag::RimAt(double Y) const
 {
