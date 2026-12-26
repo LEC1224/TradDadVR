@@ -126,6 +126,10 @@ else:
                            (node("Constant", -230, 250, r=.24), PROP.MP_SPECULAR)]:
         assert EDIT.connect_material_property(output, "", target)
 
+# The dry cliff gets its relief from the two scales of packed slopes.
+# Skip the broad specular lobe, especially at grazing angles up the wall.
+configure(material, fully_rough=True)
+
 # Scalar slot 0 is shared by the rock and its neighbouring outcrops.
 # A phase shift makes each crag distinct without material permutations.
 pins = list(color.get_editor_property("inputs"))
