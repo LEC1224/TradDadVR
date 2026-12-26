@@ -44,7 +44,7 @@ void AClimbingGameMode::StartPlay()
 	Sun->RegisterComponent();
 
 	UExponentialHeightFogComponent* Haze = NewObject<UExponentialHeightFogComponent>(Crag);
-	Haze->SetFogDensity(.00225f);
+	Haze->SetFogDensity(.00325f);
 	Haze->SetFogHeightFalloff(.019f);
 	Haze->SetFogInscatteringColor(FLinearColor(.35f, .49f, .67f));
 	Haze->SetStartDistance(1400.f);

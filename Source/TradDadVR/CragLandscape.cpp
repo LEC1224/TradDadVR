@@ -123,7 +123,8 @@ void Countryside(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level)
 			Mesh.Point(Basin.Site(U,V,SeaLevel), FLinearColor::White);
 			auto& Water = Mesh.Section.ProcVertexBuffer.Last();
 			Water.UV0 = FVector2D(U,V) / 527.;
-			Water.UV1.Y = 1.;
+			// Keep a positive water flag even at the sheltered shore.
+			Water.UV1.Y = .1f + .9f * FMath::SmoothStep(0.f, 96.f, -Basin.Margin(U, V));
 		}, true);
 		return;
 	}

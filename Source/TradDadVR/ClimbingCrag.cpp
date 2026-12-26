@@ -2118,7 +2118,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		// tree at an old summit would hang in open air above the next climb.
 		const auto* Terrain = Cliff->Landscape->GetProcMeshSection(0);
 		if (!TestNotNull(TEXT("Valley floor is present"), Terrain)) return false;
-		bool bFields = false, bWater = false, bOpenWater = false;
+		bool bFields = false, bWater = false, bOpenWater = false, bSheltered = false, bExposed = false;
 		for (const FProcMeshVertex& V : Terrain->ProcVertexBuffer)
 		{
 			if (V.UV1.X > 0.)
@@ -2131,6 +2131,8 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 			if (V.UV1.Y > 0.)
 			{
 				bWater = true;
+				bSheltered |= V.UV1.Y < .3;
+				bExposed |= V.UV1.Y > .9;
 				if (V.Normal.Z < .99) return TestTrue(TEXT("Water surface faces up"), false);
 				bOpenWater |= Terrain->SectionLocalBox.Min.Z < V.Position.Z && V.Position.Z < 0.;
 			}
@@ -2138,6 +2140,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		const bool bCoastal = Level == EClimbLevel::RavensEdge;
 		TestTrue(TEXT("Inland climbs overlook fields"), bFields == !bCoastal);
 		TestTrue(TEXT("Only the coastal climb has a flooded inlet"), bWater == bCoastal && bOpenWater == bCoastal);
+		TestTrue(TEXT("Sea shading covers both shelter and open water"), !bCoastal || (bSheltered && bExposed));
 		const auto* Ridge = Cliff->Landscape->GetProcMeshSection(1);
 		const auto* Woods = Cliff->Landscape->GetProcMeshSection(2);
 		const auto* Plants = Cliff->Foliage->GetProcMeshSection(0);

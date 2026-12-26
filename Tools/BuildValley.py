@@ -29,17 +29,26 @@ def custom(label):
 # Use the alpha channel for two bands of wind-driven ripples.
 LAND = """
 float4 tile = Texture2DSample(Fields,FieldsSampler,MapUV);
-float3 ground = lerp(Soil.rgb, tile.rgb, Zones.x);
-if (Zones.y > .001) {
-    float swell = Texture2DSample(Fields,FieldsSampler,MapUV*float2(.48,2.1)).a;
-    float ripple = Texture2DSample(Fields,FieldsSampler,MapUV*float2(4.1,36.4)).a;
-    float breeze = smoothstep(.3,.7,swell);
-    float3 sea = lerp(float3(.024,.068,.106),float3(.068,.135,.18),breeze);
-    sea *= .79 + .38 * tile.a + .5 * (ripple-.5);
-    sea += float3(.19,.21,.23) * smoothstep(.71,.95,ripple+.07*breeze);
-    ground = lerp(ground,sea,Zones.y);
+if (Zones.y > 0.) {
+    // The sea mesh carries exposure to open water in UV1.y. Break up
+    // the sheltered shallows with the same wind field as the swells.
+    float2 drift = float2(MapUV.x+.22*MapUV.y, MapUV.y-.12*MapUV.x);
+    float swell = Texture2DSample(Fields,FieldsSampler,drift*float2(.73,2.4)).a;
+    float ripple = Texture2DSample(Fields,FieldsSampler,drift*float2(5.1,26.4)).a;
+    float breeze = smoothstep(.26,.75,swell+.28*(tile.a-.5));
+    float shallow = 1.-smoothstep(.19,.85, Zones.y+.32*(tile.a-.5));
+    float3 sea = lerp(float3(.025,.079,.13),float3(.076,.199,.208),shallow);
+    // View-dependent light on the wave crests. Broad filtered highlights
+    // keep the distant inlet readable without a reflection pass.
+    float grazing = 1.-smoothstep(.025,.38,Eye.z);
+    float sunward = smoothstep(.74,.999,dot(Eye.xy,float2(.632,.775)));
+    float crest = smoothstep(.52,.79,ripple+.075*breeze);
+    sea *= .68 + .46*breeze + .44*(ripple-.5);
+    sea += float3(.096,.14,.196) * grazing * (.32+.81*breeze);
+    sea += float3(.92,.9,.82) * (.105 + .57*sunward) * crest;
+    return sea;
 }
-return ground;
+return lerp(Soil.rgb,tile.rgb,Zones.x);
 """
 
 source = Path(__file__).resolve().parents[1] / "Saved" / "T_Valley.tga"
@@ -67,6 +76,11 @@ if not land:
     for pin, src in pins.items():
         assert edit.connect_material_expressions(src, "", land, pin)
     assert edit.connect_material_expressions(land, "", fade, "")
+inputs = list(land.get_editor_property("inputs"))
+if not any(str(pin.get_editor_property("input_name")) == "Eye" for pin in inputs):
+    inputs.append(configure(ue.CustomInput(), input_name="Eye"))
+    configure(land, inputs=inputs)
+    assert edit.connect_material_expressions(node("CameraVectorWS", -870, 1730), "", land, "Eye")
 configure(land, code=LAND)
 assert assets.save_loaded_asset(material, False)
 ue.log("Valley material saved")
