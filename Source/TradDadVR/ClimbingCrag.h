@@ -22,6 +22,7 @@ struct FClimbContact
 	float Width = 0.f;
 	bool bThumbDown = false;
 	bool bLoaded = false;
+	bool bOffRoute = false;
 	float FingerTwist = 0.f;
 	float FingerLock = 0.f;
 	float NeckSupport = 1.f;
@@ -74,6 +75,17 @@ struct FCrossJoint
 	FClimbCrack Crack{};
 };
 
+// The same small patch supplies the visible rock, pad contacts and rope
+// clearance. Indices always refer to this band's fine vertex buffer.
+struct FClimbChip
+{
+	static constexpr int32 Width = 4;
+	static constexpr int32 Rows = 3;
+	FBox Bounds{ForceInit};
+	int32 Start = 0;
+	bool bSloper = false;
+};
+
 // Each band has independent render bounds. Contacts always use section 0
 // (fine) even when only the distant section is visible.
 struct FClimbBand
@@ -83,6 +95,7 @@ struct FClimbBand
 	bool IsNear(double EyeZ) const { return EyeZ >= Bounds.Min.Z - 250. && EyeZ <= Bounds.Max.Z + 250.; }
 	FBox Bounds{ForceInit};
 	TArray<FClimbStripGroup> Face;
+	TArray<FClimbChip> Chips;
 	TSharedRef<TArray<FCrossJoint>> Splits = MakeShared<TArray<FCrossJoint>>();
 	int32 Rows = 0;
 	int32 LipStride = 0;
@@ -156,6 +169,7 @@ private:
 	friend class FElCapAscentTest;
 	friend class FClimbSloperTest;
 	friend class FRockSurvey;
+	friend class FClimbOffRouteTest;
 	friend class FClimbBirchTravel;
 	friend class FClimbGeometryBenchmark;
 

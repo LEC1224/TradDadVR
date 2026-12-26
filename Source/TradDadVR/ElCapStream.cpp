@@ -1,5 +1,6 @@
 #include "ClimbingCrag.h"
 #include "CragWall.h"
+#include "CragScatter.h"
 #include "ElCapRoute.h"
 
 #include "Algo/BinarySearch.h"
@@ -102,6 +103,7 @@ static TUniquePtr<FDetail> Carve(FSlice Cut)
 	Band.LipStride = Cut.High == Height ? Crag::Stride : Crag::IsLedge(Level, Cut.High) ? Crag::LedgeStride : 0;
 	Crag::IndexFace(Mesh.Section, Band, Level);
 	Crag::IndexSplits(Mesh.Section, Band, Level);
+	Crag::Scatter(Mesh, Band, Level);
 	Mesh.Finish();
 	return Result;
 }

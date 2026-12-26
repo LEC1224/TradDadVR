@@ -128,6 +128,8 @@ A **single fixed quickdraw** is ready to clip. Put the rope through its lower ca
 
 Every clipped piece holds in this version, including red placements. The belayer feeds rope as you climb and takes in loose loops. If you fall with your knot 1.5 m above your highest clipped draw, expect to pass it and hang roughly 1.5 m below it, plus slack and stretch. Hitting a ledge or the ground first still counts as a landing.
 
+If you end up hanging off route, look for a small flake or pale rounded sloper. Grip it, pull your hand sideways and **release while moving** to swing the other way. To swing right, pull your hand left. The rope stays loaded until you catch a regular hold. These scattered holds are widely spaced and give no route credit.
+
 Once caught, **grip the rope and pull down**. Slide your hand up or regrip higher to repeat. The belayer holds your progress while you rest. You can also take a rock hold and climb again.
 
 ## Start the next pitch

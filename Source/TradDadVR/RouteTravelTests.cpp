@@ -174,6 +174,9 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("IAndraHand"), L::Hallinden, 4, 2010., {-302., -77., -118.}, {0., -21., 108.});
 	Detail(TEXT("IAndraHandBelay"), L::Hallinden, 4, 2010., {-134., 67., 165.}, {-19., -17., 77.});
 	Detail(TEXT("FromIAndraHand"), L::Hallinden, 4, 3220., {-54., 0., 0.}, {-130., -391., -106.});
+	Detail(TEXT("IAndraHandStart"), L::Hallinden, 4, 253., {-92., 66., -35.}, {0., 4., 7.});
+	Detail(TEXT("IAndraHandLip"), L::Hallinden, 4, 260., {-42., 67., 23.}, {0., 4., -12.});
+	Detail(TEXT("HallindenOffRoute"), L::Hallinden, 4, 3370., {-224., -461., -18.}, {0., -474., 46.});
 	Detail(TEXT("HallindenShelf"), L::Hallinden, 4, 0., {-235., 12., 163.}, {-496., -778., -29.});
 	Press(Player->ToggleMenu);
 	Shot(TEXT("RoutePause"));
@@ -228,6 +231,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Open();
 	Shot(TEXT("GuideBirch"));
 	Confirm(L::BirchSlab, 2);
+	Detail(TEXT("BirchOffRoute"), L::BirchSlab, 0, 250., {-263., -367., -71.}, {-75., -325., 39.});
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
 	{
 		// Supply sampled holds to the pawn. The physical solver is exercised
@@ -260,6 +264,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Press(Player->ToggleMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.44f));
 	Enter(L::RavensEdge);
+	Detail(TEXT("RavenOffRoute"), L::RavensEdge, 4, 589., {-309., 191., -51.}, {-45., 290., 70.});
 	Open();
 	Shot(TEXT("GuideRaven"));
 	Press(Player->ToggleMenu);
@@ -276,6 +281,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("FreeblastStart"), L::Freerider, 1, 505., {-170., 38., -66.}, {0., 0., 199.});
 	Detail(TEXT("FreeblastRoof"), L::Freerider, 1, 4660., {-286., -210., -123.}, {0., -53., 32.});
 	Detail(TEXT("FreeblastSlab"), L::Freerider, 1, 6855., {-142., 112., -118.}, {0., 0., 130.});
+	Detail(TEXT("FreeblastOffRoute"), L::Freerider, 1, 7140., {-227., 436., -71.}, {0., 419., 90.});
 	Detail(TEXT("FreeblastBolt"), L::Freerider, 1, 9990., {-65., 12., -41.}, {0., -13., -10.});
 	Detail(TEXT("Monster"), L::Freerider, 1, 42580., {-130., -77., -90.}, {0., 0., 70.});
 	Open();

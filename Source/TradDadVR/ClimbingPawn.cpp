@@ -690,7 +690,7 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 	if (Attempt.Line && !Attempt.bFinished)
 	{
 		for (const auto& Hand : Motion.Hands)
-			if (Hand.IsHolding()) Attempt.Catch(Hand.Contact.Point);
+			if (Hand.IsHolding() && !Hand.Contact.bOffRoute) Attempt.Catch(Hand.Contact.Point);
 		if (Motion.bOnTop && !Motion.IsMantling())
 		{
 			if (Attempt.Finish(Motion.Landing))

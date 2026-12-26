@@ -50,6 +50,7 @@ TOptional<FVector> FClimbRope::BelayBend(const FVector& From, const FVector& Bas
 void FClimbRope::Unload()
 {
 	bLoaded = bHanging = false;
+	SwingTime = 0.;
 	Device.Speed = 0.;
 	Velocity = FVector::ZeroVector;
 }
@@ -141,9 +142,18 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 			const double Damping = FMath::SmoothStep(0., 8., Stretch) * 1.46 * Omega;
 			const double Tension = FMath::Max(0., Omega * Omega * Stretch + Damping * OutSpeed);
 			const FVector Tangent = Velocity + OutSpeed * Inward;
-			Velocity += H * (Tension * Inward - 3.2 * Tangent);
+			// Keep the normal arrest damping. After a deliberate sideways
+			// push let only the lateral tangent carry through the swing.
+			FVector Drag = 3.2 * Tangent;
+			if (SwingTime > 0.)
+			{
+				const FVector Side = FVector::VectorPlaneProject(FVector::RightVector, Inward).GetSafeNormal();
+				Drag -= Side * ((Side | Tangent) * 2.88 * FMath::SmoothStep(0., .6, SwingTime));
+			}
+			Velocity += H * (Tension * Inward - Drag);
 			if (KnotEnd.Z < Anchor.Z && Velocity.Z > -55.) bHanging = true;
 		}
+		SwingTime = FMath::Max(0., SwingTime - H);
 		const FVector Before = Motion.Origin;
 		Motion.Origin += Velocity * H;
 		double Limit = Wall.FaceDepth(Motion.Origin + Head) - Head.X - 21.;

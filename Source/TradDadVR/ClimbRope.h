@@ -51,6 +51,7 @@ struct FClimbRope
 	double LeadLength = 0.;
 	FVector Anchor = FVector::ZeroVector;
 	FVector Velocity = FVector::ZeroVector;
+	double SwingTime = 0.;
 	bool bLoaded = false;
 	bool bHanging = false;
 	Protection::FModel Line, Knot, Tube;

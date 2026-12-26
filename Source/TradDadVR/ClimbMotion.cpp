@@ -891,7 +891,22 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 	if (Hands[0].IsHolding() || Hands[1].IsHolding() || HasFooting())
 	{
-		if (Rope) Rope->Unload();
+		// A chip used while hanging is a temporary brace. Keep the same
+		// loaded length and let a sideways stroke feed the pendulum on
+		// release. Reaching normal rock hands control back to climbing.
+		const bool bBracing = Rope && Rope->bLoaded && Rope->bHanging && !HasFooting() &&
+			(!Hands[0].IsHolding() || Hands[0].Contact.bOffRoute) &&
+			(!Hands[1].IsHolding() || Hands[1].Contact.bOffRoute);
+		if (bBracing)
+		{
+			// Average the last few frames, never a tracking discontinuity.
+			const double Speed = Pullers && Dt > 0.f ? Pull.Y / (Pullers * Dt) : 0.;
+			const double Gain = 1. - FMath::Exp(-21. * Dt);
+			const double Side = Pullers ? FMath::Lerp(Rope->Velocity.Y, FMath::Clamp(1.45 * Speed, -245., 245.), Gain) : 0.;
+			Rope->Velocity = FVector(0., Side, 0.);
+			Rope->SwingTime = FMath::Abs(Side) > 24. ? 2.4 : 0.;
+		}
+		else if (Rope) Rope->Unload();
 		UnheldTime = 0.f;
 	}
 	else if (Rope && Rope->bLoaded)

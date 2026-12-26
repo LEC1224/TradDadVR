@@ -6,6 +6,7 @@
 #include "Algo/BinarySearch.h"
 #include "Async/ParallelFor.h"
 #include "CragWall.h"
+#include "CragScatter.h"
 #include "RockWeather.h"
 #include "ElCapRoute.h"
 #include "Hallinden.h"
@@ -1850,6 +1851,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 			WalkMap.Index(Cliff.Section, FCragWalk::Summit, Start, Start + ShelfRows * (Stride - 1) * 6);
 		}
 		DistantWall(Distant, Cliff.Section, Band.Rows, Sides, ClimbLevel);
+		Scatter(Cliff, Band, ClimbLevel);
 		// UE culls a whole primitive, not individual sections. Keep the
 		// approach on the root and give each upper band its own bounds.
 		Band.Tile = Rock;
@@ -2067,6 +2069,13 @@ const FRockFrontTile& AClimbingCrag::FrontTile(int32 Y, int32 Z) const
 			Tile.AddTriangle(V[A].Position, V[A + PitchU + 1].Position, V[A + PitchU].Position);
 		}
 	});
+	VisitChips(Bands, Box, [&](const auto& V, const FClimbChip& Chip)
+	{
+		ChipTriangles(V, Chip, [&](const auto& A, const auto& B, const auto& C)
+		{
+			Tile.AddTriangle(A.Position, B.Position, C.Position);
+		});
+	});
 	if (Stream) AddDistantTriangles(Tile, Box);
 	// The face index intentionally omits the internal walls of vertical
 	// slots. Bridge only these gaps and leave the air above the rim open.
@@ -2215,6 +2224,32 @@ EClimbGrip AClimbingCrag::ProbeFace(const FTransform& Palm, bool bLeft, FClimbCo
 	if (bLateral && Probe.Along.Y * Probe.Bearing.Y > .4)
 		Probe.SampleBank(FClimbCrack::NearestAt(P, ClimbLevel), P);
 	const FBox Reach = FBox::BuildAABB(P, FVector(14.));
+	// Keep the flake separate from the bed behind it. Fingers on two
+	// unrelated surfaces must not combine to manufacture a jug.
+	EClimbGrip OnChip = EClimbGrip::Free;
+	VisitChips(Bands, Reach, [&](const auto& V, const FClimbChip& Chip)
+	{
+		if (Chip.bSloper) return;
+		FFaceProbe Edge(Local, bLeft);
+		constexpr int32 W = FClimbChip::Width;
+		for (int32 J = 0; J < W - 1; ++J)
+		{
+			const int32 I = Chip.Start + 2 * W + J;
+			const FVector& A = V[I].Position;
+			const FVector& B = V[I + 1].Position;
+			const FVector& C = V[I + W].Position;
+			const FVector& D = V[I + W + 1].Position;
+			Edge.Sample(A, B, D, A, B);
+			Edge.Sample(A, D, C, A, B);
+		}
+		OnChip = Edge.Finish(Frame, bLeft, Out);
+		if (OnChip != EClimbGrip::Free)
+		{
+			Out.bOffRoute = true;
+			Out.Quality = FMath::Min(.44f, Out.Quality);
+		}
+	});
+	if (OnChip != EClimbGrip::Free) return OnChip;
 	VisitFace(Bands, Reach, true, [&](const auto& V, int32 Start, int32 Count, int32 RowSize)
 	{
 		for (int32 Step = 0; Step < Count; ++Step)
@@ -2261,13 +2296,13 @@ bool AClimbingCrag::FindPalmSupport(const FTransform& Palm, FClimbContact& Out) 
 		!FindSloper(Patch.Point + 2.3 * Across, Right) || !FindSloper(Patch.Point - 2.3 * Across, Left))
 		return false;
 	const FVector N = ((Above.Point - Below.Point) ^ (Right.Point - Left.Point)).GetSafeNormal();
-	if ((N | Up) < .30 || (N | Patch.Normal) < .8) return false;
+	if ((N | Up) < (Patch.bOffRoute ? .23 : .30) || (N | Patch.Normal) < .8) return false;
 	for (const FVector& P : {Above.Point, Below.Point, Left.Point, Right.Point})
 	{
 		if (FMath::Abs((P - Patch.Point) | N) > .6) return false;
 	}
 	const double Clearance = (Palm.GetLocation() - Patch.Point) | N;
-	if (Clearance < -.5 || Clearance > 1.8) return false;
+	if (Clearance < -.5 || Clearance > (Patch.bOffRoute ? 2.5 : 1.8)) return false;
 
 	Patch.Normal = N;
 	Patch.Tangent = (Palm.GetUnitAxis(EAxis::Y) ^ N).GetSafeNormal();
@@ -2283,7 +2318,7 @@ float FClimbContact::SloperQuality(const FQuat& Orientation) const
 	// A glancing wrist, the back of the hand and a karate chop all slip.
 	if (Press < .36 || (Orientation.GetAxisZ() | Normal) < -.05 ||
 		FMath::Abs(Orientation.GetAxisY() | Normal) > .55) return 0.f;
-	return float(Press * Press);
+	return float(Press * Press) * (bOffRoute ? .46f : 1.f);
 }
 
 // Try a small amount of wrist flexion, keeping the wrist and the chosen
@@ -2293,7 +2328,7 @@ EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbConta
 {
 	// Skip all five wrist poses in open air. Include the extra travel of
 	// the assisted wrist on top of the original finger search radius.
-	const FBox Reach = FBox::BuildAABB(GetActorTransform().InverseTransformPosition(Palm.GetLocation()), FVector(16.));
+	const FBox Reach = FBox::BuildAABB(GetActorTransform().InverseTransformPosition(Palm.GetLocation()), FVector(22.));
 	if (!Bands.ContainsByPredicate([&](const FClimbBand& Band)
 	{
 		return Band.Bounds.Intersect(Reach) && Band.Face.ContainsByPredicate([&](const FClimbStripGroup& Group)
@@ -2453,6 +2488,12 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 			Intersect(V[A], V[A + RowSize + 1], V[A + RowSize]);
 		}
 	});
+	const double Sheet = Front;
+	VisitChips(Bands, Ray, [&](const auto& V, const FClimbChip& Chip)
+	{
+		ChipTriangles(V, Chip, Intersect);
+	});
+	const bool bChip = Front < Sheet;
 	// The low buttresses beside the climb also stop feet and eyes. Only
 	// trace them for clearance, never as handholds on the scenery.
 	if (Stream && bTrace && Normal.X >= 0.)
@@ -2465,6 +2506,7 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 	}
 	if (Normal.X >= 0. || (!bTrace && (Front - Local.X > 8. || Local.X - Front > 5.))) return false;
 	Out = {};
+	Out.bOffRoute = bChip;
 	Out.Point = GetActorTransform().TransformPosition({Front, Local.Y, Local.Z});
 	Out.Normal = GetActorTransform().TransformVectorNoScale(Normal);
 	return true;
@@ -2525,10 +2567,13 @@ static bool TestDistantBand(FAutomationTestBase& Test, const FClimbBand& Band, E
 	const int32 FineFaceIndices = 6 * Band.Rows * (Stride - 1);
 	const int32 GroundIndex = FaceIndices + CapIndices + 12 * Rows * (Width - 1);
 	const int32 FineGroundIndex = FineFaceIndices + CapIndices + 12 * Band.Rows * (Width - 1);
+	// The fine section alone carries the small off-route flakes as a suffix.
+	const int32 ChipVertices = Band.Chips.Num() * FClimbChip::Width * (FClimbChip::Rows + 1);
+	const int32 ChipIndices = Band.Chips.Num() * 6 * (FClimbChip::Width - 1) * FClimbChip::Rows;
 	if (!Test.TestTrue(TEXT("Distant geometry has valid vertices, normals and indices"),
-		Far.Num() >= GroundStart && Far.Num() - GroundStart == V.Num() - FineGroundStart &&
+		Far.Num() >= GroundStart && Far.Num() - GroundStart == V.Num() - FineGroundStart - ChipVertices &&
 		Indices.Num() >= GroundIndex && Indices.Num() % 3 == 0 &&
-		Indices.Num() - GroundIndex == Fine.ProcIndexBuffer.Num() - FineGroundIndex &&
+		Indices.Num() - GroundIndex == Fine.ProcIndexBuffer.Num() - FineGroundIndex - ChipIndices &&
 		!Indices.ContainsByPredicate([&](uint32 I) { return !Far.IsValidIndex(I); }) &&
 		!Far.ContainsByPredicate([](const FProcMeshVertex& P) { return P.Position.ContainsNaN() || !P.Normal.IsNormalized(); })))
 		return false;
