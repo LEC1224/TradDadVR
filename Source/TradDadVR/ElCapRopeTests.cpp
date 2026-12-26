@@ -7,8 +7,9 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "ProceduralMeshComponent.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapRopeBenchmark, "TradDadVR.Benchmark.ElCapitanRope",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapRopeBenchmark, "TradDadVR.Performance.ElCapitanRope",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
 bool FElCapRopeBenchmark::RunTest(const FString& Parameters)
@@ -23,7 +24,26 @@ bool FElCapRopeBenchmark::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
 	const EClimbLevel Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
+	const double Build = FPlatformTime::Seconds();
 	Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+	const double BuildMs = (FPlatformTime::Seconds() - Build) * 1000.;
+	// The enabled count is an upper bound before camera culling. Include
+	// the valley, summit, and hidden pitches in the memory total.
+	int32 Enabled = 0, Triangles = 0;
+	uint64 Bytes = 0;
+	const TInlineComponentArray<UProceduralMeshComponent*> Meshes(Wall);
+	for (auto* Mesh : Meshes)
+	{
+		for (int32 I = 0; I < Mesh->GetNumSections(); ++I)
+		{
+			const auto& S = *Mesh->GetProcMeshSection(I);
+			Triangles += S.ProcIndexBuffer.Num() / 3;
+			if (Mesh->IsVisible() && S.bSectionVisible) Enabled += S.ProcIndexBuffer.Num() / 3;
+			Bytes += S.ProcVertexBuffer.GetAllocatedSize() + S.ProcIndexBuffer.GetAllocatedSize();
+		}
+	}
+	AddInfo(FString::Printf(TEXT("Benchmark El Cap built in %.1f ms, %d triangles, %d enabled before culling, %.2f MiB of mesh arrays"),
+		BuildMs, Triangles, Enabled, Bytes / 1048576.));
 
 	// Freeze the full 84-link lead in place to isolate the contact pass
 	// from solver motion. Start at the harness and work down to the draw.
