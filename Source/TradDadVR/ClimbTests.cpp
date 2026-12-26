@@ -1820,8 +1820,10 @@ bool FClimbLeanTest::RunTest(const FString& Parameters)
 			Look(Beyond, 30) == EClimbTransition::None && Motion.IsFalling() && Motion.Origin.Z < Stance.Z);
 		TestTrue(TEXT("The departure shelf cannot catch a committed fall"),
 			Look(Beyond, 45) == EClimbTransition::None && Motion.Origin.Z < Stance.Z - 100.);
-		TestTrue(TEXT("A fall off the front clears the lower shelves and reaches the valley"),
-			Look(Beyond, 300) == EClimbTransition::ReturnToBase && Motion.Origin.Z == 0.);
+		TestTrue(TEXT("A fall off the front reaches the ground beneath that route"),
+			Look(Beyond, 300) == EClimbTransition::ReturnToBase &&
+			Motion.Origin.Z == Wall->GroundHeight(Motion.Origin + Beyond) &&
+			(I == ClimbLedges::CornerStation ? Motion.Origin.Z > 1700. : Motion.Origin.Z == 0.));
 		Motion.Place(false);
 		TestEqual(TEXT("Respawn clears the warning immediately"), Motion.EdgeWarning, 0.f);
 		TestFalse(TEXT("Respawn stops the fall"), Motion.IsFalling());
