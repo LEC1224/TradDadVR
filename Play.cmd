@@ -48,7 +48,8 @@ if errorlevel 1 (
 )
 if /i "%~1"=="build" exit /b 0
 set "mode=-vr"
-if /i "%~1"=="desktop" set "mode=-NoHMD"
+rem A graphics device can initialize SteamVR even with -NoHMD alone.
+if /i "%~1"=="desktop" set "mode=-NoHMD -DisablePlugins=OpenXR"
 start "Trad Dad VR" "%engine%\Binaries\Win64\UnrealEditor.exe" "%project%" -game %mode% -NoRemoteShaderCompile
 exit /b 0
 
