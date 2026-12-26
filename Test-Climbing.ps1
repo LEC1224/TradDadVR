@@ -11,7 +11,13 @@ param(
     [ValidateRange(1, 300)]
     [int] $SoakCycles,
     [Parameter(ParameterSetName='Menu')]
-    [switch] $VanShots
+    [switch] $VanShots,
+    [Parameter(ParameterSetName='Ascent', Mandatory)]
+    [ValidateRange(30, 144)]
+    [int] $ElCapReplayHz,
+    [Parameter(ParameterSetName='Ascent')]
+    [ValidateRange(1, 20)]
+    [int] $ElCapPitch
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,6 +26,7 @@ if (!$root) { $root = Join-Path $env:ProgramFiles 'Epic Games\UE_5.9' }
 $editor = Join-Path $root 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $project = Join-Path $PSScriptRoot 'TradDadVR.uproject'
 $specific = if ($SoakCycles) { 'TradDadVR.Soak.SceneChanges' } elseif ($VanShots) { 'TradDadVR.Climbing.Menu' }
+    elseif ($ElCapReplayHz) { 'TradDadVR.Endurance.ElCapitan' }
 if ($specific) {
     if ($PSBoundParameters.ContainsKey('Filter') -and $Filter -ne $specific) {
         throw "This option runs $specific. Omit -Filter."
@@ -45,6 +52,12 @@ if ($Render -or $VanShots) {
     $width, $height = 1152, 816
     $options = @('-RenderOffscreen', '-windowed', "-ResX=$width", "-ResY=$height", '-NoScreenMessages')
     $commands = "t.MaxFPS 60, $commands"
+}
+if ($ElCapReplayHz) {
+    # Match the ascent exactly, excluding the separate full gear sweep.
+    $commands = "t.MaxFPS $ElCapReplayHz, Automation RunTests $Filter`$; Quit"
+    $options += @('-NoVSync', '-ElCapReplay', "-ElCapRate=$ElCapReplayHz")
+    if ($ElCapPitch) { $options += "-ElCapPitch=$ElCapPitch" }
 }
 if ($SoakCycles) { $options += "-ClimbSoakCycles=$SoakCycles" }
 if ($ProfileCPU) {
@@ -103,6 +116,12 @@ $expected = if ($found) { [int]$found.Matches[0].Groups[1].Value } else { 0 }
 $passed = @($messages -match 'LogAutomationController: .*Test Completed\. Result=\{Success\}').Count
 $complete = $messages -match 'LogAutomationCommandLine: .*TEST COMPLETE\. EXIT CODE: 0 '
 $errors = $messages -match 'LogAutomationController: Error:|Fatal error:|Ensure condition failed:'
+if ($ElCapReplayHz) {
+    $stances = @($messages -match 'El Cap playback P[0-9]+ reached ')
+    $stances | Write-Host
+    $required = if ($ElCapPitch) { 1 } else { 20 }
+    if ($stances.Count -ne $required) { throw "Reached $($stances.Count) of $required landings. See $log" }
+}
 if ($exitCode -or !$complete -or $errors -or $passed -eq 0 -or $passed -ne $expected) {
     $messages -match 'Error:|Fatal error:|Ensure condition failed:|Result=\{Fail|No automation tests matched' |
         Select-Object -Last 25 | Write-Host

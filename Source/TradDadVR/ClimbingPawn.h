@@ -10,6 +10,8 @@
 #include "GameFramework/Pawn.h"
 #include "ClimbingPawn.generated.h"
 
+namespace ElCapEndurance { class FPlayback; }
+
 class UCameraComponent;
 class UInputAction;
 class UMaterialParameterCollection;
@@ -55,6 +57,7 @@ private:
 	friend class FClimbMenuTest;
 	friend class FClimbSceneSoak;
 	friend class FClimbViewTest;
+	friend class ElCapEndurance::FPlayback;
 	friend class FClimbTutorialTest;
 
 	UPROPERTY()
@@ -131,4 +134,5 @@ private:
 	void StartTransition(APlayerController& PC, EClimbTransition Next);
 	int32 ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt);
 	void MoveRig(const FClimbInput* Input = nullptr);
+	void PoseHand(int32 I, const FClimbInput& Sample, float Dt);
 };

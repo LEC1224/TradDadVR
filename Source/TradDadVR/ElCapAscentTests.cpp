@@ -3,7 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbingPawn.h"
 #include "ElCapRoute.h"
-#include "RackTestKit.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -343,21 +343,26 @@ class FPlayback final : public IAutomationLatentCommand
 	int32 ClipStep = INDEX_NONE;
 	double Start = 0.;
 	bool bWasTicking = false;
-	FClimbMotion Motion;
-	FClimbRope Rope;
-	Protection::FRack Rack{TestRackKit()};
+	FClimbMotion& Motion;
+	FClimbRope& Rope;
+	Protection::FRack& Rack;
+	double SlowestMs = 0., StepMs = 0.;
+	int32 SamplesTimed = 0;
 
 	bool Finish(const TCHAR* Error = nullptr)
 	{
 		if (Error) Test.AddError(FString::Printf(TEXT("El Cap playback P%d frame %d at %s. %s"),
 			Pitch + 1, Frame, *Motion.Origin.ToString(), Error));
-		if (Wall.IsValid()) Wall->SetClimbLevel(Original);
-		if (Player.IsValid()) Player->SetActorTickEnabled(bWasTicking);
+		Player->PendingScene = EPlayScene::Cabin;
+		Player->PlacePlayer(EClimbTransition::ReturnToBase);
+		Wall->SetClimbLevel(Original);
+		Player->SetActorTickEnabled(bWasTicking);
 		return true;
 	}
 
 	EClimbTransition Step(FClimbInput (&Input)[2])
 	{
+		const double Begin = FPlatformTime::Seconds();
 		Rack.Read(Motion, Head, Input);
 		Rope.Read(Motion, Rack, Head, Input);
 		const auto Next = Motion.Step(*Wall, Input, Head, Dt, &Rope);
@@ -365,33 +370,45 @@ class FPlayback final : public IAutomationLatentCommand
 			Motion.BeginMantle(Next == EClimbTransition::TopOut);
 		Rack.Update(Motion, Head, Input, *Wall, Dt);
 		Rope.Update(Motion, Rack, *Wall, Head, Input, Dt);
-		Wall->UpdateDetail(Motion.Origin.Z + Head.Z);
+		Player->MoveRig(Input);
+		for (int32 I : {0, 1})
+		{
+			const bool bVisible = Input[I].bTracked || Motion.Hands[I].IsHolding();
+			Player->Hands[I].SetVisible(bVisible);
+			if (bVisible) Player->PoseHand(I, Input[I], Dt);
+		}
+		const double Cost = (FPlatformTime::Seconds() - Begin) * 1000.;
+		SlowestMs = FMath::Max(SlowestMs, Cost);
+		StepMs += Cost;
+		++SamplesTimed;
 		return Next;
 	}
 
 public:
-	FPlayback(FAutomationTestBase& InTest, AClimbingCrag* InWall, EClimbLevel Level, FAscent& Run, int32 First)
-		: Test(InTest), Wall(InWall), Original(Level), Dt(Run.Dt), Samples(MoveTemp(Run.Capture)), Pitch(First) {}
+	FPlayback(FAutomationTestBase& InTest, AClimbingPawn& Pawn, EClimbLevel Level, FAscent& Run, int32 First)
+		: Test(InTest), Wall(&Run.Wall), Player(&Pawn), Original(Level), Dt(Run.Dt), Samples(MoveTemp(Run.Capture)),
+		  Pitch(First), Motion(Pawn.Motion), Rope(Pawn.Rope), Rack(Pawn.Gear) {}
 
 	virtual bool Update() override
 	{
-		if (!Wall.IsValid()) return Finish(TEXT("Game world closed"));
+		if (!Wall.IsValid() || !Player.IsValid())
+		{
+			Test.AddError(TEXT("Game world closed during playback"));
+			return true;
+		}
 		if (Frame == 0)
 		{
-			// The van pawn would keep streaming base geometry every frame.
-			TActorIterator<AClimbingPawn> It(Wall->GetWorld());
-			if (!It) return Finish(TEXT("No game pawn"));
-			Player = *It;
+			// Use the pawn and all its meshes. Disable physical controller
+			// polling and save writes while the recorded samples drive it.
 			bWasTicking = Player->IsActorTickEnabled();
 			Player->SetActorTickEnabled(false);
-			Wall->SetClimbLevel(EClimbLevel::ElCapitan);
-			Wall->UpdateDetail(ElCap::Bottom(Pitch) + Head.Z);
-			if (Pitch > 0)
-			{
-				Motion.Landing = Wall->StandingBase(Pitch - 1);
-				Motion.Stand();
-				if (!Rope.StartPitch(*Wall, Pitch - 1)) return Finish(TEXT("Cannot restore station"));
-			}
+			Player->Camp.Destination = EClimbLevel::ElCapitan;
+			Player->Camp.ResumeBelay = Pitch - 1;
+			Player->PendingScene = EPlayScene::Crag;
+			Player->PlacePlayer(EClimbTransition::ReturnToBase);
+			Player->Eyes->SetRelativeRotation(FRotator::ZeroRotator);
+			if (Pitch == 0) Motion.Place(false); // approach to first hand position
+			else if (Rope.Belay != Pitch - 1) return Finish(TEXT("Cannot restore station"));
 			Start = FPlatformTime::Seconds();
 			UE_LOG(LogTemp, Display, TEXT("El Cap playback starting P%d with %d samples"), Pitch + 1, Samples.Num());
 		}
@@ -420,9 +437,11 @@ public:
 		if (!FMath::IsFinite(Rope.LeadLength) || Rope.bHanging) return Finish(TEXT("Unexpected rope load"));
 		if (Motion.CanWalk() && Motion.Origin.Z >= ElCap::Top(Pitch) - 1.)
 		{
-			UE_LOG(LogTemp, Display, TEXT("El Cap playback P%02d reached %.0f m at frame %d, %.1f s elapsed, %.1f MiB resident"),
+			UE_LOG(LogTemp, Display, TEXT("El Cap playback P%02d reached %.0f m at frame %d, %.1f s elapsed, %.1f MiB resident, step %.3f ms mean / %.3f ms max"),
 				Pitch + 1, Motion.Origin.Z / 100., Frame, FPlatformTime::Seconds() - Start,
-				double(FPlatformMemory::GetStats().UsedPhysical) / 1048576.);
+				double(FPlatformMemory::GetStats().UsedPhysical) / 1048576., StepMs / SamplesTimed, SlowestMs);
+			SamplesTimed = 0;
+			StepMs = SlowestMs = 0.;
 			if (Motion.bOnTop) return Finish(Frame == Samples.Num() && Pitch == ElCap::PitchCount - 1 ?
 				nullptr : TEXT("Unexpected summit"));
 			if (!Motion.bOnLedge || Pitch == ElCap::PitchCount - 1) return Finish(TEXT("Missing landing"));
@@ -485,7 +504,11 @@ bool FElCapAscentTest::RunTest(const FString& Parameters)
 	}
 	AddInfo(FString::Printf(TEXT("%d/%d pitches completed at %d Hz in %.2f simulated seconds"), Completed, End - First, Rate, Seconds));
 	if (Run.bReplay && Completed == End - First)
-		ADD_LATENT_AUTOMATION_COMMAND(ElCapEndurance::FPlayback(*this, Wall, Original, Run, First));
+	{
+		TActorIterator<AClimbingPawn> Player(Wall->GetWorld());
+		if (!TestTrue(TEXT("In game pawn"), bool(Player))) return false;
+		ADD_LATENT_AUTOMATION_COMMAND(ElCapEndurance::FPlayback(*this, **Player, Original, Run, First));
+	}
 	return Completed == End - First;
 }
 #endif

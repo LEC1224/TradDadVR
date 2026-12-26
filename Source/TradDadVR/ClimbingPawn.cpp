@@ -842,11 +842,17 @@ void AClimbingPawn::Tick(float Dt)
 					Anchor.Contact.bThumbDown ? TEXT("thumb-down fist jam") : TEXT("thumb-up fist jam"),
 				Anchor.Contact.Point.Z, Motion.Origin.Z, Anchor.Contact.Quality, Anchor.GripStrength, Motion.Stamina);
 		}
-		const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
-		const FTransform Frame = Motion.bOnTop ? FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm) : Anchor.PalmWorld;
-		const EClimbGrip HeldPose = Rope.Hands[I].IsHolding() ? EClimbGrip::Rope :
-			Gear.Hands[I].IsCarrying() || Rope.Device.Hand == I ? EClimbGrip::Gear : Pose;
-		Hands[I].Update(Frame, Anchor.Contact, HeldPose,
-			Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel());
+		PoseHand(I, Input[I], Dt);
 	}
+}
+
+void AClimbingPawn::PoseHand(int32 I, const FClimbInput& Sample, float Dt)
+{
+	const auto& Anchor = Motion.Hands[I];
+	const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
+	const FTransform Frame = Motion.bOnTop ? FTransform(Sample.Rotation, Motion.Origin + Sample.Palm) : Anchor.PalmWorld;
+	const EClimbGrip HeldPose = Rope.Hands[I].IsHolding() ? EClimbGrip::Rope :
+		Gear.Hands[I].IsCarrying() || Rope.Device.Hand == I ? EClimbGrip::Gear : Pose;
+	Hands[I].Update(Frame, Anchor.Contact, HeldPose,
+		Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel());
 }
