@@ -13,6 +13,13 @@ struct FFoldScan
 	const FColumn* Columns;
 	int32 BridgeRow;
 
+	// The underside of the Great Roof has deliberate, deeply curled
+	// flakes. Remove true blades there without opening the underclings.
+	bool UnderRoof(int32 R) const
+	{
+		return BridgeRow != INDEX_NONE && FMath::Abs(R - BridgeRow) <= RowsPerBed;
+	}
+
 	bool Panel(int32 U, int32 R) const
 	{
 		const int32 Offset = Columns[U].Offset;
@@ -44,9 +51,9 @@ struct FFoldScan
 			const double Dot = M | N;
 			if (Dot >= 0.) return;
 			const double L = M.SizeSquared(), H = N.SizeSquared();
-			// Start treating a fold at 26 degrees, before it becomes
+			// Start treating a fold at 36 degrees, before it becomes
 			// a paper edge. Ignore less than 6 mm of overlap.
-			if (Dot * Dot < .81 * L * H) return;
+			if (Dot * Dot < (UnderRoof(R) ? .81 : .65) * L * H) return;
 			const double Span2 = FMath::Min(L, H);
 			const double Length2 = Edge.SizeSquared();
 			if (Span2 < .36 * Length2) return;
@@ -87,7 +94,8 @@ void SmoothFolds(TArray<FProcMeshVertex>& V, int32 Rows, const FColumn* Columns,
 			const FVector Axis = V[B].Position - V[A].Position;
 			const FVector L = S ^ Axis, R = T ^ Axis;
 			const double Dot = L | R;
-			if (Dot <= 0. || Dot * Dot < .78 * L.SizeSquared() * R.SizeSquared()) continue;
+			const bool bRoof = Surface.UnderRoof(A / Stride);
+			if (Dot <= 0. || Dot * Dot < (bRoof ? .78 : .61) * L.SizeSquared() * R.SizeSquared()) continue;
 			auto Move = [&](int32 I, const FVector& Offset)
 			{
 				if (!Surface.Movable(I)) return;
@@ -124,7 +132,7 @@ void SmoothFolds(TArray<FProcMeshVertex>& V, int32 Rows, const FColumn* Columns,
 			const double W = Weight(A, GA) + Weight(B, GB) + Weight(C, GC) + Weight(D, GD);
 			if (W < 1.e-10) continue;
 			const double Angle = FMath::Acos(Dot / FMath::Sqrt(L.SizeSquared() * R.SizeSquared()));
-			const double Scale = FMath::Min((.69 - Angle) / W, 3. / FMath::Sqrt(W));
+			const double Scale = FMath::Min(((bRoof ? .69 : .86) - Angle) / W, 3. / FMath::Sqrt(W));
 			Move(A, GA * Scale);
 			Move(B, GB * Scale);
 			Move(C, GC * Scale);

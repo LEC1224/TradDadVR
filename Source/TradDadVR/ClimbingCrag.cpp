@@ -264,9 +264,12 @@ void TransferEdges(FJoint& Joint, const FColumn& Column, float Z, float Exposed,
 	if (!bBridge && Width >= 3.9 && Width < 8.65) return;
 	const bool bCrux = (Slot.Y == Hallinden::Ettan || Slot.Y == Hallinden::Twin) &&
 		H - Slot.BaseZ >= Hallinden::CruxBottom - 50.f && H - Slot.BaseZ <= Hallinden::CruxTop + 50.f;
-	const float Reach = ((Layer & 1) != 0) == (Across > 0.f) ? 48.f : 29.f;
-	const float Cover = Span(FMath::Abs(Across), 7.f, Reach, 19.f);
-	Joint.Z = FMath::Lerp(Joint.Z, Z - .047f * Across, Cover);
+	// Taper each end of a bridge back into its own bank. Otherwise the
+	// thin extremities of a succession of shelves line up in a saw edge.
+	const float Break = Noise(.023f * Across, .0087f * Z + Slot.Y);
+	const float Reach = (((Layer & 1) != 0) == (Across > 0.f) ? 43.f : 26.f) + 10.f * Break;
+	const float Cover = Span(FMath::Abs(Across), 7.f, Reach, 22.f);
+	Joint.Z = FMath::Lerp(Joint.Z, Z - .047f * Across + 2.6f * Break, Cover);
 	const float DepthCm = bCrux ? 4.7f : 8.4f;
 	if (bCrux) Joint.Shelf *= 1.f - Cover;
 	Joint.Shelf = FMath::Max(Joint.Shelf, Cover * Exposed * (DepthCm + .7f * Noise(Z * .01f, Slot.Y)));
@@ -626,7 +629,10 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const int32 Index = FMath::Abs(Column.Offset);
 	const float BaseY = Column.Y;
 	const float Distance = FMath::Abs(BaseY - Crack.Y);
-	const float Amount = FMath::SmoothStep(.06f, .85f, Lower.Shelf);
+	// Don't pack four rows into a submillimetre lip as a shelf dies
+	// away. Keep a little height between each pair on a sloping bank.
+	const bool bRoof = Level == EClimbLevel::ElCapitan && FMath::Abs(Lower.Z - ElCap::GreatRoof.Z) < 70.f;
+	const float Amount = bRoof ? FMath::SmoothStep(.06f, .85f, Lower.Shelf) : FMath::SmoothStep(.16f, 2.35f, Lower.Shelf);
 	const float Fraction = float(Step) / RowsPerBed;
 	float Z = FMath::Lerp(Lower.Z, Upper.Z, Fraction);
 	float Projection = 0.f;
@@ -634,9 +640,10 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const float Nose = .44f * Lower.Shelf + .58f * Lower.Roof;
 	if (Step <= 3)
 	{
-		constexpr float Roll[] = {0, .38f, .28f, .19f};
+		constexpr float Roll[] = {0, .38f, .52f, .64f};
+		constexpr float Undercut[] = {0, .38f, .28f, .19f};
 		constexpr float Back[] = {0, .2f, .62f, 1};
-		Z = FMath::Lerp(Z, Lower.Z + Roll[Step], Amount);
+		Z = FMath::Lerp(Z, Lower.Z + FMath::Lerp(Roll[Step], Undercut[Step], bRoof ? 1.f : Lower.Split), Amount);
 		Projection = Nose - Back[Step] * Lower.Shelf;
 		Recess = Amount * Back[Step] * (.39f + .46f * Lower.Split);
 	}
@@ -1182,6 +1189,31 @@ FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints
 		}
 	}, IsInGameThread() ? EParallelForFlags::None : EParallelForFlags::ForceSingleThread);
 
+	// Give exposed treads a root. A joint crossing a change of slope
+	// can project out on its own with almost no rock under the nose,
+	// even when neither of the individual triangles folds. Bring the
+	// last few centimetres of the supporting block out to meet it.
+	for (int32 U = 1; U + 1 < Stride; ++U)
+	{
+		if (FMath::Abs(Columns[U].Offset) <= MouthColumn) continue;
+		for (int32 I = 1; I < Beds; ++I)
+		{
+			const auto& Joint = Planes[U * Joints.Num() + I];
+			if (Joint.Shelf < 2.35f || Joint.Roof > .01f || Joint.Split > .01f) continue;
+			const int32 D = I * RowsPerBed * Stride + U;
+			const FVector& Lip = Vertices[D].Position;
+			const double TreadDepth = Vertices[D + 3 * Stride].Position.X - Lip.X;
+			if (TreadDepth < 2. || TreadDepth > 18.) continue;
+			for (int32 K = 1; K <= 3; ++K)
+			{
+				FVector& P = Vertices[D - K * Stride].Position;
+				const double Drop = Lip.Z - P.Z;
+				if (Drop <= 0. || Drop > 13.) continue;
+				const double Excess = P.X - Lip.X - (.11 + .045 * K * K) * Drop;
+				P.X -= FMath::Clamp(Excess, 0., FMath::Min(.8 * TreadDepth, 5.)) * (1. - FMath::SmoothStep(6., 13., Drop));
+			}
+		}
+	}
 	if (Level == EClimbLevel::Hallinden) WeatherRock(Vertices, Rows, Columns);
 	int32 BridgeRow = INDEX_NONE;
 	if (Level == EClimbLevel::ElCapitan)
