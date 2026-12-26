@@ -8,6 +8,7 @@ struct FProcMeshSection;
 struct FCragWalk
 {
 	static constexpr double Radius = 6000.;
+	double MaxX = 800.; // forward edge of the approach terrain to index
 	enum ESurface { Valley, Hills, Summit, Count };
 	struct FCell
 	{

@@ -28,7 +28,7 @@ void FCragWalk::Index(const FProcMeshSection& Mesh, ESurface Layer, int32 First,
 	{
 		FBox Bounds(ForceInit);
 		for (int32 J = 0; J < 3; ++J) Bounds += V[Indices[I + J]].Position;
-		if (Bounds.Min.X > 800. || Bounds.Max.X < -Radius ||
+		if (Bounds.Min.X > MaxX || Bounds.Max.X < -Radius ||
 			Bounds.Min.Y > Radius || Bounds.Max.Y < -Radius) continue;
 		// Distant scenery and the steep upper face don't meet the approach.
 		if (Layer == Hills && Bounds.Min.Z > 450.) continue;

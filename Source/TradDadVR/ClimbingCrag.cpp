@@ -1457,6 +1457,9 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	Tiles.Reset();
 	LocalGranite = Material;
 	const bool bYosemite = ClimbLevel == EClimbLevel::ElCapitan;
+	// The eastern buttress recedes well behind the back of the summit
+	// slab. Keep the whole 24 m of ground behind the base of the Nose.
+	WalkMap.MaxX = bYosemite ? 2400. : 800.;
 	SetAtmosphere(bYosemite);
 	if (bYosemite)
 	{
@@ -1935,7 +1938,7 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 {
 	using namespace Crag;
 	const FVector Local = GetActorTransform().InverseTransformPosition(Palm);
-	if (Local.Z < 8.) return false;
+	if (Local.Z < 8. && !(Stream && bTrace)) return false;
 
 	double Front = UE_DOUBLE_BIG_NUMBER;
 	FVector Normal = FVector::ZeroVector;
@@ -1966,6 +1969,16 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 			Intersect(V[A], V[A + RowSize + 1], V[A + RowSize]);
 		}
 	});
+	// The low buttresses beside the climb also stop feet and eyes. Only
+	// trace them for clearance, never as handholds on the scenery.
+	if (Stream && bTrace && Normal.X >= 0.)
+	{
+		const auto& Base = *Rock->GetProcMeshSection(ElCap::PitchCount);
+		const auto& V = Base.ProcVertexBuffer;
+		const auto& Indices = Base.ProcIndexBuffer;
+		for (int32 I : ElCapApproachTriangles(Local))
+			Intersect(V[Indices[I]], V[Indices[I + 1]], V[Indices[I + 2]]);
+	}
 	if (Normal.X >= 0. || (!bTrace && (Front - Local.X > 8. || Local.X - Front > 5.))) return false;
 	Out = {};
 	Out.Point = GetActorTransform().TransformPosition({Front, Local.Y, Local.Z});

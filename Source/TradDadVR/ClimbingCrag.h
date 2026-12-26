@@ -142,9 +142,11 @@ private:
 	TSharedPtr<FElCapStream> Stream;
 	void BuildElCap(UMaterialInterface* TerrainMaterial);
 	void StreamElCap(double EyeZ);
+	TConstArrayView<int32> ElCapApproachTriangles(const FVector& Local) const;
 	void AddDistantTriangles(FRockFrontTile& Tile, const FBox& Search) const;
 	void SetAtmosphere(bool bYosemite);
 	friend class FElCapRockTest;
+	friend class FElCapApproachTest;
 	friend class FElCapAscentTest;
 	friend class FClimbSloperTest;
 

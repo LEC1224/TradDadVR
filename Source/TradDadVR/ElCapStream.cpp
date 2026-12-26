@@ -150,6 +150,30 @@ struct FElCapStream
 {
 	TArray<ElCap::FSlice> Slices;
 	TArray<TArray<ElCap::FRun>> DistantRuns;
+	// The approach drops below the level start. Index the wings and the
+	// short skirt under the crack in metre-wide strips, including enough
+	// headroom for a standing player and a little room-scale movement.
+	static constexpr double ApproachHeight = 500.;
+	TMap<int32, TArray<int32>> Approach;
+
+	void IndexApproach(const FProcMeshSection& Base)
+	{
+		const auto& V = Base.ProcVertexBuffer;
+		const auto& Indices = Base.ProcIndexBuffer;
+		constexpr double Reach = FCragWalk::Radius + 250.;
+		for (int32 I = 0; I < Indices.Num(); I += 3)
+		{
+			const FVector& A = V[Indices[I]].Position;
+			const FVector& B = V[Indices[I + 1]].Position;
+			const FVector& C = V[Indices[I + 2]].Position;
+			if (FMath::Min3(A.Z, B.Z, C.Z) > ApproachHeight) continue;
+			const double Low = FMath::Max(-Reach, FMath::Min3(A.Y, B.Y, C.Y));
+			const double High = FMath::Min(Reach, FMath::Max3(A.Y, B.Y, C.Y));
+			for (int32 Y = FMath::FloorToInt32(Low / 100.); Y <= FMath::FloorToInt32(High / 100.); ++Y)
+				Approach.FindOrAdd(Y).Add(I);
+		}
+	}
+
 	int32 First = INDEX_NONE;
 	ElCap::FUpcoming Up, Down;
 
@@ -174,6 +198,13 @@ struct FElCapStream
 		Piece->SetVisibility(true);
 	}
 };
+
+TConstArrayView<int32> AClimbingCrag::ElCapApproachTriangles(const FVector& Local) const
+{
+	if (Local.Z <= FElCapStream::ApproachHeight)
+		if (const auto* Strip = Stream->Approach.Find(FMath::FloorToInt32(Local.Y / 100.))) return *Strip;
+	return {};
+}
 
 void AClimbingCrag::AddDistantTriangles(FRockFrontTile& Tile, const FBox& Search) const
 {
@@ -262,6 +293,7 @@ void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 	Crag::FSurface Flanks;
 	FProcMeshSection Pines;
 	ElCap::Massif(Flanks, Pines, WalkMap);
+	Stream->IndexApproach(Flanks.Section);
 	Crag::GroundCover(Flanks, ClimbLevel, WalkMap);
 	Flanks.Upload(Rock, ElCapGranite, ElCap::PitchCount);
 	Rock->SetMaterial(ElCap::PitchCount + 1, Foliage->GetMaterial(0));
