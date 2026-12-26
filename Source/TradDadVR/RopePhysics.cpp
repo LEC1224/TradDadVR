@@ -1,6 +1,7 @@
 #include "ClimbRope.h"
 
 #include "ClimbCrack.h"
+#include "RopeTime.h"
 
 namespace
 {
@@ -74,7 +75,7 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 	}
 
 	const double Time = FMath::Clamp(Dt, .001, .1);
-	const int32 Steps = FMath::CeilToInt(Time * 120.);
+	const int32 Steps = RopeTime::Substeps(Time, RopeTime::ParticleHz);
 	const double H = Time / Steps;
 	const double Damping = FMath::Exp(-1.85 * H);
 	const double Compliance = 1.e-7 / (H * H);
@@ -84,6 +85,13 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 		const FRun& Run = Runs[R];
 		const int32 N = Run.End - Run.Begin;
 		FParticle* P = Nodes.GetData() + Run.Begin;
+		// A single link between guides has no free particles to integrate.
+		if (N == 1)
+		{
+			P[0] = {Guides[R], FVector::ZeroVector};
+			P[1] = {Guides[R + 1], FVector::ZeroVector};
+			continue;
+		}
 		const FVector A = P[0].P, B = P[N].P;
 		FVector Previous[85];
 		for (int32 S = 1; S <= Steps; ++S)
@@ -105,7 +113,7 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 					const int32 J = Pass % 2 ? N - 1 - K : K;
 					const FVector D = P[J + 1].P - P[J].P;
 					const double Size = D.Size();
-					if (Size < .0001 || N == 1) continue;
+					if (Size < .0001) continue;
 					const double Change = (Run.Step - Size - Compliance * Lambda[J]) /
 						((J > 0) + (J + 1 < N) + Compliance);
 					Lambda[J] += Change;

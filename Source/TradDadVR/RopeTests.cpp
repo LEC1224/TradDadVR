@@ -4,6 +4,7 @@
 #include "RackTestKit.h"
 #include "ClimbCrack.h"
 #include "ClimbMesh.h"
+#include "RopeTime.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -641,6 +642,41 @@ bool FClimbRopeSheathTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeTimeTest, "TradDadVR.Climbing.Rope.Substeps",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRopeTimeTest::RunTest(const FString& Parameters)
+{
+	struct FCase { int32 Hz, Particles, Load; };
+	constexpr FCase Rates[] = {{30, 4, 6}, {45, 3, 4}, {60, 2, 3}, {72, 2, 3}, {90, 2, 2}, {120, 1, 2}};
+	for (const auto& Rate : Rates)
+	{
+		const float Dt = 1.f / Rate.Hz;
+		TestEqual(FString::Printf(TEXT("Particle steps at %d Hz"), Rate.Hz),
+			RopeTime::Substeps(Dt, RopeTime::ParticleHz), Rate.Particles);
+		TestEqual(FString::Printf(TEXT("Catch steps at %d Hz"), Rate.Hz),
+			RopeTime::Substeps(Dt, RopeTime::LoadHz), Rate.Load);
+	}
+	TestEqual(TEXT("A real overrun needs a second step"), RopeTime::Substeps(1. / 120. + .000001, RopeTime::ParticleHz), 2);
+	TestEqual(TEXT("No time elapsed"), RopeTime::Substeps(0., RopeTime::LoadHz), 0);
+
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	FRopeRig Rig(*Wall);
+	Rig.Lead(520., 150.);
+	// The grace period expires partway through this frame. While the
+	// line is still slack, gravity alone determines both speed and drop.
+	Rig.Motion.UnheldTime = .316f;
+	const double Time = (Rig.Motion.UnheldTime + Rig.Dt) - .32f;
+	const double H = 1. / RopeTime::LoadHz;
+	const double Start = Rig.Motion.Origin.Z;
+	Rig.Update(true);
+	TestTrue(TEXT("A catch integrates just the airborne part, including its fractional last step"),
+		FMath::IsNearlyEqual(Rig.Motion.FallSpeed, 981. * Time, .0001) &&
+		FMath::IsNearlyEqual(Start - Rig.Motion.Origin.Z, 981. * (H * H + Time * (Time - H)), .000001));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeDynamicsTest, "TradDadVR.Climbing.Rope.Dynamics",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -664,6 +700,12 @@ bool FClimbRopeDynamicsTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("Release retains inertia and swings back, %.1f to %.1f"), Released.X, Middle().X),
 		Released.X < -70. && Middle().X > Released.X + 8.);
 	TestTrue(TEXT("Both ends stay pinned"), Span.Nodes[0].P.Equals(Ends[0]) && Span.Nodes.Last().P.Equals(Ends[1]));
+	const FVector Short[] = {{-51., 0., 164.}, {-51., 7., 164.}, {-51., 14., 164.}};
+	Span.Simulate(Short, 14., *Wall, 1.f / 60.f);
+	if (!TestEqual(TEXT("Two short links"), Span.Nodes.Num(), 3)) return false;
+	for (int32 I = 0; I < 3; ++I)
+		TestTrue(TEXT("Consecutive single links pin every guide and clear old motion"),
+			Span.Nodes[I].P.Equals(Short[I]) && Span.Nodes[I].Velocity.IsZero());
 	return true;
 }
 

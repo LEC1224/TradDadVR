@@ -1,6 +1,7 @@
 #include "ClimbRope.h"
 
 #include "ClimbLedges.h"
+#include "RopeTime.h"
 
 namespace
 {
@@ -90,9 +91,12 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 	Motion.UnheldTime = 0.f;
 	const EClimbLevel Level = Wall.GetClimbLevel();
 	EClimbTransition Result = EClimbTransition::None;
-	while (Dt > 0.)
+	const int32 Steps = RopeTime::Substeps(Dt, RopeTime::LoadHz);
+	for (int32 Step = 0; Step < Steps; ++Step)
 	{
-		const double H = FMath::Min(Dt, 1. / 180.);
+		// Keep the fixed catch step and integrate any partial frame left
+		// after the loss-of-grip grace period in the last step.
+		const double H = Step + 1 == Steps ? Dt : 1. / RopeTime::LoadHz;
 		Dt -= H;
 		const FVector Eye = Motion.Origin + Head;
 		if (bHanging) LeadLength += Device.Payout(H);
