@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/AutomationTest.h"
+#include "ProceduralMeshComponent.h"
 #include "Protection.h"
 
 // Opt in with -Filter TradDadVR.Performance. Assertions cover the workload,
@@ -12,15 +13,20 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbContactBenchmark, "TradDadVR.Performance.Contacts",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
-bool FClimbContactBenchmark::RunTest(const FString& Parameters)
+static AClimbingCrag* BenchmarkCrag()
 {
-	AClimbingCrag* Wall = nullptr;
 	for (const FWorldContext& Context : GEngine->GetWorldContexts())
 	{
 		if (Context.WorldType != EWorldType::Game || !Context.World()) continue;
 		TActorIterator<AClimbingCrag> It(Context.World());
-		if (It) Wall = *It;
+		if (It) return *It;
 	}
+	return nullptr;
+}
+
+bool FClimbContactBenchmark::RunTest(const FString& Parameters)
+{
+	AClimbingCrag* Wall = BenchmarkCrag();
 	if (!TestNotNull(TEXT("Run in game world"), Wall)) return false;
 	if (!TestTrue(TEXT("Start at Hallinden"), Wall->GetClimbLevel() == EClimbLevel::Hallinden)) return false;
 
@@ -85,5 +91,35 @@ bool FClimbContactBenchmark::RunTest(const FString& Parameters)
 		});
 	}
 	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbGeometryBenchmark, "TradDadVR.Performance.Geometry",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbGeometryBenchmark::RunTest(const FString& Parameters)
+{
+	AClimbingCrag* Wall = BenchmarkCrag();
+	if (!TestNotNull(TEXT("Run in game world"), Wall)) return false;
+	if (!TestTrue(TEXT("Start at Hallinden"), Wall->GetClimbLevel() == EClimbLevel::Hallinden)) return false;
+
+	// Count the geometry held by the game and enabled for submission before
+	// any per-view culling. This does not measure rendered triangles or GPU time.
+	TInlineComponentArray<UProceduralMeshComponent*> Meshes(Wall);
+	for (auto* Mesh : Meshes)
+	{
+		int32 Vertices = 0, Triangles = 0, Enabled = 0;
+		uint64 Bytes = 0;
+		for (int32 I = 0; I < Mesh->GetNumSections(); ++I)
+		{
+			const FProcMeshSection& S = *Mesh->GetProcMeshSection(I);
+			Vertices += S.ProcVertexBuffer.Num();
+			Triangles += S.ProcIndexBuffer.Num() / 3;
+			if (S.bSectionVisible) Enabled += S.ProcIndexBuffer.Num() / 3;
+			Bytes += S.ProcVertexBuffer.GetAllocatedSize() + S.ProcIndexBuffer.GetAllocatedSize();
+		}
+		AddInfo(FString::Printf(TEXT("Benchmark %s: %d vertices, %d triangles, %d enabled, %.2f MiB of mesh arrays"),
+			*Mesh->GetName(), Vertices, Triangles, Enabled, Bytes / (1024. * 1024.)));
+	}
+	return TestTrue(TEXT("Procedural environment is present"), !Meshes.IsEmpty());
 }
 #endif

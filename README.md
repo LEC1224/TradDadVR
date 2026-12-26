@@ -219,6 +219,6 @@ Run the climbing tests from PowerShell in the project folder. This builds the ed
 
 Use `-SkipBuild` only when the editor build already includes your changes. Each run writes a separate log in `Saved/Automation`. The command fails if the filter matches nothing, any test fails or Unreal exits before the suite finishes.
 
-Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to time face grips and gear placements on Hallinden. Compare the median microseconds per query on the same machine and build target. The checksums help detect changes in contact results. These CPU timings exclude rendering.
+Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure Hallinden at startup. The `Contacts` test times face grips and gear placements. Compare the median microseconds per query on the same machine and build target. The checksums help detect changes in contact results. The `Geometry` test counts triangles in enabled sections before view culling and reports the memory allocated for mesh arrays on the CPU. Neither measurement reports GPU time.
 
 The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of all three levels, hands-free rests on Hallinden's ledges, the summit restart and menu controls.
