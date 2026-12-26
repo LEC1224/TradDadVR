@@ -15,26 +15,26 @@ bool ClearsRock(const AClimbingCrag& Wall, const FVector& P, double Margin, int3
 
 FVector CableEye(const AClimbingCrag& Wall, const FTransform& Head, const FClimbCrack& Crack)
 {
-	const FVector Base = Head.GetLocation();
+	const FVector CableStart = Head.GetLocation();
 	const FVector Free = Head.TransformVectorNoScale(FQuickdraw::Eye);
 	const FVector Out = -FVector::ForwardVector * FQuickdraw::Eye.Size();
 	const FTransform Frame = Crack.Frame();
 	auto Clear = [&](const FVector& Cable)
 	{
-		if (!ClearsRock(Wall, Base + Cable, 1.25, 2)) return false;
+		if (!ClearsRock(Wall, CableStart + Cable, 1.25, 2)) return false;
 		// The cable can cross the outside depth field while it is still
 		// between the actual banks. Test the narrow slot in its own frame.
 		for (double T : {.25, .5, .75})
 		{
-			const FVector P = Frame.InverseTransformPosition(Base + Cable * T);
+			const FVector P = Frame.InverseTransformPosition(CableStart + Cable * T);
 			if (Crack.Inset(P) <= 0.) continue;
 			const FVector2D Gap = Crack.Section(P.X, P.Z);
 			if (P.Y < Gap.X + .2 || P.Y > Gap.Y - .2) return false;
 		}
 		return true;
 	};
-	if (Clear(Free)) return Base + Free;
-	if (!Clear(Out)) return Base + Out;
+	if (Clear(Free)) return CableStart + Free;
+	if (!Clear(Out)) return CableStart + Out;
 	// Keep the axle or nut fixed. Only flex the cable as far as necessary,
 	// without stretching it or moving a lobe off its contact patch.
 	double Low = 0., High = 1.;
@@ -50,7 +50,7 @@ FVector CableEye(const AClimbingCrag& Wall, const FTransform& Head, const FClimb
 		}
 		else Low = Mid;
 	}
-	return Base + Best;
+	return CableStart + Best;
 }
 
 // Find the lowest clear angle at a sewn eye. Sweep parallel rails across
