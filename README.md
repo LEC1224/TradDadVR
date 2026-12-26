@@ -22,22 +22,32 @@ The tutorial starts at the gear mat on **Birch Slab** with empty practice loops.
 
 **Respawn** restarts the lesson at the mat. The Birch Slab topo still opens the regular climb with your standard rack.
 
-## Levels
+## Choose a route at the crag
 
-| Level | Central height | Starting line |
+The **route guide** is on the stand beside the gear mat. Reach for the cover with either hand and squeeze the trigger or grip, then release. You can also press **A** anywhere on the ground with both hands free.
+
+Hold your hand just above a row or move the **right stick** up and down. The left page highlights the corresponding crack and shows its height. Pull the trigger over a row or press **A** to start with your current rack. **B** puts the guide back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
+
+| Crag | Height in game | Routes in guide order |
 | --- | ---: | --- |
-| Hallinden | 60 m | Mix finger locks, hand jams and fists for the first 10 m. Above the first ledge, link shorter cracks with face holds. |
-| Birch Slab | 7 m | Follow a hand crack to the right on a gently sloping face. Broad steps on alternating sides offer rests. |
-| Raven's Edge | 20 m | Pull left past a mild overhang and back right along the rib. The crack widens for fist jams near 4, 8 and 16 m. |
-| El Capitan | 900 m | Follow the central crack from the lower slabs through the Stovelegs, Great Roof and Changing Corners. |
+| Hallinden | 55–60 m | Tangoläraren, Prismaster, Highway to Hell, Ettan, I andra hand |
+| Birch Slab | 5.2–7 m | First Step, Switchback, Silver Birch, Double Take, Bell Mouth |
+| Raven's Edge | 15.9–20 m | Split Feather, Updraft, Black Wing, Pinion, Needlepoint |
+| El Capitan | 900 m each | The Nose, Free Rider |
 
-The 60 m wall is inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-content/uploads/2022/12/Uppdatering-till-Klattring-i-Bohuslan-V1.pdf#page=28). On the three smaller crags you can traverse either way across the face and finish on a lower shoulder. Look for chipped edges, projecting flakes and undercuts along diagonal fractures.
+On the three smaller crags, the breaks in the red line divide the route into **sections** up to 5 m high. Catch a hold in each section, working upwards, then pull over the rim at the end of the line. Face holds within a metre of the crack count when your route is the nearest one.
+
+Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. A successful top-out adds a permanent check mark in the guide. You can also skip the guide and explore these walls freely.
+
+Hallinden's stepped granite, wooded terrace and five lines draw on [TheTopo's Main Wall](https://thetopo.com/topos/hallinden-bohuslan/spots/sector-1-4275) and [Sverigeföraren's Hallinden guide](https://nicemd.github.io/Sverigeforaren/html/Hallinden.html). The grades refer to the real climbs. The cracks, hand placements, ledges and graphics are designed for the game. Birch Slab and Raven's Edge are original crags.
 
 ### El Capitan
 
-Choose the fourth book in the van. The climb rises **900 m in 20 pitches** of 33–55 m. The 34.8 m wide playable face follows the prow. Traverse between the eight crack systems, cross fractures and flakes as you climb. The rest of the massif and Yosemite Valley are scenery. The line and belays were designed for this game, inspired by [Google’s Street View tour of The Nose](https://www.google.com/maps/about/behind-the-scenes/streetview/treks/yosemite/).
+Choose the fourth book in the van. The walk-up starts on **The Nose**. To climb **Free Rider**, start at the base and open the route guide there. Each route loads its own 34.8 m wide climbable face with eight crack systems. Both rise **900 m in 20 pitches** of 33–55 m.
 
-Pull onto each ledge and **clip both fixed draws** to save the belay and get your gear back. Pause to check the pitch, elevation and respawn point. **Continue** in the van takes you to the highest belay you completed. **Start at base** preserves that high point. Moves and placements above a belay are lost when you leave.
+The Nose follows the prow past the Stovelegs, Great Roof and Changing Corners, inspired by [Google’s Street View tour](https://www.google.com/maps/about/behind-the-scenes/streetview/treks/yosemite/). Free Rider follows the southwest face through Freeblast, Hollow Flake, the Monster Offwidth and the Enduro Corner, drawing on [Barbara Zangerl’s account in the American Alpine Journal](https://americanalpineclub.org/publications/aaj/flashing-free-rider/). The game combines pitches, turns downclimbs into diagonal traverses and scales wide cracks to the hand model.
+
+Pull onto each ledge and **clip both fixed draws** to save the belay and get your gear back. Complete all 19 belays in order and mantle onto the summit for the check mark. Pause to check the pitch, elevation and respawn point. Each route keeps its own highest belay. The guide at the base offers **Continue** for either saved climb. **Continue The Nose** in the van also works with existing saves. **Start at base** preserves both high points. Moves and placements above a belay are lost when you leave.
 
 ## Walk around the crag
 
@@ -58,7 +68,7 @@ On Vive and Windows Mixed Reality controllers, use the left menu button and move
 
 ## Find a line at Hallinden
 
-The central crack has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height. You’ll rise and move forward onto the ledge, just as you do at the summit. Release both grips and rest while your stamina recovers.
+The central crack, **Highway to Hell**, has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height. You’ll rise and move forward onto the ledge, just as you do at the summit. Release both grips and rest while your stamina recovers.
 
 While standing on a ledge, you can lean your head up to **40 cm past the edge** to look down. Starting 20 cm inside the edge, the ground appears to recede and the scenery loses colour. Lean back to reverse the effect. Beyond the 40 cm limit, lean back or catch a hold within 0.32 seconds to avoid falling.
 
@@ -66,7 +76,7 @@ At 10 m the crack runs across the ledge. At 25 m a bridge of intact rock separat
 
 Above the 10 m ledge, follow the right arch until it pinches out and move left on the flake. Above 25 m, cross the grey slab to the right on broken shelves. The last pitch links two ribs and a short finishing crack. When a crack closes, look to either side for an edge or another opening.
 
-From the start, look left for a thin seam that opens into hand-sized pockets. Farther left, a stepped crack widens behind its lip. To the right, a hand crack opens above the base. The far-right crack flares out to fist and thumb-stack widths. These side cracks split into shorter sections higher up.
+To the left, **Prismaster** arcs into a recessed corner. Farther left, **Tangoläraren** follows the stepped rib. On the right, **Ettan** follows a hand crack with fist-sized pockets. **I andra hand** takes the flared corner on the far right.
 
 Three shorter cracks run alongside blocks between the main lines in the first 8 m. Follow their sideways steps to find wider openings.
 
@@ -227,7 +237,7 @@ The launcher looks for the standard Epic installation. For a custom location, se
 
 ## Desktop testing
 
-Use the numeric keypad with Num Lock on to walk with **8/2**, strafe with **4/6** and turn with **7/9**. In the van, move a hand to the shelf, book, harness or sliding door and press that hand’s mouse button or **Enter**. Press **M** or **Esc** to close the books. At a rope mat, hold the mouse button to pick up a piece, move that hand to a hip, then release.
+Use the numeric keypad with Num Lock on to walk with **8/2**, strafe with **4/6** and turn with **7/9**. In the van, move a hand to the shelf, book, harness or sliding door and press that hand’s mouse button or **Enter**. Press **M** or **Esc** to close the books. At a rope mat, hold the mouse button to pick up a piece, move that hand to a hip, then release. With empty hands at the base, press **G** to open the route guide, **Up/Down** to browse and **Enter** to start.
 
 Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
 
@@ -255,9 +265,12 @@ Use `-Render` to exercise the renderer offscreen. To check for leaks during repe
 ```powershell
 .\Test-Climbing.ps1 -Render -SoakCycles 10
 .\Test-Climbing.ps1 -SkipBuild -VanShots
+.\Test-Climbing.ps1 -SkipBuild -RouteShots
 ```
 
-Each cycle visits Climbing 101, Birch Slab, Raven's Edge, Hallinden, the 850 m belay on El Capitan and Birch Slab again, returning to the van between climbs. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse. The menu run prints its own screenshot directory under `Saved/Automation`.
+Each cycle visits Climbing 101, Birch Slab, Raven's Edge, Hallinden, the 850 m belay on El Capitan and Birch Slab again, returning to the van between climbs. Odd cycles visit The Nose and even cycles visit Free Rider. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse.
+
+Both screenshot commands print their own directory under `Saved/Automation`. The route captures include Hallinden from the field, the approach, guide pages, route selection and completion.
 
 Add `-ProfileMemory` for Unreal's low-level memory tracker. The runner prints the directory containing both allocation and platform CSV files. Compare samples from the same crag. Tracking itself uses memory and affects timings, so leave it off for speed comparisons.
 
@@ -282,7 +295,9 @@ Run these separately from the standard suite.
 ```powershell
 .\Test-Climbing.ps1 -Filter TradDadVR.Endurance
 .\Test-Climbing.ps1 -ElCapReplayHz 90
+.\Test-Climbing.ps1 -FreeRider -ElCapReplayHz 90
+.\Test-Climbing.ps1 -FreeRider -ElCapReplayHz 45 -Unpaced -Isolated
 .\Test-Climbing.ps1 -ElCapReplayHz 45 -ElCapPitch 16
 ```
 
-The endurance suite searches for a continuous sequence of controller movements using the normal grip and fatigue rules. It also checks nut and cam placements separately. A paced replay feeds the successful movements back through the climbing, rack and rope simulation, one sample per tick, including both clips at each ledge. A full replay takes about 50 minutes. It leaves the player’s save untouched. The test climbs without placing intermediate protection.
+The endurance suite searches for a continuous sequence of controller movements on each route, checks both clips at every ledge and verifies that the final mantle earns completion. It checks nut and cam placements separately. A replay feeds these movements through the climbing, rack and rope simulation, one sample per tick. A paced replay takes about 50 minutes. Use `-Unpaced` to remove the frame cap while keeping the same simulation time step. The replay leaves the player's save untouched and climbs without placing intermediate protection.
