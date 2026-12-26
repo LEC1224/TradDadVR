@@ -1942,11 +1942,20 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	// Exercise the real world-space targets and SaveGame path without
 	// reading back into, or overwriting, the player's standard rack.
 	const auto Original = Pawn->Camp.Standard;
+	const int32 OriginalBelay = Pawn->Camp.ElCapBelay();
 	const FString Slot = Pawn->Camp.SaveSlot;
 	Pawn->Camp.SaveSlot = TEXT("TestRack_") + FGuid::NewGuid().ToString();
 	TestTrue(TEXT("Play starts inside the van"), Pawn->Camp.Scene == EPlayScene::Cabin &&
 		Pawn->Camp.Van.Mesh->IsVisible() && !Pawn->Gear.Mat.bVisible && !Pawn->Rope.Knot.Mesh->IsVisible());
 	const auto& Cabin = Pawn->Camp;
+	for (const FTopoBook& Book : Cabin.Books)
+	{
+		const auto IntoVan = Book.Home.GetRelativeTransform(FVanMenu::Site);
+		// Shelf uprights have inner faces at 3.5 and 78.5 cm.
+		TestTrue(TEXT("All four bindings fit between the uprights"),
+			IntoVan.TransformPosition({0., -9.1, 0.}).X > 3.5 &&
+			IntoVan.TransformPosition({0., 8.7, 0.}).X < 78.5);
+	}
 	const auto* Bundle = Cabin.Van.Mesh->GetProcMeshSection(1);
 	TestTrue(TEXT("The hanging rope uses the live lead's woven sheath"), Bundle &&
 		!Bundle->ProcVertexBuffer.IsEmpty() && Cabin.Van.Mesh->GetMaterial(1) == Pawn->RopeMaterial);
@@ -2040,11 +2049,19 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Sliding door returns and persists both red cams"), Pawn->Camp.Scene == EPlayScene::Cabin &&
 			Reload.Standard.Count(1) == 7 && Reload.Standard[12].Size == 15 && Reload.Standard[12].Side == 1);
 	}, .55f));
-	auto ChooseBook = [this, Pawn, Press, Shot](int32 J)
+	auto AtBelay = [Pawn](int32 Belay)
 	{
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+		return Pawn->Camp.Scene == EPlayScene::Crag && Pawn->Wall->GetClimbLevel() == EClimbLevel::ElCapitan &&
+			Pawn->Rope.Belay == Belay && Pawn->Motion.bOnLedge && Pawn->Motion.CanWalk() &&
+			Pawn->Motion.Origin.Equals(Pawn->Wall->StandingBase(Belay), .01);
+	};
+	auto ChooseBook = [this, Pawn, Press, Shot, AtBelay](int32 J, int32 Belay = INDEX_NONE)
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J, Belay]()
 		{
 			TestTrue(TEXT("Ready to choose a book"), Pawn->Camp.Scene == EPlayScene::Cabin);
+			// Supply a checkpoint to the menu only. Never write the player's save.
+			if (Destinations[J].Level == EClimbLevel::ElCapitan) Pawn->Camp.SetElCapBelay(Belay);
 			Pawn->Camp.Walk(Pawn->Motion, FVanMenu::Site.TransformVector({70., 0., 0.}));
 			Pawn->DesktopPalm[0] = FVector(51., -53., 135.);
 		}, .55f));
@@ -2072,16 +2089,25 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			Pawn->DesktopPalm[0].Z = 91.;
 		}, .36f));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
-		Shot(FString::Printf(TEXT("TopoOpen%d"), J));
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J]()
+		if (Belay == INDEX_NONE) Shot(FString::Printf(TEXT("TopoOpen%d"), J));
+		else Shot(TEXT("TopoContinue"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J, Belay]()
 		{
 			TestTrue(TEXT("Lowering the hand leaves the cliff visible"), Pawn->Camp.BookIndex == J &&
 				Pawn->Camp.Hover == FVanMenu::ETarget::None);
-			Pawn->DesktopPalm[0].Z = 146.;
+			if (Belay == INDEX_NONE) Pawn->DesktopPalm[0].Z = 146.;
+			else Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(
+				Pawn->Camp.Books[J].Pose.TransformPosition({-8., 0., 4.4}) - Pawn->Motion.Origin);
 		}, 0.f));
+		if (Belay != INDEX_NONE) Shot(TEXT("TopoHighlighted"));
 		Press(Pawn->SelectMenu);
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J]()
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J, Belay, AtBelay]()
 		{
+			if (Belay != INDEX_NONE)
+			{
+				TestTrue(TEXT("Continue restores the chosen station and the lead rope"), AtBelay(Belay));
+				return;
+			}
 			TestTrue(TEXT("Book starts a fresh climb with the saved configuration"), Pawn->Camp.Scene == EPlayScene::Crag &&
 				Pawn->Wall->GetClimbLevel() == Destinations[J].Level && Pawn->Gear.Mat.bVisible &&
 				Pawn->Gear.Mat.Cloth.Mesh->IsVisible() && !Pawn->Gear.Mat.Table.Mesh->IsVisible() &&
@@ -2202,20 +2228,39 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Respawn ends the paused fall and restores the rack"), !Pawn->Motion.IsFalling() &&
 			Pawn->Gear.Pieces[0].Location == Protection::ELocation::Rack);
 	}, 0.f));
-	for (int32 J : {1, 2, 0})
+	auto SwitchBook = [&](int32 J, int32 Belay = INDEX_NONE)
 	{
 		Press(Pawn->ToggleMenu);
 		Press(Pawn->NavigateMenu, 1.f);
 		Press(Pawn->SelectMenu);
-		ChooseBook(J);
-	}
-	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Original, Slot]()
+		ChooseBook(J, Belay);
+	};
+	for (int32 J : {1, 2, 3}) SwitchBook(J);
+	constexpr int32 Checkpoint = 12;
+	SwitchBook(3, Checkpoint);
+	Press(Pawn->ToggleMenu);
+	Press(Pawn->NavigateMenu, -1.f);
+	Shot(TEXT("ElCapPause"));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+	{
+		Pawn->Motion.Origin.Z += 1100.;
+		Pawn->Motion.Stamina = 23.f;
+	}, 0.f));
+	Press(Pawn->SelectMenu);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, AtBelay]()
+	{
+		TestTrue(TEXT("Respawn returns to the current belay with fresh hands"),
+			!Pawn->MenuPanel->IsVisible() && AtBelay(Checkpoint) && Pawn->Motion.StaminaFraction() == 1.f);
+	}, .56f));
+	SwitchBook(0);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Original, OriginalBelay, Slot]()
 	{
 		UGameplayStatics::DeleteGameInSlot(Pawn->Camp.SaveSlot, 0);
 		const FString OtherSlot = Pawn->Camp.SaveSlot + TEXT("_B");
 		if (UGameplayStatics::DoesSaveGameExist(OtherSlot, 0)) UGameplayStatics::DeleteGameInSlot(OtherSlot, 0);
 		Pawn->Camp.SaveSlot = Slot;
 		Pawn->Camp.Standard = Original;
+		Pawn->Camp.SetElCapBelay(OriginalBelay);
 		Pawn->PendingScene = EPlayScene::Cabin;
 		Pawn->PlacePlayer(EClimbTransition::ReturnToBase);
 	}, 0.f));

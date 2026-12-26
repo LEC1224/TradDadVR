@@ -1,6 +1,7 @@
 #include "VanMenu.h"
 #include "CampMesh.h"
 #include "ClimbLedges.h"
+#include "ElCap.h"
 
 #include "Components/WidgetComponent.h"
 #include "Fonts/FontMeasure.h"
@@ -18,6 +19,53 @@ using EChoice = FTopoBook::EChoice;
 constexpr float ButtonOffset = 130.f, ButtonHeight = 186.f, ButtonWidth = 390.f;
 constexpr FDestination Guidebook{EClimbLevel::BirchTutorial, TEXT("Climbing 101"), TEXT("Birch Slab"), 0xefab3b};
 
+FTransform FrontCover(float Open)
+{
+	const FQuat Hinge(FVector::UpVector, FMath::DegreesToRadians(153. * FMath::SmoothStep(0.f, 1.f, Open)));
+	const FVector Spine(-1.09, -.5 * PageWidth, 0.);
+	return FTransform(Hinge, Spine + Hinge.RotateVector({0., .5 * PageWidth, 0.}));
+}
+
+// Two faces meet along the Nose. The west wall is cool in the morning
+// shadow, with the lighter southeast wall and a dark intrusion to its right.
+void ElCapPlate(TFunctionRef<void(float, float, float, float, FLinearColor)> Box)
+{
+	static const FVector2f Brow[] = {
+		{37, 415}, {72, 383}, {108, 371}, {129, 318}, {145, 301}, {170, 265}, {196, 253},
+		{226, 238}, {250, 234}, {268, 236}, {284, 242}, {312, 255}, {318, 278}, {343, 292},
+		{370, 340}, {379, 374}, {416, 401}, {443, 445}, {471, 457}
+	};
+	const auto West = FCampMesh::Paint(0x67718b, 1.f);
+	const auto East = FCampMesh::Paint(0xe4cdb0, 1.f);
+	const auto Diorite = FCampMesh::Paint(0x8c7977, 1.f);
+	const auto Talus = FCampMesh::Paint(0x4c5a62, 1.f);
+	int32 Next = 1;
+	for (int32 X = 37; X < 471; X += 2)
+	{
+		while (X > Brow[Next].X) ++Next;
+		const auto& A = Brow[Next - 1];
+		const auto& B = Brow[Next];
+		const float Ridge = FMath::Lerp(A.Y, B.Y, (X - A.X) / (B.X - A.X));
+		const float Facet = FMath::PerlinNoise1D(X * .046f);
+		const float Streak = FMath::PerlinNoise1D(X * .15f);
+		const float Light = 1.f + .34f * Facet + .17f * Streak;
+		auto Band = [&](float Start, float End, const FLinearColor& Hue)
+		{
+			if (Start < End)
+				Box(X, Start, 2.2f, End - Start + .25f, FLinearColor(Hue.R * Light, Hue.G * Light, Hue.B * Light));
+		};
+		const float Top = Ridge + Facet * 5.f;
+		const float Edge = 495.f - FMath::Abs(X - 265.f) * .24f + 19.f * Facet;
+		const float Toe = FMath::Clamp(Edge + 75.f, Top, 586.f);
+		const float Nose = FMath::Clamp(243.f + (X - 250.f) * 11.f + 19.f * Streak, Top, Toe);
+		Band(Top, Nose, East);
+		Band(Nose, Toe, West);
+		const float Patch = 38.f - FMath::Abs(X - 332.f) + 10.f * Streak;
+		if (Patch > 0.f) Band(FMath::Max(Top, 367.f - Patch * .86f), FMath::Min(Toe, 388.f + Patch * 1.94f), Diorite);
+		Band(Toe, 586.f, Talus);
+	}
+}
+
 // Printed once on each physical cover and page. The route and the
 // smaller fissures come from the same survey stations used by the hands.
 class STopoPrint : public SLeafWidget
@@ -26,11 +74,12 @@ public:
 	SLATE_BEGIN_ARGS(STopoPrint) {}
 	SLATE_END_ARGS()
 
-	void Construct(const FArguments&, int32 InIndex, EPrint Side, EChoice Hover = EChoice::None)
+	void Construct(const FArguments&, int32 InIndex, EPrint Side, EChoice Hover = EChoice::None, int32 Belay = INDEX_NONE)
 	{
 		Index = InIndex;
 		PrintSide = Side;
 		Choice = Hover;
+		SavedBelay = Belay;
 	}
 
 	virtual FVector2D ComputeDesiredSize(float) const override { return {500., 700.}; }
@@ -40,7 +89,8 @@ public:
 	{
 		const bool bGuide = Index == FTopoBook::Tutorial;
 		const auto& Crag = bGuide ? Guidebook : Destinations[Index];
-		const double Height = FClimbCrack::Nearest(0., Crag.Level).Height;
+		const bool bElCap = Crag.Level == EClimbLevel::ElCapitan;
+		const double Height = bElCap ? ElCap::Height : FClimbCrack::Nearest(0., Crag.Level).Height;
 		auto Dye = [](uint32 RGB) { return FCampMesh::Paint(RGB, 1.f); };
 		const auto Paper = Dye(0xffefd0), Ink = Dye(0x152e34), Binding = Dye(Crag.Ink);
 		const bool bPage = PrintSide != EPrint::Title;
@@ -57,10 +107,10 @@ public:
 				ESlateDrawEffect::None, Color, true, Thickness);
 		};
 		const auto Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-		auto Print = [&](const FString& Text, float X, float Y, int32 Size, FLinearColor Color, float Anchor)
+		auto Print = [&](const FString& Text, float X, float Y, int32 Size, FLinearColor Color, float Anchor, float Width = 429.f)
 		{
 			FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), Size);
-			while (Size > 15 && Measure->Measure(Text, Font).X > 429.f) Font.Size = --Size;
+			while (Size > 15 && Measure->Measure(Text, Font).X > Width) Font.Size = --Size;
 			const FVector2f Extent = Measure->Measure(Text, Font);
 			FSlateDrawElement::MakeText(Out, Layer, Geo.ToPaintGeometry(Extent,
 				FSlateLayoutTransform(FVector2f(X - Extent.X * Anchor, Y - Extent.Y * .5f))),
@@ -107,6 +157,71 @@ public:
 			}
 			return Layer;
 		}
+		if (bElCap && PrintSide == EPrint::Cliff && SavedBelay != INDEX_NONE)
+		{
+			Print(Crag.Name, 250, 64, 46, Ink, .5f);
+			for (EChoice Button : {EChoice::Yes, EChoice::No})
+			{
+				const bool bContinue = Button == EChoice::Yes;
+				const float Y = 350.f + (bContinue ? -ButtonOffset : ButtonOffset);
+				const auto Fill = Choice == Button ? Dye(0xffbf55) : bContinue ? Binding : Ink;
+				const auto Label = Choice == Button ? Ink : Paper;
+				Box(250 - ButtonWidth / 2, Y - ButtonHeight / 2, ButtonWidth, ButtonHeight, Fill);
+				++Layer;
+				if (bContinue)
+				{
+					Print(TEXT("Continue"), 250, Y - 30.f, 42, Label, .5f);
+					Print(FString::Printf(TEXT("Pitch %d   /   %.0f m"), SavedBelay + 2,
+						ElCap::Top(SavedBelay) / 100.f), 250, Y + 38.f, 28, Label, .5f, 350.f);
+				}
+				else Print(TEXT("Start at base"), 250, Y, 37, Label, .5f, 350.f);
+			}
+			Print(TEXT("Your next belay replaces"), 250, 611, 23, Ink, .5f);
+			Print(TEXT("your saved one."), 250, 649, 23, Ink, .5f);
+			return Layer;
+		}
+		if (bElCap && PrintSide == EPrint::Notes)
+		{
+			Print(Crag.Style, 41, 58, 34, Binding, 0.f);
+			Print(TEXT("900 m"), 459, 58, 27, Ink, 1.f);
+			Box(41, 99, 418, 4, Binding);
+			const auto& Seam = FClimbCrack::Nearest(0., Crag.Level);
+			auto Map = [&](double Z)
+			{
+				return FVector2f(107.f + .067f * float(Seam.Point(Z).Y), 620.f - 506.f * float(Z / Height));
+			};
+			TArray<FVector2f> Trace;
+			for (int32 J = 0; J <= 240; ++J) Trace.Add(Map(Height * J / 240.));
+			Line(MoveTemp(Trace), Binding, 5.f);
+			for (float Z : ClimbLedges::For(Crag.Level))
+			{
+				const auto P = Map(Z);
+				Box(P.X - 5, P.Y - 5, 10, 10, Ink);
+			}
+			// Work down from the rim, leaving two lines for each caption
+			// even where the pitches near the summit bunch together.
+			float CaptionY = 138.f;
+			for (int32 Pitch : {19, 17, 15, 12, 9, 7, 3, 0})
+			{
+				const float Z = ElCap::Bottom(Pitch);
+				const auto P = Map(Z);
+				CaptionY = FMath::Max(CaptionY, P.Y);
+				Line({P, {184.f, CaptionY}}, Ink, 2.f);
+				Box(P.X - 8, P.Y - 8, 16, 16, Ink);
+				Print(FString::Printf(TEXT("P%d   /   %.0f m"), Pitch + 1, Z / 100.f), 199, CaptionY - 15, 19, Binding, 0.f);
+				Print(ElCap::PitchName(Pitch), 199, CaptionY + 15, 22, Ink, 0.f, 265.f);
+				CaptionY += 66.f;
+			}
+			if (SavedBelay != INDEX_NONE)
+			{
+				const auto P = Map(ElCap::Top(SavedBelay));
+				++Layer;
+				Box(P.X - 13, P.Y - 13, 26, 26, Paper);
+				++Layer;
+				Box(P.X - 10, P.Y - 10, 20, 20, Dye(0xbc391e));
+			}
+			return Layer;
+		}
 		if (PrintSide == EPrint::Notes)
 		{
 			// A magnified line of the main crack with actual stance and
@@ -138,12 +253,13 @@ public:
 		Box(0, 0, 9, 700, Ink);
 		Box(16, 0, 2, 700, bPage ? Dye(0xe4c491) : Paper);
 		Box(37, 76, 434, 3, TextColor);
-		Print(FString::Printf(TEXT("TOPO   /   %02d"), Index + 1), 37, 42, 23, TextColor, 0.f);
+		Print(bElCap ? FString(TEXT("YOSEMITE VALLEY")) : FString::Printf(TEXT("TOPO   /   %02d"), Index + 1),
+			37, 42, 23, TextColor, 0.f);
 		Print(FString::Printf(TEXT("%.0f m"), Height / 100.), 470, 42, 24, TextColor, 1.f);
 		Print(Crag.Name, 254, 133, 56, TextColor, .5f);
 		Print(bPage ? TEXT("Pull trigger to climb") : Crag.Style, 254, 641, 27, TextColor, .5f);
 		constexpr float Start = 37.f, Width = 434.f, Base = 586.f;
-		Box(Start, 190, Width, Base - 190, bPage ? Dye(0x9cc3c2) : Paper);
+		Box(Start, 190, Width, Base - 190, bElCap ? Dye(0xb9d3dc) : bPage ? Dye(0x9cc3c2) : Paper);
 		++Layer;
 		const float Sun = Index == 1 ? 136.f : 370.f;
 		for (int32 J = -47; J < 48; ++J)
@@ -159,7 +275,8 @@ public:
 		};
 		// Thin vertical strokes follow the change in depth along the rim.
 		// Broad, quiet planes behind the small dark joints keep them legible.
-		for (int32 X = 0; X < int32(Width); X += 2)
+		if (bElCap) ElCapPlate(Box);
+		else for (int32 X = 0; X < int32(Width); X += 2)
 		{
 			const double Y = (X / double(Width) - .5) * 3480.;
 			const float Z = Map(Y, AClimbingCrag::Skyline(Y, Crag.Level)).Y;
@@ -179,7 +296,25 @@ public:
 			}
 		}
 		++Layer;
-		for (const auto& Crack : FClimbCrack::All(Crag.Level))
+		if (bElCap && bPage)
+		{
+			const auto& Seam = FClimbCrack::Nearest(0., Crag.Level);
+			auto Prow = [&](double Z)
+			{
+				const float T = float(Z / Height);
+				return FVector2f(264.f - 23.f * T + .025f * float(Seam.Point(Z).Y), 556.f - 318.f * T);
+			};
+			TArray<FVector2f> Trace;
+			for (int32 J = 0; J <= 180; ++J) Trace.Add(Prow(Height * J / 180.));
+			Line(Trace, Paper, 10.f);
+			Line(MoveTemp(Trace), Dye(0xbc391e), 5.f);
+			for (float Z : ClimbLedges::For(Crag.Level))
+			{
+				const auto P = Prow(Z);
+				Box(P.X - 4, P.Y - 4, 8, 8, Ink);
+			}
+		}
+		else if (!bElCap) for (const auto& Crack : FClimbCrack::All(Crag.Level))
 		{
 			const bool bMain = Crack.Y == 0.f;
 			TArray<FVector2f> Path;
@@ -222,13 +357,16 @@ private:
 	int32 Index = 0;
 	EPrint PrintSide = EPrint::Title;
 	EChoice Choice = EChoice::None;
+	int32 SavedBelay = INDEX_NONE;
 };
 }
 
 void FTopoBook::Initialize(AActor* Owner, UMaterialInterface* Surface, int32 Index, const FVector& Shelf)
 {
+	PageIndex = Index;
+	const double Slot = Index - .5 * (UE_ARRAY_COUNT(Destinations) - 1);
 	Home = (Index == Tutorial ? FTransform(FRotator(-90., -84., 0.), Shelf, FVector(1.45))
-		: FTransform(FRotator(-6., -90., 0.), Shelf + FVector(21. * (Index - 1), 4., 0.))) * FVanMenu::Site;
+		: FTransform(FRotator(-6., -90., 0.), Shelf + FVector(18.5 * Slot, 4., 0.))) * FVanMenu::Site;
 	Pages.Initialize(Owner, Surface);
 	Cover.Initialize(Owner, Surface);
 	const auto Binding = FCampMesh::Paint(Index == Tutorial ? Guidebook.Ink : Destinations[Index].Ink);
@@ -288,9 +426,7 @@ void FTopoBook::Draw(const FTransform& Frame, bool bVisible)
 	Show(*Notes, bVisible && Open > .45f);
 	if (!bVisible) return;
 	Pages.Mesh->SetWorldTransform(Frame);
-	const FQuat Hinge(FVector::UpVector, FMath::DegreesToRadians(153. * FMath::SmoothStep(0.f, 1.f, Open)));
-	const FVector Spine(-1.09, -.5 * PageWidth, 0.);
-	const FTransform Front = FTransform(Hinge, Spine + Hinge.RotateVector({0., .5 * PageWidth, 0.})) * Frame;
+	const FTransform Front = FrontCover(Open) * Frame;
 	Cover.Mesh->SetWorldTransform(Front);
 	const FQuat Facing = FRotator(0., 180., 0.).Quaternion();
 	const FVector Scale(PageWidth / 500.);
@@ -302,7 +438,13 @@ void FTopoBook::Draw(const FTransform& Frame, bool bVisible)
 bool FTopoBook::InReach(const FVector& Palm) const
 {
 	const FVector P = Pose.InverseTransformPosition(Palm);
-	return P.X > -24. && P.X < 7. && FMath::Abs(P.Y) <= 11. && FMath::Abs(P.Z) < 15.;
+	if (FMath::Abs(P.Z) >= 15.) return false;
+	if (P.X > -24. && P.X < 7. && FMath::Abs(P.Y) <= 11.) return true;
+	// Switching to the volume on the left can put the hand over its
+	// newly exposed notes. It still belongs to the same destination.
+	if (Open < .98f) return false;
+	const FVector Left = FrontCover(Open).InverseTransformPosition(P);
+	return Left.X > -7. && Left.X < 24. && FMath::Abs(Left.Y) <= 10.;
 }
 
 FTopoBook::EChoice FTopoBook::ChoiceAt(const FVector& Palm) const
@@ -314,10 +456,16 @@ FTopoBook::EChoice FTopoBook::ChoiceAt(const FVector& Palm) const
 	return P.Z > 0. ? EChoice::Yes : EChoice::No;
 }
 
-void FTopoBook::HighlightChoice(EChoice Choice)
+void FTopoBook::HighlightChoice(EChoice Choice, int32 Belay)
 {
-	if (!Topo.IsValid() || Choice == Highlighted) return;
+	if (!Topo.IsValid() || (PrintedBelay == Belay && Choice == Highlighted)) return;
+	if (PrintedBelay != Belay)
+	{
+		PrintedBelay = Belay;
+		Notes->SetSlateWidget(SNew(STopoPrint, PageIndex, EPrint::Notes, EChoice::None, Belay));
+		if (Notes->IsVisible()) Notes->RequestRenderUpdate();
+	}
 	Highlighted = Choice;
-	Topo->SetSlateWidget(SNew(STopoPrint, Tutorial, EPrint::Cliff, Choice));
+	Topo->SetSlateWidget(SNew(STopoPrint, PageIndex, EPrint::Cliff, Choice, Belay));
 	if (Topo->IsVisible()) Topo->RequestRenderUpdate();
 }

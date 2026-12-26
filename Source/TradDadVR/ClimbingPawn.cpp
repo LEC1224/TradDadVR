@@ -2,6 +2,7 @@
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbAudio.h"
+#include "ElCap.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/StaticMeshComponent.h"
@@ -24,6 +25,49 @@
 #include "MotionControllerComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace ElCap
+{
+// Store a completed belay only. The van rack and any unfinished pitch
+// are independent, so replaying the approach cannot erase a high point.
+static const FString ProgressSlot(TEXT("ElCapitan"));
+
+static int32 Load(const FString& Slot)
+{
+	TArray<uint8> Data;
+	if (!UGameplayStatics::LoadDataFromSlot(Data, Slot, 0) || Data.Num() != 2 || Data[0] != 1
+		|| Data[1] >= UE_ARRAY_COUNT(Belays)) return INDEX_NONE;
+	return Data[1];
+}
+
+static bool Save(const FString& Slot, int32 Belay)
+{
+	if (Belay < 0 || Belay >= UE_ARRAY_COUNT(Belays)) return false;
+	const TArray<uint8> Data{1, uint8(Belay)};
+	return UGameplayStatics::SaveDataToSlot(Data, Slot, 0);
+}
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapSaveTest, "TradDadVR.Climbing.ElCapitan.Checkpoint",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FElCapSaveTest::RunTest(const FString& Parameters)
+{
+	const FString Slot = TEXT("ElCapTest_") + FGuid::NewGuid().ToString();
+	ON_SCOPE_EXIT { UGameplayStatics::DeleteGameInSlot(Slot, 0); };
+	TestEqual(TEXT("An empty slot starts from the approach"), ElCap::Load(Slot), INDEX_NONE);
+	TestTrue(TEXT("The highest belay survives a reload"),
+		ElCap::Save(Slot, ElCap::PitchCount - 2) && ElCap::Load(Slot) == ElCap::PitchCount - 2);
+	TestFalse(TEXT("The summit has no outgoing pitch"), ElCap::Save(Slot, ElCap::PitchCount - 1));
+	TestTrue(TEXT("Invalid data cannot move the player onto a ledge"),
+		UGameplayStatics::SaveDataToSlot(TArray<uint8>{1, 200}, Slot, 0) && ElCap::Load(Slot) == INDEX_NONE);
+	return true;
+}
+#endif
 
 AClimbingPawn::AClimbingPawn()
 {
@@ -141,6 +185,7 @@ void AClimbingPawn::BeginPlay()
 	Gear.Initialize(this, GearMaterial, GearPreview, CamperMaterial);
 	Rope.Initialize(this, GearMaterial, RopeMaterial, BelayMaterial);
 	Camp.Initialize(this, GearMaterial, CamperMaterial, RopeMaterial);
+	Camp.SetElCapBelay(ElCap::Load(ElCap::ProgressSlot));
 	PendingScene = EPlayScene::Cabin;
 	PlacePlayer(EClimbTransition::ReturnToBase);
 }
@@ -287,6 +332,8 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_PlacePlayer);
+	const int32 Restart = PendingScene ? Camp.ResumeBelay : Rope.Belay;
+	Camp.Prompt.Hide();
 	if (Destination == EClimbTransition::Stand) Motion.Stand();
 	else Motion.Place(Destination == EClimbTransition::TopOut);
 	DesktopPalm[0] = FVector(44., -31., 132.);
@@ -311,6 +358,17 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 			DesktopPalm[1] = FVector(29., 22., 106.);
 		}
 		for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
+	}
+	if (Destination == EClimbTransition::ReturnToBase && Camp.Scene == EPlayScene::Crag &&
+		Wall->GetClimbLevel() == EClimbLevel::ElCapitan && Restart >= 0 && Restart < ElCap::PitchCount - 1)
+	{
+		Wall->UpdateDetail(ElCap::Belays[Restart] + 163.);
+		if (Rope.StartPitch(*Wall, Restart))
+		{
+			Motion.Landing = Wall->StandingBase(Restart);
+			Motion.Stand();
+			for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
+		}
 	}
 	if (Destination == EClimbTransition::ReturnToBase && Camp.Scene == EPlayScene::Crag &&
 		Wall->GetClimbLevel() == EClimbLevel::BirchTutorial)
@@ -439,6 +497,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 		{
 			PeripheralMask->SetVisibility(false);
 			Tutorial.Hide();
+			if (Camp.Scene == EPlayScene::Crag) Camp.Prompt.Hide();
 			Gear.HideHeld();
 			if (auto* Effects = GetWorld()->GetParameterCollectionInstance(LedgeEffects))
 				ShadePalms(*Effects, Motion, nullptr);
@@ -461,7 +520,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 	}
 	if (Menu.bOpen && (!bWasOpen || Previous != Menu.Selection))
 	{
-		Menu.Draw(*MenuPanel, Wall->GetClimbLevel(), bVR);
+		Menu.Draw(*MenuPanel, Wall->GetClimbLevel(), bVR, Motion.Origin.Z, Rope.Belay);
 	}
 	if (Action == FClimbMenu::EAction::Van) PendingScene = EPlayScene::Cabin;
 	if (Action != FClimbMenu::EAction::None) StartTransition(PC, EClimbTransition::ReturnToBase);
@@ -639,7 +698,25 @@ void AClimbingPawn::Tick(float Dt)
 		for (auto& Hand : Gear.Hands) Hand.Pulse = .42f;
 	}
 	if (Camp.Scene != EPlayScene::Cabin) Gear.Update(Motion, Head, Input, *Wall, Dt);
+	const int32 PreviousBelay = Rope.Belay;
 	if (bClimbing) Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
+	if (bClimbing && Wall->GetClimbLevel() == EClimbLevel::ElCapitan)
+	{
+		if (Rope.Belay > PreviousBelay && Rope.Belay > Camp.ElCapBelay())
+		{
+			if (ElCap::Save(ElCap::ProgressSlot, Rope.Belay)) Camp.SetElCapBelay(Rope.Belay);
+			else UE_LOG(LogTemp, Warning, TEXT("Could not save El Capitan belay %d"), Rope.Belay + 1);
+		}
+		const int32 Stance = ElCap::PitchAt(Motion.Landing.Z) - 1;
+		if (Motion.bOnLedge && Stance > Rope.Belay && !Motion.IsMantling())
+		{
+			const bool bOne = Rope.Clips.Contains(FClimbRope::FixedDraw(Stance, 0)) ||
+				Rope.Clips.Contains(FClimbRope::FixedDraw(Stance, 1));
+			Camp.Prompt.Show(bOne ? TEXT("Clip the other draw") : TEXT("Clip both draws to start the next pitch"),
+				Motion.Landing + FVector(34., 0., 184.), Motion.Origin + Head, 2.45);
+		}
+		else Camp.Prompt.Hide();
+	}
 	if (Tutorial.Step != FClimbTutorial::EStep::Off) Tutorial.Update(Motion, Gear, Rope, *Wall, Head, Dt, bVR);
 	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt,
 		Next != EClimbTransition::None, Camp.Scene == EPlayScene::Cabin);

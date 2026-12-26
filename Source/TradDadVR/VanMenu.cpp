@@ -3,6 +3,7 @@
 
 #include "CampMesh.h"
 #include "HAL/PlatformMemory.h"
+#include "ElCap.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ByteSwap.h"
 #include "Misc/Crc.h"
@@ -98,6 +99,19 @@ struct FRackSave
 };
 }
 
+namespace
+{
+constexpr int32 ElCapBook = 3;
+static_assert(Destinations[ElCapBook].Level == EClimbLevel::ElCapitan);
+}
+
+void FVanMenu::SetElCapBelay(int32 Belay)
+{
+	SavedBelay = Belay >= 0 && Belay < ElCap::PitchCount - 1 ? Belay : INDEX_NONE;
+	if (Scene == EPlayScene::Cabin)
+		Books[ElCapBook].HighlightChoice(FTopoBook::EChoice::None, SavedBelay);
+}
+
 void FVanMenu::LoadStandard()
 {
 	const FRackSave Saved(SaveSlot);
@@ -134,6 +148,8 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	bPressed[0] = bPressed[1] = bSelecting = bClosing = true;
 	const bool bVan = Scene != EPlayScene::Crag;
 	const bool bInside = Scene == EPlayScene::Cabin;
+	if (bVan) ResumeBelay = INDEX_NONE;
+	if (bInside) Books[ElCapBook].HighlightChoice(FTopoBook::EChoice::None, SavedBelay);
 	Guide.Draw(Guide.Home, bVan);
 	Guide.HighlightChoice(FTopoBook::EChoice::None);
 	for (auto* Part : {&Van, &Harness, &Bulbs})
@@ -180,17 +196,22 @@ void FVanMenu::DrawBooks(float Dt)
 {
 	TravelTime = FMath::Clamp(TravelTime + Dt * (bBrowsing ? 2.45f : -3.2f), 0.f, 1.f);
 	const float T = FMath::SmoothStep(0.f, 1.f, TravelTime);
-	for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
+	constexpr int32 Count = UE_ARRAY_COUNT(Books);
+	for (int32 J = 0; J < Count; ++J)
+		Books[J].Open = FMath::FInterpConstantTo(Books[J].Open, J == BookIndex ? 1.f : 0.f, Dt, 3.8f);
+	for (int32 J = 0; J < Count; ++J)
 	{
 		FTopoBook& Book = Books[J];
-		Book.Open = FMath::FInterpConstantTo(Book.Open, J == BookIndex ? 1.f : 0.f, Dt, 3.8f);
-		// The cover pivots towards the reader. Slide the books on its
-		// left along the arc to make room for the opened board.
-		double Shift = 0.;
-		for (int32 K = J + 1; K < UE_ARRAY_COUNT(Books); ++K) Shift += 8. * Books[K].Open;
-		const double Across = (J - 1) * 25. - Shift + 6. * Book.Open;
-		const FVector Offset(-.004 * Across * Across - 4. * Book.Open, Across, 0.);
-		const FTransform Display = FTransform(FRotator(-14., Across * .59, 0.), Offset) * Reading;
+		// An open cover needs an extra page on its left. Fan the other
+		// volumes out on both sides, keeping the right page under the hand.
+		double Before = 0., After = 0.;
+		for (int32 K = 0; K < J; ++K) Before += Books[K].Open;
+		for (int32 K = J + 1; K < Count; ++K) After += Books[K].Open;
+		const double Spacing = 21. - 3. * (Before + Book.Open + After);
+		const double Across = (J - .5 * (Count - 1)) * Spacing + 8. * Before + 6. * Book.Open - 13. * After;
+		const FVector Offset(-.002 * Across * Across, Across, 0.);
+		const FRotator Facing(-14., Across * .68 + 14. * Book.Open, 0.);
+		const FTransform Display = FTransform(Facing, Offset, FVector(1. - .18 * (Before + After))) * Reading;
 		FTransform Frame;
 		Frame.Blend(Book.Home, Display, T);
 		Book.Draw(Frame, true);
@@ -233,9 +254,28 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		else if (GuideTravel > 0.f) continue;
 		else if (bBrowsing)
 		{
-			if (TravelTime >= .96f)
-				for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
-					if (Books[J].InReach(Palm)) { Target = ETarget::Book; Index = J; break; }
+			if (TravelTime < .96f) continue;
+			// A palm can reach two covers near the spine. Prefer the
+			// nearest page centre even when a neighbour is still moving.
+			double Best = UE_DOUBLE_BIG_NUMBER;
+			for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
+			{
+				const auto& Book = Books[J];
+				if (!Book.InReach(Palm)) continue;
+				const double Distance = FMath::Abs(Book.Pose.InverseTransformPosition(Palm).Y);
+				if (Distance < Best)
+				{
+					Best = Distance;
+					Index = J;
+					Target = ETarget::Book;
+				}
+			}
+			if (Index == ElCapBook && SavedBelay != INDEX_NONE)
+			{
+				const auto Choice = Books[Index].ChoiceAt(Palm);
+				if (Choice == FTopoBook::EChoice::Yes) Target = ETarget::Continue;
+				if (Choice == FTopoBook::EChoice::No) Target = ETarget::Start;
+			}
 		}
 		else if (bCabin)
 		{
@@ -257,6 +297,9 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	if (Last != Hover && bReadingGuide)
 		Guide.HighlightChoice(Hover == ETarget::Yes ? FTopoBook::EChoice::Yes :
 			Hover == ETarget::No ? FTopoBook::EChoice::No : FTopoBook::EChoice::None);
+	if (Last != Hover && bBrowsing && SavedBelay != INDEX_NONE)
+		Books[ElCapBook].HighlightChoice(Hover == ETarget::Continue ? FTopoBook::EChoice::Yes :
+			Hover == ETarget::Start ? FTopoBook::EChoice::No : FTopoBook::EChoice::None, SavedBelay);
 	Harness.Highlight(Hover == ETarget::Harness ? FLinearColor(.25f, .17f, .055f, .13f) : FLinearColor::Transparent);
 	if (Hover == ETarget::Tutorial)
 		Prompt.Show(TEXT("Open Climbing 101"), Site.TransformPosition(Kitchen + FVector(0., 0., 22.)), Eye);
@@ -275,6 +318,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	{
 		bBrowsing = false;
 		BookIndex = INDEX_NONE;
+		Books[ElCapBook].HighlightChoice(FTopoBook::EChoice::None, SavedBelay);
 	}
 	else if (bActivate)
 	{
@@ -295,6 +339,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 			bReadingGuide = false;
 			break;
 		case ETarget::Yes:
+			ResumeBelay = INDEX_NONE;
 			Destination = EClimbLevel::BirchTutorial;
 			return EPlayScene::Crag;
 		case ETarget::Shelf:
@@ -303,13 +348,19 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 			const FRotator Yaw(0., Look.Rotator().Yaw, 0.);
 			// A reader standing right against the shelf needs the guides
 			// between the spines and their eyes, not inside the cabinets.
-			const FVector Goal = Site.InverseTransformPosition(Eye + Yaw.RotateVector({49., 0., -14.}));
+			const FVector Goal = Site.InverseTransformPosition(Eye + Yaw.RotateVector({53., 0., -14.}));
 			const FVector Clear = Goal.BoundToBox({-95., -54., 94.}, {66., 71., 194.});
 			Reading = FTransform(Yaw, Site.TransformPosition(Clear));
 			Prompt.Hide();
 			break;
 		}
+		case ETarget::Continue:
+		case ETarget::Start:
 		case ETarget::Book:
+			// The spine, margins and opening animation are never a
+			// choice between starting over and continuing at height.
+			if (Hover == ETarget::Book && BookIndex == ElCapBook && SavedBelay != INDEX_NONE) break;
+			ResumeBelay = Hover == ETarget::Continue ? SavedBelay : INDEX_NONE;
 			Destination = Destinations[BookIndex].Level;
 			return EPlayScene::Crag;
 		case ETarget::Harness:

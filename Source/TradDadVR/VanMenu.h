@@ -15,7 +15,8 @@ struct FDestination
 inline constexpr FDestination Destinations[] = {
 	{EClimbLevel::Hallinden, TEXT("Hallinden"), TEXT("Mixed cracks"), 0xb54a29},
 	{EClimbLevel::BirchSlab, TEXT("Birch Slab"), TEXT("Hand jams"), 0x16645a},
-	{EClimbLevel::RavensEdge, TEXT("Raven's Edge"), TEXT("Hands and fists"), 0x304966}
+	{EClimbLevel::RavensEdge, TEXT("Raven's Edge"), TEXT("Hands and fists"), 0x304966},
+	{EClimbLevel::ElCapitan, TEXT("El Capitan"), TEXT("20 pitches"), 0x57374d}
 };
 
 class UWidgetComponent;
@@ -35,7 +36,11 @@ struct FTopoBook
 	void Draw(const FTransform& Frame, bool bVisible);
 	bool InReach(const FVector& Palm) const;
 	EChoice ChoiceAt(const FVector& Palm) const;
-	void HighlightChoice(EChoice Choice);
+	void HighlightChoice(EChoice Choice, int32 Belay = INDEX_NONE);
+
+private:
+	int32 PageIndex = Tutorial;
+	int32 PrintedBelay = INDEX_NONE;
 };
 
 struct FVanMenu
@@ -47,9 +52,13 @@ struct FVanMenu
 	inline static const FVector Door{9., 104., 87.};
 	inline static const FVector Approach{-295., 0., 0.};
 
-	enum class ETarget { None, Shelf, Harness, Door, Book, Tutorial, Yes, No };
+	enum class ETarget { None, Shelf, Harness, Door, Book, Tutorial, Yes, No, Continue, Start };
 	EPlayScene Scene = EPlayScene::Cabin;
 	EClimbLevel Destination = Destinations[0].Level;
+	// A new climb starts at the approach unless the reader chose a belay.
+	int32 ResumeBelay = INDEX_NONE;
+	int32 ElCapBelay() const { return SavedBelay; }
+	void SetElCapBelay(int32 Belay);
 	Protection::FLoadout Standard = Protection::FLoadout::Starter();
 	Protection::FModel Van, Harness, Bulbs;
 	FTopoBook Books[UE_ARRAY_COUNT(Destinations)];
@@ -70,6 +79,7 @@ struct FVanMenu
 
 private:
 	friend class FClimbMenuTest;
+	int32 SavedBelay = INDEX_NONE;
 	FString SaveSlot = TEXT("StandardRack");
 	FBox HarnessReach = FBox::BuildAABB(Seat, {34.,33.,23.});
 	bool bSaveFailed = false;
