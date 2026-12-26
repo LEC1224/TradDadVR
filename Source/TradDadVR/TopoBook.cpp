@@ -13,7 +13,7 @@
 
 namespace
 {
-constexpr double PageWidth = 17., PageHeight = 23.8;
+constexpr double PageWidth = FTopoBook::CmPerPixel * 500., PageHeight = FTopoBook::CmPerPixel * 700.;
 enum class EPrint { Title, Cliff, Notes };
 using EChoice = FTopoBook::EChoice;
 constexpr float ButtonOffset = 130.f, ButtonHeight = 186.f, ButtonWidth = 390.f;
@@ -365,25 +365,35 @@ void FTopoBook::Initialize(AActor* Owner, UMaterialInterface* Surface, int32 Ind
 {
 	PageIndex = Index;
 	const double Slot = Index - .5 * (UE_ARRAY_COUNT(Destinations) - 1);
-	Home = (Index == Tutorial ? FTransform(FRotator(-90., -84., 0.), Shelf, FVector(1.45))
+	const auto Rest = (Index == Tutorial ? FTransform(FRotator(-90., -84., 0.), Shelf, FVector(1.45))
 		: FTransform(FRotator(-6., -90., 0.), Shelf + FVector(18.5 * Slot, 4., 0.))) * FVanMenu::Site;
+	Bind(Owner, Surface, Rest, Index == Tutorial ? Guidebook.Ink : Destinations[Index].Ink);
+	Print(*Title, SNew(STopoPrint, Index, EPrint::Title));
+	Print(*Topo, SNew(STopoPrint, Index, EPrint::Cliff));
+	Print(*Notes, SNew(STopoPrint, Index, EPrint::Notes));
+	Draw(Home, true);
+}
+
+void FTopoBook::Bind(AActor* Owner, UMaterialInterface* Surface, const FTransform& Rest, uint32 Ink)
+{
+	Home = Rest;
 	Pages.Initialize(Owner, Surface);
 	Cover.Initialize(Owner, Surface);
-	const auto Binding = FCampMesh::Paint(Index == Tutorial ? Guidebook.Ink : Destinations[Index].Ink);
+	const auto Binding = FCampMesh::Paint(Ink);
 	const auto Paper = FCampMesh::Paint(0xf8e5bb);
 	FCampMesh Block, Board;
 	Block.Block({.13, 0., 0.}, {1.94, PageWidth, PageHeight}, Paper);
 	Block.Block({1.22, 0., 0.}, {.26, PageWidth + .4, PageHeight + .5}, Binding);
 	Block.Cushion({0., -8.55, 0.}, {2.86, 1., PageHeight + .5}, .44, Binding);
 	for (double Z : {-10., -9.5, 6., 10.}) Block.Block({0., -9.06, Z}, {2.28, .04, .27}, Paper);
-	for (int32 I = 0; I <= Index; ++I) Block.Block({0., -9.06, 3. - I * 1.1}, {1.48, .04, .59}, Paper);
+	for (int32 I = 0; I <= PageIndex; ++I) Block.Block({0., -9.06, 3. - I * 1.1}, {1.48, .04, .59}, Paper);
 	Block.Upload(*Pages.Mesh.Get());
 	Board.Block({0., 0., 0.}, {.29, PageWidth + .25, PageHeight + .36}, Binding);
 	Board.Block({.152, 0., 0.}, {.015, PageWidth - .5, PageHeight - .5}, Paper);
 	for (double Z : {-9.8, 9.8}) Board.Block({.18, 0., Z}, {.05, 14., .12}, Binding);
 	Board.Upload(*Cover.Mesh.Get());
 
-	auto Print = [&](EPrint Side)
+	auto MakePage = [Owner]()
 	{
 		auto* Panel = NewObject<UWidgetComponent>(Owner);
 		Owner->AddInstanceComponent(Panel);
@@ -396,14 +406,19 @@ void FTopoBook::Initialize(AActor* Owner, UMaterialInterface* Surface, int32 Ind
 		Panel->SetDrawSize(FVector2D(500., 700.));
 		Panel->SetVisibility(false);
 		Panel->RegisterComponent();
-		Panel->SetSlateWidget(SNew(STopoPrint, Index, Side));
 		Panel->SetTickMode(ETickMode::Disabled);
 		return Panel;
 	};
-	Title = Print(EPrint::Title);
-	Topo = Print(EPrint::Cliff);
-	Notes = Print(EPrint::Notes);
-	Draw(Home, true);
+	Title = MakePage();
+	Topo = MakePage();
+	Notes = MakePage();
+}
+
+void FTopoBook::Print(UWidgetComponent& Panel, const TSharedRef<SWidget>& Page)
+{
+	Panel.SetSlateWidget(Page);
+	if (Panel.IsVisible()) Panel.RequestRenderUpdate();
+	else Panel.SetComponentTickEnabled(false);
 }
 
 void FTopoBook::Draw(const FTransform& Frame, bool bVisible)
@@ -429,7 +444,7 @@ void FTopoBook::Draw(const FTransform& Frame, bool bVisible)
 	const FTransform Front = FrontCover(Open) * Frame;
 	Cover.Mesh->SetWorldTransform(Front);
 	const FQuat Facing = FRotator(0., 180., 0.).Quaternion();
-	const FVector Scale(PageWidth / 500.);
+	const FVector Scale(CmPerPixel);
 	Title->SetWorldTransform(FTransform(Facing, {-.19, 0., 0.}, Scale) * Front);
 	Notes->SetWorldTransform(FTransform(FQuat::Identity, {.21, 0., 0.}, Scale) * Front);
 	Topo->SetWorldTransform(FTransform(Facing, {-.89, 0., 0.}, Scale) * Frame);
@@ -450,7 +465,7 @@ bool FTopoBook::InReach(const FVector& Palm) const
 FTopoBook::EChoice FTopoBook::ChoiceAt(const FVector& Palm) const
 {
 	const FVector P = Pose.InverseTransformPosition(Palm);
-	constexpr double Cm = PageWidth / 500.;
+	constexpr double Cm = CmPerPixel;
 	if (Open < .98f || P.X < -16. || P.X > 5. || FMath::Abs(P.Y) > .5 * ButtonWidth * Cm + 1.) return EChoice::None;
 	if (FMath::Abs(FMath::Abs(P.Z) - ButtonOffset * Cm) > .5 * ButtonHeight * Cm + .5) return EChoice::None;
 	return P.Z > 0. ? EChoice::Yes : EChoice::No;
@@ -462,12 +477,8 @@ void FTopoBook::HighlightChoice(EChoice Choice, int32 Belay)
 	if (PrintedBelay != Belay)
 	{
 		PrintedBelay = Belay;
-		Notes->SetSlateWidget(SNew(STopoPrint, PageIndex, EPrint::Notes, EChoice::None, Belay));
-		if (Notes->IsVisible()) Notes->RequestRenderUpdate();
-		else Notes->SetComponentTickEnabled(false);
+		Print(*Notes, SNew(STopoPrint, PageIndex, EPrint::Notes, EChoice::None, Belay));
 	}
 	Highlighted = Choice;
-	Topo->SetSlateWidget(SNew(STopoPrint, PageIndex, EPrint::Cliff, Choice, Belay));
-	if (Topo->IsVisible()) Topo->RequestRenderUpdate();
-	else Topo->SetComponentTickEnabled(false);
+	Print(*Topo, SNew(STopoPrint, PageIndex, EPrint::Cliff, Choice, Belay));
 }

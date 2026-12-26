@@ -19,12 +19,14 @@ inline constexpr FDestination Destinations[] = {
 	{EClimbLevel::ElCapitan, TEXT("El Capitan"), TEXT("20 pitches"), 0x57374d}
 };
 
+class SWidget;
 class UWidgetComponent;
 
 struct FTopoBook
 {
 	enum class EChoice { None, Yes, No };
 	static constexpr int32 Tutorial = INDEX_NONE;
+	static constexpr double CmPerPixel = 17. / 500.;
 	Protection::FModel Pages, Cover;
 	TWeakObjectPtr<UWidgetComponent> Title, Topo, Notes;
 	FTransform Home = FTransform::Identity;
@@ -33,6 +35,9 @@ struct FTopoBook
 	EChoice Highlighted = EChoice::None;
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface, int32 Index, const FVector& Shelf);
+	// Both the van and the guide at the crag use this binding. Each supplies its own print.
+	void Bind(AActor* Owner, UMaterialInterface* Surface, const FTransform& Rest, uint32 Ink);
+	static void Print(UWidgetComponent& Panel, const TSharedRef<SWidget>& Page);
 	void Draw(const FTransform& Frame, bool bVisible);
 	bool InReach(const FVector& Palm) const;
 	EChoice ChoiceAt(const FVector& Palm) const;
