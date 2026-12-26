@@ -47,6 +47,13 @@ New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $run = Join-Path $logDir ("{0}-{1}-{2}" -f $Filter, (Get-Date -Format 'yyyyMMdd-HHmmssfff'), $PID)
 $log = "$run.log"
 $options = @('-NullRHI')
+# Exercise the listener without opening a device or playing sound on the PC.
+# Leave the mixer out of timings and long controller replays.
+if ($Filter -in 'TradDadVR', 'TradDadVR.Climbing', 'TradDadVR.Climbing.Soundscape', 'TradDadVR.Soak', 'TradDadVR.Soak.SceneChanges') {
+    $options += '-DeterministicAudio'
+} else {
+    $options += '-NoSound'
+}
 $commands = "Automation RunTests $Filter; Quit"
 if ($Render -or $VanShots) {
     $width, $height = 1152, 816
@@ -95,7 +102,7 @@ try {
     }
     # A desktop test can initialize the OpenXR loader even with -NoHMD.
     # Leave the active VR runtime and any ongoing standalone climb alone.
-    & $editor $project -game -Multiprocess @options -NoHMD -DisablePlugins=OpenXR -Unattended -NoSound -NoSplash -NoCrashDialog -NoRemoteShaderCompile -CoreLimit=4 `
+    & $editor $project -game -Multiprocess @options -NoHMD -DisablePlugins=OpenXR -Unattended -NoSplash -NoCrashDialog -NoRemoteShaderCompile -CoreLimit=4 `
         '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False' `
         "-ExecCmds=$commands" '-TestExit=Automation Test Queue Empty' "-abslog=$log"
     $exitCode = $LASTEXITCODE

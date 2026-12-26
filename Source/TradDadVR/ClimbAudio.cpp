@@ -444,10 +444,22 @@ bool FClimbSoundscapeTest::RunTest(const FString& Parameters)
 		Audio->RegisterComponent();
 		Protection::FRack Gear;
 		auto Update = [&]() { Audio->Update(Motion, Previous, Gear, FVector(0., 0., 163.), .5f); };
+		Audio->SetPaused(true);
+		const int32 Dormant = Probe->GetComponents().Num();
 		Update();
 		TestTrue(TEXT("Listener starts the forest, wind and quiet breathing"),
 			Audio->ForestLoop.IsValid() && Audio->WindLoop.IsValid() && Audio->BreathLoop.IsValid() &&
 			Audio->BreathLoop->Sound == Sounds->Breaths[0]);
+		TestEqual(TEXT("First tracked update adds three listener components"), Probe->GetComponents().Num(), Dormant + 3);
+		const auto Forest = Audio->ForestLoop, Wind = Audio->WindLoop, Breath = Audio->BreathLoop;
+		for (int32 Cycle = 0; Cycle < 3; ++Cycle)
+		{
+			Audio->SetPaused(true);
+			Update();
+			TestTrue(TEXT("Resume keeps the original listener loops"),
+				Audio->ForestLoop == Forest && Audio->WindLoop == Wind && Audio->BreathLoop == Breath);
+			TestEqual(TEXT("Resume adds no more components"), Probe->GetComponents().Num(), Dormant + 3);
+		}
 		Motion.Stamina = 90.f;
 		Update();
 		TestTrue(TEXT("Exertion changes the playing loop"),

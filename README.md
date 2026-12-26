@@ -248,6 +248,8 @@ Use `-SkipBuild` only when the editor build already includes your changes. Each 
 
 Add `-Isolated` when someone else needs to rebuild during a long test. Once the runner prints the isolated project path, the test uses its own copy of the Windows binaries, content and configuration. It removes that copy on exit and keeps the log, screenshots and memory reports. Wait for the copy to finish before changing assets or rebuilding.
 
+The climbing suite, `TradDadVR.Climbing.Soundscape` and scene cycles use Unreal's offline audio mixer. They test playback and pause behavior without opening an output device. Standalone benchmarks and long controller replays leave audio disabled.
+
 Use `-Render` to exercise the renderer offscreen. To check for leaks during repeated scene changes or capture the van menu, run these separately.
 
 ```powershell
