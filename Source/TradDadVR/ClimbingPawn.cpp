@@ -825,7 +825,7 @@ void AClimbingPawn::Tick(float Dt)
 	}
 	FVector2D Stick(X[0], Enhanced->GetBoundActionValue(WalkForward).Get<float>());
 	double Turn = X[1];
-	double Yaw = 0.;
+	FRotator View = FRotator::ZeroRotator;
 	if (bVR)
 	{
 		FQuat Orientation = FQuat::Identity;
@@ -834,10 +834,10 @@ void AClimbingPawn::Tick(float Dt)
 		constexpr int32 Hmd = IXRTrackingSystem::HMDDeviceId;
 		const bool bValid = XR.IsValid() && XR->IsTracking(Hmd) &&
 			XR->GetCurrentPose(Hmd, Orientation, Position) && Orientation.IsNormalized();
-		Yaw = bValid ? Orientation.Rotator().Yaw : 0.;
+		if (bValid) View = Orientation.Rotator();
 		const double HomeYaw = !bClimbing ? FVanMenu::Site.Rotator().Yaw :
 			Tutorial.AtMat() ? Gear.Mat.Frame.Rotator().Yaw : 0.;
-		if (!Tracking.Update(Motion, bValid, Position, Yaw, HomeYaw))
+		if (!Tracking.Update(Motion, bValid, Position, View.Yaw, HomeYaw))
 		{
 			Guide.WaitForRelease();
 			ClimbSounds->SetPaused(true);
@@ -854,7 +854,7 @@ void AClimbingPawn::Tick(float Dt)
 	}
 	const FVector BeforeWalk = Motion.Origin;
 	if (!Guide.IsOpen())
-		Tracking.Drive(Motion, *Wall, Yaw, Stick, Turn, Busy[0], Busy[1], Dt, bClimbing ? nullptr : &Camp);
+		Tracking.Drive(Motion, *Wall, View.Yaw, Stick, Turn, Busy[0], Busy[1], Dt, bClimbing ? nullptr : &Camp);
 	if (Gear.Mat.Blocks(Motion.Origin)) Motion.Origin = BeforeWalk;
 	const FVector Head = Tracking.Head;
 	if (bVR)
@@ -877,6 +877,7 @@ void AClimbingPawn::Tick(float Dt)
 	else
 	{
 		Shortcut = ReadDesktop(*PC, Input, Dt);
+		View = Eyes->GetRelativeRotation();
 		for (FClimbInput& Sample : Input)
 		{
 			Sample.Palm = Tracking.Calibration.TransformPosition(Sample.Palm);
@@ -884,7 +885,7 @@ void AClimbingPawn::Tick(float Dt)
 		}
 	}
 
-	const FQuat Look = Tracking.Calibration.GetRotation() * FRotator(0., Yaw, 0.).Quaternion();
+	const FQuat Look = Tracking.Calibration.GetRotation() * FRotator(0., View.Yaw, 0.).Quaternion();
 	if (bClimbing && HandleGuide(*PC, Input, Look, bBack, bSelect, Axis, Dt)) return;
 	if (!bClimbing)
 	{
@@ -911,6 +912,7 @@ void AClimbingPawn::Tick(float Dt)
 	}
 	else if (!bWasFalling && Camp.Scene != EPlayScene::Cabin)
 	{
+		if (bClimbing) Motion.FollowHead(Look, View.Pitch, Dt);
 		Gear.Read(Motion, Head, Input, Shortcut);
 		if (bClimbing) Rope.Read(Motion, Gear, Head, Input);
 	}

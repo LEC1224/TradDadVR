@@ -158,6 +158,7 @@ A metal tap means the piece touched rock. The carabiner clicks when the piece se
 ## Climb
 
 - Face the rock to take a hold or pull yourself up. If you turn away, you can keep your grip, but you need to face the rock again to move.
+- As you climb around a corner, your harness slowly turns with your head. Look down at the gear loops to keep them still while you reach.
 - Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse and the sound of your hand hitting stone confirm the catch. Better placements ring higher and longer. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
 - While gripping, extend your arm to push away from the wall or bend it to pull closer. To traverse, reach sideways, catch a hold and pull it toward your chest. With both hands planted, move them together. Your view stops 21 cm from the wall.
 - Slide your hand along the rock before squeezing. At least two finger pads must curl over the edge. The hand can flex slightly around your wrist to help them catch. A light tick signals a resting grip or fingers entering a thin crack. Wait for the stronger pulse before pulling.

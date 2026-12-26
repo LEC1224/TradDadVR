@@ -334,6 +334,41 @@ bool FClimbFacingTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbHarnessTest, "TradDadVR.Climbing.Facing.Harness",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbHarnessTest::RunTest(const FString& Parameters)
+{
+	const FQuat Corner = FRotator(0., 90., 0.).Quaternion();
+	for (int32 Hz : {30, 72, 90, 120})
+	{
+		const float Dt = 1.f / Hz;
+		FClimbMotion Motion;
+		Motion.FollowHead(Corner, 0., Dt);
+		TestTrue(TEXT("Looking around on foot leaves the harness alone"), Motion.BodyRotation.IsIdentity());
+		Motion.Hands[0].Grip = EClimbGrip::Ledge;
+		for (int32 I = 0; I < Hz; ++I) Motion.FollowHead(Corner, 10., Dt);
+		TestTrue(TEXT("The belt follows a quarter turn gradually at any refresh rate"),
+			FMath::IsNearlyEqual(Motion.BodyRotation.Rotator().Yaw, 45., .01));
+		const FQuat AtHip = Motion.BodyRotation;
+		for (int32 I = 0; I < Hz; ++I) Motion.FollowHead(Corner.Inverse(), -55., Dt);
+		TestTrue(TEXT("Looking down at either hip stops an unfinished turn"), Motion.BodyRotation.Equals(AtHip));
+		for (int32 I = 0; I < 2 * Hz; ++I) Motion.FollowHead(Corner, 0., Dt);
+		TestTrue(TEXT("Looking up brings the belt around to the next face"), Motion.BodyRotation.Equals(Corner, .001));
+		Motion.BodyRotation = FRotator(0., 179., 0.).Quaternion();
+		const FQuat Across = FRotator(0., -171., 0.).Quaternion();
+		const double Gap = Motion.BodyRotation.AngularDistance(Across);
+		Motion.FollowHead(Across, 0., Dt);
+		TestTrue(TEXT("The belt takes the short way across the yaw seam"), Motion.BodyRotation.AngularDistance(Across) < Gap);
+		Motion.Hands[0].Grip = EClimbGrip::Free;
+		Motion.FallSpeed = 300.;
+		const FQuat Before = Motion.BodyRotation;
+		Motion.FollowHead(Corner, 0., Dt);
+		TestTrue(TEXT("Looking around in free fall leaves the tie-in alone"), Motion.BodyRotation.Equals(Before));
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbWalkTest, "TradDadVR.Climbing.Walking",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

@@ -488,6 +488,20 @@ void FClimbMotion::Walk(const AClimbingCrag& Wall, const FVector& Head, const FV
 	}
 }
 
+void FClimbMotion::FollowHead(const FQuat& Heading, double Pitch, float Dt)
+{
+	if (CanWalk() || IsFalling() || IsMantling() || bRebaseGrips || Dt <= 0.f) return;
+
+	// Fade out as the climber looks down so the loops stay still during a
+	// reach. Only the body follows. Tracking and planted palms stay fixed.
+	const double Time = FMath::Min(double(Dt), .1) * FMath::SmoothStep(-40., -20., Pitch);
+	if (Time <= 0.) return;
+	const double Error = (Heading * BodyRotation.Inverse()).Rotator().Yaw;
+	const double Limit = 45. * Time;
+	const double Degrees = FMath::Clamp(Error * (1. - FMath::Exp(-5. * Time)), -Limit, Limit);
+	BodyRotation = (FQuat(FVector::UpVector, FMath::DegreesToRadians(Degrees)) * BodyRotation).GetNormalized();
+}
+
 void FClimbMotion::UpdateEdgeWarning(float Target, float Dt)
 {
 	// Filter tracking jitter in the visual effect only. Support is immediate.
