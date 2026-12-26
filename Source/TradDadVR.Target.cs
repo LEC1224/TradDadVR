@@ -8,5 +8,9 @@ public class TradDadVRTarget : TargetRules
         DefaultBuildSettings = BuildSettingsVersion.V8;
         IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;
         ExtraModuleNames.Add("TradDadVR");
+        if (target.Platform == UnrealTargetPlatform.Android)
+        {
+            ExtraModuleNames.Add("FrameOpenXR");
+        }
     }
 }
