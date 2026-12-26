@@ -123,24 +123,28 @@ struct FClearance
 		bBlocked |= Other.bBlocked;
 	}
 
-	void Include(const FClimbCrack& Crack, const FVector& P)
+	// Return whether this point is inside the slot. Nut coverage uses
+	// the same wall sample as the clearance test.
+	bool Include(const FClimbCrack& Crack, const FVector& P, FVector2D* Walls = nullptr)
 	{
 		const double D = Crack.Inset(P);
 		Depth = FMath::Min(Depth, D);
-		if (D < 0.) return;
+		if (D < 0.) return false;
 		if (P.Z <= 0. || P.Z >= Crack.Height || D > Crack.DepthAt(P.Z))
 		{
 			bBlocked = true;
-			return;
+			return false;
 		}
 		const FVector2D Edges = Crack.Section(P.X, P.Z);
 		Left = FMath::Max(Left, Edges.X - P.Y);
 		Right = FMath::Min(Right, Edges.Y - P.Y);
+		if (Walls) *Walls = Edges;
+		return D > 0.;
 	}
 };
 
 FClearance Plate(const FClimbCrack& Crack, const FSize& Size,
-	const FTransform& Head, int32 I, double Pull)
+	const FTransform& Head, int32 I, double Pull, bool bRejectEarly = false)
 {
 	const FLobe Lobe(Size, I, Pull);
 	FClearance A, B;
@@ -150,6 +154,10 @@ FClearance Plate(const FClimbCrack& Crack, const FSize& Size,
 		const FVector P = Head.TransformPosition(Lobe.Point(J));
 		A.Include(Crack, P - Edge);
 		B.Include(Crack, P + Edge);
+		// Additional bearing points only narrow the clearance. A rejected
+		// trial needs no contact score, unlike the physical end stops.
+		if (bRejectEarly && !A.Fits()) return A;
+		if (bRejectEarly && !B.Fits()) return B;
 	}
 	// Penalise plates resting on a single corner.
 	const bool bRight = Head.GetUnitAxis(EAxis::Y).Y * Size.Side(I) > 0.;
@@ -173,9 +181,8 @@ FClearance Nut(const FClimbCrack& Crack, const FSize& Size, const FTransform& He
 			{
 				const FVector2D UV = FMath::Lerp(Rim[Face], Rim[(Face + 1) % Rim.Num()], Fraction);
 				const FVector P = Head.TransformPosition(Size.NutPoint(UV.X, UV.Y, H * .25));
-				Room.Include(Crack, P);
-				if (!Coverage || Crack.Inset(P) <= 0.) continue;
-				const FVector2D Walls = Crack.Section(P.X, P.Z);
+				FVector2D Walls;
+				if (!Room.Include(Crack, P, &Walls) || !Coverage) continue;
 				// Count near-bearing patches, separately on each side so one
 				// corner against the rock can't masquerade as two flat faces.
 				Coverage[0] += 1. - FMath::SmoothStep(.015, Band, P.Y - Walls.X);
@@ -243,17 +250,16 @@ void EvaluateCam(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const F
 	{
 		// Each independent spring opens only as far as the wire or the
 		// first rock contact permits. The axle never translates to equalise.
-		auto Measure = [&](double Pull) { return Plate(Crack, Size, Head, I, Pull); };
 		double Lo = Trigger, Hi = 1.;
-		FClearance Room = Measure(Lo);
-		if (!Room.Fits())
+		FClearance Room = Plate(Crack, Size, Head, I, Lo, Lo < Hi);
+		if (!Room.Fits() && Lo < Hi)
 		{
-			Room = Measure(Hi);
+			Room = Plate(Crack, Size, Head, I, Hi);
 			if (!Room.Fits()) bAll = false;
 			else for (int32 Step = 0; Step < 9; ++Step)
 			{
 				const double Mid = .5 * (Lo + Hi);
-				const FClearance Trial = Measure(Mid);
+				const FClearance Trial = Plate(Crack, Size, Head, I, Mid, true);
 				if (Trial.Fits())
 				{
 					Hi = Mid;
