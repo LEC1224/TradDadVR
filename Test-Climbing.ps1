@@ -21,6 +21,8 @@ param(
     [ValidateRange(1, 20)]
     [int] $ElCapPitch,
     [Parameter(ParameterSetName='Ascent')]
+    [switch] $Unpaced,
+    [Parameter(ParameterSetName='Ascent')]
     [switch] $FreeRider
 )
 
@@ -69,7 +71,10 @@ if ($Render -or $VanShots -or $RouteShots) {
 }
 if ($ElCapReplayHz) {
     # Match the ascent exactly, excluding the separate full gear sweep.
-    $commands = "t.MaxFPS $ElCapReplayHz, Automation RunTests $Filter`$; Quit"
+    # Keep one sample per tick and the same simulation dt when running
+    # as fast as the machine allows. Only change the real-time frame cap.
+    $cap = if ($Unpaced) { 0 } else { $ElCapReplayHz }
+    $commands = "t.MaxFPS $cap, Automation RunTests $Filter`$; Quit"
     $options += @('-NoVSync', '-ElCapReplay', "-ElCapRate=$ElCapReplayHz")
     if ($ElCapPitch) { $options += "-ElCapPitch=$ElCapPitch" }
 }

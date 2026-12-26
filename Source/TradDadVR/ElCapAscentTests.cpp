@@ -1,9 +1,11 @@
 #include "ClimbMotion.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ClimbRoutes.h"
 #include "ElCapTestRoutes.h"
 #include "ClimbingPawn.h"
 #include "ElCapRoute.h"
+#include "RackTestKit.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -27,6 +29,29 @@ FClimbInput Rest(int32 I)
 	return {{17., I ? 24. : -24., 100.}, 0.f, true};
 }
 
+// Both the fast run and the live replay take a bight from the tie-in,
+// feed it through a real gate and release, once with each hand.
+void ClipInput(FClimbInput (&Input)[2], const FClimbMotion& Motion, const FClimbRope& Rope, int32 Pitch, int32 Step)
+{
+	const int32 Side = Step / 4;
+	const int32 Action = Step % 4;
+	const FVector Target = Action == 2 ? Rope.Stations[Pitch].Draw(Side).Gate() : Rope.Tie(Motion.Origin + Head);
+	Input[Side] = {Target - Motion.Origin - FClimbingHand::RopeCentre, Action == 1 || Action == 2 ? 1.f : 0.f, true};
+}
+
+EClimbTransition PlayInput(FClimbInput (&Input)[2], FClimbMotion& Motion, FClimbRope& Rope,
+	Protection::FRack& Rack, const AClimbingCrag& Wall, float Dt)
+{
+	Rack.Read(Motion, Head, Input);
+	Rope.Read(Motion, Rack, Head, Input);
+	const auto Next = Motion.Step(Wall, Input, Head, Dt, &Rope);
+	if (Next == EClimbTransition::Stand || Next == EClimbTransition::TopOut)
+		Motion.BeginMantle(Next == EClimbTransition::TopOut);
+	Rack.Update(Motion, Head, Input, Wall, Dt);
+	Rope.Update(Motion, Rack, Wall, Head, Input, Dt);
+	return Next;
+}
+
 struct FSample
 {
 	FClimbInput Input[2];
@@ -48,6 +73,9 @@ struct FAscent
 	const FClimbCrack& Seam;
 	const float Dt;
 	FRig Rig;
+	FClimbRope Rope;
+	Protection::FRack Rack{TestRackKit()};
+	ClimbRoutes::FAttempt Attempt, MissedLastBelay;
 	int32 Moves = 0, Hands = 0, Fists = 0, Locks = 0, Face = 0;
 	double Traverse = 0., ExtraRest = 0.;
 	FString Failure;
@@ -70,12 +98,47 @@ struct FAscent
 	void StartAt(int32 Pitch)
 	{
 		Rig = {};
+		Rope.Reset(false);
+		Rack.Reset(false);
 		Wall.UpdateDetail(ElCap::Bottom(Pitch) + Head.Z);
-		if (Pitch > 0)
+		if (Pitch > 0 && Rope.StartPitch(Wall, Pitch - 1))
 		{
 			Rig.Motion.Landing = Wall.StandingBase(Pitch - 1);
 			Rig.Motion.Stand();
 		}
+		const auto Level = Wall.GetClimbLevel();
+		Attempt.Start(Level, Level == EClimbLevel::Freerider ? 1 : 0, Rope.Belay);
+		MissedLastBelay = {};
+	}
+
+	bool ChangeBelay(int32 Index)
+	{
+		for (int32 Step = 0; Step < 8; ++Step)
+		{
+			FClimbInput Clip[2];
+			ClipInput(Clip, Rig.Motion, Rope, Index, Step);
+			++Rig.Frames;
+			if (PlayInput(Clip, Rig.Motion, Rope, Rack, Wall, Dt) != EClimbTransition::None ||
+				!Rig.Motion.bOnLedge || !Rig.Motion.Origin.Equals(Wall.StandingBase(Index), .01))
+			{
+				Failure = TEXT("lost the stance while clipping");
+				return false;
+			}
+			if (Step == 3 && (Rope.Belay != Index - 1 || Rope.AnchorClip != Rope.FixedDraw(Index, 0)))
+			{
+				Failure = TEXT("first draw did not hold independently of the belay change");
+				return false;
+			}
+			// Compare the same summit landing with and without the last double clip.
+			if (Step == 3 && Index == ElCap::PitchCount - 2) MissedLastBelay = Attempt;
+		}
+		if (Rope.Belay != Index || !Rope.OnBelayDraw() || !Attempt.Clip(Rope.Belay) ||
+			Attempt.Belay != Index || Attempt.NextHeight() != ElCap::Top(Index + 1) || Attempt.bFinished || Attempt.bComplete)
+		{
+			Failure = TEXT("double clip did not advance the route to the next pitch");
+			return false;
+		}
+		return true;
 	}
 
 	bool RestAtStance()
@@ -279,6 +342,7 @@ struct FAscent
 				Rig.Motion.Origin.Z - Start.Z, Pull.Z, int32(Result), int32(bLip ? Expected : EClimbTransition::None));
 			return false;
 		}
+		Attempt.Catch(Contact);
 		++Moves;
 		Traverse += FMath::Abs(Rig.Motion.Origin.Y - Start.Y);
 		if (Hand.Grip == EClimbGrip::FingerJam) ++Locks;
@@ -295,6 +359,12 @@ struct FAscent
 		Rig.Frames = 0;
 		const bool bSummit = Index == ElCap::PitchCount - 1;
 		const double Top = ElCap::Top(Index);
+		if (!Attempt.Line || Attempt.Line->Level != Wall.GetClimbLevel() || &Attempt.Line->Crack() != &Seam ||
+			Attempt.Belay != Index - 1 || Rope.Belay != Attempt.Belay || Attempt.NextHeight() != Top)
+		{
+			Failure = TEXT("route or starting belay does not match the pitch");
+			return false;
+		}
 		if (!RestAtStance()) return false;
 		if (bReplay) Capture.Append(MoveTemp(Rig.Trail));
 		while (Moves < 300)
@@ -318,9 +388,21 @@ struct FAscent
 				Wall.UpdateDetail(Rig.Motion.Origin.Z + Head.Z);
 			}
 			if (bReplay) Capture.Append(MoveTemp(Rig.Trail));
-			if (Rig.Motion.CanWalk() && (bSummit ? Rig.Motion.bOnTop && FMath::Abs(Rig.Motion.Origin.Z - Top) < 1. :
-				Rig.Motion.bOnLedge && Rig.Motion.Origin.Equals(Wall.StandingBase(Index), .01))) return true;
-			Failure = TEXT("mantle did not reach the intended stance");
+			const bool bLanded = bSummit ? Rig.Motion.bOnTop && FMath::Abs(Rig.Motion.Origin.Z - Top) < 1. :
+				Rig.Motion.bOnLedge && Rig.Motion.Origin.Equals(Wall.StandingBase(Index), .01);
+			if (!Rig.Motion.CanWalk() || !bLanded)
+			{
+				Failure = TEXT("mantle did not reach the intended stance");
+				return false;
+			}
+			if (!bSummit) return ChangeBelay(Index);
+			if (MissedLastBelay.Line && MissedLastBelay.Finish(Rig.Motion.Landing))
+			{
+				Failure = TEXT("summit counted despite missing the last belay");
+				return false;
+			}
+			if (Attempt.Finish(Rig.Motion.Landing) && Attempt.bFinished && Attempt.bComplete) return true;
+			Failure = TEXT("summit mantle did not earn completion of the selected route");
 			return false;
 		}
 		Failure = TEXT("exceeded 300 strokes on one pitch");
@@ -365,13 +447,7 @@ class FPlayback final : public IAutomationLatentCommand
 	EClimbTransition Step(FClimbInput (&Input)[2])
 	{
 		const double Begin = FPlatformTime::Seconds();
-		Rack.Read(Motion, Head, Input);
-		Rope.Read(Motion, Rack, Head, Input);
-		const auto Next = Motion.Step(*Wall, Input, Head, Dt, &Rope);
-		if (Next == EClimbTransition::Stand || Next == EClimbTransition::TopOut)
-			Motion.BeginMantle(Next == EClimbTransition::TopOut);
-		Rack.Update(Motion, Head, Input, *Wall, Dt);
-		Rope.Update(Motion, Rack, *Wall, Head, Input, Dt);
+		const auto Next = PlayInput(Input, Motion, Rope, Rack, *Wall, Dt);
 		Player->MoveRig(Input);
 		for (int32 I : {0, 1})
 		{
@@ -400,6 +476,12 @@ public:
 		}
 		if (Frame == 0)
 		{
+			// PlacePlayer flushes outstanding saves before changing scenes.
+			if (Player->Logbook.Pending() || Player->bBelaySavePending[0] || Player->bBelaySavePending[1])
+			{
+				Test.AddError(TEXT("Cannot start replay with unsaved route progress"));
+				return true;
+			}
 			// Use the pawn and all its meshes. Disable physical controller
 			// polling and save writes while the recorded samples drive it.
 			bWasTicking = Player->IsActorTickEnabled();
@@ -409,6 +491,8 @@ public:
 			Player->PendingScene = EPlayScene::Crag;
 			Player->PlacePlayer(EClimbTransition::ReturnToBase);
 			Player->Eyes->SetRelativeRotation(FRotator::ZeroRotator);
+			if (!Player->Attempt.Line || Player->Attempt.Line->Level != Route || Player->Attempt.Belay != Pitch - 1)
+				return Finish(TEXT("Incorrect route or starting belay"));
 			if (Pitch == 0) Motion.Place(false); // approach to first hand position
 			else if (Rope.Belay != Pitch - 1) return Finish(TEXT("Cannot restore station"));
 			Start = FPlatformTime::Seconds();
@@ -416,16 +500,12 @@ public:
 		}
 		if (ClipStep != INDEX_NONE)
 		{
-			// Use each hand to take rope from the tie-in and clip its draw.
-			const int32 Side = ClipStep / 4;
-			const int32 Action = ClipStep % 4;
-			const FVector Tie = Rope.Tie(Motion.Origin + Head);
-			const FVector Target = Action == 2 ? Rope.Stations[Pitch].Draw(Side).Gate() : Tie;
 			FClimbInput Clip[2];
-			Clip[Side] = {Target - Motion.Origin - FClimbingHand::RopeCentre, Action == 1 || Action == 2 ? 1.f : 0.f, true};
+			ClipInput(Clip, Motion, Rope, Pitch, ClipStep);
 			if (Step(Clip) != EClimbTransition::None) return Finish(TEXT("Unexpected motion while clipping"));
 			if (++ClipStep < 8) return false;
-			if (Rope.Belay != Pitch || !Rope.OnBelayDraw()) return Finish(TEXT("Failed belay change"));
+			if (Rope.Belay != Pitch || !Rope.OnBelayDraw() || !Player->Attempt.Clip(Rope.Belay))
+				return Finish(TEXT("Failed belay change"));
 			ClipStep = INDEX_NONE;
 			++Pitch;
 			return Frame == Samples.Num() ? Finish() : false;
@@ -444,8 +524,11 @@ public:
 				double(FPlatformMemory::GetStats().UsedPhysical) / 1048576., StepMs / SamplesTimed, SlowestMs);
 			SamplesTimed = 0;
 			StepMs = SlowestMs = 0.;
-			if (Motion.bOnTop) return Finish(Frame == Samples.Num() && Pitch == ElCap::PitchCount - 1 ?
-				nullptr : TEXT("Unexpected summit"));
+			if (Motion.bOnTop)
+			{
+				if (Frame != Samples.Num() || Pitch != ElCap::PitchCount - 1) return Finish(TEXT("Unexpected summit"));
+				return Finish(Player->Attempt.Finish(Motion.Landing) ? nullptr : TEXT("Summit did not earn route completion"));
+			}
 			if (!Motion.bOnLedge || Pitch == ElCap::PitchCount - 1) return Finish(TEXT("Missing landing"));
 			ClipStep = 0;
 			return false;
