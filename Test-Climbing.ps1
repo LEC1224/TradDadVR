@@ -116,16 +116,25 @@ $expected = if ($found) { [int]$found.Matches[0].Groups[1].Value } else { 0 }
 $passed = @($messages -match 'LogAutomationController: .*Test Completed\. Result=\{Success\}').Count
 $complete = $messages -match 'LogAutomationCommandLine: .*TEST COMPLETE\. EXIT CODE: 0 '
 $errors = $messages -match 'LogAutomationController: Error:|Fatal error:|Ensure condition failed:'
-if ($ElCapReplayHz) {
-    $stances = @($messages -match 'El Cap playback P[0-9]+ reached ')
-    $stances | Write-Host
-    $required = if ($ElCapPitch) { 1 } else { 20 }
-    if ($stances.Count -ne $required) { throw "Reached $($stances.Count) of $required landings. See $log" }
-}
+# A crashed replay is also short of landings. Show the engine failure first.
 if ($exitCode -or !$complete -or $errors -or $passed -eq 0 -or $passed -ne $expected) {
+    if ($ElCapReplayHz) {
+        $messages -match 'El Cap playback P[0-9]+ reached ' | Select-Object -Last 1 | Write-Host
+    }
     $messages -match 'Error:|Fatal error:|Ensure condition failed:|Result=\{Fail|No automation tests matched' |
         Select-Object -Last 25 | Write-Host
+    $crashes = Join-Path $run 'Saved\Crashes'
+    if (Test-Path -LiteralPath $crashes -PathType Container) { Write-Host "Crash files at $crashes" }
     throw "Incomplete or failed test run ($passed of $expected passed, process exit $exitCode). See $log"
+}
+if ($ElCapReplayHz) {
+    $stances = @($messages | Select-String 'El Cap playback P([0-9]+) reached ')
+    $stances | ForEach-Object { Write-Host $_.Line }
+    $reached = @($stances | ForEach-Object { [int]$_.Matches[0].Groups[1].Value })
+    $required = if ($ElCapPitch) { $ElCapPitch } else { 1..20 }
+    if (($reached -join ',') -ne ($required -join ',')) {
+        throw "Expected pitches $($required -join ', '). Reached [$($reached -join ', ')]. See $log"
+    }
 }
 if ($ProfileCPU -and !(Get-Item -LiteralPath $trace -ErrorAction SilentlyContinue).Length) {
     throw "Missing or empty CPU trace at $trace. See $log"
