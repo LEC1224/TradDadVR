@@ -49,5 +49,9 @@ if not assets.does_asset_exist(folder + "/M_Foliage"):
                                 (node("Constant", -260, 100, r=.85), "", prop.MP_ROUGHNESS),
                                 (node("Constant", -260, 180, r=.16), "", prop.MP_SPECULAR)]:
         assert edit.connect_material_property(output, pin, target)
-    assert assets.save_loaded_asset(material, False)
+else:
+    material = assets.load_asset(folder + "/M_Foliage")
+# Broad specular highlights reveal entire cards at grazing angles.
+configure(material, fully_rough=True)
+assert assets.save_loaded_asset(material, False)
 ue.log("Foliage atlas and material saved")
