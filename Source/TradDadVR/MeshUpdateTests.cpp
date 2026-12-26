@@ -1,6 +1,7 @@
 #include "ProtectionRack.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ClimbMesh.h"
 #include "RackTestKit.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -25,6 +26,25 @@ AActor* SpawnMeshProbe()
 	}
 	return nullptr;
 }
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFoldTest, "TradDadVR.Climbing.Mesh.FoldedTube",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbFoldTest::RunTest(const FString& Parameters)
+{
+	const FVector A(3., 1., 5.), B(8., 1., 5.);
+	const FVector Points[] = {A, A, B, A, A};
+	FClimbMesh Shape(45);
+	Shape.Tube(Points, .53, FLinearColor::White, 8, FVector::UpVector, 0., 6.66);
+	if (!TestEqual(TEXT("Duplicate guides preserve ring numbering"), Shape.P.Num(), 45)) return false;
+	for (int32 J = 0; J < Shape.P.Num(); ++J)
+	{
+		const FVector Radius = Shape.P[J] - Points[J / 9];
+		if (!TestTrue(TEXT("Folded rings keep their radius and outward normals"),
+			Shape.N[J].IsNormalized() && Radius.Equals(.53 * Shape.N[J], .0001))) return false;
+	}
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbHandMeshUpdateTest, "TradDadVR.Climbing.Mesh.HeldGrip",

@@ -78,10 +78,14 @@ struct FClimbMesh
 		if (bTiled) UV.Reserve(P.Num() + Points.Num() * Stride);
 		double Along = 0.;
 		FVector U = Wide, V;
+		FVector Tangent = FVector::UpVector;
 		for (int32 J = 0; J <= Last; ++J)
 		{
 			if (bTiled && J) Along += FVector::Distance(Points[J - 1], Points[J]) / RepeatCm;
-			const FVector Tangent = (Points[FMath::Min(J + 1, Last)] - Points[FMath::Max(J - 1, 0)]).GetSafeNormal();
+			// Pinned guides can coincide or fold back onto the previous link.
+			// Carry the last valid frame instead of collapsing the ring.
+			const FVector Delta = Points[FMath::Min(J + 1, Last)] - Points[FMath::Max(J - 1, 0)];
+			Tangent = Delta.GetSafeNormal(UE_SMALL_NUMBER, Tangent);
 			if (U.IsNearlyZero() || FMath::Abs(Tangent | U) > .9999) Tangent.FindBestAxisVectors(U, V);
 			V = (Tangent ^ U).GetSafeNormal();
 			U = V ^ Tangent;
