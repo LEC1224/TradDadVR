@@ -1417,7 +1417,7 @@ void AClimbingCrag::SetAtmosphere(bool bYosemite)
 		Sky->SetWorldScale3D(FVector(bYosemite ? 34000. : 3000.));
 	if (auto* Haze = FindComponentByClass<UExponentialHeightFogComponent>())
 	{
-		Haze->SetFogDensity(bYosemite ? .00183f : .00225f);
+		Haze->SetFogDensity(bYosemite ? .00183f : .00325f);
 		Haze->SetFogHeightFalloff(bYosemite ? .005f : .019f);
 		Haze->SetFogCutoffDistance(bYosemite ? 1460000.f : 138000.f);
 	}
