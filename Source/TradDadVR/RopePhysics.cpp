@@ -14,6 +14,25 @@ void Tether(FVector& P, const FVector& Pin, double Length)
 	if (D.SizeSquared() > Length * Length) P = Pin + D.GetSafeNormal() * Length;
 }
 
+// A strand settling onto a shelf can cross a step in the front-depth
+// grid. Let it land on top if that's nearer than sliding to the outer lip.
+void SeatOnRock(FVector& Point, const AClimbingCrag& Wall)
+{
+	const double Depth = Point.X + .55 - Wall.RockFront(Point);
+	if (Depth <= 0.) return;
+	FVector Best(Depth, 0., 0.);
+	double Cost = Depth * Depth;
+	for (double Up = FMath::FloorToDouble(Point.Z) + 1.02 - Point.Z; Up < 6. && Up * Up < Cost; ++Up)
+	{
+		const double Clear = Wall.RockFront(Point + FVector(0., 0., Up)) - .55;
+		const double Back = FMath::Max(0., Point.X - Clear);
+		if (Back * Back + Up * Up >= Cost) continue;
+		Best = {Back, 0., -Up};
+		Cost = Best.SizeSquared();
+	}
+	Point -= Best;
+}
+
 struct FRun
 {
 	int32 Begin, End;
@@ -29,6 +48,7 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 	// length in proportion to the current path through both palms.
 	double Path = 0.;
 	for (int32 I = 1; I < Guides.Num(); ++I) Path += FVector::Distance(Guides[I - 1], Guides[I]);
+	const double LastRest = Rest;
 	Rest = FMath::Max(Path, Length);
 	PalmLinks.Reset();
 	double Free = Path;
@@ -83,10 +103,22 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 		}
 	}
 
+	// As the pull on a draped span stops changing, static friction at
+	// the bend holds it in place. Wake on payout, a hand, or motion of
+	// either end. Airborne bights still swing under their own inertia.
+	const bool bStill = !bNew && Runs.Num() == 1 && Palms.IsEmpty() &&
+		FMath::Abs(LastRest - Rest) < .01 && Nodes[0].P.Equals(Guides[0], .01) &&
+		Nodes.Last().P.Equals(Guides.Last(), .01);
+	if (!bStill) SettledTime = 0.;
+	const double Stick = FMath::SmoothStep(.25, .75, SettledTime);
+	bool bTouched = false;
 	const double Time = FMath::Clamp(Dt, .001, .1);
 	const int32 Steps = RopeTime::Substeps(Time, RopeTime::ParticleHz);
 	const double H = Time / Steps;
 	const double Damping = FMath::Exp(-1.85 * H);
+	const double Friction = FMath::Exp(-34. * H);
+	const double ContactDamping = FMath::Exp(-14. * H);
+	const double BendDamping = .5 * (1. - FMath::Exp(-88. * H));
 	const double Compliance = 1.e-7 / (H * H);
 	for (int32 R = 0; R < Runs.Num(); ++R)
 	{
@@ -102,6 +134,7 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 		}
 		const FVector A = P[0].P, B = P[N].P;
 		FVector Previous[85];
+		FVector Predicted[85];
 		for (int32 S = 1; S <= Steps; ++S)
 		{
 			P[0] = {FMath::Lerp(A, Guides[R], double(S) / Steps), FVector::ZeroVector};
@@ -122,7 +155,10 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 					const FVector D = P[J + 1].P - P[J].P;
 					const double Size = D.Size();
 					if (Size < .0001) continue;
-					const double Change = (Run.Step - Size - Compliance * Lambda[J]) /
+					// Rope resists extension strongly. Let a slack link
+					// shorten a little instead of buckling off the rock.
+					const double Error = Run.Step - Size;
+					const double Change = (FMath::Min(Error, .35 * Error) - Compliance * Lambda[J]) /
 						((J > 0) + (J + 1 < N) + Compliance);
 					Lambda[J] += Change;
 					const FVector Push = D * (Change / Size);
@@ -137,13 +173,16 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 					Tether(P[J].P, P[N].P, (N - J) * Run.Step * 1.002);
 				}
 			}
+			bool Contact[85] = {};
 			for (int32 J = 1; J < N; ++J)
 			{
 				FVector& Point = P[J].P;
+				if (Stick > 0.) Point = FMath::Lerp(Point, Previous[J], Stick);
+				Predicted[J] = Point;
 				if (Point.Z < 450. || (Wall.GetClimbLevel() == EClimbLevel::Hallinden &&
 					Point.Y > 0. && Point.Z < Hallinden::CornerBase + 12.))
 					Point.Z = FMath::Max(Point.Z, Wall.GroundHeight(Point) + .55);
-				Point.X = FMath::Min(Point.X, Wall.RockFront(Point) - .55);
+				SeatOnRock(Point, Wall);
 			}
 			// A ridge can pass between particles. Check links once after
 			// relaxation, never within the six distance iterations. Moving
@@ -166,10 +205,41 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 					P[J ? J : 1].P.X -= Push / FMath::Max(.5, Weight);
 				}
 			}
+			bool bDraped = false;
 			for (int32 J = 1; J < N; ++J)
-				P[J].Velocity = ((P[J].P - Previous[J]) / H).GetClampedToMaxSize(2500.);
+			{
+				// Neither pushing a particle clear nor lifting it out of
+				// the floor is a physical impulse. Keep its free tangential
+				// motion with contact friction and no normal restitution.
+				FVector Velocity = (Predicted[J] - Previous[J]) / H;
+				const bool bWall = P[J].P.X < Predicted[J].X - .0001;
+				const bool bFloor = P[J].P.Z > Predicted[J].Z + .0001;
+				if (bWall) Velocity.X = FMath::Min(Velocity.X, 0.);
+				if (bFloor) Velocity.Z = FMath::Max(Velocity.Z, 0.);
+				Contact[J] = bWall || bFloor;
+				if (Contact[J]) { Velocity *= Friction; bDraped = true; }
+				P[J].Velocity = Velocity.GetClampedToMaxSize(2500.);
+			}
+			// A newly threaded strand starts straight. Fitting it around a
+			// block must not fling the adjacent links on the next substep.
+			// Dissipate short waves near the bend, preserving free swings.
+			if (!bDraped) continue;
+			bTouched = true;
+			for (int32 J = 1; J < N; ++J) Predicted[J] = P[J].Velocity;
+			for (int32 J = 1; J < N; ++J)
+			{
+				P[J].Velocity *= ContactDamping;
+				if (bNew) P[J].Velocity = FVector::ZeroVector;
+				else if (!Contact[J])
+				{
+					const FVector Left = J == 1 ? Predicted[J] : Predicted[J - 1];
+					const FVector Right = J == N - 1 ? Predicted[J] : Predicted[J + 1];
+					P[J].Velocity += ContactDamping * BendDamping * (Left + Right - 2. * Predicted[J]);
+				}
+			}
 		}
 	}
+	SettledTime = bStill && (bTouched || Stick > .95) ? FMath::Min(.75, SettledTime + Time) : 0.;
 }
 
 double FRopeSpan::Nearest(const FVector& Point, double& Distance) const

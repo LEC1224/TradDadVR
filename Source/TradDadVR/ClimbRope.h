@@ -17,6 +17,7 @@ struct FRopeSpan
 	TArray<FParticle> Nodes;
 	TArray<int32, TInlineAllocator<2>> PalmLinks;
 	double Rest = 0.;
+	double SettledTime = 0.; // A draped span with both ends stationary.
 
 	void Simulate(TConstArrayView<FVector> Guides, double Length, const AClimbingCrag& Wall, double Dt,
 		TConstArrayView<int32> Palms = {});

@@ -1033,6 +1033,59 @@ bool FRopeDrapeMeshTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeRubbingTest, "TradDadVR.Climbing.Rope.Rubbing",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRopeRubbingTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const FVector Lip = Wall->StandingBase(ClimbLedges::CornerStation) - FVector(ClimbLedges::Inset, 0., 0.);
+	for (const int32 Hz : {60, 90, 120})
+	{
+		FRopeSpan Span;
+		FVector Ends[] = {Lip + FVector(-38., 17., -105.), Lip + FVector(61., 17., 120.)};
+		double At;
+		if (!TestTrue(TEXT("Direct line cuts through the front of the shelf"), Wall->RopeIntrusion(Ends[0], Ends[1], At) > 5.)) return false;
+		double Rebound = 0., Rubbing = 0., Drift = 0., Clipping = 0., Shift = 0.;
+		TArray<FVector> Previous;
+		for (int32 K = 0; K < 3 * Hz; ++K)
+		{
+			// Start across the lip, slide sideways, then hold still.
+			const double T = FMath::Clamp(double(K) / Hz - 1., 0., 1.);
+			Ends[1].Y = Lip.Y + 17. - 38. * FMath::SmoothStep(0., 1., T);
+			Span.Simulate(Ends, 258., *Wall, 1. / Hz);
+			for (int32 J = 1; J + 1 < Span.Nodes.Num(); ++J)
+			{
+				const auto& Node = Span.Nodes[J];
+				if (!K) Rebound = FMath::Max(Rebound, -Node.Velocity.X);
+				if (K >= Hz && K < 2 * Hz) Rubbing = FMath::Max(Rubbing, FMath::Abs(Node.Velocity.X));
+				if (K > 2.8 * Hz)
+				{
+					Drift = FMath::Max(Drift, Node.Velocity.Size());
+					if (Previous.IsValidIndex(J)) Shift = FMath::Max(Shift, FVector::Dist(Previous[J], Node.P));
+				}
+				Clipping = FMath::Max(Clipping, Wall->RopeIntrusion(Span.Nodes[J - 1].P, Node.P, At));
+			}
+			Clipping = FMath::Max(Clipping, Wall->RopeIntrusion(Span.Nodes.Last(1).P, Ends[1], At));
+			Previous.Reset();
+			for (const auto& Node : Span.Nodes) Previous.Add(Node.P);
+		}
+		AddInfo(FString::Printf(TEXT("Rope rubbing %d Hz: initial %.1f, sliding %.1f, resting %.1f cm/s, drift %.3f cm, overlap %.3f cm"),
+			Hz, Rebound, Rubbing, Drift, Shift, Clipping));
+		TestTrue(TEXT("Resolving rock penetration does not launch a span"), Rebound < 150.);
+		TestTrue(TEXT("Sliding contact settles"), Rubbing < 90. && Drift < 25. && Shift < .1);
+		TestTrue(TEXT("Rope clears the shelf"), Clipping < .1);
+		TestTrue(TEXT("Both guides remain pinned"), Span.Nodes[0].P.Equals(Ends[0]) && Span.Nodes.Last().P.Equals(Ends[1]));
+		const FVector Still = Span.Nodes.Last(1).P;
+		Ends[1].Y += 7.;
+		Span.Simulate(Ends, 258., *Wall, 1. / Hz);
+		TestTrue(TEXT("The strand moves again when the upper end moves"),
+			Span.SettledTime == 0. && FVector::Dist(Still, Span.Nodes.Last(1).P) > .3);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeDynamicsTest, "TradDadVR.Climbing.Rope.Dynamics",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
