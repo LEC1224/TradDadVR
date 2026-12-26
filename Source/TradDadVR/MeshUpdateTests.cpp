@@ -154,6 +154,40 @@ bool FClimbHandMeshUpdateTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbCuffBenchmark, "TradDadVR.Performance.Cuff",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbCuffBenchmark::RunTest(const FString& Parameters)
+{
+	AActor* Probe = SpawnMeshProbe();
+	if (!TestNotNull(TEXT("Run in game world"), Probe)) return false;
+	ON_SCOPE_EXIT { Probe->Destroy(); };
+	FClimbingHand Hand;
+	Hand.Initialize(Probe, Probe->GetRootComponent(),
+		LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Hands.M_Hands")), true);
+	const FTransform Palm(FVector(-30., 0., 140.));
+	constexpr float Dt = 1.f / 90.f;
+	Hand.Update(Palm, {}, EClimbGrip::Rope, Dt);
+	const auto* Mesh = Probe->FindComponentByClass<UProceduralMeshComponent>();
+	if (!TestNotNull(TEXT("Hand mesh"), Mesh)) return false;
+	// A settled rope grip whose two wrist indicators change independently.
+	// Include submission to the procedural component in the game thread time.
+	constexpr int32 Frames = 32;
+	TArray<double, TInlineAllocator<5>> Times;
+	for (int32 Pass = 0; Pass < 5; ++Pass)
+	{
+		const double Start = FPlatformTime::Seconds();
+		int32 Uploads = 0;
+		for (int32 I = 0; I < Frames; ++I)
+			Uploads += Hand.Update(Palm, {}, EClimbGrip::Rope, Dt, (I / 6) * .2f, (Frames - I) / float(Frames));
+		Times.Add((FPlatformTime::Seconds() - Start) * 1.e6 / Frames);
+		TestEqual(TEXT("Every change reaches the cuff"), Uploads, Frames);
+	}
+	Times.Sort();
+	AddInfo(FString::Printf(TEXT("Benchmark Cuff: median %.3f us/update for one settled hand"), Times[2]));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRackMeshUpdateTest, "TradDadVR.Climbing.Mesh.RackedDraw",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
