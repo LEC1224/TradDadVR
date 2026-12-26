@@ -22,6 +22,7 @@ for %%F in (
     "%content%\Input\IA_WalkForward.uasset"
     "%content%\Materials\M_GearPreview.uasset"
     "%content%\Materials\M_Protection.uasset"
+    "%content%\Materials\M_Camper.uasset" "%content%\Materials\T_Camper.uasset"
     "%content%\Materials\M_Rope.uasset" "%content%\Materials\T_RopeSheath.uasset"
     "%content%\Input\IA_Menu.uasset" "%content%\Input\IA_Select.uasset"
     "%content%\Input\IA_Navigate.uasset" "%content%\Input\IMC_Menu.uasset"

@@ -59,7 +59,7 @@ struct FVanMenu
 	bool bBrowsing = false;
 	bool bReadingGuide = false;
 
-	void Initialize(AActor* Owner, UMaterialInterface* Surface);
+	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath);
 	void Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& Gear);
 	void Walk(FClimbMotion& Motion, const FVector& Travel) const;
 	TOptional<EPlayScene> Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
@@ -70,6 +70,7 @@ struct FVanMenu
 private:
 	friend class FClimbMenuTest;
 	FString SaveSlot = TEXT("StandardRack");
+	FBox HarnessReach = FBox::BuildAABB(Seat, {34.,33.,23.});
 	bool bSaveFailed = false;
 	float TravelTime = 0.f;
 	float GuideTravel = 0.f;
@@ -79,6 +80,6 @@ private:
 	bool bSelecting = false;
 	bool bClosing = false;
 
-	void BuildVan(AActor* Owner, UMaterialInterface* Surface);
+	void BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath);
 	void DrawBooks(float Dt);
 };

@@ -1915,6 +1915,20 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	Pawn->Camp.SaveSlot = TEXT("TestRack_") + FGuid::NewGuid().ToString();
 	TestTrue(TEXT("Play starts inside the van"), Pawn->Camp.Scene == EPlayScene::Cabin &&
 		Pawn->Camp.Van.Mesh->IsVisible() && !Pawn->Gear.Mat.bVisible && !Pawn->Rope.Knot.Mesh->IsVisible());
+	const auto& Cabin = Pawn->Camp;
+	const auto* Bundle = Cabin.Van.Mesh->GetProcMeshSection(1);
+	TestTrue(TEXT("The hanging rope uses the live lead's woven sheath"), Bundle &&
+		!Bundle->ProcVertexBuffer.IsEmpty() && Cabin.Van.Mesh->GetMaterial(1) == Pawn->RopeMaterial);
+	const auto* Harness = Cabin.Harness.Mesh->GetProcMeshSection(0);
+	if (TestNotNull(TEXT("The seat harness has its own mesh"), Harness))
+	{
+		const FTransform IntoVan = Cabin.Harness.Mesh->GetComponentTransform().GetRelativeTransform(FVanMenu::Site);
+		TestTrue(TEXT("The visible waist and leg loops are within the selection volume"),
+			!Harness->ProcVertexBuffer.IsEmpty() && !Harness->ProcVertexBuffer.ContainsByPredicate([&](const FProcMeshVertex& V)
+			{
+				return !Cabin.HarnessReach.IsInside(IntoVan.TransformPosition(V.Position));
+			}));
+	}
 	auto Shot = [](FString Name)
 	{
 		if (!FParse::Param(FCommandLine::Get(), TEXT("VanShots"))) return;
@@ -1939,6 +1953,10 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	Shot(TEXT("Kitchen"));
 	Face(62.);
 	Shot(TEXT("SideDoor"));
+	Face(108.);
+	Shot(TEXT("RopePeg"));
+	Face(180.);
+	Shot(TEXT("Bunk"));
 	Face(0.);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 	{
@@ -1946,6 +1964,23 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		Pawn->DesktopPalm[1] = FVector(64., 43., 79.);
 	}, 0.f));
 	Shot(TEXT("PassengerSeat"));
+	Face(33.);
+	Shot(TEXT("HarnessDetail"));
+	if (FParse::Param(FCommandLine::Get(), TEXT("VanShots")))
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			const FQuat Look = Pawn->Motion.BodyRotation * FRotator(-27.,0.,0.).Quaternion();
+			const FVector Eye = Pawn->Tracking.Head;
+			Pawn->Tracking.Calibration = FTransform(Look,Eye-Look.RotateVector(Eye));
+		}, 0.f));
+		Shot(TEXT("SeatClose"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->Tracking.Calibration.SetLocation(FVector::ZeroVector);
+		}, 0.f));
+	}
+	Face(0.);
 	Press(Pawn->SelectMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
 	{
@@ -2014,7 +2049,8 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Book starts a fresh climb with the saved configuration"), Pawn->Camp.Scene == EPlayScene::Crag &&
 				Pawn->Wall->GetClimbLevel() == Destinations[J].Level && Pawn->Gear.Mat.bVisible &&
 				Pawn->Gear.Mat.Cloth.Mesh->IsVisible() && !Pawn->Gear.Mat.Table.Mesh->IsVisible() &&
-				!Pawn->Camp.Van.Mesh->IsVisible() && Pawn->Gear.Loadout.Count(1) == 7 &&
+				!Pawn->Camp.Van.Mesh->IsVisible() && !Pawn->Camp.Harness.Mesh->IsVisible() &&
+				!Pawn->Camp.Bulbs.Mesh->IsVisible() && Pawn->Gear.Loadout.Count(1) == 7 &&
 				Pawn->Motion.Origin.Equals(FVanMenu::Approach));
 			Pawn->Gear.Loadout.Add(15, 0);
 			TestEqual(TEXT("Crag edits leave the standard alone"), Pawn->Camp.Standard.Count(0), 6);

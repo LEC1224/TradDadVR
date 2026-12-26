@@ -73,6 +73,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> GearMaterial;
 	UPROPERTY()
+	TObjectPtr<UMaterialInterface> CamperMaterial;
+	UPROPERTY()
 	TObjectPtr<UMaterialInterface> BelayMaterial;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> RopeMaterial;

@@ -1,31 +1,50 @@
 #include "VanMenu.h"
-#include "CampMesh.h"
+#include "VanMesh.h"
 
 namespace
 {
-struct FCamper : FCampMesh
+struct FCamper : FVanMesh
 {
-	const FLinearColor Cedar = Paint(0xbc7340), Pine = Paint(0xe4ac70), Edge = Paint(0x77412c);
-	const FLinearColor Cream = Paint(0xffedcb), Moss = Paint(0x34716a), Rust = Paint(0xce5025);
-	const FLinearColor Charcoal = Paint(0x202c30), Enamel = Paint(0xebe4ca, .06f), Metal = Paint(0xa6b6b5, .47f);
+	const FLinearColor Cedar = Wood(0x98633e), Pine = Wood(0xce9864), Edge = Wood(0x65402c);
+	const FLinearColor Cream = Paint(0xf7deab), Moss = Paint(0x34716a), Rust = Paint(0xce5025);
+	const FLinearColor Charcoal = Paint(0x202c30), Enamel = Paint(0xd0c3a9, .06f), Metal = Paint(0xa6b6b5, .47f);
 
-	void Shell()
+	void Shell(FVanMesh& Lamps)
 	{
 		// Insulated van floor, tongue-and-groove lining and roof ribs.
 		Cushion({0., 0., -17.}, {475., 211., 30.}, 9., Moss);
-		for (int32 I = -7; I <= 7; ++I)
+		Block({0,0,-1.7},{462,196,2},Walnut);
+		Block({0,0,219},{464,200,2.4},Walnut);
+		FRandomStream Grain(133);
+		for (int32 I=-7; I<=7; ++I)
 		{
-			Block({0., I * 13., -1.}, {461., 12.8, 2.}, Cedar * (.84f + .06f * (I % 3)));
-			Block({0., I * 13., 219.}, {463., 12.86, 2.}, Pine * (.96f + .036f * (I % 4)));
+			for (int32 J=0; J<5; ++J)
+				Block({-184.+J*92.,I*13.,-.7},{91.9,12.9,1.35},Shade(Oak,Grain.FRandRange(.71f,.94f)));
 		}
-		Cushion({0., 0., 224.}, {474., 212., 10.}, 4.5, Enamel);
-		for (double X : {-216., -111., -8., 95., 205.})
-			Cushion({X, 0., 216.}, {6., 196., 4.}, 1.8, Cedar);
-		// Skylight with a vent and two sliding latches.
-		Block({18., 0., 215.}, {57., 62., 2.}, Cream);
-		Block({18., 0., 213.}, {49., 54., 2.}, Charcoal);
-		for (int32 J = -5; J <= 5; ++J)
-			Block({18. + J * 4.2, 0., 211.}, {3.5, 50., 1.5}, Enamel, FRotator(19., 0., 0.));
+		for (int32 I=-10; I<=10; ++I)
+		{
+			const double Y = I*9.;
+			Block({-70.,Y,215.5-Y*Y*.0007},{309.,8.75,4.6},Shade(Pine,Grain.FRandRange(.74f,1.05f)));
+		}
+		for (double X : {-216.,-112.,-18.,74.})
+			Cushion({X,0.,209.},{6.,195.,4.},1.7,Cedar);
+		// Framed roof vent with circular fan and protective grille.
+		Cushion({19,0,211},{46,46,5.},2.,Enamel);
+		Rod({19,0,209},{19,0,208},18.,Slate,32);
+		for (int32 J=0; J<8; ++J)
+		{
+			const FRotator R(0,45.*J,0);
+			Cushion(FVector(19,0,207.6)+R.RotateVector({9,2,0}),{14,6,1},.49,Chrome,R);
+		}
+		for (double GrilleRadius : {5.,9.,13.,17.})
+			Ring({19,0,206.8},{GrilleRadius,0,0},{0,GrilleRadius,0},.22,Rubber,24);
+		Rod({19,0,207},{19,0,206},4.,Slate,16);
+		for (double X : {-153., -55., 44.})
+		for (double S : {-1.,1.})
+		{
+			Rod({X,S*39.,212.5},{X,S*39.,211.},4.75,Brass,20);
+			Lamps.Rod({X,S*39.,211.},{X,S*39.,210.6},3.9,Cream,20);
+		}
 
 		for (double S : {-1., 1.})
 		{
@@ -39,7 +58,7 @@ struct FCamper : FCampMesh
 			for (double X : {-227., -109., -56., 76., 170., 228.})
 				Cushion({X, Y, 139.}, {9., 7., 83.}, 2.5, Enamel);
 			for (int32 I = 0; I < 8; ++I)
-				Block({-12., S * 95., 6. + I * 11.6}, {432., 3., 11.25}, Pine * (.92f + (I % 3) * .04f));
+				Block({-12., S * 95., 6. + I * 11.6}, {432., 3., 11.45}, Shade(Oak,.75 + (I % 3) * .065));
 			for (double X : {-147., 153.})
 			{
 				Rod({X, 86. * S, -15.}, {X, 108. * S, -15.}, 29., Charcoal, 28);
@@ -74,126 +93,33 @@ struct FCamper : FCampMesh
 			Cushion({53., Y, 75.}, {13., 3., 26.}, 1.3, Charcoal);
 			Sweep({{53., Y, 65.}, {53., Y + Out, 67.}, {53., Y + Out, 83.}, {53., Y, 85.}}, 1.45, Metal);
 		}
-		// Dashboard, steering column, mirror, visors and windscreen seals.
-		Cushion({203., 0., 94.}, {53., 191., 25.}, 8., Charcoal);
-		for (int32 J = -3; J <= 3; ++J) Block({176., J * 3., 95.}, {1., 1.2, 12.}, Metal);
-		Rod({193., -49., 91.}, {165., -49., 103.}, 5., Charcoal);
-		const FVector Hub(165., -49., 103.);
-		const FVector Tilt(8., 0., 17.);
-		Ring(Hub, Tilt, {0., 19., 0.}, 1.8, Charcoal);
-		Cushion(Hub, {6., 13., 9.}, 2., Charcoal);
-		Rod(Hub, Hub - Tilt, 2., Metal);
-		Rod(Hub - FVector(0., 18., 0.), Hub + FVector(0., 18., 0.), 2., Metal);
-		for (double S : {-1., 1.})
+		// Built-in sliding door with a recessed window rather than a full
+		// length opening. The solid quarter panel takes the rope hook.
+		for (double S : {-1.,1.})
 		{
-			Rod({225., S * 92., 103.}, {225., S * 92., 177.}, 5., Charcoal);
-			Cushion({218., S * 49., 172.}, {3., 66., 16.}, 1.45, Cream);
+			Block({-160,S*97,139},{139,7,78},Sage);
+			Block({-81,S*97,139},{54,7,78},S==1. ? Sage : Rubber);
+			Block({-70,S*92,183},{297,8,15},Cedar);
+			for (double X : {-111., -53., 72.})
+				Cushion({X,S*92,135},{7,8,84},3.,Walnut);
+			Cushion({-62,S*89,101},{283,12,4},1.8,Oak);
 		}
-		Rod({210., 0., 180.}, {202., 0., 161.}, 1., Charcoal);
-		Cushion({202., 0., 160.}, {4., 29., 11.}, 1.8, Charcoal);
-		Block({199.9, 0., 160.}, {.5, 26., 8.}, Paint(0x78949a, .38f));
-	}
-
-	void Chair(FVector C, double Yaw, FLinearColor Fabric)
-	{
-		const FRotator R(0., Yaw, 0.);
-		auto P0 = [&](double X, double Y, double Z) { return C + R.RotateVector({X, Y, Z}); };
-		Rod(C, P0(0., 0., 39.), 17., Charcoal, 16);
-		Rod(P0(0., 0., 37.), P0(0., 0., 42.), 23., Metal, 18);
-		Cushion(P0(0., 0., 51.), {60., 55., 19.}, 8., Fabric, R);
-		Cushion(P0(-28., 0., 92.), {15., 55., 77.}, 6., Fabric, FRotator(9., Yaw, 0.));
-		Cushion(P0(-19., 0., 94.), {6., 39., 54.}, 2.8, Fabric * 1.4f, FRotator(9., Yaw, 0.));
-		for (double S : {-1., 1.})
-		{
-			Cushion(P0(-21., 24. * S, 88.), {20., 10., 67.}, 4., Fabric, R);
-			Cushion(P0(1., 24. * S, 59.), {52., 8., 9.}, 3.7, Fabric, R);
-			Rod(P0(-33., 9. * S, 125.), P0(-33., 9. * S, 144.), 1.5, Metal);
-			for (int32 I = 0; I < 6; ++I)
-				Rod(P0(-16.5, 16. * S, 75. + I * 6.), P0(-16.5, 16. * S, 78. + I * 6.), .16, Pine);
-		}
-		Cushion(P0(-33., 0., 147.), {17., 37., 26.}, 6., Fabric, R);
-	}
-
-	void Kitchen()
-	{
-		Block({-26., -75., 43.}, {172., 46., 86.}, Moss);
-		for (int32 J = 0; J < 4; ++J)
-		{
-			const double X = -89. + J * 42.;
-			Cushion({X, -51., 44.}, {40., 3., 73.}, 1.4, Paint(0x48867b));
-			Sweep({{X - 6., -49., 70.}, {X - 6., -46., 70.}, {X + 6., -46., 70.}, {X + 6., -49., 70.}},
-				.65, Metal);
-		}
-		Cushion({-24., -70., 88.}, {182., 58., 5.}, 2., Pine);
-		Block({-24., -41., 87.}, {178., 1., 1.}, Edge);
-		// Recessed sink, gooseneck tap and striped towel.
-		Cushion({-82., -72., 90.5}, {41., 34., 2.}, .95, Metal);
-		Cushion({-82., -72., 91.}, {34., 28., 2.}, .95, Charcoal);
-		Sweep({{-82., -91., 91.}, {-82., -91., 112.}, {-82., -88., 117.},
-			{-82., -80., 118.}, {-82., -76., 115.}, {-82., -76., 111.}}, 1.25, Metal);
-		Block({-63., -40., 76.}, {17., 1., 30.}, Cream);
-		for (double Z : {64., 66., 71.}) Block({-63., -39.4, Z}, {17., .3, 1.}, Rust);
-
-		// Leave the counter between the sink and mug clear for the book.
-		Rod({5., -58., 90.5}, {5., -58., 102.}, 5., Rust, 18);
-		Rod({5., -58., 101.8}, {5., -58., 102.2}, 4.45, Edge, 18);
-		Ring({10., -58., 96.}, {3.7, 0., 0.}, {0., 0., 4.}, .84, Rust, 16);
-
-		// A face-out display shelf above a row of journals and field guides.
-		FRandomStream Random(1983);
-		Block({41., -94., 133.}, {79., 4., 81.}, Edge);
-		for (double X : {2., 80.}) Block({X, -80., 133.}, {3., 27., 81.}, Cedar);
-		for (double Z : {94., 119., 150., 172.})
-			Block({41., -80., Z}, {80., 28., 3.}, Pine);
-		for (double Z : {96., 121., 152.}) Block({41., -65., Z}, {80., 2., 2.6}, Edge);
-		const FLinearColor Bindings[] = {Rust, Moss, Charcoal, Pine, Cream, Paint(0x417399)};
-		for (int32 J = 0; J < 15; ++J)
-		{
-			const double X = 7. + J * 3.68, H = Random.FRandRange(15., 21.);
-			Cushion({X, -79., 95.5 + H * .5}, {3.35, 18., H}, .47, Bindings[J % 6]);
-			for (double Z : {99., 100.5, 91. + H}) Block({X, -69.9, Z}, {2.7, .27, .38}, Cream);
-		}
-		for (int32 J = 0; J < 4; ++J)
-			Block({27., -79., 153. + 3. * J}, {32., 19., 2.9}, Bindings[5 - J]);
-		Rod({63., -80., 151.}, {63., -80., 161.}, 7., Rust, 16);
-		for (int32 J = 0; J < 11; ++J)
-		{
-			const FVector V(9. * FMath::Cos(J * 2.4), 9. * FMath::Sin(J * 2.4), 1. + J % 5);
-			Sweep({{63., -80., 161.}, FVector(63., -80., 164.) + V * .55, FVector(63., -80., 162.) + V},
-				.52, Paint(J % 2 ? 0x658442 : 0x80a552), 6, FVector::RightVector, 2.35);
-		}
-	}
-
-	void Bunk()
-	{
-		Block({-171., 0., 30.}, {110., 191., 60.}, Cedar);
-		Cushion({-171., 0., 67.}, {113., 190., 15.}, 6., Cream);
-		Cushion({-173., -22., 76.}, {110., 132., 11.}, 4., Moss);
-		for (double Y : {-73., -68., 14., 18., 33.}) Block({-173., Y, 81.6}, {101., 2., .45}, Pine);
-		for (double X : {-196., -148.}) Cushion({X, 65., 82.}, {46., 48., 17.}, 8., Cream, FRotator(0., X, 0.));
-		// Woven runner and a coiled lead hanging at the foot of the bunk.
-		Block({-16., 14., .35}, {185., 75., .62}, Rust);
-		for (int32 J = -4; J <= 4; ++J)
-		{
-			const double X = -16. + J * 20.;
-			for (double S : {-1., 1.})
-				Sweep({{X - 4., 14. + S * 34., .73}, {X + 3., 14. + S * 17., .73}, {X - 4., 14., .73}},
-					.09, J % 2 ? Cream : Pine, 4, FVector::ForwardVector, 1.6);
-		}
-		for (int32 J = 0; J < 11; ++J)
-			Ring({-80. + .55 * J, 88. - J * .67, 117.}, {17. - .38 * J, 0., 0.}, {0., 0., 38. - .76 * J},
-				.56, J % 2 ? Rust : Pine, 34);
-		Cushion({-78., 92., 178.}, {8., 4., 7.}, 1.5, Edge);
-		Sweep({{-78., 91., 179.}, {-78., 85., 179.}, {-78., 85., 147.}, {-78., 79., 146.},
-			{-78., 78., 155.}}, .9, Metal);
-		for (int32 I = 0; I < 5; ++I)
-			Rod({-90., 80., 136. + I}, {-65., 80., 136. + I}, .55, Rust);
-		// Gathered curtains on the rear doors.
-		Rod({-220., -92., 171.}, {-220., 92., 171.}, 1.3, Metal);
-		for (double S : {-1., 1.})
-		for (int32 I = 0; I < 10; ++I)
-			Cushion({-218. + 3. * (I % 2), S * (91. - 4. * I), 133.}, {5., 7., 78. - I % 3},
-				2., I % 2 ? Moss : Paint(0x468d83));
+		Block({-82,91,136},{51,5,80},Walnut);
+		for (int32 I=-3; I<=3; ++I)
+			Block({-82+7.*I,88,137},{6.8,2,78},Shade(Sage,.86+.034*I));
+		for (double X : {-48.,65.}) Block({X,94,137},{9,7,75},Sage);
+		for (double Z : {107.,168.}) Block({9,94,Z},{115,8,14},Sage);
+		for (double X : {-43.,60.}) Cushion({X,90,138},{3,5,56},1.3,Slate);
+		for (double Z : {112.,162.}) Cushion({8.,90,Z},{105,5,4},1.8,Slate);
+		Cushion({8.,88,110.},{109,11,3.8},1.6,Oak);
+		Block({12.,88.8,137},{2.,3.,48.},Slate);
+		Cushion({12.,86.7,134.},{3.8,2.,9.},.9,Rubber);
+		for (double X : {-49.,68.}) Block({X,90.,51.},{4.,6.,99.},Walnut);
+		// Entry step and brushed steel threshold.
+		Cushion({9,88,2},{112,14,4},1.8,Rubber);
+		for (double Y : {83.,86.,89.,92.}) Block({9,Y,4.1},{110,.7,.25},Chrome);
+		// Concealed cupboard lighting and reading spots.
+		Cab(Lamps);
 	}
 
 	void Fingerboard()
@@ -216,52 +142,60 @@ struct FCamper : FCampMesh
 };
 }
 
-void FVanMenu::BuildVan(AActor* Owner, UMaterialInterface* Surface)
+void FVanMenu::BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath)
 {
-	Van.Initialize(Owner, Surface);
-	Harness.Initialize(Owner, Surface);
+	Van.Initialize(Owner, Trim);
+	Van.Mesh->SetCastShadow(true);
+	Harness.Initialize(Owner, Trim);
+	Harness.Mesh->SetCastShadow(true);
 	Bulbs.Initialize(Owner, Surface);
 	FCamper Room;
-	Room.Shell();
-	Room.Chair({127., -48., 0.}, 0., Room.Paint(0x43615f));
-	Room.Chair({Seat.X + 9., Seat.Y + 4., 0.}, -152., Room.Paint(0xb86841));
-	Room.Kitchen();
-	Room.Bunk();
+	FVanMesh Lights;
+	Room.Shell(Lights);
+	Room.Chair({127., -48., 0.}, 0., false);
+	const FVector Swivel(Seat.X+9.,Seat.Y+4.,0.);
+	constexpr double Yaw = -152.;
+	Room.Chair(Swivel, Yaw, true);
+	Room.Galley(Lights);
+	Room.Bunk(Lights);
 	Room.Fingerboard();
 
-	// Leg loops and belay webbing rest on the swivelling seat under the
-	// same waist belt and stitched hip loops worn by the player.
-	Harness.BuildBelt(4, 4);
-	Harness.Mesh->SetWorldTransform(FTransform(FRotator(0., -151., 0.), Seat + FVector(0., 0., 52.)) * Site);
-	for (double S : {-1., 1.})
-	{
-		const FVector C = Seat + FVector(-17., S * 11. - 5., -8.);
-		Room.Ring(C, {13., 1., -2.}, {1., 9., 0.}, 1.35, Room.Charcoal);
-		Room.Ring(C + FVector(0., 0., 1.), {13., 1., -2.}, {1., 9., 0.}, .56, Room.Moss);
-		Room.Sweep({C + FVector(0., S * 9., 0.), C + FVector(9., S * 6., 0.), Seat - FVector(8., 4., 2.)},
-			.42, Room.Moss, 8, FVector::RightVector, 1.5);
-	}
+	FVanMesh Kit;
+	Kit.RestingHarness();
+	Kit.Finish();
+	Kit.Upload(*Harness.Mesh.Get());
+	const FTransform ChairFrame(FRotator(0.,Yaw,0.), Swivel);
+	Harness.Mesh->SetWorldTransform(ChairFrame * Site);
+	FBox Bounds(ForceInit);
+	for (const FVector& Point : Kit.P) Bounds += ChairFrame.TransformPosition(Point);
+	HarnessReach = Bounds.ExpandBy(7.);
+	FClimbMesh Coil;
+	Room.HangRope(Coil);
 
-	FCampMesh Lights;
-	for (double S : {-1., 1.})
+	// Festoon runs between actual mounts on the cab header and rear trim.
+	for (double X : {-211.,71.})
 	{
 		FVector Last = FVector::ZeroVector;
-		for (int32 I = 0; I <= 32; ++I)
+		for (int32 I=0; I<=40; ++I)
 		{
-			const double T = (I % 8) / 8.;
-			const FVector Point(-219. + I * 13., S * 80., 213. - 42. * T * (1. - T));
-			if (I) Room.Rod(Last, Point, .27, Room.Charcoal, 5);
-			if (I % 2)
+			const double T = (I%20)/20.;
+			const FVector Point(X,-82.+I*4.1,187.-40.*T*(1.-T));
+			if (I) Room.Rod(Last,Point,.19,Room.Charcoal,5);
+			if (I%4==2)
 			{
-				Room.Rod(Point, Point + FVector(0., 0., -2.), 1.05, Room.Charcoal);
-				Lights.Cushion(Point + FVector(0., 0., -3.2), {2.85, 2.85, 3.4}, 1.38, Room.Cream);
+				Room.Rod(Point,Point-FVector(0,0,1.7),.76,Room.Brass);
+				Lights.Loft(Point,Room.Cream,{{-4.1,.55,.55},{-3,1.31,1.31},{-2,1.16,1.16},{-1.6,.7,.7}},1.,0.,10);
 			}
+			if (I%20==0) Room.Rod(Point,Point+FVector(X<0 ? -12 : 5,0,0),.74,Room.Brass);
 			Last = Point;
 		}
 	}
 	Lights.Upload(*Bulbs.Mesh.Get());
-	Bulbs.Highlight(FLinearColor(1.f, .61f, .22f, 1.f));
+	Bulbs.Highlight(FLinearColor(1.f, .63f, .27f, 1.f));
 	Bulbs.Mesh->SetWorldTransform(Site);
+	Room.Finish();
 	Room.Upload(*Van.Mesh.Get());
+	Van.Mesh->CreateMeshSection(1, Coil.P, Coil.Indices, Coil.N, Coil.UV, Coil.Colors, {}, false);
+	Van.Mesh->SetMaterial(1, Sheath);
 	Van.Mesh->SetWorldTransform(Site);
 }

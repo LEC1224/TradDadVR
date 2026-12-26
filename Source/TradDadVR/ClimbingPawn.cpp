@@ -50,6 +50,7 @@ AClimbingPawn::AClimbingPawn()
 	WalkForward = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_WalkForward")).Object;
 	GearPreview = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_GearPreview")).Object;
 	GearMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Protection")).Object;
+	CamperMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Camper")).Object;
 	BelayMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Belay")).Object;
 	RopeMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Rope")).Object;
 	ToggleMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Menu")).Object;
@@ -112,7 +113,7 @@ void AClimbingPawn::BeginPlay()
 	}
 	Gear.Initialize(this, GearMaterial, GearPreview);
 	Rope.Initialize(this, GearMaterial, RopeMaterial, BelayMaterial);
-	Camp.Initialize(this, GearMaterial);
+	Camp.Initialize(this, GearMaterial, CamperMaterial, RopeMaterial);
 	PendingScene = EPlayScene::Cabin;
 	PlacePlayer(EClimbTransition::ReturnToBase);
 }

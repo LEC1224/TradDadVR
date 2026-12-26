@@ -30,10 +30,10 @@ bool FVanMenu::SaveStandard(const Protection::FLoadout& Kit)
 	return !bSaveFailed;
 }
 
-void FVanMenu::Initialize(AActor* Owner, UMaterialInterface* Surface)
+void FVanMenu::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath)
 {
 	LoadStandard();
-	BuildVan(Owner, Surface);
+	BuildVan(Owner, Surface, Trim, Sheath);
 	Prompt.Initialize(Owner);
 	Guide.Initialize(Owner, Surface, FTopoBook::Tutorial, Kitchen);
 	for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
@@ -160,7 +160,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 			if (FBox::BuildAABB(Kitchen + FVector(0., 0., 6.), {16., 20., 12.}).IsInside(Local))
 				Target = ETarget::Tutorial;
 			else if (FBox::BuildAABB(Shelf, {43., 30., 41.}).IsInside(Local)) Target = ETarget::Shelf;
-			else if (FBox::BuildAABB(Seat - FVector(9., 3., 0.), {34., 33., 23.}).IsInside(Local))
+			else if (HarnessReach.IsInside(Local))
 				Target = ETarget::Harness;
 		}
 		else if (FBox::BuildAABB(Door, {64., 22., 97.}).IsInside(Local) && !Gear.Mat.Over(Palm)) Target = ETarget::Door;
