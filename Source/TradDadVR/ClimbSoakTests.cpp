@@ -43,11 +43,14 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 	};
 	const auto Results = MakeShared<FResults>();
 	const int32 SavedBelay = Player->Camp.ElCapBelay();
+	const int32 SavedFree = Player->FreeBelay;
 	constexpr int32 High = ElCap::PitchCount - 2;
 	for (int32 Cycle = 1; Cycle <= Cycles; ++Cycle)
 	{
+		// Alternate the two streamed faces without changing the six-visit benchmark.
+		const auto BigWall = Cycle % 2 ? EClimbLevel::ElCapitan : EClimbLevel::Freerider;
 		for (const auto Level : {EClimbLevel::BirchTutorial, EClimbLevel::BirchSlab,
-			EClimbLevel::RavensEdge, EClimbLevel::Hallinden, EClimbLevel::ElCapitan, EClimbLevel::BirchSlab})
+			EClimbLevel::RavensEdge, EClimbLevel::Hallinden, BigWall, EClimbLevel::BirchSlab})
 		{
 			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Level]()
 			{
@@ -59,7 +62,7 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 				Player->Camp.Destination = Level;
 				// Replace the initial low tiles with the last belay's window
 				// through normal travel, without clipping or saving progress.
-				if (Level == EClimbLevel::ElCapitan) Player->Camp.ResumeBelay = High;
+				if (IsElCap(Level)) Player->Camp.ResumeBelay = High;
 				Player->PendingScene = EPlayScene::Crag;
 				Player->PlacePlayer(EClimbTransition::ReturnToBase);
 				Results->BuildMs += 1000. * (FPlatformTime::Seconds() - Start);
@@ -90,8 +93,10 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 					double Along = 0.;
 					return Player->Wall->RopeIntrusion(A, A + FVector(0., 2., 0.), Along) > 0.;
 				};
-				if (Level == EClimbLevel::ElCapitan)
+				if (IsElCap(Level))
 				{
+					TestTrue(TEXT("The high start belongs to the selected line"),
+						Player->Attempt.Line && Player->Attempt.Line->Level == Level && Player->Attempt.Belay == High);
 					TestTrue(TEXT("The last stance has only its outgoing draw"),
 						Player->Motion.bOnLedge && Player->Motion.Origin.Equals(Player->Wall->StandingBase(High), .01) &&
 						Rope.Belay == High && Rope.OnBelayDraw() && Rope.Clips.Num() == 1);
@@ -135,12 +140,13 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 			GEngine->ForceGarbageCollection(true);
 		}, 0.f));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(4));
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Cycle, SavedBelay]()
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Cycle, SavedBelay, SavedFree]()
 		{
 			if (!TestTrue(TEXT("Back at the van after collection"), Player.IsValid() && IsValid(Player->Wall) &&
 				Player->Camp.Scene == EPlayScene::Cabin && !Player->Tutorial.AtMat())) return;
-			TestTrue(TEXT("The temporary start did not replace the saved checkpoint"),
-				Player->Camp.ResumeBelay == INDEX_NONE && Player->Camp.ElCapBelay() == SavedBelay);
+			TestTrue(TEXT("The temporary start did not replace either saved checkpoint"),
+				Player->Camp.ResumeBelay == INDEX_NONE && Player->Camp.ElCapBelay() == SavedBelay &&
+				Player->FreeBelay == SavedFree && !Player->Attempt.Line && !Player->Guide.IsOpen());
 			for (const auto& Mesh : Results->StreamedMeshes)
 				TestFalse(TEXT("No streamed wall component survives collection"), Mesh.IsValid());
 			Results->StreamedMeshes.Reset();
