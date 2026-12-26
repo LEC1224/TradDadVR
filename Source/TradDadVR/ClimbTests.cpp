@@ -1960,9 +1960,11 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				return !Cabin.HarnessReach.IsInside(IntoVan.TransformPosition(V.Position));
 			}));
 	}
-	auto Shot = [](FString Name)
+	auto Shot = [this](FString Name)
 	{
 		if (!FParse::Param(FCommandLine::Get(), TEXT("VanShots"))) return;
+		// Record intent even if the renderer never writes the file.
+		AddInfo(FString::Printf(TEXT("Requested van capture %s.png"), *Name));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Name]()
 		{
 			FScreenshotRequest::RequestScreenshot(Name, false, false);

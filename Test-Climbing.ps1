@@ -42,7 +42,8 @@ $log = "$run.log"
 $options = @('-NullRHI')
 $commands = "Automation RunTests $Filter; Quit"
 if ($Render -or $VanShots) {
-    $options = @('-RenderOffscreen', '-windowed', '-ResX=1152', '-ResY=816', '-NoScreenMessages')
+    $width, $height = 1152, 816
+    $options = @('-RenderOffscreen', '-windowed', "-ResX=$width", "-ResY=$height", '-NoScreenMessages')
     $commands = "t.MaxFPS 60, $commands"
 }
 if ($SoakCycles) { $options += "-ClimbSoakCycles=$SoakCycles" }
@@ -118,11 +119,27 @@ if ($ProfileMemory) {
     }
 }
 if ($VanShots) {
-    foreach ($name in 'VanInterior.png', 'TopoOpen0.png', 'Arrival.png') {
-        if (!(Test-Path -LiteralPath (Join-Path $shots $name) -PathType Leaf)) {
-            throw "Missing $name in $shots. See $log"
+    # The menu can revisit a view. Check every distinct request, including
+    # new cameras added in C++, even if the renderer logged no screenshot.
+    $requests = @($messages | Select-String 'LogAutomationController: Requested van capture ([A-Za-z0-9_-]+\.png)' |
+        ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+    if (!$requests.Count) { throw "No menu captures requested. Rebuild the editor and see $log" }
+    Add-Type -AssemblyName System.Drawing
+    foreach ($name in $requests) {
+        $path = Join-Path $shots $name
+        $image = $null
+        try {
+            $image = [Drawing.Image]::FromFile($path)
+            if ($image.Width -ne $width -or $image.Height -ne $height) {
+                throw "Unexpected size $($image.Width) x $($image.Height)"
+            }
+        } catch {
+            throw "Invalid menu capture $path. $($_.Exception.Message)"
+        } finally {
+            if ($image) { $image.Dispose() }
         }
     }
+    Write-Host "Verified $($requests.Count) menu captures."
 }
 if ($SoakCycles -and @($messages -match 'LogAutomationController: Benchmark Scene cycle ').Count -ne $SoakCycles) {
     throw "Expected $SoakCycles complete scene cycles. See $log"
