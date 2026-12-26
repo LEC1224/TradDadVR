@@ -2164,6 +2164,8 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Original, Slot]()
 	{
 		UGameplayStatics::DeleteGameInSlot(Pawn->Camp.SaveSlot, 0);
+		const FString OtherSlot = Pawn->Camp.SaveSlot + TEXT("_B");
+		if (UGameplayStatics::DoesSaveGameExist(OtherSlot, 0)) UGameplayStatics::DeleteGameInSlot(OtherSlot, 0);
 		Pawn->Camp.SaveSlot = Slot;
 		Pawn->Camp.Standard = Original;
 		Pawn->PendingScene = EPlayScene::Cabin;

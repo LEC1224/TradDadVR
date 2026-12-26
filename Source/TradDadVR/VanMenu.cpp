@@ -1,31 +1,111 @@
 #include "VanMenu.h"
 
 #include "CampMesh.h"
+#include "HAL/PlatformMemory.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/ByteSwap.h"
+#include "Misc/Crc.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#endif
+
+namespace
+{
+// SaveDataToSlot can truncate a file before reporting a failed write. Always
+// write the other slot so the newest verified rack survives an interruption.
+struct FRackSave
+{
+	// v2: version, count, little-endian sequence, (catalogue ID, hip) pairs,
+	// then a little-endian CRC32 covering the header and all pairs.
+	static constexpr int32 Header = 6;
+	static constexpr int32 Checksum = 4;
+	static constexpr uint8 Version = 2;
+	Protection::FLoadout Kit;
+	FString NextSlot;
+	uint32 Sequence = 0;
+	bool bLoaded = false;
+	bool bReadError = false;
+
+	explicit FRackSave(const FString& Slot) : NextSlot(Slot)
+	{
+		const FString Other = Slot + TEXT("_B");
+		Read(Slot, Other);
+		Read(Other, Slot);
+	}
+
+	void Read(const FString& Slot, const FString& Alternate)
+	{
+		if (!UGameplayStatics::DoesSaveGameExist(Slot, 0)) return;
+		TArray<uint8> Data;
+		if (!UGameplayStatics::LoadDataFromSlot(Data, Slot, 0))
+		{
+			// A temporary read error doesn't prove the slot is safe to overwrite.
+			bReadError = true;
+			return;
+		}
+		if (Data.IsEmpty()) return;
+
+		int32 Start = 1, End = Data.Num();
+		uint32 Serial = 0;
+		if (Data[0] == Version)
+		{
+			Start = Header;
+			End -= Checksum;
+			if (End < Start || End - Start != 2 * Data[1]) return;
+			const uint32 Stored = FPlatformMemory::ReadUnaligned<uint32>(&Data[End]);
+			if (INTEL_ORDER32(Stored) != FCrc::MemCrc32(Data.GetData(), End)) return;
+			Serial = INTEL_ORDER32(FPlatformMemory::ReadUnaligned<uint32>(&Data[2]));
+		}
+		else if (Data[0] != 1) return; // v1 only stored the version and pairs
+
+		if ((End - Start) % 2 || End - Start > 2 * Protection::FLoadout::Capacity) return;
+		// Subtract before comparing so the sequence can wrap.
+		if (bLoaded && int32(Serial - Sequence) <= 0) return;
+		Protection::FLoadout Candidate;
+		for (int32 J = Start; J < End; J += 2)
+			if (Candidate.Add(Data[J], Data[J + 1]) == INDEX_NONE) return;
+		Kit = Candidate;
+		Sequence = Serial;
+		NextSlot = Alternate;
+		bLoaded = true;
+	}
+
+	bool Write(const Protection::FLoadout& Rack) const
+	{
+		if (bReadError) return false;
+		TArray<uint8> Data;
+		Data.Reserve(Header + 2 * Protection::FLoadout::Capacity + Checksum);
+		Data.AddZeroed(Header);
+		Data[0] = Version;
+		FPlatformMemory::WriteUnaligned(&Data[2], INTEL_ORDER32(Sequence + 1u));
+		for (int32 J = 0; J < Protection::FLoadout::Capacity; ++J)
+		{
+			if (Rack[J].Size == INDEX_NONE) continue;
+			++Data[1];
+			Data.Add(uint8(Rack[J].Size));
+			Data.Add(uint8(Rack[J].Side));
+		}
+		const uint32 Crc = FCrc::MemCrc32(Data.GetData(), Data.Num());
+		const int32 End = Data.AddUninitialized(Checksum);
+		FPlatformMemory::WriteUnaligned(&Data[End], INTEL_ORDER32(Crc));
+		TArray<uint8> Written;
+		return UGameplayStatics::SaveDataToSlot(Data, NextSlot, 0) &&
+			UGameplayStatics::LoadDataFromSlot(Written, NextSlot, 0) && Written == Data;
+	}
+};
+}
 
 void FVanMenu::LoadStandard()
 {
-	// Version followed by (catalogue ID, hip) pairs. No placement state,
-	// transient hand IDs or clips belong in a new simulation.
-	TArray<uint8> Data;
-	if (!UGameplayStatics::LoadDataFromSlot(Data, SaveSlot, 0) || Data.IsEmpty() || Data[0] != 1 ||
-		Data.Num() % 2 != 1 || Data.Num() > 1 + 2 * Protection::FLoadout::Capacity) return;
-	Protection::FLoadout Kit;
-	for (int32 J = 1; J < Data.Num(); J += 2)
-		if (Kit.Add(Data[J], Data[J + 1]) == INDEX_NONE) return;
-	Standard = Kit;
+	const FRackSave Saved(SaveSlot);
+	if (Saved.bLoaded) Standard = Saved.Kit;
 }
 
 bool FVanMenu::SaveStandard(const Protection::FLoadout& Kit)
 {
-	TArray<uint8> Data{1};
-	for (int32 J = 0; J < Protection::FLoadout::Capacity; ++J)
-	{
-		if (Kit[J].Size == INDEX_NONE) continue;
-		Data.Add(uint8(Kit[J].Size));
-		Data.Add(uint8(Kit[J].Side));
-	}
-	bSaveFailed = !UGameplayStatics::SaveDataToSlot(Data, SaveSlot, 0);
+	bSaveFailed = !FRackSave(SaveSlot).Write(Kit);
 	if (!bSaveFailed) Standard = Kit;
 	return !bSaveFailed;
 }
@@ -250,3 +330,54 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	}
 	return {};
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRackSaveTest, "TradDadVR.Climbing.Protection.RackSave",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRackSaveTest::RunTest(const FString& Parameters)
+{
+	const FString Slot = TEXT("TestRack_") + FGuid::NewGuid().ToString();
+	const FString Other = Slot + TEXT("_B");
+	ON_SCOPE_EXIT
+	{
+		UGameplayStatics::DeleteGameInSlot(Slot, 0);
+		UGameplayStatics::DeleteGameInSlot(Other, 0);
+	};
+	auto HasLegacyRack = [&]()
+	{
+		const FRackSave Saved(Slot);
+		return Saved.bLoaded && Saved.Kit.Count(0) == 0 && Saved.Kit.Count(1) == 1 && Saved.Kit[0].Size == 8;
+	};
+	TestFalse(TEXT("No save leaves the default rack alone"), FRackSave(Slot).bLoaded);
+	if (!TestTrue(TEXT("Seed v1 rack"), UGameplayStatics::SaveDataToSlot({1, 8, 1}, Slot, 0))) return false;
+	TestTrue(TEXT("Existing v1 racks still load"), HasLegacyRack());
+
+	Protection::FLoadout Full;
+	for (int32 J = 0; J < Protection::FLoadout::Capacity; ++J) Full.Add(8, J % 2);
+	if (!TestTrue(TEXT("Upgrade without overwriting v1"), FRackSave(Slot).Write(Full))) return false;
+	const FRackSave Upgraded(Slot);
+	TestTrue(TEXT("Both full loops survive migration"), Upgraded.bLoaded &&
+		Upgraded.Kit.Count(0) == Protection::FLoadout::Limit && Upgraded.Kit.Count(1) == Protection::FLoadout::Limit);
+	TArray<uint8> Bytes;
+	if (!TestTrue(TEXT("New record occupies the alternate slot"), UGameplayStatics::LoadDataFromSlot(Bytes, Other, 0) &&
+		Bytes.Num() == FRackSave::Header + 2 * Protection::FLoadout::Capacity + FRackSave::Checksum)) return false;
+	Bytes[FRackSave::Header] ^= 1; // still a valid catalogue ID
+	TestTrue(TEXT("CRC catches a valid-looking edit"), UGameplayStatics::SaveDataToSlot(Bytes, Other, 0) && HasLegacyRack());
+	Bytes[FRackSave::Header] ^= 1;
+	Bytes.SetNum(FRackSave::Header + 2); // interrupted after one complete pair
+	TestTrue(TEXT("A partial write keeps the previous rack"), UGameplayStatics::SaveDataToSlot(Bytes, Other, 0) && HasLegacyRack());
+	TestTrue(TEXT("Retry repairs the damaged slot"), FRackSave(Slot).Write(Full));
+	TestTrue(TEXT("An intentionally empty rack saves"), FRackSave(Slot).Write({}));
+	const FRackSave Empty(Slot);
+	TestTrue(TEXT("The primary slot can become newest again"), Empty.bLoaded &&
+		Empty.Kit.Count(0) == 0 && Empty.Kit.Count(1) == 0 && Empty.NextSlot == Other);
+	TestTrue(TEXT("Simulate a torn primary header"), UGameplayStatics::SaveDataToSlot({2}, Slot, 0));
+	const FRackSave Recovered(Slot);
+	TestTrue(TEXT("Recover the last intact v2 rack"), Recovered.bLoaded &&
+		Recovered.Kit.Count(1) == Protection::FLoadout::Limit && Recovered.NextSlot == Slot);
+	TestTrue(TEXT("Reject a v1 rack with an invalid second pair"), UGameplayStatics::SaveDataToSlot({1, 8, 1, 8, 2}, Other, 0) &&
+		!FRackSave(Slot).bLoaded);
+	return true;
+}
+#endif
