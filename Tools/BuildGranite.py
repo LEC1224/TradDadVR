@@ -1,7 +1,7 @@
 """Run with the Unreal Python commandlet after BakeGranite.py.
 
 The packed texture and material are checked in. This script recreates them
-without replacing the grit shared by the hands, terrain and sky.
+without replacing textures used by the rest of the scenery.
 """
 from pathlib import Path
 import unreal as ue
@@ -40,47 +40,50 @@ def shader(label, code, sources, result, x, y):
 # and the rock inside the slot. GB slopes are already signed in texture space.
 RELIEF = """
 float3 n = normalize(Surface);
-// Give the actual chisel faces some weight at sharp turns. The smoothed
-// vertex normal still carries the light across broad areas of granite.
+// Give the chisel faces weight at sharp turns. The smoothed vertex
+// normal still carries the light across broad areas of granite.
 float3 facet = cross(ddx(Place),ddy(Place));
 facet *= rsqrt(max(dot(facet,facet),1e-14));
 facet *= sign(dot(facet,n));
-n = normalize(lerp(n,facet,.32));
+n = normalize(lerp(n,facet,.29));
 float3 w = n*n; w *= w;
 w /= max(w.x + w.y + w.z, .0001);
 float3 p = Place / 65.;
-float3 a = Texture2DSample(Rock,RockSampler,p.yz).rgb;
-float3 b = Texture2DSample(Rock,RockSampler,p.xz).rgb;
-float3 c = Texture2DSample(Rock,RockSampler,p.xy).rgb;
+float4 a = Texture2DSample(Rock,RockSampler,p.yz);
+float4 b = Texture2DSample(Rock,RockSampler,p.xz);
+float4 c = Texture2DSample(Rock,RockSampler,p.xy);
 float3 delta = w.x * float3(0,a.gb-.5) + w.y * float3(b.g-.5,0,b.b-.5) + w.z * float3(c.gb-.5,0);
-// A second, much coarser fracture field catches light around chips
-// that are too small for the hand-contact mesh. Keep its three planes
-// in the same world frame as the mineral relief.
-float3 f = Place / 384. + float3(.28,.65,.14);
-float3 u = Texture2DSample(Rock,RockSampler,f.yz).rgb;
-float3 v = Texture2DSample(Rock,RockSampler,f.xz).rgb;
-float3 t = Texture2DSample(Rock,RockSampler,f.xy).rgb;
-float3 flakes = w.x * float3(0,u.gb-.5) + w.y * float3(v.g-.5,0,v.b-.5) + w.z * float3(t.gb-.5,0);
-float mineral = dot(w,float3(a.r,b.r,c.r)) + .29 * (dot(w,float3(u.r,v.r,t.r)) - .5);
-return float4(normalize(n + 1.45*delta + 1.85*flakes),mineral);
+// The second scale is deliberately oblique. One broad chip field
+// crosses both faces of the crack without a second triplanar pass.
+float3 along = float3(.63,.78,0);
+float3 up = float3(.31,-.25,.92);
+float2 uv = float2(dot(Place,along),dot(Place,up))/262.;
+float4 chip = Texture2DSample(Rock,RockSampler,uv);
+float3 flakes = along*(chip.g-.5) + up*(chip.b-.5);
+float2 grain = a.ra*w.x + b.ra*w.y + c.ra*w.z;
+float mineral = grain.x + dot(float3(grain.y,chip.r,chip.a)-.5,float3(.15,.26,.23));
+return float4(normalize(n + 1.49*delta + 1.51*flakes),mineral);
 """
 
 COLOR = """
-float2 q = Place.yz;
-float cloud = Texture2DSample(Rock,RockSampler,(q + Place.x * float2(.13,.25))/482.).a;
-float veins = Texture2DSample(Rock,RockSampler,(q + Place.x * float2(-.34,.08))/137.).a;
-float speck = Texture2DSample(Rock,RockSampler,(q + Place.x * float2(.36,-.37))/32.).a;
-float streak = Texture2DSample(Rock,RockSampler,(q * float2(1,.24) + float2(cloud*7.,Place.x*.6))/211.).a;
-float mottling = .65*(cloud-.5) + .46*(veins-.5) + .41*(speck-.5);
-float3 feldspar = float3(1.02,.985,.92);
-float3 quartz = float3(.82,.99,1.08);
-float3 tint = lerp(feldspar,quartz,smoothstep(.32,.68,cloud+.21*(speck-.5)));
-float patina = 1. - .31*smoothstep(.57,.84,streak+.17*(speck-.5));
-float fracture = abs(veins + .21 * (speck-.5) + .12 * (cloud-.5) - .37);
-float split = 1. - smoothstep(.003,.024,fracture);
-float3 base = Color.rgb * tint * (1. + mottling) * patina * (1. - .32 * split);
-float3 stone = lerp(base, dot(base,float3(.3,.55,.15)).xxx, .42*smoothstep(.6,.81,Crystal));
-return stone * clamp(1. + 1.82*(Crystal-.5), .09, 1.81);
+// Inclined pale veins cut across broad patches of warm feldspar.
+// Use the irregular mineral boundary to break up the lichen margins.
+float2 q = Place.yz + Crag * float2(263.,172.);
+float4 patch = Texture2DSample(Rock,RockSampler,(q + Place.x*float2(.47,.35))/559.);
+float4 vein = Texture2DSample(Rock,RockSampler,(q - Place.x*float2(.55,.18))/149.);
+float warm = smoothstep(.27,.75,patch.a+.24*(vein.a-.5));
+float3 feldspar = float3(1.10,.965,.85);
+float3 quartz = float3(.79,.965,1.08);
+float3 tint = lerp(quartz,feldspar,warm);
+float stripe = abs(vein.a + .18*patch.a + .09*vein.r - .48);
+float seam = 1.-smoothstep(.006,.036,stripe);
+float mottling = .66*(patch.a-.5) + .47*(vein.a-.5) + .28*(patch.r-.5);
+float3 base = Color.rgb * tint * (1. + mottling);
+float silica = .56*smoothstep(.57,.84,Crystal) + .36*seam;
+float3 stone = lerp(base,dot(base,float3(.33,.54,.13)).xxx*1.14,silica);
+float moss = smoothstep(.789,.88,vein.a + .51*(patch.a-.5) + .21*(Crystal-.5));
+stone *= lerp(1., float3(.69,.85,.58),moss);
+return stone * clamp(1. + 1.73*(Crystal-.5) + .18*seam, .096, 1.78);
 """
 
 source = Path(__file__).resolve().parents[1] / "Saved" / "T_Granite.tga"
@@ -99,6 +102,8 @@ if ASSETS.does_asset_exist(FOLDER + "/M_Granite"):
             label = expr.get_editor_property("description")
             if label in shaders:
                 configure(expr, code=shaders[label])
+                if label == "Feldspar and quartz":
+                    color = expr
 else:
     material = TOOLS.create_asset("M_Granite", FOLDER, ue.Material, ue.MaterialFactoryNew())
     configure(material, tangent_space_normal=False)
@@ -120,5 +125,15 @@ else:
                            (node("Constant", -230, 120, r=.81), PROP.MP_ROUGHNESS),
                            (node("Constant", -230, 250, r=.24), PROP.MP_SPECULAR)]:
         assert EDIT.connect_material_property(output, "", target)
+
+# Scalar slot 0 is shared by the rock and its neighbouring outcrops.
+# A phase shift makes each crag distinct without material permutations.
+pins = list(color.get_editor_property("inputs"))
+if not any(str(pin.get_editor_property("input_name")) == "Crag" for pin in pins):
+    pins.append(configure(ue.CustomInput(), input_name="Crag"))
+    configure(color, inputs=pins)
+    phase = node("ScalarParameter", -805, -355, parameter_name="WeatheringPhase",
+                 use_custom_primitive_data=True, primitive_data_index=0)
+    connect(phase, color, "Crag")
 assert ASSETS.save_loaded_asset(material, False)
 ue.log("Granite material and packed crystal field saved")

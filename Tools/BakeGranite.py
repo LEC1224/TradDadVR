@@ -41,6 +41,9 @@ def granite():
     x, y = X + warp(), Y + warp()
     value = np.zeros_like(X)
     relief = np.zeros_like(X)
+    # Mica tends to cluster along mineral boundaries. Keep the flecks
+    # inside individual grains and break up the even salt-and-pepper look.
+    dark = .052 + .034 * noise(9) + .014 * noise(36)
     for cells in (193, 31):
         # Jittered sites, with orientation and mineral constant per grain.
         sites = RNG.random((5, cells, cells), dtype=np.float32)
@@ -60,14 +63,14 @@ def granite():
                 if cells == 193:
                     # Intergrown feldspar, smoky quartz and dark mica flakes.
                     d = a * a + b * b * (1 + size)
-                    light = np.where(kind < 0.075, -0.75 + 3 * kind, kind * 0.53 - 0.25)
+                    light = np.where(kind < dark, -0.59 + 2.6 * kind, kind * 0.51 - 0.26)
                     height = 0.4 * light + size * 0.22 - 0.16 * d
                 else:
                     # Sparse 8-18 mm tabular feldspars with a twin plane.
                     d = (np.maximum(abs(a), abs(b) * 2) + abs(b) * 0.3) / (0.2 + size * 0.23)
-                    light = 0.12 + 0.19 * size + 0.09 * np.sign(b)
+                    light = 0.16 + 0.21 * size + 0.09 * np.sign(b)
                     height = 0.18 + 0.05 * np.sign(b) - 0.08 * d
-                    d[(kind > 0.39) | (d > 1)] = 11
+                    d[(kind > 0.48) | (d > 1)] = 11
                 take = d < best
                 np.copyto(value, light, where=take)
                 np.copyto(relief, height, where=take)
@@ -75,10 +78,15 @@ def granite():
 
     grain = RNG.standard_normal(X.shape, dtype=np.float32)
     chips = noise(411)
-    relief += 0.039 * grain + 0.09 * chips + 0.14 * noise(118)
+    # Fractured quartz stringers with a darker edge cut across crystals.
+    seam = np.abs(noise(6) + .32*noise(13) + .071*noise(49) + .034*noise(129) + .019*chips)
+    quartz = np.clip(1 - seam*14, 0, 1)
+    rim = np.clip(1 - abs(seam-.077)*38, 0, 1)
+    value = value*(1-.63*quartz) + .26*quartz - .092*rim
+    relief += .09*quartz - .086*rim + .042*grain + .097*chips + .14*noise(118)
     value += 0.068 * grain + 0.094 * chips + 0.041 * noise(35)
     slopes = [np.roll(relief, 1, axis) - np.roll(relief, -1, axis) for axis in (1, 0)]
-    return packed(value, 0.145), packed(slopes[0], 0.07), packed(slopes[1], 0.07)
+    return packed(value, 0.14), packed(slopes[0], 0.07), packed(slopes[1], 0.07)
 
 
 def weathering():

@@ -1454,6 +1454,11 @@ AClimbingCrag::AClimbingCrag()
 void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial)
 {
 	using namespace Crag;
+	// M_Granite uses primitive data slot 0 to offset veins and lichen.
+	// Keep the phase continuous across bands, LODs and the skyline.
+	const float Phase = float(CragOf(ClimbLevel));
+	Rock->SetCustomPrimitiveDataFloat(0, Phase);
+	Landscape->SetCustomPrimitiveDataFloat(0, Phase);
 	Rock->ClearAllMeshSections();
 	Bands.Reset();
 	RockTiles.Reset();
