@@ -213,7 +213,7 @@ void AClimbingCrag::AddDistantTriangles(FRockFrontTile& Tile, const FBox& Search
 	for (int32 I = FirstHit; I < Slices.Num() - 1 && Slices[I].Low <= Search.Max.Z; ++I)
 	{
 		if (I >= Stream->First && I < Stream->First + ElCap::Count) continue;
-		const auto& Surface = *Rock->GetProcMeshSection(Slices[I].Pitch);
+		const auto& Surface = *PitchFaces[Slices[I].Pitch]->GetProcMeshSection(0);
 		const auto& V = Surface.ProcVertexBuffer;
 		const auto& Indices = Surface.ProcIndexBuffer;
 		for (const auto& Run : Stream->DistantRuns[I])
@@ -247,16 +247,17 @@ void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 
 	// All render uploads and lifetime changes happen on the game thread.
 	auto Summit = Async(EAsyncExecution::ThreadPool, [Last = Slices.Last()] { return ElCap::Carve(Last); });
-	for (int32 I = 0; I <= ElCap::Above; ++I)
+	auto NewPiece = [this](bool bShadow)
 	{
 		auto* Tile = NewObject<UProceduralMeshComponent>(this);
 		Tile->SetupAttachment(Rock);
 		Tile->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Tile->SetCastShadow(I <= ElCap::Cap);
+		Tile->SetCastShadow(bShadow);
 		Tile->SetMaterial(0, ElCapGranite);
 		Tile->RegisterComponent();
-		Tiles.Add(Tile);
-	}
+		return Tile;
+	};
+	for (int32 I = 0; I <= ElCap::Above; ++I) Tiles.Add(NewPiece(I <= ElCap::Cap));
 	Bands.SetNum(ElCap::Cap + 1);
 	ElCap::FProfile Profile;
 	int32 Next = 0;
@@ -279,7 +280,12 @@ void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 				for (int32 U = K; U < End; ++U) Run.Bounds += V[Indices[U]].Position;
 			}
 		}
-		Distant.Upload(Rock, ElCapGranite, I);
+		// The root bounds encompass both wings and the whole wall. Give
+		// the renderer one local bound per pitch, so a view into the rock
+		// can reject the pitches hundreds of metres above or below it.
+		auto* Face = NewPiece(false);
+		PitchFaces.Add(Face);
+		Distant.Upload(Face, ElCapGranite, 0);
 	}
 
 	auto Top = Summit.Consume();
@@ -295,9 +301,9 @@ void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 	ElCap::Massif(Flanks, Pines, WalkMap);
 	Stream->IndexApproach(Flanks.Section);
 	Crag::GroundCover(Flanks, ClimbLevel, WalkMap);
-	Flanks.Upload(Rock, ElCapGranite, ElCap::PitchCount);
-	Rock->SetMaterial(ElCap::PitchCount + 1, Foliage->GetMaterial(0));
-	Rock->SetProcMeshSection(ElCap::PitchCount + 1, Pines);
+	Flanks.Upload(Rock, ElCapGranite, 0);
+	Rock->SetMaterial(1, Foliage->GetMaterial(0));
+	Rock->SetProcMeshSection(1, Pines);
 	Crag::BuildLandscape(Landscape, Foliage, TerrainMaterial, ElCapGranite, ClimbLevel, WalkMap);
 }
 
@@ -345,10 +351,10 @@ void AClimbingCrag::StreamElCap(double EyeZ)
 	for (int32 P = 0; P < ElCap::PitchCount; ++P)
 	{
 		const bool Visible = P < Slices[First].Pitch || P > Slices[Last].Pitch;
-		if (Rock->IsMeshSectionVisible(P) != Visible) Rock->SetMeshSectionVisible(P, Visible);
+		if (PitchFaces[P]->IsVisible() != Visible) PitchFaces[P]->SetVisibility(Visible);
 	}
-	const auto* Low = Rock->GetProcMeshSection(Slices[First].Pitch);
-	const auto* High = Rock->GetProcMeshSection(Slices[Last].Pitch);
+	const auto* Low = PitchFaces[Slices[First].Pitch]->GetProcMeshSection(0);
+	const auto* High = PitchFaces[Slices[Last].Pitch]->GetProcMeshSection(0);
 	Stream->Trim(Tiles[ElCap::Below], *Low, 0, Slices[First].FirstIndex);
 	Stream->Trim(Tiles[ElCap::Above], *High, Slices[Last].LastIndex, High->ProcIndexBuffer.Num());
 }

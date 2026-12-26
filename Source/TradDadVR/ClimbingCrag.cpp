@@ -1455,6 +1455,8 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	Stream.Reset();
 	for (auto& Tile : Tiles) Tile->DestroyComponent();
 	Tiles.Reset();
+	for (auto& Face : PitchFaces) Face->DestroyComponent();
+	PitchFaces.Reset();
 	LocalGranite = Material;
 	const bool bYosemite = ClimbLevel == EClimbLevel::ElCapitan;
 	// The eastern buttress recedes well behind the back of the summit
@@ -1979,7 +1981,7 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 	// trace them for clearance, never as handholds on the scenery.
 	if (Stream && bTrace && Normal.X >= 0.)
 	{
-		const auto& Base = *Rock->GetProcMeshSection(ElCap::PitchCount);
+		const auto& Base = *Rock->GetProcMeshSection(0);
 		const auto& V = Base.ProcVertexBuffer;
 		const auto& Indices = Base.ProcIndexBuffer;
 		for (int32 I : ElCapApproachTriangles(Local))

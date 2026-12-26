@@ -160,6 +160,9 @@ private:
 	TArray<TObjectPtr<UProceduralMeshComponent>> Tiles;
 
 	UPROPERTY()
+	TArray<TObjectPtr<UProceduralMeshComponent>> PitchFaces;
+
+	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Rock;
 
 	UPROPERTY()

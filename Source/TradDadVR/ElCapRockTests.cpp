@@ -99,6 +99,13 @@ bool FElCapRockTest::RunTest(const FString& Parameters)
 	const double Begin = FPlatformTime::Seconds();
 	Wall->SetClimbLevel(EClimbLevel::ElCapitan);
 	const double Ready = FPlatformTime::Seconds();
+	if (!TestEqual(TEXT("One independently bounded face per pitch"), Wall->PitchFaces.Num(), ElCap::PitchCount)) return false;
+	for (const auto& Face : Wall->PitchFaces)
+	{
+		const auto* Section = Face->GetProcMeshSection(0);
+		TestTrue(TEXT("No distant component spans more than one pitch"),
+			Section && Section->SectionLocalBox.GetSize().Z <= 6000. && Face->Bounds.BoxExtent.Z <= 3000.);
+	}
 	const int32 Pool = Wall->Tiles.Num();
 	TestTrue(TEXT("A bounded group of tiles covers the entire climb"), Pool > 0 && Pool < 12);
 	const auto& Line = ElCap::Survey()[ElCap::Main];

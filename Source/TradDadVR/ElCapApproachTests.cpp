@@ -29,7 +29,7 @@ bool FElCapApproachTest::RunTest(const FString& Parameters)
 	// Use centres of the actual rendered triangles on both buttresses.
 	// These are well outside the detailed climbing surface and clear of
 	// the apron boulders. Tracing must not turn scenery into a sloper.
-	const auto* Rock = Wall->Rock->GetProcMeshSection(ElCap::PitchCount);
+	const auto* Rock = Wall->Rock->GetProcMeshSection(0);
 	if (!TestNotNull(TEXT("The buttresses are present"), Rock)) return false;
 	const auto& V = Rock->ProcVertexBuffer;
 	const auto& Indices = Rock->ProcIndexBuffer;
