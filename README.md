@@ -7,7 +7,7 @@ You start in a converted camper van. The van, hands, cliffs, surrounding hills a
 Walk with the left stick and turn with the right. Reach towards an object with either hand and pull that hand’s **index trigger** to select it. You can also press **A**. Use the grips to handle gear.
 
 - **Climbing 101** lies flat beside the mug on the kitchen counter. Pull the trigger to open it, release, then select **Yes** on the right page. **No** or **B** closes the book.
-- **Topo books** on the left let you choose a crag. Select the shelf to bring all three guides in front of you. Hold a hand in front of a book to open it and inspect the cliff. Select the book to start there, or press **B** to put the books back.
+- **Topo books** on the left let you choose a crag. Select the shelf to bring all four guides in front of you. Hold a hand in front of a book to open it and inspect the cliff. Select the book to start there, or press **B** to put the books back.
 - **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Select the van’s sliding door to save and go inside. The game loads that rack each time you choose a crag, even after restarting.
 - The **fingerboard** above the side door has no training controls yet.
 
@@ -29,8 +29,15 @@ The tutorial starts at the gear mat on **Birch Slab** with empty practice loops.
 | Hallinden | 60 m | Mix finger locks, hand jams and fists for the first 10 m. Above the first ledge, link shorter cracks with face holds. |
 | Birch Slab | 7 m | Follow a hand crack to the right on a gently sloping face. Broad steps on alternating sides offer rests. |
 | Raven's Edge | 20 m | Pull left past a mild overhang and back right along the rib. The crack widens for fist jams near 4, 8 and 16 m. |
+| El Capitan | 900 m | Follow the central crack from the lower slabs through the Stovelegs, Great Roof and Changing Corners. |
 
-The tallest crag is inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-content/uploads/2022/12/Uppdatering-till-Klattring-i-Bohuslan-V1.pdf#page=28). You can also traverse either way across each face and finish on a lower shoulder. Look for chipped edges, projecting flakes and undercuts along diagonal fractures.
+The 60 m wall is inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-content/uploads/2022/12/Uppdatering-till-Klattring-i-Bohuslan-V1.pdf#page=28). On the three smaller crags you can traverse either way across the face and finish on a lower shoulder. Look for chipped edges, projecting flakes and undercuts along diagonal fractures.
+
+### El Capitan
+
+Choose the fourth book in the van. The climb rises **900 m in 20 pitches** of 33–55 m. The 34.8 m wide playable face follows the prow. Traverse between the eight crack systems, cross fractures and flakes as you climb. The rest of the massif and Yosemite Valley are scenery. The line and belays were designed for this game, inspired by [Google’s Street View tour of The Nose](https://www.google.com/maps/about/behind-the-scenes/streetview/treks/yosemite/).
+
+Pull onto each ledge and **clip both fixed draws** to save the belay and get your gear back. Pause to check the pitch, elevation and respawn point. **Continue** in the van takes you to the highest belay you completed. **Start at base** preserves that high point. Moves and placements above a belay are lost when you leave.
 
 ## Walk around the crag
 
@@ -44,7 +51,7 @@ The tallest crag is inspired by [Hallinden in Bohuslän](https://bohuskk.se/wp-c
 Press **B** on the right controller to pause. Move the **right stick** up or down and press **A** to select. On desktop, press **M** or **Esc**, use **Up/Down** or **W/S**, then press **Enter**.
 
 - **Resume** continues the climb. Keep squeezing your holds as you resume. Pressing the menu button again also resumes.
-- **Respawn** returns you to the base of the current level with full stamina.
+- **Respawn** restores full stamina at the last belay you completed on this El Capitan attempt, or at the base otherwise.
 - **Return to van** ends your attempt. Select another topo book there to change crags.
 
 On Vive and Windows Mixed Reality controllers, use the left menu button and move and click the right trackpad or stick.
@@ -81,7 +88,7 @@ Look down at your hips. Nuts and cams hang in order of head width, with the larg
 - **Horizontal cracks** — Turn the axle along the seam so the cam opens against the floor and roof. Aim the stem out over the lower lip. Slide a nut in from a wider pocket, pull outward into the narrowing and push back in to free it.
 - **Thin seams** — Look for short cracks that taper to a hairline at both ends. Try the smallest nuts just above the middle. At Hallinden there's one around chest height about 1.6 m left of the starting crack.
 
-The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. Respawning or changing levels resets the rack and rope.
+The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. Respawning or changing levels clears your placements. At an El Capitan checkpoint, the rope starts on the belay.
 
 ## Clip the rope
 
@@ -95,7 +102,7 @@ Once caught, **grip the rope and pull down**. Slide your hand up or regrip highe
 
 ## Start the next pitch
 
-On each of Hallinden’s three standing ledges, look for two quickdraws hanging from bolts on the back wall. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
+On each of Hallinden’s three standing ledges and El Capitan’s 19 intermediate ledges, look for two quickdraws hanging from bolts on the back wall. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
 
 The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. All your nuts and cams return to the harness, and you have a full rope for the next pitch. You can also rest on the ledge without changing pitches.
 
@@ -132,7 +139,7 @@ A metal tap means the piece touched rock. The carabiner clicks when the piece se
 - **Fear** darkens your peripheral vision and makes you spend stamina faster. Clip the rope through a solid placement before climbing too far above it. A nearby, well-seated backup below a weak piece also helps. Moving a clipped piece leaves you relying on the next one down.
 - Heavy breathing follows hard pulls, fatigue and fear. A worried groan means the climber is tense. Sudden panting can also warn that a hand is about to slip. Check the grip marks to see which hand needs a rest.
 - If you lose your last hold away from a ledge or lean past the limit, you have 0.32 seconds to catch a hold or get back over the ledge. During free fall you can look around and move your hands. Wait for the rope to catch you before grabbing the wall again. Loose gear returns to the rack.
-- Land on a standing ledge to continue from there with your placements intact. If you hit the ground, the view fades and you respawn at the base. You can also choose **Respawn** in the menu during a fall.
+- Land on a standing ledge to continue from there with your placements intact. If you hit the ground, the view fades and you return to your respawn point. You can also choose **Respawn** in the menu during a fall.
 - Pull the summit rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. To restart there, release both hands, then squeeze both for one second.
 
 ## Set up the project
@@ -214,7 +221,7 @@ Open **Trad Dad VR** in Lepton Development. This installs a separate copy and le
 1. Connect Steam Frame to the PC, start SteamVR and make it your active OpenXR runtime.
 2. Stand facing the direction you want to climb and open **Play.cmd**. It builds the project and starts the game in VR. The first launch can take several minutes while Unreal compiles shaders.
 
-To face the wall, release both hands at the base and reset your view in SteamVR. Keep facing that way as you close the dashboard. Resetting keeps your walking position. **Respawn** puts the starting crack about 50 cm in front of you. During a climb, resetting turns you toward the wall without moving your holds or changing your height.
+To face the wall, release both hands at the base and reset your view in SteamVR. Keep facing that way as you close the dashboard. Resetting keeps your walking position. At the base, **Respawn** puts the starting crack about 50 cm in front of you. During a climb, resetting turns you toward the wall without moving your holds or changing your height.
 
 The launcher looks for the standard Epic installation. For a custom location, set `UE_5_9_ROOT` to the directory containing the `Engine` folder. You can also run `Play.cmd build`, open `TradDadVR.uproject` and choose **VR Preview**.
 
@@ -248,7 +255,7 @@ Use `-Render` to exercise the renderer offscreen. To check for leaks during repe
 .\Test-Climbing.ps1 -SkipBuild -VanShots
 ```
 
-Each cycle visits Climbing 101, Birch Slab, Raven's Edge and Hallinden, returning to the van between climbs. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse. The menu run prints its own screenshot directory under `Saved/Automation`.
+Each cycle visits Climbing 101, Birch Slab, Raven's Edge, Hallinden, the 850 m belay on El Capitan and Birch Slab again, returning to the van between climbs. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse. The menu run prints its own screenshot directory under `Saved/Automation`.
 
 Add `-ProfileMemory` for Unreal's low-level memory tracker. The runner prints the directory containing both allocation and platform CSV files. Compare samples from the same crag. Tracking itself uses memory and affects timings, so leave it off for speed comparisons.
 
@@ -262,4 +269,16 @@ Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure CPU work at s
 
 Run `.\Test-Climbing.ps1 -Render -Filter TradDadVR.Rendering` for four fixed views on Hallinden. Each view settles for 45 frames, then reports median draw calls and primitives over 31 frames. These are desktop renderer counters across all passes, including shadows. Compare the same camera and graphics settings between builds. Headset frame time needs a separate measurement.
 
-The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of all three levels, hands-free rests on Hallinden's ledges, the summit restart and menu controls.
+The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of the smaller crags, El Capitan’s crack survey, belays and checkpoints, hands-free rests on Hallinden's ledges, the summit restart and menu controls.
+
+### El Capitan endurance tests
+
+Run these separately from the standard suite.
+
+```powershell
+.\Test-Climbing.ps1 -Filter TradDadVR.Endurance
+.\Test-Climbing.ps1 -ElCapReplayHz 90
+.\Test-Climbing.ps1 -ElCapReplayHz 45 -ElCapPitch 16
+```
+
+The endurance suite searches for a continuous sequence of controller movements using the normal grip and fatigue rules. It also checks nut and cam placements separately. A paced replay feeds the successful movements back through the climbing, rack and rope simulation, one sample per tick, including both clips at each ledge. A full replay takes about 50 minutes. It leaves the player’s save untouched. The test climbs without placing intermediate protection.
