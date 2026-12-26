@@ -1,5 +1,6 @@
 #include "ClimbRoutes.h"
 
+#include "ClimbBolts.h"
 #include "ElCap.h"
 #include "Kismet/GameplayStatics.h"
 #include "VanMenu.h"
@@ -13,10 +14,10 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 	using L = EClimbLevel;
 	static constexpr FRoute MainWall[] = {
 		{TEXT("Tangoläraren"), TEXT("7a   •   Stepped crack"), L::Hallinden, 0, 0},
-		{TEXT("Prismaster"), TEXT("6a+   •   Finger locks"), L::Hallinden, 2, 1},
+		{TEXT("Prismaster"), TEXT("6a+   •   Left-leaning corner"), L::Hallinden, 2, 1},
 		{TEXT("Highway to Hell"), TEXT("6b   •   Roof and ledges"), L::Hallinden, 4, 2},
-		{TEXT("Ettan"), TEXT("6b   •   Sustained hands"), L::Hallinden, 5, 3},
-		{TEXT("I andra hand"), TEXT("5+   •   Hand crack"), L::Hallinden, 7, 4}
+		{TEXT("Ettan"), TEXT("6b   •   Twin fist cracks"), L::Hallinden, 5, 3, 6},
+		{TEXT("I Andra Hand"), TEXT("5+   •   Step left to the crack"), L::Hallinden, 7, 4}
 	};
 	static constexpr FRoute Birch[] = {
 		{TEXT("First Step"), TEXT("Short, wide pods"), L::BirchSlab, 0, 5},
@@ -33,8 +34,8 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 		{TEXT("Needlepoint"), TEXT("Thin seam and edges"), L::RavensEdge, 7, 14}
 	};
 	static constexpr FRoute Yosemite[] = {
-		{TEXT("The Nose"), TEXT("Splitters, traverses and roofs"), L::ElCapitan, 4, 15},
-		{TEXT("Free Rider"), TEXT("Slabs, wide cracks and corners"), L::Freerider, 4, 16}
+		{TEXT("The Nose"), TEXT("Traverse right under the Great Roof"), L::ElCapitan, 4, 15},
+		{TEXT("Free Rider"), TEXT("Bolted slabs, offwidths and corners"), L::Freerider, 4, 16}
 	};
 	switch (Level)
 	{
@@ -55,14 +56,36 @@ const TCHAR* CragName(EClimbLevel Level)
 	return TEXT("");
 }
 
+int32 FRoute::FixedDraws(int32 Pitch) const
+{
+	int32 Count = 0;
+	for (const auto& Bolt : ClimbBolts::Survey(Level))
+		if (Bolt.Seam == Seam && (!IsElCap(Level) || ElCap::PitchAt(Bolt.Z) == Pitch)) ++Count;
+	return Count;
+}
+
+double FRoute::OffsetFrom(const FVector& P) const
+{
+	// Either side of a stack of blocks belongs to the same climb.
+	// Keep following the main line where both slots peter out.
+	const double Delta = Point(P.Z).Y - P.Y;
+	if (Partner != INDEX_NONE)
+	{
+		const auto& Twin = FClimbCrack::All(Level)[Partner];
+		const double Other = Twin.Point(P.Z).Y - P.Y;
+		if (Twin.IsOpen(P.Z) && FMath::Abs(Other) < FMath::Abs(Delta)) return Other;
+	}
+	return Delta;
+}
+
 bool FRoute::OnLine(const FVector& Hold) const
 {
 	// A nearby edge or a face move past a pinched seam counts. Never
 	// award a catch closer to the next full route across the slab.
-	const double Distance = FMath::Abs(Hold.Y - Point(Hold.Z).Y);
+	const double Distance = FMath::Abs(OffsetFrom(Hold));
 	if (Distance > 100.) return false;
 	for (const auto& Other : For(Level))
-		if (Other.Seam != Seam && FMath::Abs(Hold.Y - Other.Point(Hold.Z).Y) <= Distance) return false;
+		if (Other.Seam != Seam && FMath::Abs(Other.OffsetFrom(Hold)) <= Distance) return false;
 	return true;
 }
 

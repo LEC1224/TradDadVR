@@ -16,6 +16,21 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 	FAttempt Attempt;
 	Attempt.Start(EClimbLevel::BirchTutorial, 2);
 	TestFalse(TEXT("The lesson cannot tick a route"), Attempt.Finish(FVector::ZeroVector));
+	const auto& Ettan = For(EClimbLevel::Hallinden)[3];
+	const auto& Twin = FClimbCrack::All(Ettan.Level)[6];
+	const FVector Right = Twin.Point(2120.) + FVector(0., 52., 0.);
+	TestTrue(TEXT("A reach to the right of Ettan's blocks still follows the second crack"),
+		Right.Y > Ettan.Point(Right.Z).Y + 100. && Ettan.OnLine(Right) && Ettan.OffsetFrom(Right) == -52.);
+	TestFalse(TEXT("Climbing past the second crack can still go off route"), Ettan.OnLine(Right + FVector(0., 60., 0.)));
+	TestTrue(TEXT("Follow the face between the two cracks at the crux"),
+		Ettan.OnLine(.5 * (Twin.Point(3090.) + Ettan.Point(3090.))));
+	const auto Yosemite = For(EClimbLevel::ElCapitan);
+	TestTrue(TEXT("The guide separates the Great Roof and Round Table traverses"),
+		Yosemite[0].FixedDraws(15) == 2 && Yosemite[1].FixedDraws(15) == 1);
+	TestTrue(TEXT("More bolts on the slabs than on the Boulder Problem"),
+		Yosemite[1].FixedDraws(1) > 3 && Yosemite[1].FixedDraws(2) > 3 && Yosemite[1].FixedDraws(11) == 3);
+	const auto Slab = For(EClimbLevel::BirchSlab);
+	TestTrue(TEXT("Only Switchback shows the Birch start bolt"), Slab[1].FixedDraws() == 1 && Slab[2].FixedDraws() == 0);
 	uint32 Ids = 0;
 	for (const auto& Crag : Destinations)
 	{

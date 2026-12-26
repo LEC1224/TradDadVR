@@ -167,20 +167,33 @@ struct FPrint
 		}
 		const double Scale = 346. / FMath::Max(1., Max - Min);
 		auto Along = [&](double Y) { return 77.f + float(Scale * (Y - Min)); };
-		auto Up = [&](double Z) { return 490.f - float(337. * Z / Height); };
+		// Look obliquely across the Main Wall, with the right-hand
+		// terrace above the meadow. Project the rock and lines together.
+		const bool bMainWall = Route.Level == EClimbLevel::Hallinden;
+		auto Up = [&](double Y, double Z)
+		{
+			const float Perspective = bMainWall ? .21f * (Along(Y) - 24.f) : 0.f;
+			return 490.f - Perspective - float((bMainWall ? 267. : 337.) * Z / Height);
+		};
 		Box(24, 98, 452, 392, FCampMesh::Paint(0x91c8cf, 1.f));
 		++Layer;
-		Box(365, 120, 72, 72, Gold, true);
+		Box(bMainWall ? 76 : 365, 120, 72, 72, Gold, true);
 		++Layer;
 		const auto Granite = FCampMesh::Paint(0xc3ac91, 1.f);
 		for (int32 X = 24; X < 476; X += 2)
 		{
 			const double Y = Min + (X - 77.) / Scale;
-			const float Top = FMath::Clamp(Up(AClimbingCrag::Skyline(Y, Route.Level)), 99.f, 489.f);
+			const float Top = FMath::Clamp(Up(Y, AClimbingCrag::Skyline(Y, Route.Level)), 99.f, 489.f);
 			const float Facet = FMath::PerlinNoise1D(.058f * X);
 			const float Grain = FMath::PerlinNoise1D(.223f * X);
 			const float Light = 1.f + .33f * Facet + .17f * Grain;
 			Box(X, Top, 2.3f, 490.f - Top, FLinearColor(Granite.R * Light, Granite.G * Light, Granite.B * Light));
+			if (bMainWall)
+			{
+				const float Toe = FMath::Min(490.f, Up(Y, 0.) + 6.f + 16.f * Facet + 9.f * Grain);
+				const auto Meadow = FCampMesh::Paint(0x779369, 1.f);
+				Box(X, Toe, 2.3f, 490.f - Toe, Meadow * (.95f + .27f * Facet + .17f * Grain));
+			}
 		}
 		++Layer;
 		Box(24, 487, 452, 4, Ink);
@@ -191,7 +204,8 @@ struct FPrint
 			for (int32 J = 0; J <= Steps; ++J)
 			{
 				const double Z = R.Height() * J / Steps;
-				Points.Emplace(Along(R.Point(Z).Y), Up(Z));
+				const double Y = R.Point(Z).Y;
+				Points.Emplace(Along(Y), Up(Y, Z));
 			}
 			const auto Lip = Points.Last();
 			if (bSelected)
@@ -213,20 +227,25 @@ struct FPrint
 		for (int32 I = 1; I < Sections; ++I)
 		{
 			const double Z = Route.Height() * I / Sections;
-			Box(Along(Route.Point(Z).Y) - 8.f, Up(Z) - 2.f, 16.f, 4.f, Paper);
+			const double Y = Route.Point(Z).Y;
+			Box(Along(Y) - 8.f, Up(Y, Z) - 2.f, 16.f, 4.f, Paper);
 		}
 		for (int32 I = 0; I < Routes.Num(); ++I)
 		{
 			const float Start = Along(Routes[I].Point(0.).Y);
 			// Spread out the badges where adjacent starts are close together.
 			const float Badge = FMath::Lerp(Start, 72.f + I * 89.f, .5f);
-			Line({{Start, 489.f}, {Badge, 520.f}}, I == Selected ? Red : Ink, 4);
+			const float Base = Up(Routes[I].Point(0.).Y, 0.);
+			Line({{Start, Base - 1.f}, {Badge, 520.f}}, I == Selected ? Red : Ink, 4);
+			if (bMainWall) Box(Start - 7, Base - 7, 14, 14, I == Selected ? Red : Ink, true);
 			Number(Badge, 525.f, I, I == Selected);
 		}
 		const double Offset = Route.Point(0.).Y / 100.;
 		const FString Start = FMath::Abs(Offset) < .5 ? FString(TEXT("Centre start")) :
 			FString::Printf(TEXT("Start %.1f m %s of centre"), FMath::Abs(Offset), Offset < 0. ? TEXT("left") : TEXT("right"));
-		Text(250, 585, Start, 25, Ink, 448, .5f);
+		const int32 Draws = Route.FixedDraws();
+		Text(250, 585, Draws ? Start + FString::Printf(TEXT("   /   %d fixed draw%s"), Draws,
+			Draws > 1 ? TEXT("s") : TEXT("")) : Start, 25, Ink, 448, .5f);
 	}
 
 	void BigWall(const FRoute& Route, int32 Belay)
@@ -254,7 +273,8 @@ struct FPrint
 			const auto P = At(Z);
 			Box(P.X - 5, P.Y - 5, 10, 10, Ink);
 		}
-		int32 Labels[] = {19, 16, 13, 9, 5, 0};
+		const bool bFreeRider = Route.Level == EClimbLevel::Freerider;
+		int32 Labels[] = {19, 15, bFreeRider ? 11 : 12, 9, bFreeRider ? 2 : 4, 0};
 		if (Belay != INDEX_NONE)
 		{
 			int32 Nearest = 0;
@@ -273,7 +293,10 @@ struct FPrint
 			if (bStart) Box(193, Y - 37, 288, 74, Gold);
 			++Layer;
 			Box(P.X - 9, P.Y - 9, 18, 18, bStart ? Red : Ink, true);
-			Text(204, Y - 17, FString::Printf(TEXT("Pitch %d   /   %.0f m"), Pitch + 1, Z / 100.f), 19, Green, 267);
+			FString Details = FString::Printf(TEXT("P%d  /  %.0f m"), Pitch + 1, Z / 100.f);
+			if (const int32 Draws = Route.FixedDraws(Pitch))
+				Details += FString::Printf(TEXT("  /  %d bolt%s"), Draws, Draws > 1 ? TEXT("s") : TEXT(""));
+			Text(204, Y - 17, Details, 19, Green, 267);
 			Text(204, Y + 15, ElCap::PitchName(Pitch, Route.Level), 22, Ink, 267);
 			Y += 80.f;
 		}

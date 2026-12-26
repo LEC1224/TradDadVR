@@ -54,13 +54,15 @@ public:
 			{
 				const int32 Pitch = ElCap::PitchAt(Climbed);
 				Status = FString::Printf(TEXT("P%d   %s"), Pitch + 1, ElCap::PitchName(Pitch, Current));
+				if (const int32 Draws = Route->FixedDraws(Pitch))
+					Status += FString::Printf(TEXT("   /   %d fixed draw%s"), Draws, Draws > 1 ? TEXT("s") : TEXT(""));
 			}
 			else if (Attempt.MissedSection(Args._Eye.Z))
 				Status = FString::Printf(TEXT("Catch a hold below %.1f m"), Attempt.NextHeight() / 100.);
 			else if (AltitudeCm <= 5.) Status = Route->Style;
 			else
 			{
-				const double Delta = Route->Point(Args._Eye.Z).Y - Args._Eye.Y;
+				const double Delta = Route->OffsetFrom(Args._Eye);
 				if (FMath::Abs(Delta) < 55.)
 					Status = FString::Printf(TEXT("%d / %d sections"), Attempt.SectionsClimbed(), Sections);
 				else Status = FString::Printf(TEXT("Line %.1f m %s"), FMath::Abs(Delta) / 100.,

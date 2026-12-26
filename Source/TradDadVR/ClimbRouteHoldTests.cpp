@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbLedges.h"
 #include "ClimbRoutes.h"
+#include "Hallinden.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -33,6 +34,7 @@ struct FRun
 	ClimbRoutes::FAttempt Attempt;
 	FRig Rig;
 	int32 Moves = 0, Jams = 0, Tried = 0, Attached = 0;
+	int32 Fists = 0, TwinJams = 0, CruxEdges = 0;
 
 	FRun(const AClimbingCrag& InWall, int32 Choice)
 		: Wall(InWall), Line(ClimbRoutes::For(Wall.GetClimbLevel())[Choice])
@@ -41,6 +43,21 @@ struct FRun
 		auto& M = Rig.Motion;
 		M.Origin = Line.Point(Head.Z) - Head - FVector(44., 0., 0.);
 		M.Origin.Z = M.GroundZ = Wall.GroundHeight(M.Origin);
+	}
+
+	// Step across the central stack on Ettan, use the smaller slot
+	// beside the wide bay, then return to the left-hand fist crack.
+	double SideStep(double Z) const
+	{
+		return Line.Partner == INDEX_NONE ? 0. :
+			FMath::SmoothStep(1900., 2070., Z) * (1. - FMath::SmoothStep(2210., 2350., Z));
+	}
+
+	FVector Stance(double Z) const
+	{
+		const double Alpha = SideStep(Z);
+		if (!Alpha) return Line.Point(Z);
+		return FMath::Lerp(Line.Point(Z), FClimbCrack::All(Line.Level)[Line.Partner].Point(Z), Alpha);
 	}
 
 	bool Transfer(double Top, double Rise)
@@ -53,7 +70,7 @@ struct FRun
 		const FVector Start = Rig.Motion.Origin;
 		const FVector Eye = Start + Head;
 		const FVector Shoulder(0., Side * 18., 143.);
-		const FVector Next = Line.Point(Eye.Z + Rise);
+		const FVector Next = Stance(Eye.Z + Rise);
 		auto Try = [&](const FVector& Palm, FQuat Pose)
 		{
 			const FVector Pull = bLip ? FVector(0., 0., Palm.Z + 41. - Eye.Z) :
@@ -101,6 +118,14 @@ struct FRun
 			Attempt.Catch(Contact);
 			++Moves;
 			if (IsJam(Hold.Grip)) ++Jams;
+			if (IsFist(Hold.Grip)) ++Fists;
+			if (Line.Partner != INDEX_NONE)
+			{
+				const auto& Twin = FClimbCrack::All(Line.Level)[Line.Partner];
+				if (IsJam(Hold.Grip) && FMath::Abs(Contact.Y - Twin.Point(Contact.Z).Y) < 10.) ++TwinJams;
+				if (Hold.Grip == EClimbGrip::Ledge && Contact.Z > Hallinden::CruxBottom && Contact.Z < Hallinden::CruxTop)
+					++CruxEdges;
+			}
 			Rig = Trial;
 			return true;
 		};
@@ -118,10 +143,10 @@ struct FRun
 			return false;
 		}
 
-		const auto& Seam = Line.Crack();
 		for (double Up : {173., 178., 168., 182., 165., 187., 160., 192., 155.})
 		{
 			const double Z = Start.Z + Up;
+			const auto& Seam = SideStep(Z) > .5 ? FClimbCrack::All(Line.Level)[Line.Partner] : Line.Crack();
 			if (Z > Top - 9. || !Seam.IsOpen(Z)) continue;
 			const FVector P = Seam.Point(Z);
 			const auto Edges = Seam.Section(P.X + 1.5, Z);
@@ -142,7 +167,7 @@ struct FRun
 		for (double Sign : {Side, -Side})
 		{
 			FClimbContact Patch;
-			const FVector Probe = Line.Point(Start.Z + Up) + FVector(0., Sign * Offset, 0.);
+			const FVector Probe = Stance(Start.Z + Up) + FVector(0., Sign * Offset, 0.);
 			if (Probe.Z > Top - 8. || !Wall.FindSloper(Probe, Patch, true)) continue;
 			const FVector P = Patch.Point - FVector(4., 0., 0.);
 			if (Try(P, FRotator(59., 0., 0.).Quaternion()) || Try(P, FRotator(-45., 0., 180.).Quaternion()) ||
@@ -204,6 +229,14 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 			if (bPassed && Run.Pitch(Run.Line.Height()))
 			{
 				++Ticks;
+				if (Run.Line.Partner != INDEX_NONE)
+				{
+					AddInfo(FString::Printf(TEXT("Ettan used %d fist moves, %d second-crack jams and %d crux edges"),
+						Run.Fists, Run.TwinJams, Run.CruxEdges));
+					TestTrue(TEXT("Fists make up most jams on Ettan"), 2 * Run.Fists > Run.Jams);
+					TestTrue(TEXT("Use the second crack over the wide bay"), Run.TwinJams >= 3);
+					TestTrue(TEXT("Use edges through the blank crux"), Run.CruxEdges >= 3);
+				}
 				AddInfo(FString::Printf(TEXT("%s: %d catches, %d jams, mantle at %.2f m"),
 					Run.Line.Name, Run.Moves, Run.Jams, .01 * Run.Rig.Motion.Origin.Z));
 				continue;
