@@ -30,6 +30,38 @@ struct FDetail
 	FClimbBand Band;
 };
 
+// The fingers can read a 3 cm step that disappears in grazing sunlight.
+// Measure the exposed ledge after carving. Cool its shaded root, lighten
+// the worn lip and let the shadow fall off on the two rows underneath.
+static void ShadeEdges(Crag::FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints)
+{
+	auto& V = Mesh.Section.ProcVertexBuffer;
+	for (int32 Bed = 1; Bed + 1 < Joints.Num(); ++Bed)
+	{
+		const auto Move = MoveAt(Level, Joints[Bed], 82.f);
+		if (Move == EMove::Crack) continue;
+		const int32 Centre = Bed * Crag::RowsPerBed * Crag::Stride + Crag::HalfColumns;
+		for (int32 I = -36; I <= 36; ++I)
+		{
+			const FVector& Lip = V[Centre + I].Position;
+			const FVector& Back = V[Centre + I + 3 * Crag::Stride].Position;
+			if (FMath::Abs(Lip.Z - Back.Z) > 1.) continue;
+			const float Amount = FMath::SmoothStep(.72f, 3.25f, float(Back.X - Lip.X)) *
+				(Move == EMove::Slab ? .73f : .45f);
+			auto Tint = [&](int32 Step, FLinearColor Color)
+			{
+				auto& C = V[Centre + I + Step * Crag::Stride].Color;
+				C = (C.ReinterpretAsLinear() * FMath::Lerp(FLinearColor::White, Color, Amount)).QuantizeRound();
+			};
+			Tint(-2, {.81f, .82f, .86f});
+			Tint(-1, {.41f, .44f, .48f});
+			Tint(0, {1.31f, 1.27f, 1.21f});
+			Tint(2, {.66f, .68f, .72f});
+			Tint(3, {.38f, .40f, .45f});
+		}
+	}
+}
+
 // No actors, scene components or shared random stream on worker threads.
 // The section owns the same triangles that were indexed for the fingers.
 static TUniquePtr<FDetail> Carve(FSlice Cut)
@@ -41,8 +73,29 @@ static TUniquePtr<FDetail> Carve(FSlice Cut)
 	const EClimbLevel Level = Cut.Level;
 	FRandomStream Random((Level == EClimbLevel::Freerider ? 7043 : 1327) + 5197 * Cut.Number);
 	TArray<float> Joints;
-	Crag::UpperJoints(Joints, Level, Cut.Low, Cut.High, Random);
+	// A slice boundary is a shared smooth row. Centre the beds on
+	// either side to avoid losing an entire reach across the join.
+	Joints.Add(Cut.Low);
+	const float Spacing = FMath::Lerp(29.f, 36.f, Cut.Low / Height);
+	auto Fill = [&](float End, bool bRail)
+	{
+		const float Start = Joints.Last();
+		const float Offset = Start == Cut.Low ? .5f : 1.f;
+		const int32 N = FMath::RoundToInt((End - Start) / Spacing + 1.f - Offset - (bRail ? .5f : 0.f));
+		const float Step = (End - Start) / (N + Offset - (bRail ? 0.f : .5f));
+		for (int32 I = 0; I < N; ++I)
+		{
+			const float Z = Start + (I + Offset) * Step;
+			const float Scatter = MoveAt(Level, Z) == EMove::Slab ? 4.9f : 1.6f;
+			Joints.Add(Z + Random.FRandRange(-Scatter, Scatter));
+		}
+		Joints.Add(End);
+	};
+	for (const auto& Rail : Traverses(Level))
+		if (Rail.Z > Cut.Low && Rail.Z < Cut.High) Fill(Rail.Z, true);
+	Fill(Cut.High, false);
 	Crag::Wall(Mesh, Level, Joints, Height);
+	ShadeEdges(Mesh, Level, Joints);
 	Band.Rows = (Joints.Num() - 1) * Crag::RowsPerBed;
 	Band.Bottom = Cut.Low;
 	Band.Top = Cut.High;
@@ -98,7 +151,12 @@ struct FProfile
 		const EClimbLevel Level = Slice.Level;
 		auto& Section = Mesh.Section;
 		Slice.FirstIndex = Section.ProcIndexBuffer.Num();
-		const int32 Intervals = FMath::RoundToInt((Slice.High - Slice.Low) / 58.f);
+		// Sample the heel and tip of a roof in the distant mesh too.
+		// Otherwise the climb and the view from below disagree on the lip.
+		float Spacing = 58.f;
+		for (const auto& Rail : Traverses(Level))
+			if (Rail.RoofDepth && Rail.Z + 86.f > Slice.Low && Rail.Z < Slice.High) Spacing = 9.f;
+		const int32 Intervals = FMath::RoundToInt((Slice.High - Slice.Low) / Spacing);
 		for (int32 I = 0; I <= Intervals; ++I)
 		{
 			if (I == 0 && Slice.FirstIndex) continue;

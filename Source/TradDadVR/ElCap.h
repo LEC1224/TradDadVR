@@ -41,18 +41,18 @@ inline int32 PitchAt(double Z)
 inline const TCHAR* PitchName(int32 Index, EClimbLevel Level = EClimbLevel::ElCapitan)
 {
 	static constexpr const TCHAR* Names[] = {
-		TEXT("Lower slabs"), TEXT("Right corner"), TEXT("Sickle ledge"), TEXT("The traverse"),
+		TEXT("Lower slabs"), TEXT("Right corner"), TEXT("Sickle Ledge"), TEXT("The traverse"),
 		TEXT("Stovelegs"), TEXT("Twin splitters"), TEXT("Dolt Tower"), TEXT("El Cap Tower"),
 		TEXT("Texas Flake"), TEXT("Boot Flake"), TEXT("West traverse"), TEXT("Grey bands"),
 		TEXT("The dihedral"), TEXT("Quartz seam"), TEXT("The headwall"), TEXT("Great Roof"),
 		TEXT("Pancake Flake"), TEXT("Changing Corners"), TEXT("Final overhang"), TEXT("Summit slabs")
 	};
 	static constexpr const TCHAR* FreeRiderNames[] = {
-		TEXT("Freeblast"), TEXT("Triangle Ledge"), TEXT("Freeblast slabs"), TEXT("Half Dollar"),
+		TEXT("Freeblast twin cracks"), TEXT("Roof to Triangle Ledge"), TEXT("Freeblast slabs"), TEXT("Half Dollar"),
 		TEXT("Mammoth Terraces"), TEXT("Heart Ledges"), TEXT("Lung Ledge"), TEXT("Hollow Flake"),
 		TEXT("The Ear"), TEXT("Monster Offwidth"), TEXT("El Cap Spire"), TEXT("Boulder Problem"),
-		TEXT("The Block"), TEXT("Enduro Corner"), TEXT("Upper Enduro"), TEXT("Round Table traverse"),
-		TEXT("Round Table Ledge"), TEXT("Scotty Burk"), TEXT("Final chimney"), TEXT("Summit cracks")
+		TEXT("Sewer to the Block"), TEXT("Enduro Corner"), TEXT("Upper Enduro"), TEXT("Round Table traverse"),
+		TEXT("Round Table Ledge"), TEXT("Scotty Burk"), TEXT("Final chimney"), TEXT("Summit jugs")
 	};
 	static_assert(UE_ARRAY_COUNT(Names) == PitchCount && UE_ARRAY_COUNT(FreeRiderNames) == PitchCount);
 	const int32 Pitch = FMath::Clamp(Index, 0, PitchCount - 1);

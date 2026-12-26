@@ -1,6 +1,7 @@
 #include "ProtectionRack.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ClimbBolts.h"
 #include "ElCapTestRoutes.h"
 #include "ElCapRoute.h"
 #include "GearTestPlacement.h"
@@ -112,6 +113,12 @@ bool FElCapGearTest::RunTest(const FString& Parameters)
 
 	AddInfo(TEXT("Main seam sites and largest gaps (including both pitch ends) show starter/all. Widths in mm, * on starter rack. Counts show good or perfect/okay. Flanks are separate adjacent seams."));
 	const auto Cracks = ElCap::Survey(Route);
+	// Count the whole catalogue and fixed clips together. A long blank
+	// slab lined with bolts is well protected even without any cam sites.
+	TArray<double> ProtectionZ;
+	for (const auto& Bolt : ClimbBolts::Survey(Route)) ProtectionZ.Add(Bolt.Z);
+	TArray<int32> Fits;
+	Fits.Init(0, Sizes.Num());
 	int32 Protected = 0, Sparse = 0, Trials = 0;
 	for (int32 P = 0; P < ElCap::PitchCount; ++P)
 	{
@@ -154,6 +161,14 @@ bool FElCapGearTest::RunTest(const FString& Parameters)
 		}
 		const FString CamReport = Cams.Report(Kit, Base, Top);
 		const FString NutReport = Nuts.Report(Kit, Base, Top);
+		ProtectionZ.Append(Cams.All.Heights);
+		ProtectionZ.Append(Nuts.All.Heights);
+		ProtectionZ.Add(Top);
+		for (int32 Id = 0; Id < Sizes.Num(); ++Id)
+		{
+			const auto& Counts = (Sizes[Id].bCam ? Cams : Nuts).BySize[Id];
+			Fits[Id] += Counts.Good;
+		}
 		const bool bSparse = Nuts.Starter.Sites < 3 || Nuts.Starter.Largest > .5 * (Top - Base);
 		if (bSparse) ++Sparse;
 		AddInfo(FString::Printf(TEXT("P%02d %s | cams %s | nuts %s%s"), P + 1, ElCap::PitchName(P, Route),
@@ -163,6 +178,28 @@ bool FElCapGearTest::RunTest(const FString& Parameters)
 	}
 	AddInfo(FString::Printf(TEXT("%d/%d pitches take starter cams. %d have fewer than three starter nut sites or a gap over half a pitch. %d trials in %.2f s."),
 		Protected, ElCap::PitchCount, Sparse, Trials, FPlatformTime::Seconds() - Begin));
-	return Protected == ElCap::PitchCount;
+	bool bAllSizes = true;
+	for (int32 Id = 0; Id < Sizes.Num(); ++Id)
+	{
+		const auto& Size = Sizes[Id];
+		bAllSizes &= TestTrue(FString::Printf(TEXT("%.1f mm %s has several good or perfect placements on the route (%d)"),
+			10. * Size.Width, Size.bCam ? TEXT("cam") : TEXT("nut"), Fits[Id]), Fits[Id] >= 3);
+	}
+	// Use vertical separation so a few long traverses can't bias the
+	// result. Assign each gap to the third containing its midpoint.
+	ProtectionZ.Sort();
+	double Last = 0., Longest[3]{}, Runout[3]{};
+	for (double Z : ProtectionZ)
+	{
+		const int32 Third = FMath::Min(2, int32(1.5 * (Last + Z) / ElCap::Height));
+		Longest[Third] = FMath::Max(Longest[Third], Z - Last);
+		Runout[Third] += FMath::Max(0., Z - Last - 400.);
+		Last = Z;
+	}
+	for (int32 I = 0; I < 3; ++I)
+		AddInfo(FString::Printf(TEXT("%d-%d m main line including fixed clips: longest gap %.2f m, %.2f m climbed above 4 m of runout"),
+			I * 300, (I + 1) * 300, Longest[I] * .01, Runout[I] * .01));
+	return TestTrue(TEXT("The total distance above four metres of runout grows in each third"),
+		Runout[0] < Runout[1] && Runout[1] < Runout[2]) && Protected == ElCap::PitchCount && bAllSizes;
 }
 #endif

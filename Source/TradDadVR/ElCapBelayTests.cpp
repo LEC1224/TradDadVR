@@ -221,8 +221,8 @@ bool FElCapBelayTest::RunTest(const FString& Parameters)
 			Result = Tick(0., 0.f);
 			Clearance = FMath::Min(Clearance, Motion.Origin.Z - Wall->GroundHeight(Motion.Origin + Head));
 		}
-		const FString Label = FString::Printf(TEXT("P%d rise %.0f cm, paid %.1f, loaded %.1f, min ground clearance %.1f"),
-			Belay + 2, Rise, Paid, Rope.LeadLength, Clearance);
+		const FString Label = FString::Printf(TEXT("P%d rise %.0f cm, paid %.1f, loaded %.1f, min ground clearance %.1f, final %.1f, speed Z %.1f, hanging %d"),
+			Belay + 2, Rise, Paid, Rope.LeadLength, Clearance, Motion.Origin.Z, Rope.Velocity.Z, Rope.bHanging);
 		if (!TestTrue(Label, Result == EClimbTransition::None && Rope.bHanging && Rope.OnBelayDraw() &&
 			!Motion.HasFooting() && Clearance > 0. && FMath::Abs(Rope.Velocity.Z) < 10. &&
 			Paid > Rise - 50. && Motion.Origin.Z < Motion.Landing.Z - .85 * FMath::Min(Rise, Motion.Landing.Z))) return false;

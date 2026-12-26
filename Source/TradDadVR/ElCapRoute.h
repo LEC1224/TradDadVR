@@ -13,6 +13,17 @@ inline constexpr int32 Interval = 4;
 inline constexpr int32 Samples = int32(Height) / Interval + 1;
 TConstArrayView<FClimbCrack> Survey(EClimbLevel Level = EClimbLevel::ElCapitan);
 
+// The line disappears at the foot of a traverse and resumes on the
+// other side. Z marks a horizontal joint, rather than a diagonal crack.
+struct FTraverse
+{
+	float Z, FromY, ToY, X, RoofDepth;
+};
+TConstArrayView<FTraverse> Traverses(EClimbLevel Level);
+
+enum class EMove : uint8 { Crack, Slab, Edges, Scars, Wide, Jugs };
+EMove MoveAt(EClimbLevel Level, float Z, float Margin = 0.f);
+
 // Uniform stations keep a cam trial or rope contact independent of pitch
 // number. A stance has two mouths at the same Z. Recess holds the step from
 // the lip to the rear wall, which belongs only to the outgoing interval.

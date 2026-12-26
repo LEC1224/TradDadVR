@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbRoutes.h"
+#include "CragWall.h"
 #include "ElCapTestRoutes.h"
 #include "ClimbingPawn.h"
 #include "ElCapRoute.h"
@@ -71,19 +72,53 @@ struct FAscent
 {
 	AClimbingCrag& Wall;
 	const FClimbCrack& Seam;
+	const TConstArrayView<FClimbBand> Bands;
 	const float Dt;
 	FRig Rig;
 	FClimbRope Rope;
 	Protection::FRack Rack{TestRackKit()};
 	ClimbRoutes::FAttempt Attempt, MissedLastBelay;
-	int32 Moves = 0, Hands = 0, Fists = 0, Locks = 0, Face = 0;
+	int32 Moves = 0, Hands = 0, Fists = 0, Locks = 0, Face = 0, Crossings = 0, Crimps = 0;
+	int32 Edges[3]{};
+	double NextBand = 0.;
 	double Traverse = 0., ExtraRest = 0.;
 	FString Failure;
 	const bool bReplay = FParse::Param(FCommandLine::Get(), TEXT("ElCapReplay"));
 	TArray<FSample> Capture;
 
-	FAscent(AClimbingCrag& InWall, int32 Rate)
-		: Wall(InWall), Seam(ElCap::Survey(InWall.GetClimbLevel())[ElCap::Main]), Dt(1.f / Rate) {}
+	FAscent(AClimbingCrag& InWall, TConstArrayView<FClimbBand> InBands, int32 Rate)
+		: Wall(InWall), Seam(ElCap::Survey(InWall.GetClimbLevel())[ElCap::Main]), Bands(InBands), Dt(1.f / Rate) {}
+
+	// Count options, not just the holds the climber used. Sample each
+	// streamed slice once. A bed can offer a left edge and a right one
+	// within reach, each at least 8 cm wide and 2 cm deep.
+	void CountEdges(double EyeZ)
+	{
+		if (EyeZ < NextBand) return;
+		for (const auto& Band : Bands)
+		{
+			if (EyeZ < Band.Bottom || EyeZ >= Band.Top) continue;
+			NextBand = Band.Top;
+			const auto& V = Band.Surface().ProcVertexBuffer;
+			for (int32 Row = Crag::RowsPerBed; Row < Band.Rows; Row += Crag::RowsPerBed)
+			for (int32 Side : {-1, 1})
+			{
+				TOptional<double> Start;
+				for (int32 U = Crag::FirstColumn; U <= Crag::FirstColumn + 15; ++U)
+				{
+					const int32 I = Row * Crag::Stride + Crag::HalfColumns + Side * U;
+					const FVector& Lip = V[I].Position;
+					const FVector& Back = V[I + 3 * Crag::Stride].Position;
+					if (Back.X - Lip.X < 2. || FMath::Abs(Lip.Z - Back.Z) > 1.) { Start.Reset(); continue; }
+					if (!Start) Start = Lip.Y;
+					if (FMath::Abs(Lip.Y - *Start) < 8.) continue;
+					++Edges[FMath::Clamp(int32(3. * Lip.Z / ElCap::Height), 0, 2)];
+					break;
+				}
+			}
+			return;
+		}
+	}
 
 	EClimbTransition Tick(FRig& State)
 	{
@@ -175,7 +210,7 @@ struct FAscent
 		return Arm.IsHolding();
 	}
 
-	bool ReachFor(int32 I, double Top, const FVector& Pull, bool bLip)
+	bool ReachFor(int32 I, double Top, const FVector& Pull, bool bLip, const ElCap::FTraverse* Rail)
 	{
 		const double Side = I ? 1. : -1.;
 		const FVector Start = Rig.Motion.Origin;
@@ -202,6 +237,8 @@ struct FAscent
 			auto Fits = [&]()
 			{
 				const auto& Hand = Trial.Motion.Hands[I];
+				if (Rail) return Hand.Grip == (Rail->RoofDepth ? EClimbGrip::Undercling : EClimbGrip::Ledge) &&
+					FMath::Abs(Hand.Contact.Point.Z - Rail->Z) < 6.;
 				return Hand.MaxOriginZ >= Start.Z + Pull.Z && (!bLip ||
 					(Hand.Grip == EClimbGrip::Ledge && Hand.Contact.Point.Z >= Top - 2.));
 			};
@@ -239,7 +276,22 @@ struct FAscent
 			return true;
 		};
 
-		if (bLip)
+		if (Rail)
+		{
+			// Shift the body sideways while the hand stays planted on the
+			// lip. Under the overhang the fingers curl against its underside.
+			const bool bUnder = Rail->RoofDepth > 0.f;
+			const FQuat Pose = (bUnder ? FRotator(-45., 0., 180.) : FRotator(62., 0., 0.)).Quaternion();
+			for (double Across : {16., 21., 10., 27., 4., 34.})
+			for (double Height : {5., 3., 7., 1., 9.})
+			for (double Depth : {3., 4.5, 2.})
+			{
+				const double Y = Start.Y + Across * FMath::Sign(Pull.Y);
+				const FVector Palm(Rail->X - (bUnder ? 5.7 : 3.8) - Depth, Y, Rail->Z + (bUnder ? Height - 4. : -Height));
+				if (Try(Palm, Pose)) return true;
+			}
+		}
+		else if (bLip)
 		{
 			const FVector Centre = Seam.Point(Top);
 			for (double Sign : {Side, -Side})
@@ -276,11 +328,11 @@ struct FAscent
 			}
 			// A joint with no opposed purchase can still have a shelf,
 			// undercut or palm patch on either bank.
-			for (double Up = 187.; Up >= 151.; Up -= 3.)
-			for (double Offset : {13., 22., 32., 44.})
+			for (double Up = 195.; Up >= 143.; Up -= 2.)
+			for (double Offset : {22., 32., 15., 41.})
 			for (double Sign : {Side, -Side})
 			{
-				const FVector P = Seam.Point(Start.Z + Up) + FVector(0., Sign * Offset, 0.);
+				const FVector P(Start.X + 43., Start.Y + Sign * Offset, Start.Z + Up);
 				FClimbContact Surface;
 				if (!Wall.FindSloper(P, Surface, true)) continue;
 				const FVector Palm = Surface.Point - FVector(4., 0., 0.);
@@ -295,7 +347,7 @@ struct FAscent
 			return true;
 		}
 		Failure = FString::Printf(TEXT("no %s handoff to %s for a %.1f cm pull (%d beyond reach, %d failed grips, %d short, %d lost on approach)"),
-			bLip ? TEXT("lip") : TEXT("supported"), I ? TEXT("right") : TEXT("left"), Pull.Z, Outside, Missed, Short, Lost);
+			Rail ? TEXT("sideways") : bLip ? TEXT("lip") : TEXT("supported"), I ? TEXT("right") : TEXT("left"), Pull.Size(), Outside, Missed, Short, Lost);
 		return false;
 	}
 
@@ -343,6 +395,9 @@ struct FAscent
 			return false;
 		}
 		Attempt.Catch(Contact);
+		if (Pull.Z == 0.) ++Crossings;
+		if (Hand.Grip == EClimbGrip::Ledge && Hand.Contact.DepthCm < 4. &&
+			ElCap::MoveAt(Wall.GetClimbLevel(), float(Contact.Z)) == ElCap::EMove::Slab) ++Crimps;
 		++Moves;
 		Traverse += FMath::Abs(Rig.Motion.Origin.Y - Start.Y);
 		if (Hand.Grip == EClimbGrip::FingerJam) ++Locks;
@@ -354,7 +409,7 @@ struct FAscent
 
 	bool Pitch(int32 Index)
 	{
-		Moves = Hands = Fists = Locks = Face = 0;
+		Moves = Hands = Fists = Locks = Face = Crossings = Crimps = 0;
 		Traverse = ExtraRest = 0.;
 		Rig.Frames = 0;
 		const bool bSummit = Index == ElCap::PitchCount - 1;
@@ -367,17 +422,39 @@ struct FAscent
 		}
 		if (!RestAtStance()) return false;
 		if (bReplay) Capture.Append(MoveTemp(Rig.Trail));
+		const ElCap::FTraverse* Rail = nullptr;
+		for (const auto& Cross : ElCap::Traverses(Wall.GetClimbLevel()))
+			if (ElCap::PitchAt(Cross.Z) == Index) Rail = &Cross;
 		while (Moves < 300)
 		{
 			const int32 I = Moves % 2;
 			// Leave the eyes just below the tread for the last stroke.
 			const FVector Eye = Rig.Motion.Origin + Head;
-			const double Left = Top - Eye.Z - 1.;
-			const bool bLip = Left <= .01;
+			CountEdges(Eye.Z);
+			const bool bBelow = Rail && Eye.Z < Rail->Z - 15.01;
+			const bool bAcross = Rail && !bBelow && Eye.Z < Rail->Z && FMath::Abs(Rail->ToY - Eye.Y) > .01;
+			const double Left = (bBelow ? Rail->Z - 15. : Top - 1.) - Eye.Z;
+			const bool bLip = !bBelow && Left <= .01;
 			const double Rise = bLip ? 36. : Left / FMath::Max(1, FMath::CeilToInt((Left - .001) / 38.));
-			const FVector Next = Seam.Point(bLip ? Top : Eye.Z + Rise);
-			const FVector Pull(Next.X - 43. - Eye.X, Next.Y - Eye.Y, Rise);
-			if (!ReachFor(I, Top, Pull, bLip) || !Stroke(I, Pull, bLip, bSummit)) return false;
+			auto Aim = [&](double Up)
+			{
+				FVector Next = Seam.Point(bLip ? Top : Eye.Z + Up);
+				if (bAcross)
+				{
+					const double LeftY = Rail->ToY - Eye.Y;
+					Next = {Rail->X, Eye.Y + LeftY / FMath::CeilToInt(FMath::Abs(LeftY) / 33.), Eye.Z};
+				}
+				else if (Rail && !bBelow && Next.Z < Rail->Z + 80.) Next.Y = Rail->ToY;
+				return FVector(Next.X - 43. - Eye.X, Next.Y - Eye.Y, bAcross ? 0. : Up);
+			};
+			FVector Pull = Aim(Rise);
+			if (!ReachFor(I, Top, Pull, bLip, bAcross ? Rail : nullptr))
+			{
+				if (bLip || bAcross) return false;
+				Pull = Aim(Rise * .57);
+				if (!ReachFor(I, Top, Pull, false, nullptr)) return false;
+			}
+			if (!Stroke(I, Pull, bLip, bSummit)) return false;
 			if (bReplay) Capture.Append(MoveTemp(Rig.Trail));
 			if (!bLip) continue;
 
@@ -393,6 +470,16 @@ struct FAscent
 			if (!Rig.Motion.CanWalk() || !bLanded)
 			{
 				Failure = TEXT("mantle did not reach the intended stance");
+				return false;
+			}
+			if (Rail && Crossings * 33. + .1 < FMath::Abs(Rail->ToY - Rail->FromY))
+			{
+				Failure = TEXT("did not traverse the full horizontal rail");
+				return false;
+			}
+			if (Wall.GetClimbLevel() == EClimbLevel::Freerider && (Index == 1 || Index == 2) && Crimps < 30)
+			{
+				Failure = TEXT("Freeblast slab bypassed the crystal edges");
 				return false;
 			}
 			if (!bSummit) return ChangeBelay(Index);
@@ -563,7 +650,7 @@ bool FElCapAscentTest::RunTest(const FString& Parameters)
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
 	Wall->SetClimbLevel(Route);
 
-	ElCapEndurance::FAscent Run(*Wall, Rate);
+	ElCapEndurance::FAscent Run(*Wall, Wall->Bands, Rate);
 	const int32 First = bOne ? Selected - 1 : 0;
 	const int32 End = bOne ? Selected : ElCap::PitchCount;
 	int32 Completed = 0;
@@ -577,9 +664,9 @@ bool FElCapAscentTest::RunTest(const FString& Parameters)
 		const auto& Rig = Run.Rig;
 		const double Time = double(Rig.Frames) / Rate;
 		Seconds += Time;
-		const FString Report = FString::Printf(TEXT("P%02d %s (%.0f-%.0f m) %.2f s including %.1f s shake-out pauses, %d pulls, %d hand, %d fist, %d finger, %d face, %.1f m lateral"),
+		const FString Report = FString::Printf(TEXT("P%02d %s (%.0f-%.0f m) %.2f s including %.1f s shake-out pauses, %d pulls, %d hand, %d fist, %d finger, %d face, %d slab crimps, %d horizontal, %.1f m lateral"),
 			P + 1, ElCap::PitchName(P, Route), ElCap::Bottom(P) * .01, ElCap::Top(P) * .01, Time, Run.ExtraRest, Run.Moves,
-			Run.Hands, Run.Fists, Run.Locks, Run.Face, Run.Traverse * .01);
+			Run.Hands, Run.Fists, Run.Locks, Run.Face, Run.Crimps, Run.Crossings, Run.Traverse * .01);
 		if (bPassed)
 		{
 			++Completed;
@@ -594,6 +681,13 @@ bool FElCapAscentTest::RunTest(const FString& Parameters)
 		}
 	}
 	AddInfo(FString::Printf(TEXT("%d/%d pitches completed at %d Hz in %.2f simulated seconds"), Completed, End - First, Rate, Seconds));
+	if (!bOne && Completed == ElCap::PitchCount)
+	{
+		AddInfo(FString::Printf(TEXT("Face edges within reach on the lower, middle and upper 300 m: %d / %d / %d"),
+			Run.Edges[0], Run.Edges[1], Run.Edges[2]));
+		TestTrue(TEXT("Fewer face edges within reach in each successive third"),
+			Run.Edges[0] > Run.Edges[1] && Run.Edges[1] > Run.Edges[2]);
+	}
 	if (Run.bReplay && Completed == End - First)
 	{
 		TActorIterator<AClimbingPawn> Player(Wall->GetWorld());

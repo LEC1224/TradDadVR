@@ -16,8 +16,33 @@ static float BoltClearance(float Y, float Z)
 	return 1.f - Crag::Span(H, 106.f, 170.f, 40.f) * Crag::Span(Y, -31.f, 37.f, 24.f);
 }
 
-Crag::FJoint Joint(float Y, float Z, float Exposed, float Low, float High)
+Crag::FJoint Joint(EClimbLevel Level, float Y, float Z, float Exposed, float Low, float High)
 {
+	for (const auto& Rail : Traverses(Level))
+	{
+		const float H = Z - Rail.Z;
+		if (FMath::Abs(H) > 140.f) continue;
+		const float Direction = FMath::Sign(Rail.ToY - Rail.FromY);
+		const float Along = Direction * Y;
+		const float Reach = FMath::Abs(Rail.ToY - Rail.FromY);
+		if (H == 0.f)
+		{
+			// A curled underside beneath the roofs, a juggy lip on
+			// the Round Table. Carry it across all the closed seams.
+			const float RailMask = Crag::Span(Along, -38.f, Reach + 47.f, 38.f);
+			const float Flake = RailMask * (1.f + .14f * Noise(.031f * Y, Z / 77.f));
+			return {Z, Flake * (Rail.RoofDepth ? 5.2f : 8.6f), Rail.RoofDepth ? Flake * 9.8f : 0.f, 0.f};
+		}
+		// Steps around the lip only appear on the *exit* side. Keep
+		// the beds level through the sharp bend in these columns.
+		const float Across = Along + Reach * FMath::SmoothStep(6.f, 61.f, H);
+		const float Side = 27.f * Noise(Z / 22.f, 7.13f);
+		const float ReachY = H > 0.f ? Across - Reach : Along;
+		const float Cover = Crag::Span(ReachY, Side - 30.f, Side + 35.f, 19.f);
+		const float Chip = Noise(ReachY * .047f, Z / 31.f);
+		return {Z, (5.8f + 1.26f * Chip) * Cover, 0.f, 0.f};
+	}
+
 	// Oblique bands of exfoliation carry several neighbouring beds with
 	// them. Limit the rate of change with height so beds cannot cross.
 	const float Warp = .39f * FMath::Min(Z - Low, High - Z);
@@ -25,14 +50,44 @@ Crag::FJoint Joint(float Y, float Z, float Exposed, float Low, float High)
 	const float Dip = 6.7f * Noise(.0061f * Y, .0047f * Z) + 1.94f * Noise(.035f * Y, .018f * Z);
 	const float Break = Noise(.008f * Y + .0013f * Z, .047f * Z + .31f);
 	const float Strata = Noise(.0037f * Y - .0025f * Z, .0014f * Z);
-	const float Seal = .24f + .31f * Strata;
+	// Give the lower cracks more nearby flakes for a shake-out or a
+	// handoff. Higher up the same planes more often close flush.
+	const float Hard = Z / Height;
+	const float Seal = .24f + .31f * Strata + .28f * (Hard - .54f);
 	const float Split = FMath::SmoothStep(Seal + .14f, Seal + .29f, Break);
 	const float Cut = FMath::SmoothStep(Seal, Seal + .17f, Break);
 	const float Roof = FMath::SmoothStep(.45f, .61f, -Break + .12f * Strata);
 	const float Rock = Exposed * BoltClearance(Y, Z + Rise + Dip) * FMath::SmoothStep(0.f, 127.f, Crag::ExtentY - FMath::Abs(Y));
 	const float Flake = 1.f + .56f * Noise(.015f * Y, .0057f * Z);
-	return {Z + Rise + Dip, Rock * (4.8f * Cut + 7.9f * Split) * Flake,
+	Crag::FJoint Bed{Z + Rise + Dip, Rock * (4.8f * Cut + 7.9f * Split) * Flake,
 		Rock * Roof * 9.5f, Rock * Split, .56f + 1.08f * Noise(.029f * Y, .04f * Z)};
+	const auto Move = MoveAt(Level, Z, 82.f);
+	if (Move == EMove::Crack || FMath::Abs(Y) > 620.f) return Bed;
+	// Shallow, staggered crystal edges replace jams on polished rock.
+	// The longer runouts higher up have fewer secondary flakes within
+	// reach. Preserve the positive slab angle between the little lips.
+	const bool bSlab = Move == EMove::Slab;
+	const bool bJug = Move == EMove::Jugs;
+	const float Side = Noise(Z * .041f, 2.61f) < 0.f ? -1.f : 1.f;
+	const float Along = Y * Side;
+	const float Centre = 28.f + 21.f * Noise(.059f * Z, 3.25f);
+	const float Length = 13.f + 9.f * Noise(.081f * Z, 5.45f) - 3.f * Hard;
+	const float MainEdge = Crag::Span(Along, Centre - Length, Centre + Length, 11.f);
+	const float Other = 34.f + 29.f * Noise(.043f * Z, 1.14f);
+	const float Second = Crag::Span(-Along, Other - 9.f, Other + 12.f, 9.f) *
+		FMath::SmoothStep(-.16f + .51f * Hard, .18f + .51f * Hard, Noise(.062f * Z, 9.2f));
+	const float Size = bSlab ? 3.25f : bJug ? 8.4f : 5.9f - 1.35f * Hard;
+	const float Purchase = Size * (1.f + .24f * Noise(.046f * Y, Z / 95.f));
+	const float Cover = 1.f - FMath::SmoothStep(bSlab ? 395.f : 68.f, bSlab ? 610.f : 116.f, FMath::Abs(Y));
+	// Broken crystals continue as faint steps beyond the handholds.
+	// Let their ends rise and fall independently across the slab.
+	const float Chips = .47f * FMath::SmoothStep(.04f, .52f, Break) * FMath::SmoothStep(32.f, 79.f, FMath::Abs(Y));
+	const float Bent = .69f * Dip + 4.4f * Noise(.018f * Y + .021f * Z, Z / 38.f);
+	Bed.Z = FMath::Lerp(Bed.Z, Z + Bent, Cover);
+	Bed.Shelf = FMath::Lerp(Bed.Shelf, Rock * Purchase * FMath::Max3(MainEdge, Second, Chips), Cover);
+	Bed.Roof *= 1.f - Cover;
+	Bed.Split *= 1.f - Cover;
+	return Bed;
 }
 
 // Cool fine-grained patches in warmer grey granite. Rain streaks run
@@ -102,6 +157,18 @@ static FVector Panel(EClimbLevel Level, const Crag::FColumn& C, float Z, bool bA
 		const FVector& Outer = I == Main ? B : A;
 		P.X = FMath::Lerp(P.X, FMath::Lerp(Middle.X, Outer.X, Bank), Near);
 		P.Y = FMath::Lerp(P.Y, Middle.Y + C.Y, Near * (1.f - Bank));
+		// The corner recedes diagonally from the lip. The first hand-length
+		// beside the exit slot stays clear even under the deepest roof.
+		for (const auto& Rail : Traverses(Level))
+		{
+			const float H = Z - Rail.Z;
+			if (!Rail.RoofDepth || H < 64.f || H > 910.f || C.Y * (Rail.FromY - Rail.ToY) <= 0.f) continue;
+			const float Chip = Noise(.018f * H, .023f * C.Y);
+			const float Sweep = FMath::SmoothStep(115.f, 430.f, H);
+			const float Corner = 90.f + 62.f * Sweep + 13.f * Chip;
+			const float End = FMath::SmoothStep(17.f + 22.f * Sweep, Corner, FMath::Abs(C.Y));
+			P.X = FMath::Lerp(FMath::Lerp(Middle.X, Outer.X, End), P.X, FMath::SmoothStep(167.f, 910.f, H));
+		}
 	}
 	return P;
 }
@@ -123,7 +190,7 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel L
 	{
 		const auto S = Read(Crack, bAboveLip && Crack.Y == 0.f ? Z + .02 : Z);
 		const float Inset = Crag::Inset[K];
-		const double X = S.Relief + S.Rise * Inset;
+		const double X = S.Relief + S.Rise * Inset - (1.f - S.Rise) * Projection;
 		const FVector2D Edges = Opening(Crack, S, X);
 		const double Y = K == 0 ? Crack.Y + S.Offset : Side < 0.f ? Edges.X : Edges.Y;
 		const float AO = K == Crag::MouthColumn ? .81f : .024f + .42f * FMath::Square(1.f - Inset / FClimbCrack::Depth);
@@ -147,11 +214,26 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel L
 	const float Seam = 1.f - FMath::SmoothStep(.006f, .04f, FMath::Abs(Flake));
 	const float Plate = FMath::SmoothStep(.002f, .044f, Flake) * (1.f - FMath::SmoothStep(.11f, .43f, Flake));
 	const float D = FMath::Abs(Column.Y - Crack.Y);
-	const float Free = FMath::SmoothStep(0.f, 32.f, D) * FMath::SmoothStep(0.f, 124.f, Crag::ExtentY - FMath::Abs(Column.Y));
+	float Free = FMath::SmoothStep(0.f, 32.f, D) * FMath::SmoothStep(0.f, 124.f, Crag::ExtentY - FMath::Abs(Column.Y));
+	float Weather = 0.f;
+	for (const auto& Rail : Traverses(Level))
+	{
+		const float H = Z - Rail.Z;
+		if (H < 0.f || H > 690.f) continue;
+		// Water streaks mustn't follow the buried seam as it sweeps across
+		// the unbroken panel above the hand traverse.
+		Free *= 1.f - Crag::Span(H, 5.f, 62.f, 9.f);
+		const float Reach = (Rail.ToY - Y) * FMath::Sign(Rail.ToY - Rail.FromY);
+		Weather = Crag::Span(Reach, 92.f, 745.f, 59.f) * Crag::Span(H, 103.f, 346.f, 77.f) *
+			FMath::SmoothStep(0.f, 195.f, Rail.RoofDepth);
+	}
 	const float Erode = Free * FMath::SmoothStep(0.f, 114.f, FMath::Min(Height - Z, Z));
 	const float Break = .52f * Grain + 1.93f * Fracture + 7.7f * Block + 1.33f * Seam - 4.8f * Plate;
-	P.X += BoltClearance(Column.Y, Z) * (Erode * Break - Projection);
-	const float Light = 1.f + Free * (.14f * Fracture + .09f * Grain - .44f * Seam + .09f * Plate);
+	// Glacial polish softens the blocks between the small raised lips.
+	// Retain the mottling in the grain so blank rock still has scale.
+	const float Polish = 1.f - Read(Crack, Z).Rise;
+	P.X += BoltClearance(Column.Y, Z) * ((1.f - .72f * Polish + 2.4f * Weather) * Erode * Break - Projection);
+	const float Light = 1.f + Free * (.14f * Fracture + .09f * Grain - .44f * Seam + .09f * Plate - .12f * Weather);
 	Mesh.SetPoint(Vertex, P, GraniteColor(Y, Z) * Light * (1.f - .86f * Recess));
 }
 }

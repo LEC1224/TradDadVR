@@ -37,19 +37,18 @@ static constexpr FPitch Nose[] = {
 	{  36, 297,   63,  65, 4.74f, 1.04f,   22,   46}
 };
 
-// Southwest face. Follow the Freeblast, turn left onto the Hollow Flake,
-// stay left of the Ear and leave the headwall for the Round Table. The
-// game has one mouth per elevation, so the two descents become rising
-// traverses. Scale the chimneys to the fist and thumb-stack solver.
+// The 32 stretches of the southwest face are grouped into the original
+// twenty leads so saved belays keep their meaning. The two downclimbs
+// still gain height in the game. The Freeblast slabs recede into the wall.
 static constexpr FPitch FreeRider[] = {
 	{-176, 236,  -46,  18, 4.18f, 1.37f,   21,   44}, // Freeblast
-	{-318, 353,  -73,  33, 4.36f, 1.62f,   58,  -24},
-	{ -58, 474,   96,  21, 3.64f, 1.37f,    5,   -9}, // slabs
-	{ 271, 391,  113, -52, 5.84f, 1.67f, -109, -136}, // Half Dollar
-	{ 382, 416,  -91,  46, 4.74f, 1.19f,  -18,  -90},
-	{-164, 301,   42, -39, 4.21f, 1.42f,   44,   73}, // Heart Ledges
-	{-397, 264,   96,  17, 3.95f, 1.51f,  -29,   25},
-	{-832, 177,  -61, -30, 6.15f, 1.77f,  -31, -157}, // Hollow Flake
+	{-318, 684, -148,  12, 4.36f, 1.62f,   58,  -24},
+	{ -58,1297,  154,  21, 3.64f, 1.37f,    5,   -9}, // slabs
+	{ 271,1036,  113, -52, 5.84f, 1.67f, -109, -136}, // Half Dollar
+	{ 382, 840,  -91,  46, 4.74f, 1.19f,  -18,  -90},
+	{-164, 630,   42, -39, 4.21f, 1.42f,   44,   73}, // Heart Ledges
+	{-397, 465,   96,  17, 3.95f, 1.51f,  -29,   25},
+	{-832, 288,  -61, -30, 6.15f, 1.77f,  -31, -157}, // Hollow Flake
 	{-285, 114,   74,  38, 4.77f, 1.35f,  -71, -126}, // The Ear
 	{-526, -76,  -73,  49, 7.03f, 1.81f, -144,  -52}, // Monster Offwidth
 	{-182,-202,   89, -29, 5.29f, 1.63f,   14,   66}, // El Cap Spire
@@ -70,15 +69,80 @@ static float Grain(float Z, float Phase)
 	return FMath::PerlinNoise2D({Z, Phase});
 }
 
-// The roof grows out of the west bank. Its underside ends in a thin tip
-// beside the through-crack, keeping the right-hand exit within reach.
-static float Roof(float Y, float Z)
+TConstArrayView<FTraverse> Traverses(EClimbLevel Level)
 {
-	if (Z < 69200.f || Z > 71800.f || Y >= 0.f) return 0.f;
-	const float Fin = FMath::SmoothStep(0.f, 265.f, -Y) * FMath::SmoothStep(-1230.f, -501.f, Y);
-	const float Under = 69500.f + .18f * Y;
-	return -276.f * Fin * FMath::SmoothStep(Under, Under + 30.f, Z)
-		* (1.f - FMath::SmoothStep(69650.f, 71800.f, Z));
+	static constexpr FTraverse GreatRoof[] = {{69346, -846, -454, 68, 296}};
+	static constexpr FTraverse West[] = {
+		{4660, -178, -314, 359, 65},    // roof above the first stance
+		{55850, 324, 122, 18, 107},     // left beneath the Sewer roof
+		{68960, 458, 38, -147, 0}       // Round Table jug traverse
+	};
+	if (Level == EClimbLevel::Freerider) return West;
+	return GreatRoof;
+}
+
+// These sections replace part of the central fissure. Scars are remnants
+// of the joint, small enough for brass or a micro cam. Wide intervals
+// have real opposing walls for large cams but no obligatory hand jam.
+struct FSection
+{
+	float Bottom, Top;
+	EMove Type;
+};
+
+static TConstArrayView<FSection> Sections(EClimbLevel Level)
+{
+	using enum EMove;
+	static constexpr FSection Prow[] = {
+		{830,1180,Scars}, {2420,2690,Edges}, {5130,5420,Wide}, {7910,8220,Edges},
+		{10220,10640,Scars}, {14340,14720,Edges}, {19220,19670,Wide},
+		{20920,21330,Wide}, {23270,23550,Scars}, {25220,25670,Wide},
+		{28920,29440,Edges}, {31110,31460,Scars}, {33640,34180,Wide},
+		{36980,37940,Wide}, {39470,39860,Edges}, // Texas Flake
+		{41000,42000,Edges}, {43200,43610,Scars}, // Boot Flake bolt line
+		{45760,46590,Edges}, {47700,48110,Scars}, {50180,51040,Edges},
+		{52480,52900,Scars}, {54900,55460,Wide}, {56000,56890,Edges},
+		{58320,58830,Scars}, {60230,61200,Edges}, {63430,64520,Edges},
+		{65700,66070,Scars}, {67600,68210,Scars}, {69338,69462,Edges},
+		{70560,71430,Edges}, {72730,73190,Wide}, {73850,75020,Edges},
+		{76870,78020,Edges}, {78920,79560,Scars}, {81680,82980,Edges},
+		{83940,84410,Wide}, {85790,86260,Scars}, {87000,88600,Edges}, {89200,89620,Jugs}
+	};
+	static constexpr FSection West[] = {
+		{930,1260,Slab}, {1670,2010,Wide}, {2920,3270,Scars},
+		{4652,4776,Edges}, {5440,5870,Scars}, {6250,8470,Slab}, // Triangle
+		{9640,12240,Slab}, {13530,13890,Edges}, {15200,16080,Wide}, // Half Dollar
+		{18130,18610,Scars}, {20440,20970,Jugs}, {23940,24530,Edges}, // Heart
+		{27000,27450,Edges}, {29920,30480,Scars}, {32870,33360,Edges},
+		{33780,34810,Wide}, {36810,37270,Scars}, {38570,39600,Wide}, // Hollow Flake and Ear
+		{40920,41240,Scars}, {41600,43900,Wide}, {44020,44380,Jugs}, // Monster
+		{45480,46150,Wide}, {46970,47640,Edges}, {50560,50980,Scars},
+		{51800,52300,Edges}, {54180,54710,Wide}, {55842,55966,Edges},
+		{56490,56870,Scars}, {58440,59450,Edges}, {60520,61020,Scars},
+		{63230,64320,Edges}, {65230,65750,Scars}, // Enduro fixed piece to runout
+		{68340,69310,Jugs}, {70130,70940,Edges}, {72870,73330,Scars},
+		{73960,75090,Wide}, {76550,77040,Scars}, {78150,79190,Wide},
+		{79630,80380,Edges}, {81660,82110,Scars}, {82700,83990,Edges},
+		{84120,84670,Wide}, {86280,87690,Edges}, {88050,88510,Scars}, {89100,89660,Jugs}
+	};
+	if (Level == EClimbLevel::Freerider) return West;
+	return Prow;
+}
+
+static const FSection* SectionAt(EClimbLevel Level, float Z, float Margin)
+{
+	for (const auto& Band : Sections(Level))
+	{
+		if (Z < Band.Bottom - Margin) break;
+		if (Z <= Band.Top + Margin) return &Band;
+	}
+	return nullptr;
+}
+
+EMove MoveAt(EClimbLevel Level, float Z, float Margin)
+{
+	const auto* Band = SectionAt(Level, Z, Margin);
+	return Band ? Band->Type : EMove::Crack;
 }
 
 // Concentrate the lateral motion within a pitch, retaining positive
@@ -106,6 +170,7 @@ struct FSurvey
 
 	explicit FSurvey(bool bFreeRider)
 	{
+		const auto Level = bFreeRider ? EClimbLevel::Freerider : EClimbLevel::ElCapitan;
 		const auto& Pitches = bFreeRider ? FreeRider : Nose;
 		for (auto& Path : Paths) Path.Reserve(Samples);
 		for (int32 Row = 0; Row < Samples; ++Row)
@@ -119,14 +184,22 @@ struct FSurvey
 			const float Mid = 4.f * T * (1.f - T);
 			const float Free = FMath::SmoothStep(160.f, 360.f, Start) * FMath::SmoothStep(37.f, 211.f, End);
 			const float Traverse = Bearing(bFreeRider, P, T);
-			// A small sequence of thin locks and a sideways reach above the
-			// Spire. Ease back to hands on both sides of the crux.
+			const auto* Band = SectionAt(Level, Z, 62.f);
+			const EMove Move = Band ? Band->Type : EMove::Crack;
+			const float Mix = Band ? FMath::SmoothStep(-62.f, 0.f, FMath::Min(Z - Band->Bottom, Band->Top - Z)) : 0.f;
+			const bool bBlank = Move == EMove::Edges || Move == EMove::Jugs || Move == EMove::Slab;
+			const float Slab = Move == EMove::Slab ? Mix : 0.f;
+			// A blind reach to the right above the Spire, then back left
+			// across the face. The crack disappears through the hard moves.
 			const float Boulder = bFreeRider && P == 11 ?
 				FMath::SmoothStep(51800.f, 51930.f, Z) * (1.f - FMath::SmoothStep(52110.f, 52270.f, Z)) : 0.f;
-			const float X = FMath::Lerp(P ? Pitches[P - 1].X : 0.f, Route.X, T)
-				+ Route.Bulge * Mid + Free * 25.f * Grain(Z / 525.f, 3.7f);
+			// A steeper flare after the low roof gives way to the reclining
+			// face above it. Keep the whole lead close to the belay in plan.
+			const float Slope = bFreeRider && P == 1 ? .36f * T + .64f * FMath::SmoothStep(.35f, .95f, T) : T;
+			const float X = FMath::Lerp(P ? Pitches[P - 1].X : 0.f, Route.X, Slope)
+				+ Route.Bulge * Mid + Free * (1.f - Slab) * 25.f * Grain(Z / 525.f, 3.7f);
 			const float Y = FMath::Lerp(P ? Pitches[P - 1].Y : 0.f, Route.Y, Traverse)
-				+ Route.Bend * Mid - 42.f * Boulder + Free * (45.f * Grain(Z / 320.f, 5.3f) + 10.f * Grain(Z / 98.f, 12.8f));
+				+ Route.Bend * Mid + 42.f * Boulder + Free * (45.f * Grain(Z / 320.f, 5.3f) + 10.f * Grain(Z / 98.f, 12.8f));
 			const float Step = (P > 0) ? float(ClimbLedges::Depth) * (1.f - FMath::SmoothStep(0.f, .68f, T)) : 0.f;
 
 			for (int32 I = 0; I < UE_ARRAY_COUNT(Seams); ++I)
@@ -137,7 +210,12 @@ struct FSurvey
 				const float Wander = FMath::Min(132.f, .25f * Dist);
 				const float Lateral = Wander * (Grain(Z / 837.f, Phase) + .32f * Grain(Z / 209.f, Phase));
 				const float Kink = Grain(Z / 31.f, Phase) * 2.23f + Grain(Z / 12.5f, Phase) * .68f;
-				const float Offset = Y + Lateral + Kink * (bLine ? Free : 1.f);
+				float Offset = Y + Lateral + Kink * (bLine ? Free * (1.f - .93f * Mix) : 1.f);
+				// Freeblast starts on two opposing seams, close enough to
+				// bridge between them before the first slab breaks the line.
+				const float Twin = bFreeRider && I == Main - 1 ?
+					FMath::SmoothStep(30.f, 170.f, Z) * (1.f - FMath::SmoothStep(740.f, 940.f, Z)) : 0.f;
+				Offset = FMath::Lerp(Offset, Y + 112.f + .14f * Lateral + Kink, Twin);
 
 				float Bank = 0.f;
 				if (bLine) Bank = Step;
@@ -158,8 +236,33 @@ struct FSurvey
 				const float Blade = bFreeRider && Seams[I] > 0.f ?
 					-193.f * FMath::SmoothStep(0.f, 350.f, Seams[I]) *
 					FMath::SmoothStep(37100.f, 39600.f, Z) * (1.f - FMath::SmoothStep(40050.f, 40500.f, Z)) : 0.f;
-				const float Face = X + Bank + (bFreeRider ? Blade : Roof(Seams[I], Z)) +
-					(bLine ? Free : 1.f) * (3.f * Grain(Z / 37.f, Phase + 2.f) + .66f * Grain(Z / 11.f, Phase + 8.f));
+				float Face = X + FMath::Lerp(Bank + Blade, Step + .11f * Bank,
+					Dist < 250.f && !bLine ? FMath::Max(Mix, Twin) : 0.f) +
+					(bLine ? Free * (1.f - .96f * Mix) : 1.f) * (3.f * Grain(Z / 37.f, Phase + 2.f) + .66f * Grain(Z / 11.f, Phase + 8.f));
+
+				// The horizontal rail crosses closed joints. Merge the banks
+				// here, ending the canopy just short of the outgoing crack.
+				float Sealed = 0.f;
+				for (const auto& Rail : Traverses(Level))
+				{
+					const float H = Z - Rail.Z;
+					if (H < -425.f || H > 910.f) continue;
+					const float Flat = FMath::SmoothStep(-425.f, -155.f, H) * (1.f - FMath::SmoothStep(154.f, 690.f, H));
+					const float Across = FMath::Lerp(Rail.FromY, Rail.ToY, FMath::SmoothStep(6.f, 61.f, H));
+					Offset = FMath::Lerp(Offset, Across, Flat);
+					Face = FMath::Lerp(Face, Rail.X, Flat);
+					const float Along = FMath::Sign(Rail.ToY - Rail.FromY) * (Seams[I] + Offset - Rail.ToY);
+					// The underside follows a tilted fracture. The lip is
+					// broken into overlapping plates, deepest to the left
+					// on the Nose, and thinning towards the exit corner.
+					const float BladeWidth = FMath::SmoothStep(-1180.f, -780.f, Along) * (1.f - FMath::SmoothStep(-170.f, -28.f, Along));
+					const float Rake = 62.f - .081f * Along + 12.f * Grain(Along / 176.f, 3.2f);
+					const float Wing = .74f + .29f * FMath::SmoothStep(112.f, 516.f, -Along);
+					const float Fold = Wing + .14f * Grain(Along / 235.f, H / 172.f);
+					Face -= Rail.RoofDepth * BladeWidth * Fold * FMath::SmoothStep(Rake, Rake + 34.f, H) *
+						(1.f - FMath::SmoothStep(146.f, 910.f, H));
+					if (!bLine) Sealed = Flat;
+				}
 
 				// Pinches, pods and shallow flares at the scale of a hand or
 				// piece of gear. Branches intermittently close against a slab.
@@ -169,12 +272,24 @@ struct FSurvey
 				const float Aspect = .92f * Neck + 1.46f * Pocket + 1.63f * Swell;
 				const float Aperture = FMath::Lerp(Route.Aperture + Route.Swing * Aspect, 2.38f + .35f * Neck, Boulder);
 				const float MaxGap = bFreeRider && (P == 7 || P == 9 || P == 17 || P == 18) ? 9.16f : 7.72f;
-				const float Width = bLine ? FMath::Clamp(Aperture, 1.86f, MaxGap)
+				float Width = bLine ? FMath::Clamp(Aperture, 1.86f, MaxGap)
 					: FMath::Clamp(4.14f + 2.13f * Aspect + 2.f * Grain(Z / 714.f, Phase), .82f, 10.83f);
-				const float Taper = 1.26f * Grain(Z / 22.f, Phase + 5.7f) - .31f * Neck;
+				float Taper = 1.26f * Grain(Z / 22.f, Phase + 5.7f) - .31f * Neck;
+				if (bLine && Move == EMove::Wide)
+				{
+					Width = FMath::Lerp(Width, 10.86f + 1.38f * FMath::Sin(Z / 68.f) + .96f * Pocket + .71f * Swell, Mix);
+					Taper *= 1.f - .66f * Mix;
+				}
+				if (bLine && Move == EMove::Scars)
+				{
+					Width = FMath::Lerp(Width, 1.47f + .91f * FMath::Sin(Z / 8.6f + .8f * Swell) + .21f * Pocket, Mix);
+					Taper *= 1.f - .87f * Mix;
+				}
 				const float Vein = Grain(Z / 623.f, Phase + 4.f) + .32f * Grain(Z / 156.f, Phase + 3.f);
-				const float Threshold = FMath::Abs(I - Main) == 1 ? -.18f : -.035f;
-				const float Open = bLine ? 1.f : FMath::SmoothStep(Threshold, Threshold + .056f, Vein);
+				const float Threshold = (FMath::Abs(I - Main) == 1 ? -.18f : -.035f) + .22f * Z / Height;
+				if (bBlank && Dist < 600.f) Sealed = FMath::Max(Sealed, Mix);
+				const float Open = (1.f - Sealed) * (bLine ? 1.f :
+					FMath::Max(Twin, FMath::SmoothStep(Threshold, Threshold + .056f, Vein)));
 				const float Recess = bLine && End == 0.f && Z < Height ? float(ClimbLedges::Depth) : 0.f;
 				Paths[I].Add({Z, Offset, Width, Face, Recess, Open, Taper});
 			}

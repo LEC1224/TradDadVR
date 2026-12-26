@@ -38,8 +38,22 @@ bool FElCapRouteTest::RunTest(const FString& Parameters)
 			if (Width >= 8.55f) ++Stacks;
 		}
 		TestTrue(TEXT("The Monster takes sustained fists and thumb stacks"), FistMoves > 100 && Stacks > 0);
-		TestTrue(TEXT("Boulder Problem takes finger locks"), ElCap::Read(Line, 52000.).Width < 3.4f);
+		TestTrue(TEXT("The Boulder Problem leaves the seam above a pin scar"), !Line.IsOpen(52000.) &&
+			ElCap::Read(Line, 50700.).Width < 3.4f);
+		for (float Z : {6500.f, 9900.f})
+		{
+			TestTrue(TEXT("Freeblast slabs recede at least 1 m over 10 m of climbing"),
+				Line.MouthX(Z + 1000.) - Line.MouthX(Z) > 100.);
+			for (int32 I = ElCap::Main - 1; I <= ElCap::Main + 1; ++I)
+				for (float H = Z; H < Z + 1000.f; H += 20.f)
+					TestFalse(TEXT("No through cracks on the polished panels"), Cracks[I].IsOpen(H));
+		}
 		TestTrue(TEXT("Cross left below Round Table"), Line.Point(66500.).Y - Line.Point(71900.).Y > 800.);
+	}
+	else
+	{
+		const auto& Rail = ElCap::Traverses(Level)[0];
+		TestTrue(TEXT("Great Roof exits to the right of a horizontal traverse"), Rail.ToY - Rail.FromY > 370.);
 	}
 	float Sum = 0.f;
 	double Shortest = DBL_MAX, Longest = 0.;
@@ -83,11 +97,14 @@ bool FElCapRouteTest::RunTest(const FString& Parameters)
 			if (Grip == EClimbGrip::FingerJam) ++Finger;
 			else if (IsFist(Grip)) ++Fist;
 			else if (IsJam(Grip)) ++Hand;
-			Gaps = IsJam(Grip) ? 0 : Gaps + 1;
+			// The ascent test requires face grips and horizontal handoffs
+			// through the designed interruptions. Check ordinary cracks here.
+			Gaps = IsJam(Grip) || ElCap::MoveAt(Level, Z, 65.f) != ElCap::EMove::Crack ? 0 : Gaps + 1;
 			MaxGap = FMath::Max(MaxGap, Gaps);
 			for (int32 I = 1; I < Cracks.Num(); ++I)
 			{
-				if (Cracks[I].Point(Z).Y - Cracks[I - 1].Point(Z).Y < 95.)
+				const bool bDoubleCrack = Level == EClimbLevel::Freerider && I == ElCap::Main && Z < 940.f;
+				if (Cracks[I].Point(Z).Y - Cracks[I - 1].Point(Z).Y < (bDoubleCrack ? 48. : 95.))
 				{
 					AddError(FString::Printf(TEXT("Crowded columns at %.2f m"), Z * .01f));
 					return false;
@@ -153,7 +170,7 @@ bool FElCapRockTest::RunTest(const FString& Parameters)
 			const FVector B = V[Row + Crag::MouthColumn].Position;
 			const auto Mouth = Line.Section(A.X, A.Z);
 			TestTrue(TEXT("Visible lips match the jam solver"), FMath::Abs(A.Y - Mouth.X) < .02 &&
-				FMath::Abs(B.Y - Mouth.Y) < .02 && FMath::Abs(A.X - Line.MouthX(A.Z)) < .02);
+				FMath::Abs(B.Y - Mouth.Y) < .02 && (!Line.IsOpen(A.Z) || FMath::Abs(A.X - Line.MouthX(A.Z)) < .02));
 			for (const auto& Next : Wall->Bands)
 			{
 				if (Next.Bottom != Band.Top || Band.LipStride) continue;
@@ -205,6 +222,26 @@ bool FElCapRockTest::RunTest(const FString& Parameters)
 		(Ready - Begin) * 1000., MaxVertices, bNut, bCam));
 	TestTrue(TEXT("Horizontal protection can bear on the actual folds"), bNut || bCam);
 	TestTrue(TEXT("Resident mesh stays below half a million vertices"), MaxVertices < 500000);
+	for (const auto& Rail : ElCap::Traverses(Route))
+	{
+		if (!Rail.RoofDepth) continue;
+		Wall->UpdateDetail(Rail.Z);
+		const double Mid = .5 * (Rail.FromY + Rail.ToY);
+		const double Under = Wall->FaceDepth({Rail.X, Mid, Rail.Z - 15.});
+		const double Over = Wall->FaceDepth({Rail.X, Mid, Rail.Z + 115.});
+		const double Exit = Wall->FaceDepth({Rail.X, Rail.ToY + FMath::Sign(Rail.ToY - Rail.FromY) * 25., Rail.Z + 115.});
+		TestTrue(FString::Printf(TEXT("Roof at %.2f m projects %.1f cm over the traverse, exit clearance %.1f cm"),
+			Rail.Z * .01, Under - Over, Exit - Under),
+			Under - Over > .45 * Rail.RoofDepth && FMath::Abs(Exit - Under) < 14.);
+		for (float H = 60.f; H <= 148.f; H += .5f)
+		{
+			const FVector Eye(Rail.X - 43., Rail.ToY, Rail.Z + H);
+			const double Clearance = Wall->FaceDepth(Eye) - Eye.X;
+			if (!TestTrue(FString::Printf(TEXT("Exit at %.3f m has %.2f cm of head room"), Eye.Z * .01, Clearance),
+				Clearance > 21.)) break;
+		}
+	}
+	Wall->UpdateDetail(163.);
 	// Read the same cell in all three states. A stale coarse depth must
 	// not conceal a flake when the fine band arrives, or survive swapping
 	// it back out. Both ends of a 50 m pitch need rope collision.
