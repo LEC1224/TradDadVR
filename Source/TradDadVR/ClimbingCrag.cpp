@@ -632,6 +632,15 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 
 	if (IsElCap(Level))
 	{
+		// In the sealed panel above the Great Roof, keep the full-width
+		// change of seam on two planar rows. Otherwise the column shift
+		// stretches the edges of a single flake across the entire traverse.
+		if (Level == EClimbLevel::ElCapitan && Upper.Z == ElCap::GreatRoof.Z + 34.f)
+		{
+			Z = Step < 4 ? FMath::Min(Z, ElCap::GreatRoof.Z + 5.f + Step)
+				: ElCap::GreatRoof.Z + (Step * 4.f - 6.f);
+			if (Step >= 4 && Step <= 7) Projection = 0.f;
+		}
 		ElCap::SetPoint(Mesh, Vertex, Level, Column, Z, Projection, Recess, bAboveLip);
 		return;
 	}
@@ -989,6 +998,30 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 	}
 }
 
+// The Great Roof is planar between its outermost closed seams here, but
+// the columns above the traverse begin 3.92 m further right. Pair spatial
+// neighbours to keep the granite grain local. Both triangulations give
+// the same solid face for hand and rope contact.
+static void JoinClosedPanel(FSurface& Mesh, int32 First, int32 Last)
+{
+	const auto& V = Mesh.Section.ProcVertexBuffer;
+	auto Mid = [&](int32 I) { return V[I].Position.Y + V[I + 1].Position.Y; };
+	int32 Lower = First - Stride, Upper = First;
+	while (Lower < Last - Stride || Upper < Last)
+	{
+		if (Upper == Last || (Lower < Last - Stride && Mid(Lower) <= Mid(Upper)))
+		{
+			Mesh.Triangle(Lower, Lower + 1, Upper);
+			++Lower;
+		}
+		else
+		{
+			Mesh.Triangle(Lower, Upper + 1, Upper);
+			++Upper;
+		}
+	}
+}
+
 // The two returns follow the face and optional cap, before the ground cover.
 FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, float Summit)
 {
@@ -1029,12 +1062,22 @@ FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints
 	// Accumulate shared normals in the original order, after every
 	// neighbour is present. Only this thread changes the bounds and indices.
 	for (int32 V = 0; V <= Rows; ++V)
+	{
+		const bool bJoin = Level == EClimbLevel::ElCapitan && V % RowsPerBed == 6 &&
+			Joints[V / RowsPerBed] == ElCap::GreatRoof.Z;
+		constexpr int32 First = HalfColumns + Seams[0], Last = HalfColumns + Seams[UE_ARRAY_COUNT(Seams) - 1];
 		for (int32 U = 0; U < Stride; ++U)
 		{
 			const int32 D = V * Stride + U;
 			Mesh.Section.SectionLocalBox += Vertices[D].Position;
+			if (bJoin && U > First && U <= Last)
+			{
+				if (U == First + 1) JoinClosedPanel(Mesh, D - 1, V * Stride + Last);
+				continue;
+			}
 			if (U && V) Mesh.GridCell(D, Stride - 1, false);
 		}
+	}
 
 	if (CapSize)
 		Shelf(Mesh, Columns, Rows, Joints.Last(), Level, Summit);

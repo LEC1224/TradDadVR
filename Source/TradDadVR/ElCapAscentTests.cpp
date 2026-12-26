@@ -237,8 +237,13 @@ struct FAscent
 			auto Fits = [&]()
 			{
 				const auto& Hand = Trial.Motion.Hands[I];
-				if (Rail) return Hand.Grip == (Rail->RoofDepth ? EClimbGrip::Undercling : EClimbGrip::Ledge) &&
-					FMath::Abs(Hand.Contact.Point.Z - Rail->Z) < 6.;
+				if (Rail)
+				{
+					const float Along = float(Hand.Contact.Point.Y) - Rail->FromY;
+					const auto Lip = ElCap::Joint(Wall.GetClimbLevel(), Along, Rail->Z, 1.f, Rail->Z - 40.f, Rail->Z + 40.f);
+					return Hand.Grip == (Rail->RoofDepth ? EClimbGrip::Undercling : EClimbGrip::Ledge) &&
+						FMath::Abs(Hand.Contact.Point.Z - Lip.Z) < 6.;
+				}
 				return Hand.MaxOriginZ >= Start.Z + Pull.Z && (!bLip ||
 					(Hand.Grip == EClimbGrip::Ledge && Hand.Contact.Point.Z >= Top - 2.));
 			};
@@ -282,13 +287,17 @@ struct FAscent
 			// lip. Under the overhang the fingers curl against its underside.
 			const bool bUnder = Rail->RoofDepth > 0.f;
 			const FQuat Pose = (bUnder ? FRotator(-45., 0., 180.) : FRotator(62., 0., 0.)).Quaternion();
-			for (double Across : {16., 21., 10., 27., 4., 34.})
-			for (double Height : {5., 3., 7., 1., 9.})
-			for (double Depth : {3., 4.5, 2.})
+			for (double Across : {16., 21., 10., 27., 4., 34., 39., 1.})
 			{
 				const double Y = Start.Y + Across * FMath::Sign(Pull.Y);
-				const FVector Palm(Rail->X - (bUnder ? 5.7 : 3.8) - Depth, Y, Rail->Z + (bUnder ? Height - 4. : -Height));
-				if (Try(Palm, Pose)) return true;
+				const auto Lip = ElCap::Joint(Wall.GetClimbLevel(), Y - Rail->FromY, Rail->Z, 1.f, Rail->Z - 40.f, Rail->Z + 40.f);
+				const double Tip = .44 * Lip.Shelf + .58 * Lip.Roof;
+				for (double Height : {5., 3., 7., 1., 9.})
+				for (double Depth : {3., 4.5, 2., 6., 1.})
+				{
+					const FVector Palm(Rail->X - Tip - Depth, Y, Lip.Z + (bUnder ? Height - 4. : -Height));
+					if (Try(Palm, Pose)) return true;
+				}
 			}
 		}
 		else if (bLip)

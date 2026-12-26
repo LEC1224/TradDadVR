@@ -16,12 +16,63 @@ static float BoltClearance(float Y, float Z)
 	return 1.f - Crag::Span(H, 106.f, 170.f, 40.f) * Crag::Span(Y, -31.f, 37.f, 24.f);
 }
 
+// The Great Roof splits along several intersecting flakes. Distances
+// follow the underside from the approach crack to the right-hand corner.
+// The lip dies into solid granite between flakes. Depth is measured from
+// the back of the undercut, independently of any top-facing edge.
+static Crag::FJoint GreatRoofLip(float Along, float Z)
+{
+	struct FBreak { float Y, Lift, Depth, Crest; };
+	static constexpr FBreak Trace[] = {
+		{-31,-7,0,0}, {-7,-3,6,1}, {14,1,11,2}, {42,3,8,0}, {54,0,0,0},
+		{73,-4,0,0}, {82,-10,8,2}, {103,-16,13,4}, {119,-18,8,1}, {128,-18,0,0},
+		{144,-5,0,0}, {153,-2,10,0}, {175,-1,8,0}, {192,-3,7,0}, {202,-4,0,0},
+		{216,-14,0,0}, {226,-18,12,3}, {240,-15,13,3}, {255,-7,0,0},
+		{268,-5,0,0}, {282,-6,9,0}, {310,1,13,3}, {323,3,0,0}, {336,-8,0,0},
+		{357,-8,8,0}, {383,0,11,0}, {398,4,7,0}, {413,0,0,0}
+	};
+	if (Along <= Trace[0].Y || Along >= Trace[UE_ARRAY_COUNT(Trace) - 1].Y) return {Z, 0, 0, 0};
+	int32 I = 1;
+	while (Along > Trace[I].Y) ++I;
+	const auto& A = Trace[I - 1];
+	const auto& B = Trace[I];
+	const float T = (Along - A.Y) / (B.Y - A.Y);
+	const float Split = FMath::Lerp(A.Depth, B.Depth, T);
+	const float Chip = Noise(Along * .073f, 4.7f);
+	const float Dip = FMath::Lerp(A.Lift, B.Lift, T) + 1.15f * Chip;
+	return {Z + Dip, FMath::Lerp(A.Crest, B.Crest, T), Split * (1.f + .18f * Chip), 0.f};
+}
+
+static Crag::FJoint GreatRoofJoint(float Y, float Z, float H)
+{
+	if (H == 0.f) return GreatRoofLip(Y, Z);
+	// The crack below the roof provides its own jams. Leave the opposite
+	// bank bare where a flake has broken off. The first handoff on the
+	// exit reaches right, the next catches the small horn to the left.
+	auto Chip = [&](float Centre, float Length, float Depth, float Dip)
+	{
+		const float Dist = Y - Centre;
+		const float Mask = Crag::Span(Dist, -Length, Length * .53f, Length * .75f);
+		const float Weather = Noise(Y * .053f + .3f, H * .032f);
+		const float Tilt = FMath::Clamp(Dist * Dip + 2.4f * Weather, -7.f, 7.f);
+		const float Bend = Tilt * Crag::Span(Dist, -26.f, 24.f, 36.f);
+		return Crag::FJoint{Z + Bend, (Depth + Weather * 2.2f) * Mask, 0.f, 0.f};
+	};
+	if (H < -95.f || (H > -57.f && H < 0.f)) return {Z, 0, 0, 0};
+	if (H < 0.f) return Chip(-36.f, 19.f, 3.8f, .32f);
+	if (H < 48.f) return {GreatRoof.Z + 34.f, 6.f * Crag::Span(Y, 11.f, 33.f, 9.f), 0.f, 0.f};
+	if (H < 91.f) return Chip(-17.f, 9.f, 6.7f, -.23f);
+	if (H < 120.f) return Chip(22.f, 16.f, 5.2f, .24f);
+	return Chip(-18.f, 14.f, 6.f, -.17f);
+}
+
 Crag::FJoint Joint(EClimbLevel Level, float Y, float Z, float Exposed, float Low, float High)
 {
 	for (const auto& Rail : Traverses(Level))
 	{
 		const float H = Z - Rail.Z;
 		if (FMath::Abs(H) > 140.f) continue;
+		if (Level == EClimbLevel::ElCapitan) return GreatRoofJoint(Y, Z, H);
 		const float Direction = FMath::Sign(Rail.ToY - Rail.FromY);
 		const float Along = Direction * Y;
 		const float Reach = FMath::Abs(Rail.ToY - Rail.FromY);
@@ -180,12 +231,43 @@ void Point(Crag::FSurface& Mesh, EClimbLevel Level, const Crag::FColumn& Column,
 	Mesh.Section.SectionLocalBox += Vertex.Position;
 }
 
+// Carry the broken ends of the lip up into overlapping plates and down
+// into the wall below. Work in rock space here, since the buried seam
+// sweeps from the approach to the exit behind this section of granite.
+static void RoofPlates(FVector& P, FLinearColor& Color, const FTraverse& Roof)
+{
+	const float H = P.Z - Roof.Z;
+	const float Y = P.Y - Roof.FromY;
+	const float Cover = Crag::Span(Y, -40.f, 445.f, 89.f) * Crag::Span(H, -88.f, 90.f, 51.f);
+	if (Cover <= 0.f) return;
+	// Protect the measured walls of the open approach and exit cracks.
+	const float Bank = FMath::SmoothStep(12.f, 53.f, FMath::Abs(H < 0.f ? Y : float(P.Y) - Roof.ToY));
+	const float Rough = Noise(.024f * Y, .023f * H + 8.6f);
+	const float Shear = Y - .37f * H + 6.f * Rough;
+	const float Cross = Y + .61f * H - 4.5f * Rough;
+	const float Break = Crag::Span(Shear, 73.f, 120.f, 17.f) + Crag::Span(Shear, 265.f, 309.f, 21.f);
+	const float Rib = Crag::Span(Cross, 154.f, 187.f, 9.f) + Crag::Span(Cross, 352.f, 387.f, 16.f);
+	const float Scarp = FMath::SmoothStep(-8.f, 18.f, H + Rough * 10.f);
+	const float Plate = (Break * 10.f + Rib * 7.f) * Scarp;
+	const float Face = Noise(.008f * Y + .0021f * H, H * .012f);
+	const float Root = FMath::Min(1.f, 4.f * (Break * (1.f - Break) + Rib * (1.f - Rib)));
+	const float Wear = Cover * Bank * (1.f - Crag::Span(H, 10.f, 22.f, 7.f));
+	P.X += Wear * (FMath::Lerp(2.4f, 9.f, FMath::SmoothStep(12.f, 69.f, FMath::Abs(H))) * Face
+		+ 1.8f * Rough - Plate);
+	Color *= 1.f + Wear * (.17f * Face + .09f * Rough + .09f * Break - .19f * Root);
+}
+
 void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel Level, const Crag::FColumn& Column,
 	float Z, float Projection, float Recess, bool bAboveLip)
 {
 	const FClimbCrack& Crack = *Column.Crack;
 	const int32 K = FMath::Abs(Column.Offset);
 	const float Side = Column.Offset < 0 ? -1.f : 1.f;
+	auto Emit = [&](FVector P, FLinearColor Color)
+	{
+		if (Level == EClimbLevel::ElCapitan && FMath::Abs(Z - GreatRoof.Z) < 141.f) RoofPlates(P, Color, GreatRoof);
+		Mesh.SetPoint(Vertex, P, Color);
+	};
 	if (K <= Crag::MouthColumn)
 	{
 		const auto S = Read(Crack, bAboveLip && Crack.Y == 0.f ? Z + .02 : Z);
@@ -194,7 +276,7 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel L
 		const FVector2D Edges = Opening(Crack, S, X);
 		const double Y = K == 0 ? Crack.Y + S.Offset : Side < 0.f ? Edges.X : Edges.Y;
 		const float AO = K == Crag::MouthColumn ? .81f : .024f + .42f * FMath::Square(1.f - Inset / FClimbCrack::Depth);
-		Mesh.SetPoint(Vertex, {X, Y, Z}, GraniteColor(Y, Z) * FMath::Lerp(1.f, AO, S.Rise));
+		Emit({X, Y, Z}, GraniteColor(Y, Z) * FMath::Lerp(1.f, AO, S.Rise));
 		return;
 	}
 
@@ -234,6 +316,6 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel L
 	const float Polish = 1.f - Read(Crack, Z).Rise;
 	P.X += BoltClearance(Column.Y, Z) * ((1.f - .72f * Polish + 2.4f * Weather) * Erode * Break - Projection);
 	const float Light = 1.f + Free * (.14f * Fracture + .09f * Grain - .44f * Seam + .09f * Plate - .12f * Weather);
-	Mesh.SetPoint(Vertex, P, GraniteColor(Y, Z) * Light * (1.f - .86f * Recess));
+	Emit(P, GraniteColor(Y, Z) * Light * (1.f - .86f * Recess));
 }
 }

@@ -71,14 +71,13 @@ static float Grain(float Z, float Phase)
 
 TConstArrayView<FTraverse> Traverses(EClimbLevel Level)
 {
-	static constexpr FTraverse GreatRoof[] = {{69346, -846, -454, 68, 296}};
 	static constexpr FTraverse West[] = {
 		{4660, -178, -314, 359, 65},    // roof above the first stance
 		{55850, 324, 122, 18, 107},     // left beneath the Sewer roof
 		{68960, 458, 38, -147, 0}       // Round Table jug traverse
 	};
 	if (Level == EClimbLevel::Freerider) return West;
-	return GreatRoof;
+	return {&GreatRoof, 1};
 }
 
 // These sections replace part of the central fissure. Scars are remnants
@@ -248,7 +247,12 @@ struct FSurvey
 					const float H = Z - Rail.Z;
 					if (H < -425.f || H > 910.f) continue;
 					const float Flat = FMath::SmoothStep(-425.f, -155.f, H) * (1.f - FMath::SmoothStep(154.f, 690.f, H));
-					const float Across = FMath::Lerp(Rail.FromY, Rail.ToY, FMath::SmoothStep(6.f, 61.f, H));
+					// Under the Great Roof the old crack closes entirely.
+					// Change columns across one flat strip between flakes.
+					const float Turn = bFreeRider ? FMath::SmoothStep(6.f, 61.f, H) :
+						FMath::Lerp(FMath::SmoothStep(14.f, 18.f, H), FMath::SmoothStep(-145.f, 145.f, H),
+							FMath::SmoothStep(475.f, 990.f, Dist));
+					const float Across = FMath::Lerp(Rail.FromY, Rail.ToY, Turn);
 					Offset = FMath::Lerp(Offset, Across, Flat);
 					Face = FMath::Lerp(Face, Rail.X, Flat);
 					const float Along = FMath::Sign(Rail.ToY - Rail.FromY) * (Seams[I] + Offset - Rail.ToY);

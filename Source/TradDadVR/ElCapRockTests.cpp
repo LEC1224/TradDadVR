@@ -233,6 +233,40 @@ bool FElCapRockTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("Roof at %.2f m projects %.1f cm over the traverse, exit clearance %.1f cm"),
 			Rail.Z * .01, Under - Over, Exit - Under),
 			Under - Over > .45 * Rail.RoofDepth && FMath::Abs(Exit - Under) < 14.);
+		if (Route == EClimbLevel::ElCapitan)
+		{
+			// Inspect the actual curled edges on the streamed surface. A
+			// level extrusion or texture-only break should fail this check.
+			int32 Flakes = 0;
+			double Low = Rail.Z, High = Rail.Z;
+			for (const auto& Band : Wall->Bands)
+			{
+				if (Rail.Z < Band.Bottom || Rail.Z >= Band.Top) continue;
+				const auto& V = Band.Surface().ProcVertexBuffer;
+				for (int32 Row = Crag::RowsPerBed - 1; Row < Band.Rows; Row += Crag::RowsPerBed)
+				{
+					bool bUnder = false;
+					for (int32 U = 0; U < Crag::Stride; ++U)
+					{
+						const int32 Front = Row * Crag::Stride + U;
+						const FVector& Lip = V[Front].Position;
+						if (Lip.Y < Rail.FromY || Lip.Y > Rail.ToY || FMath::Abs(Lip.Z - Rail.Z) > 26.) continue;
+						const FVector& Back = V[Front - Crag::Stride].Position;
+						const bool bCurl = Lip.Z < Back.Z && Back.X > Lip.X + 4.;
+						if (bCurl)
+						{
+							if (!bUnder) ++Flakes;
+							Low = FMath::Min(Low, Lip.Z);
+							High = FMath::Max(High, Lip.Z);
+						}
+						bUnder = bCurl;
+					}
+				}
+			}
+			AddInfo(FString::Printf(TEXT("Great Roof has %d separate undercuts spanning %.1f cm in height"), Flakes, High - Low));
+			TestTrue(TEXT("The undercling line breaks into distinct rising and falling flakes"),
+				Flakes >= 4 && High - Low > 13.);
+		}
 		for (float H = 60.f; H <= 148.f; H += .5f)
 		{
 			const FVector Eye(Rail.X - 43., Rail.ToY, Rail.Z + H);

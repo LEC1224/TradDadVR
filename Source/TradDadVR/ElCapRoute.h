@@ -19,6 +19,7 @@ struct FTraverse
 {
 	float Z, FromY, ToY, X, RoofDepth;
 };
+inline constexpr FTraverse GreatRoof{69346, -846, -454, 68, 296};
 TConstArrayView<FTraverse> Traverses(EClimbLevel Level);
 
 enum class EMove : uint8 { Crack, Slab, Edges, Scars, Wide, Jugs };
