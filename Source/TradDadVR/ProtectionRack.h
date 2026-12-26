@@ -97,18 +97,19 @@ struct FModel
 
 struct FGearMat
 {
-	inline static const FTransform Approach = FTransform(FRotator(0., -90., 0.), FVector(-152., -153., 89.));
+	inline static const FTransform Approach = FTransform(FRotator(0., -90., 0.), FVector(-152., -153., 78.));
 	FTransform Frame = FTransform::Identity;
 	TArray<FTransform> Samples;
 	TArray<FModel> Stock;
-	FModel Table, Lifted[2];
+	FModel Cloth, Table, Lifted[2];
 	FCampLabel Label;
 	bool bVisible = false;
+	bool bOnTable = false;
 	int32 FullSide = INDEX_NONE;
 	float FullTime = 0.f;
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
-	void Place(const FTransform& Location);
+	void Place(const FTransform& Location, bool bUseTable = false);
 	void Hide();
 	bool Blocks(const FVector& Feet) const;
 	bool Over(const FVector& Grip) const;

@@ -1,11 +1,52 @@
 #include "ProtectionRack.h"
 #include "CampMesh.h"
+#include "CragSurface.h"
+
+// Batch the block into the surrounding scree. Its level top sits directly
+// under the mat, with a chipped rim and irregular faces sunk into the soil.
+void Crag::RackBoulder(FSurface& Mesh)
+{
+	const FTransform& Frame = Protection::FGearMat::Approach;
+	const FVector2D Outline[] = {
+		{-31,-75}, {-19,-85}, {14,-88}, {33,-80}, {39,-42}, {34,13},
+		{37,67}, {27,83}, {-7,88}, {-29,80}, {-35,29}, {-32,-21}
+	};
+	FRandomStream Random(472);
+	FVector Points[UE_ARRAY_COUNT(Outline)][4];
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Outline); ++I)
+	{
+		const FVector2D P = Outline[I];
+		auto Point = [&](double X, double Y, double Z) { return Frame.TransformPosition({X, Y, Z}); };
+		Points[I][0] = Point(P.X, P.Y, -1.);
+		Points[I][1] = Point(P.X * Random.FRandRange(1.05f, 1.17f), P.Y * 1.06, Random.FRandRange(-17.f, -5.f));
+		Points[I][2] = Point(P.X * 1.18, P.Y * Random.FRandRange(.96f, 1.13f), Random.FRandRange(-58.f, -34.f));
+		Points[I][3] = Point(P.X * Random.FRandRange(.91f, 1.26f), P.Y * 1.12, -Frame.GetLocation().Z - 8.);
+	}
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Outline); ++I)
+	{
+		const int32 J = (I + 1) % UE_ARRAY_COUNT(Outline);
+		const int32 Top = Mesh.Section.ProcVertexBuffer.Num();
+		Mesh.Point(Frame.TransformPosition({0., 0., -1.}), Granite * .5f);
+		Mesh.Point(Points[I][0], Granite);
+		Mesh.Point(Points[J][0], Granite);
+		Mesh.Triangle(Top, Top + 2, Top + 1);
+		const float Shade[] = {1.f, .9f, .73f, .29f};
+		for (int32 K = 0; K < 3; ++K)
+		{
+			const auto Face = Granite * Random.FRandRange(.76f, 1.15f);
+			Mesh.Grid(1, 1, [&](int32 U, int32 V) {
+				Mesh.Point(Points[U ? J : I][K + V], Face * Shade[K + V]);
+			});
+		}
+	}
+}
 
 namespace Protection
 {
 void FGearMat::Initialize(AActor* Owner, UMaterialInterface* Surface)
 {
 	Table.Initialize(Owner, Surface);
+	Cloth.Initialize(Owner, Surface);
 	Label.Initialize(Owner);
 	Stock.SetNum(Catalogue().Num());
 	for (FModel& Model : Stock) Model.Initialize(Owner, Surface);
@@ -31,6 +72,8 @@ void FGearMat::Initialize(AActor* Owner, UMaterialInterface* Surface)
 	}
 	Mesh.Block({0., 0., -52.}, {6., 135., 11.}, End);
 	for (double X : {45., 56.}) Mesh.Block({X, 0., -43.}, {10.5, 169., 4.}, Oak);
+	Mesh.Upload(*Table.Mesh.Get());
+	Mesh = FCampMesh();
 
 	// Rope mat with a bound edge, stitched size lanes and tie-out loops.
 	const auto Fabric = Mesh.Paint(0x213f42), Welt = Mesh.Paint(0xe38343), Stitch = Mesh.Paint(0x7daca3);
@@ -50,19 +93,22 @@ void FGearMat::Initialize(AActor* Owner, UMaterialInterface* Surface)
 		Mesh.Rod({-24., 11.6 * I, 0.}, {-2., 11.6 * I, 0.}, .076, Stitch, 4);
 		if (I < 5) Mesh.Rod({2., 11.6 * (I + .5), 0.}, {24., 11.6 * (I + .5), 0.}, .076, Stitch, 4);
 	}
-	Mesh.Upload(*Table.Mesh.Get());
+	Mesh.Upload(*Cloth.Mesh.Get());
 	Hide();
 }
 
-void FGearMat::Place(const FTransform& Location)
+void FGearMat::Place(const FTransform& Location, bool bUseTable)
 {
 	Frame = Location;
 	bVisible = true;
+	bOnTable = bUseTable;
 	FullTime = 0.f;
 	if (Table.Mesh.IsValid())
 	{
-		Table.Mesh->SetWorldTransform(Frame);
-		Table.Mesh->SetVisibility(true);
+		Cloth.Mesh->SetWorldTransform(Frame);
+		Cloth.Mesh->SetVisibility(true);
+		if (bOnTable) Table.Mesh->SetWorldTransform(Frame);
+		Table.Mesh->SetVisibility(bOnTable);
 	}
 	const auto Sizes = Catalogue();
 	Samples.SetNum(Sizes.Num());
@@ -84,6 +130,7 @@ void FGearMat::Place(const FTransform& Location)
 void FGearMat::Hide()
 {
 	bVisible = false;
+	if (Cloth.Mesh.IsValid()) Cloth.Mesh->SetVisibility(false);
 	if (Table.Mesh.IsValid()) Table.Mesh->SetVisibility(false);
 	for (FModel& Model : Stock) Model.Mesh->SetVisibility(false);
 	for (FModel& Model : Lifted) if (Model.Mesh.IsValid()) Model.Mesh->SetVisibility(false);
@@ -94,7 +141,7 @@ bool FGearMat::Blocks(const FVector& Feet) const
 {
 	if (!bVisible) return false;
 	const FVector P = Frame.InverseTransformPosition(Feet);
-	return P.X > -46. && P.X < 76. && FMath::Abs(P.Y) < 98. && P.Z < 0.;
+	return P.X > -46. && P.X < (bOnTable ? 76. : 53.) && FMath::Abs(P.Y) < (bOnTable ? 98. : 104.) && P.Z < 0.;
 }
 
 bool FGearMat::Over(const FVector& Grip) const

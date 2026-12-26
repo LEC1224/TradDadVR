@@ -1950,7 +1950,8 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
 	{
 		TestTrue(TEXT("Harness opens the gear table"), Pawn->Camp.Scene == EPlayScene::Table &&
-			Pawn->Gear.Mat.bVisible && Pawn->Gear.Belt.Mesh->IsVisible());
+			Pawn->Gear.Mat.bVisible && Pawn->Gear.Mat.Table.Mesh->IsVisible() &&
+			Pawn->Gear.Mat.Cloth.Mesh->IsVisible() && Pawn->Gear.Belt.Mesh->IsVisible());
 		Pawn->Gear.Loadout = Protection::FLoadout::Starter();
 		Pawn->Gear.Loadout.Add(15, 1);
 	}, .55f));
@@ -2012,6 +2013,7 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(TEXT("Book starts a fresh climb with the saved configuration"), Pawn->Camp.Scene == EPlayScene::Crag &&
 				Pawn->Wall->GetClimbLevel() == Destinations[J].Level && Pawn->Gear.Mat.bVisible &&
+				Pawn->Gear.Mat.Cloth.Mesh->IsVisible() && !Pawn->Gear.Mat.Table.Mesh->IsVisible() &&
 				!Pawn->Camp.Van.Mesh->IsVisible() && Pawn->Gear.Loadout.Count(1) == 7 &&
 				Pawn->Motion.Origin.Equals(FVanMenu::Approach));
 			Pawn->Gear.Loadout.Add(15, 0);

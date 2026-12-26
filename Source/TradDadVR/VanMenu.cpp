@@ -62,7 +62,8 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	if (Gear.Belt.Mesh.IsValid()) Gear.Belt.Mesh->SetVisibility(!bInside);
 	for (auto& Model : Gear.Models) Model.Mesh->SetVisibility(false);
 	if (bInside) Gear.Mat.Hide();
-	else Gear.Mat.Place(bVan ? FTransform(FVector(64., 197., 45.)) * Site : Protection::FGearMat::Approach);
+	else if (bVan) Gear.Mat.Place(FTransform(FVector(64., 197., 45.)) * Site, true);
+	else Gear.Mat.Place(Protection::FGearMat::Approach);
 	if (bVan)
 	{
 		Motion.Origin = Site.TransformPosition(bInside ? FVector(-64., 0., 0.) : FVector(4., 197., -44.));

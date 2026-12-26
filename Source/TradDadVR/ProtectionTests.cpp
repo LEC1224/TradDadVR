@@ -75,7 +75,10 @@ bool FGearMatTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Each sample can be taken by its cable"),
 			Mat.Nearest(Mat.Samples[J].TransformPosition({0., 0., -7.})), J);
 	FClimbMotion Motion;
-	Motion.Origin = Mat.Frame.TransformPosition({-54., 0., -89.});
+	Motion.Origin = Mat.Frame.TransformPosition({-54., 0., -Mat.Frame.GetLocation().Z});
+	TestTrue(TEXT("Walk to the near edge and around the far side of the boulder"),
+		!Mat.Blocks(Motion.Origin) && Mat.Blocks(Mat.Frame.TransformPosition({0., 0., -15.})) &&
+		!Mat.Blocks(Mat.Frame.TransformPosition({62., 0., -15.})));
 	Motion.BodyRotation = Mat.Frame.GetRotation();
 	const FVector Head(0., 0., 163.), Eye = Motion.Origin + Head;
 	const FVector Red = Mat.Samples[RedCam].GetLocation();

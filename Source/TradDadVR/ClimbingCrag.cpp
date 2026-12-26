@@ -1309,6 +1309,7 @@ void Scree(FSurface& Mesh, const FVector& Origin, float Size, FRandomStream& Ran
 // landing open, with only loose fragments close to the starts.
 void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk& WalkMap)
 {
+	RackBoulder(Mesh);
 	FRandomStream Random(271 + 103 * int32(Level));
 	for (int32 I = 0; I < 295; ++I)
 	{
