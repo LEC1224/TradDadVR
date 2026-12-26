@@ -2,9 +2,12 @@
 
 #include "Algo/BinarySearch.h"
 #include "ClimbLedges.h"
+#include "ElCapRoute.h"
 
 TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 {
+	if (Level == EClimbLevel::ElCapitan) return ElCap::Survey();
+
 	// Survey stations in cm give height, lateral offset and aperture just
 	// behind the mouth. Closely spaced changes put necks between wider pods.
 	static constexpr FStation West[] = {
@@ -268,6 +271,7 @@ const FClimbCrack& FClimbCrack::NearestAt(const FVector& P, EClimbLevel Level)
 
 float FClimbCrack::Exposure(double Z) const
 {
+	if (Profile == EProfile::Yosemite) return Z < 0. || Z > Height ? 0.f : ElCap::Read(*this, Z).Rise;
 	if (IsCross()) return Z >= 0. && Z <= Height ? 1.f : 0.f;
 	auto Taper = [Z](float Start, float Finish)
 	{
@@ -306,6 +310,7 @@ double FClimbCrack::DepthAt(double Z) const
 
 double FClimbCrack::MouthX(double Z) const
 {
+	if (Profile == EProfile::Yosemite) return ElCap::Read(*this, Z).Relief;
 	if (IsCross()) return Interpolate(Path, float(Z)).Relief;
 	const double H = FMath::Clamp(Z, 0., double(Height));
 	// Shallow changes of angle leave the wall upright for the first
@@ -356,6 +361,11 @@ double FClimbCrack::MouthX(double Z) const
 
 FVector FClimbCrack::Point(double Z) const
 {
+	if (Profile == EProfile::Yosemite)
+	{
+		const FStation Station = ElCap::Read(*this, Z);
+		return {Station.Relief, Y + Station.Offset, Z};
+	}
 	const float H = float(Z);
 	const FStation S = Interpolate(Path, H);
 	if (IsCross()) return {S.Relief, S.Offset, Z};
@@ -408,6 +418,7 @@ static float TrainingWidth(float Z)
 
 FVector2D FClimbCrack::Section(double WorldX, double Z) const
 {
+	if (Profile == EProfile::Yosemite) return ElCap::Opening(*this, ElCap::Read(*this, Z), WorldX);
 	const FStation S = Interpolate(Path, float(Z));
 	if (IsCross())
 	{

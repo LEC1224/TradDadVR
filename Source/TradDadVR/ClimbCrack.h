@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-enum class EClimbLevel : uint8 { Hallinden, BirchSlab, RavensEdge, BirchTutorial };
+enum class EClimbLevel : uint8 { Hallinden, BirchSlab, RavensEdge, BirchTutorial, ElCapitan };
 
 // The practice line has its own central seam, but shares Birch's rock,
 // approach, skyline and scenery seeds.
@@ -15,7 +15,7 @@ constexpr EClimbLevel CragOf(EClimbLevel Level)
 struct FClimbCrack
 {
 	static constexpr float Depth = 26.f;
-	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross, Practice };
+	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross, Practice, Yosemite };
 
 	struct FStation
 	{

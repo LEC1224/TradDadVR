@@ -1,0 +1,157 @@
+#include "ClimbingCrag.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "CragWall.h"
+#include "ElCapRoute.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "ProtectionRack.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapRouteTest, "TradDadVR.Climbing.ElCapitan.Survey",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FElCapRouteTest::RunTest(const FString& Parameters)
+{
+	constexpr auto Level = EClimbLevel::ElCapitan;
+	const auto Cracks = FClimbCrack::All(Level);
+	const auto& Line = Cracks[ElCap::Main];
+	TestEqual(TEXT("900 m of real altitude"), Line.Height, 90000.f);
+	float Sum = 0.f;
+	int32 Finger = 0, Hand = 0, Fist = 0;
+	for (int32 P = 0; P < ElCap::PitchCount; ++P)
+	{
+		const float Base = ElCap::Bottom(P), End = ElCap::Top(P);
+		TestTrue(TEXT("Pitch is 30 to 60 m"), End - Base >= 3000.f && End - Base <= 6000.f);
+		Sum += End - Base;
+		TestEqual(TEXT("A belay is the start of the next pitch"), ElCap::PitchAt(Base), P);
+		if (P > 0) TestTrue(TEXT("A real step separates the two mouths at the station"),
+			FMath::IsNearlyEqual(Line.MouthX(Base + .01) - Line.MouthX(Base), 90., .02));
+		int32 Gaps = 0, MaxGap = 0;
+		for (float Z = Base + 16.f; Z < End - 10.f; Z += 8.f)
+		{
+			const auto S = ElCap::Read(Line, Z);
+			const FVector Palm = Line.Point(Z) + FVector(S.Width < 3.4f ? -6.5 : 4., 0., 0.);
+			const FRotator Rotation = S.Width >= 6.f ? FRotator(72., 0., 0.) : FRotator(S.Width < 3.4f ? 0. : 20., 0., 90.);
+			FTransform Frame(Rotation, Palm);
+			FClimbContact Contact;
+			const auto Grip = FClimbingHand::MeasureJam(Frame, false, EClimbGrip::Free, Contact, Level);
+			if (Grip == EClimbGrip::FingerJam) ++Finger;
+			else if (IsFist(Grip)) ++Fist;
+			else if (IsJam(Grip)) ++Hand;
+			Gaps = IsJam(Grip) ? 0 : Gaps + 1;
+			MaxGap = FMath::Max(MaxGap, Gaps);
+			for (int32 I = 1; I < Cracks.Num(); ++I)
+			{
+				if (Cracks[I].Point(Z).Y - Cracks[I - 1].Point(Z).Y < 95.)
+				{
+					AddError(FString::Printf(TEXT("Crowded columns at %.2f m"), Z * .01f));
+					return false;
+				}
+			}
+		}
+		TestTrue(*FString::Printf(TEXT("P%d: longest missing series %d cm"), P + 1, MaxGap * 8), MaxGap * 8 <= 32);
+	}
+	AddInfo(FString::Printf(TEXT("Survey grips: %d finger, %d hand, %d fist"), Finger, Hand, Fist));
+	TestTrue(TEXT("Three distinct techniques across the wall"), Finger > 0 && Hand > 0 && Fist > 0);
+	TestEqual(TEXT("No unaccounted space between pitches"), Sum, 90000.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapRockTest, "TradDadVR.Climbing.ElCapitan.Wall",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FElCapRockTest::RunTest(const FString& Parameters)
+{
+	AClimbingCrag* Wall = nullptr;
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+	{
+		if (Context.WorldType != EWorldType::Game || !Context.World()) continue;
+		TActorIterator<AClimbingCrag> It(Context.World());
+		if (It) Wall = *It;
+	}
+	if (!TestNotNull(TEXT("Game world has a crag"), Wall)) return false;
+	const auto Previous = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Previous); };
+	const double Begin = FPlatformTime::Seconds();
+	Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+	const double Ready = FPlatformTime::Seconds();
+	const int32 Pool = Wall->Tiles.Num();
+	TestTrue(TEXT("A bounded group of tiles covers the entire climb"), Pool > 0 && Pool < 12);
+	const auto& Line = ElCap::Survey()[ElCap::Main];
+	int32 MaxVertices = 0;
+	bool bNut = false, bCam = false;
+	for (float Eye : {163.f, 863.f, 1252.f, 1703.f, 1170.f, 35590.f, 69524.f, 77742.f, 89950.f, 90163.f, 163.f})
+	{
+		Wall->UpdateDetail(Eye);
+		TestEqual(TEXT("Reuses the tile pool"), Wall->Tiles.Num(), Pool);
+		int32 Vertices = 0;
+		for (const auto& Band : Wall->Bands)
+		{
+			const auto& V = Band.Surface(Wall->Rock, 0).ProcVertexBuffer;
+			Vertices += V.Num();
+			const int32 Row = (Band.Rows / 2) * Crag::Stride + Crag::HalfColumns;
+			const FVector A = V[Row - Crag::MouthColumn].Position;
+			const FVector B = V[Row + Crag::MouthColumn].Position;
+			const auto Mouth = Line.Section(A.X, A.Z);
+			TestTrue(TEXT("Visible lips match the jam solver"), FMath::Abs(A.Y - Mouth.X) < .02 &&
+				FMath::Abs(B.Y - Mouth.Y) < .02 && FMath::Abs(A.X - Line.MouthX(A.Z)) < .02);
+			for (const auto& Next : Wall->Bands)
+			{
+				if (Next.Bottom != Band.Top || Band.LipStride) continue;
+				const auto& Above = Next.Surface(Wall->Rock, 0).ProcVertexBuffer;
+				for (int32 U = 0; U < Crag::Stride; ++U)
+				{
+					if (!V[Band.Rows * Crag::Stride + U].Position.Equals(Above[U].Position, .001))
+					{
+						AddError(FString::Printf(TEXT("Open edge at %.2f m, column %d"), Band.Top / 100., U));
+						return false;
+					}
+				}
+			}
+			for (const auto& Joint : *Band.Splits)
+			{
+				if (bNut && bCam) break;
+				const auto& Crack = Joint.Crack;
+				if (Crack.Height < 14.) continue;
+				const double Z = Crack.Height * .5;
+				for (const auto& Size : Protection::Catalogue())
+				{
+					if (Size.bCam ? bCam : bNut) continue;
+					FVector P = Crack.Point(Z) + FVector(4.5, 0., 0.);
+					const FVector2D Gap = Crack.Section(P.X, Z);
+					P.Y = .5 * (Gap.X + Gap.Y);
+					const FVector Axle = Crack.Point(Z - 1.) - Crack.Point(Z + 1.);
+					const FQuat Orientation = FRotationMatrix::MakeFromZX(FVector::ForwardVector, Axle).ToQuat();
+					FTransform Head = FTransform(Orientation, P) * Crack.Frame();
+					if (Size.bCam) Protection::OpenCam(Crack, Size, Head, 1., 0.);
+					if (Protection::Evaluate(Crack, Size, Head, 0.).bSeated)
+						(Size.bCam ? bCam : bNut) = true;
+				}
+			}
+		}
+		MaxVertices = FMath::Max(MaxVertices, Vertices);
+		for (double Dz : {-600., 0., 600.})
+		{
+			const double Z = FMath::Clamp(Eye + Dz, 9., 89999.);
+			for (double Y : {-960., -54., 51., 841.})
+			{
+				FClimbContact Contact;
+				const FVector Probe = Line.Point(Z) + FVector(0., Y, 0.);
+				TestTrue(*FString::Printf(TEXT("Rock within reach at Y %.2f, Z %.2f"), Probe.Y, Z),
+					Wall->FindSloper(Probe, Contact, true) || FMath::Abs(Probe.Y - Wall->CrackAt(Probe).Point(Z).Y) < 12.);
+			}
+		}
+	}
+	AddInfo(FString::Printf(TEXT("Wall ready %.2f ms; at most %d resident fine vertices; cross joint nut %d, cam %d"),
+		(Ready - Begin) * 1000., MaxVertices, bNut, bCam));
+	TestTrue(TEXT("Horizontal protection can bear on the actual folds"), bNut || bCam);
+	TestTrue(TEXT("Resident mesh stays below half a million vertices"), MaxVertices < 500000);
+	double Floor;
+	TestTrue(TEXT("Top out onto the real summit mesh"), Wall->WalkHeight(Line.Point(ElCap::Height) +
+		FVector(142., 68., 0.), true, Floor) && FMath::Abs(Floor - ElCap::Height) < 10.);
+	return true;
+}
+#endif

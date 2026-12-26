@@ -65,7 +65,7 @@ struct FSurface
 		}
 	}
 
-	void Upload(UProceduralMeshComponent* Component, UMaterialInterface* Material, int32 SectionIndex = 0)
+	void Finish()
 	{
 		for (FProcMeshVertex& V : Section.ProcVertexBuffer)
 		{
@@ -73,6 +73,11 @@ struct FSurface
 			const FVector Axis = FMath::Abs(V.Normal.Z) < .95 ? FVector::UpVector : FVector::RightVector;
 			V.Tangent = FProcMeshTangent((Axis ^ V.Normal).GetSafeNormal(), false);
 		}
+	}
+
+	void Upload(UProceduralMeshComponent* Component, UMaterialInterface* Material, int32 SectionIndex = 0)
+	{
+		Finish();
 		Component->SetMaterial(SectionIndex, Material);
 		Component->SetProcMeshSection(SectionIndex, Section);
 	}

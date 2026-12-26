@@ -32,6 +32,7 @@ for %%F in (
     "%content%\Materials\M_Hands.uasset" "%content%\Materials\T_HandDetail.uasset" "%content%\Materials\M_Stone.uasset"
     "%content%\Materials\T_ForestFloor.uasset" "%content%\Materials\T_Approach.uasset"
     "%content%\Materials\T_Valley.uasset"
+    "%content%\Materials\M_ElCap.uasset"
     "%content%\Materials\M_Granite.uasset" "%content%\Materials\T_Granite.uasset"
     "%content%\Materials\M_Foliage.uasset" "%content%\Materials\T_Boughs.uasset"
     "%content%\Materials\M_ClimbMenu.uasset"

@@ -1,0 +1,265 @@
+#include "ClimbingCrag.h"
+#include "CragWall.h"
+#include "ElCapRoute.h"
+
+#include "Algo/BinarySearch.h"
+#include "Async/Async.h"
+
+namespace ElCap
+{
+// Five independently replaceable pieces keep at least seven metres of
+// full detail in each direction. The final cap stays indexed for walking.
+constexpr int32 Radius = 2;
+constexpr int32 Count = Radius * 2 + 1;
+constexpr int32 Cap = Count;
+constexpr int32 Below = Cap + 1;
+constexpr int32 Above = Below + 1;
+constexpr auto Level = EClimbLevel::ElCapitan;
+
+struct FSlice
+{
+	float Low, High;
+	int32 Number;
+	int32 Pitch;
+	int32 FirstIndex = 0, LastIndex = 0;
+};
+
+struct FDetail
+{
+	Crag::FSurface Rock;
+	FClimbBand Band;
+};
+
+// No actors, scene components or shared random stream on worker threads.
+// The section owns the same triangles that were indexed for the fingers.
+static TUniquePtr<FDetail> Carve(FSlice Cut)
+{
+	TRACE_CPUPROFILER_EVENT_SCOPE(ElCap_Carve);
+	auto Result = MakeUnique<FDetail>();
+	auto& Mesh = Result->Rock;
+	auto& Band = Result->Band;
+	FRandomStream Random(1327 + 5197 * Cut.Number);
+	TArray<float> Joints;
+	Crag::UpperJoints(Joints, Level, Cut.Low, Cut.High, Random);
+	Crag::Wall(Mesh, Level, Joints, Height);
+	Band.Rows = (Joints.Num() - 1) * Crag::RowsPerBed;
+	Band.Bottom = Cut.Low;
+	Band.Top = Cut.High;
+	Band.LipStride = Cut.High == Height ? Crag::Stride : Crag::IsLedge(Level, Cut.High) ? Crag::LedgeStride : 0;
+	Crag::IndexFace(Mesh.Section, Band, Level);
+	Crag::IndexSplits(Mesh.Section, Band, Level);
+	Mesh.Finish();
+	return Result;
+}
+
+// Every boundary is a full row, identical on both sides of a detail
+// switch. In between, keep both lips and the dark root of every fissure.
+// The unequal rows are zipped in column order without T-junctions.
+struct FProfile
+{
+	Crag::FColumn Columns[Crag::Stride];
+	TArray<int32> Full, Coarse;
+
+	FProfile()
+	{
+		for (int32 U = 0; U < Crag::Stride; ++U)
+		{
+			Columns[U] = Crag::ColumnAt(U - Crag::HalfColumns, Level);
+			Full.Add(U);
+			const int32 D = FMath::Abs(Columns[U].Offset);
+			if (D == 0 || D == Crag::MouthColumn || (D >= Crag::FirstColumn && (U % 7 == 0 || U == Crag::Stride - 1)))
+				Coarse.Add(U);
+		}
+	}
+
+	void Join(Crag::FSurface& Mesh, TConstArrayView<int32> Lower, TConstArrayView<int32> Upper) const
+	{
+		const int32 B = Mesh.Section.ProcVertexBuffer.Num() - Upper.Num();
+		const int32 A = B - Lower.Num();
+		int32 I = 0, J = 0;
+		while (I + 1 < Lower.Num() || J + 1 < Upper.Num())
+		{
+			if (J + 1 == Upper.Num() || (I + 1 < Lower.Num() && Lower[I + 1] <= Upper[J + 1]))
+			{
+				Mesh.Triangle(A + I, A + I + 1, B + J);
+				++I;
+			}
+			else
+			{
+				Mesh.Triangle(A + I, B + J + 1, B + J);
+				++J;
+			}
+		}
+	}
+
+	void Append(Crag::FSurface& Mesh, FSlice& Slice) const
+	{
+		auto& Section = Mesh.Section;
+		Slice.FirstIndex = Section.ProcIndexBuffer.Num();
+		const int32 Intervals = FMath::RoundToInt((Slice.High - Slice.Low) / 58.f);
+		for (int32 I = 0; I <= Intervals; ++I)
+		{
+			if (I == 0 && Slice.FirstIndex) continue;
+			const float Z = FMath::Lerp(Slice.Low, Slice.High, float(I) / Intervals);
+			const bool bAboveLip = I == 0 && Crag::IsLedge(Level, Slice.Low);
+			const auto& Row = I == 0 || I == Intervals ? Full : Coarse;
+			for (int32 U : Row) Point(Mesh, Columns[U], Z, 0.f, 0.f, bAboveLip);
+			if (I > 0) Join(Mesh, I == 1 ? Full : Coarse, Row);
+		}
+		if (Crag::IsLedge(Level, Slice.High))
+		{
+			// A single strip closes the small tread at viewing distance.
+			for (int32 U : Full) Point(Mesh, Columns[U], Slice.High, 0.f, 0.f, true);
+			Join(Mesh, Full, Full);
+		}
+		Slice.LastIndex = Section.ProcIndexBuffer.Num();
+	}
+};
+
+struct FUpcoming
+{
+	int32 Number = INDEX_NONE;
+	TFuture<TUniquePtr<FDetail>> Job;
+
+	void Prepare(const FSlice& Cut)
+	{
+		if (Number == Cut.Number) return;
+		Number = Cut.Number;
+		Job = Async(EAsyncExecution::ThreadPool, [Cut]() { return Carve(Cut); });
+	}
+
+	TUniquePtr<FDetail> Take()
+	{
+		Number = INDEX_NONE;
+		return Job.Consume();
+	}
+};
+}
+
+struct FElCapStream
+{
+	TArray<ElCap::FSlice> Slices;
+	int32 First = INDEX_NONE;
+	ElCap::FUpcoming Up, Down;
+
+	// Each complete distant pitch takes one draw. Only the two partial
+	// pitches at the ends of the detailed range need trimmed index buffers.
+	static void Trim(UProceduralMeshComponent* Piece, const FProcMeshSection& Source, int32 FirstIndex, int32 EndIndex)
+	{
+		if (EndIndex == FirstIndex)
+		{
+			Piece->SetVisibility(false);
+			return;
+		}
+		FProcMeshSection Part;
+		Part.ProcIndexBuffer.Append(Source.ProcIndexBuffer.GetData() + FirstIndex, EndIndex - FirstIndex);
+		const uint32 Start = Part.ProcIndexBuffer[0];
+		uint32 End = Start;
+		for (uint32 Index : Part.ProcIndexBuffer) End = FMath::Max(End, Index + 1);
+		Part.ProcVertexBuffer.Append(Source.ProcVertexBuffer.GetData() + Start, End - Start);
+		for (auto& Index : Part.ProcIndexBuffer) Index -= Start;
+		for (const auto& Vertex : Part.ProcVertexBuffer) Part.SectionLocalBox += Vertex.Position;
+		Piece->SetProcMeshSection(0, Part);
+		Piece->SetVisibility(true);
+	}
+};
+
+void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
+{
+	TRACE_CPUPROFILER_EVENT_SCOPE(ElCap_Build);
+	Stream = MakeShared<FElCapStream>();
+	auto& Slices = Stream->Slices;
+	for (int32 I = 0; I < ElCap::PitchCount; ++I)
+	{
+		const float Base = ElCap::Bottom(I);
+		const float Top = ElCap::Top(I);
+		const int32 Steps = FMath::RoundToInt((Top - Base) / 400.f);
+		float Low = Base;
+		for (int32 J = 1; J <= Steps; ++J)
+		{
+			const float High = FMath::RoundToFloat(FMath::Lerp(Base, Top, float(J) / Steps));
+			Slices.Add({Low, High, Slices.Num(), I});
+			Low = High;
+		}
+	}
+
+	// All render uploads and lifetime changes happen on the game thread.
+	auto Summit = Async(EAsyncExecution::ThreadPool, [Last = Slices.Last()] { return ElCap::Carve(Last); });
+	for (int32 I = 0; I <= ElCap::Above; ++I)
+	{
+		auto* Tile = NewObject<UProceduralMeshComponent>(this);
+		Tile->SetupAttachment(Rock);
+		Tile->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Tile->SetCastShadow(I <= ElCap::Cap);
+		Tile->SetMaterial(0, ElCapGranite);
+		Tile->RegisterComponent();
+		Tiles.Add(Tile);
+	}
+	Bands.SetNum(ElCap::Cap + 1);
+	ElCap::FProfile Profile;
+	int32 Next = 0;
+	for (int32 I = 0; I < ElCap::PitchCount; ++I)
+	{
+		Crag::FSurface Distant;
+		while (Next < Slices.Num() - 1 && Slices[Next].Pitch == I)
+			Profile.Append(Distant, Slices[Next++]);
+		Distant.Upload(Rock, ElCapGranite, I);
+	}
+
+	auto Top = Summit.Consume();
+	const int32 Start = Top->Band.Rows * (Crag::Stride - 1) * 6;
+	WalkMap.Index(Top->Rock.Section, FCragWalk::Summit, Start, Start + Crag::ShelfRows * (Crag::Stride - 1) * 6);
+	Bands.Last() = MoveTemp(Top->Band);
+	Bands.Last().Tile = Tiles[ElCap::Cap];
+	Tiles[ElCap::Cap]->SetProcMeshSection(0, Top->Rock.Section);
+	StreamElCap(163.);
+
+	Crag::FSurface Flanks;
+	FProcMeshSection Pines;
+	ElCap::Massif(Flanks, Pines, WalkMap);
+	Crag::GroundCover(Flanks, ClimbLevel, WalkMap);
+	Flanks.Upload(Rock, ElCapGranite, ElCap::PitchCount);
+	Rock->SetMaterial(ElCap::PitchCount + 1, Foliage->GetMaterial(0));
+	Rock->SetProcMeshSection(ElCap::PitchCount + 1, Pines);
+	Crag::BuildLandscape(Landscape, Foliage, TerrainMaterial, ElCapGranite, ClimbLevel, WalkMap);
+}
+
+void AClimbingCrag::StreamElCap(double EyeZ)
+{
+	const auto& Slices = Stream->Slices;
+	const int32 Previous = Stream->First;
+	// Hysteresis keeps a small head movement at a seam from alternating
+	// between two buffers. Never recycle within reach of a loaded hand.
+	if (Previous >= 0)
+	{
+		const auto& Centre = Slices[Previous + ElCap::Radius];
+		if (EyeZ >= Centre.Low - 41. && EyeZ <= Centre.High + 41.) return;
+	}
+	const int32 Current = Algo::LowerBoundBy(Slices, EyeZ, &ElCap::FSlice::High);
+	const int32 First = FMath::Clamp(Current - ElCap::Radius, 0, Slices.Num() - 1 - ElCap::Count);
+	if (First == Previous) return;
+	TRACE_CPUPROFILER_EVENT_SCOPE(ElCap_Stream);
+	const int32 Last = First + ElCap::Count - 1;
+	Stream->First = First;
+	for (int32 I = First; I <= Last; ++I)
+	{
+		if (Previous >= 0 && I >= Previous && I < Previous + ElCap::Count) continue;
+		auto Detail = Stream->Up.Number == I ? Stream->Up.Take() :
+			Stream->Down.Number == I ? Stream->Down.Take() : ElCap::Carve(Slices[I]);
+		const int32 Slot = I % ElCap::Count;
+		Bands[Slot] = MoveTemp(Detail->Band);
+		Bands[Slot].Tile = Tiles[Slot];
+		Tiles[Slot]->SetProcMeshSection(0, Detail->Rock.Section);
+	}
+	if (Last + 1 < Slices.Num() - 1) Stream->Up.Prepare(Slices[Last + 1]);
+	if (First > 0) Stream->Down.Prepare(Slices[First - 1]);
+	for (int32 P = 0; P < ElCap::PitchCount; ++P)
+	{
+		const bool Visible = P < Slices[First].Pitch || P > Slices[Last].Pitch;
+		if (Rock->IsMeshSectionVisible(P) != Visible) Rock->SetMeshSectionVisible(P, Visible);
+	}
+	const auto* Low = Rock->GetProcMeshSection(Slices[First].Pitch);
+	const auto* High = Rock->GetProcMeshSection(Slices[Last].Pitch);
+	Stream->Trim(Tiles[ElCap::Below], *Low, 0, Slices[First].FirstIndex);
+	Stream->Trim(Tiles[ElCap::Above], *High, Slices[Last].LastIndex, High->ProcIndexBuffer.Num());
+}

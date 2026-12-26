@@ -4,7 +4,10 @@
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
 #include "Algo/BinarySearch.h"
-#include "CragSurface.h"
+#include "CragWall.h"
+#include "ElCapRoute.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/Engine.h"
@@ -28,40 +31,14 @@ constexpr float Levels[] = {
 	861, 892, 931, 962, 980, Height
 };
 
-constexpr int32 RowsPerBed = 10;
-constexpr int32 HalfColumns = 252;
-constexpr int32 Stride = 2 * HalfColumns + 1;
-constexpr int32 MouthColumn = 6;
-constexpr float Inset[] = {Depth, Depth, 19, 10, 4, 1.5f, 0};
-constexpr int32 LedgeRows = 26;
-constexpr int32 ShelfRows = 38;
 constexpr int32 SideDepth = 14;
 constexpr int32 CentreRadius = 36;
-// The setback ends within the two adjacent seams. Include one column
-// of intact rock past either end, without sweeping the whole cliff.
-constexpr int32 LedgeStride = 2 * 47 + 1;
-constexpr int32 FirstColumn = 11;
-constexpr float StartY = 15.f;
-constexpr float Pitch = 2.f;
-constexpr float ExtentY = 1740.f;
-
-// The same grid runs the full width of the outcrop, including its returns.
-// The jam slots and the small starting flake need denser sampling.
-constexpr int32 Seams[] = {-177, -133, -91, -58, 0, 74, 120, 166};
-
-struct FColumn
-{
-	const FClimbCrack* Crack;
-	int32 Offset;
-	float Y;
-	float X;
-	float Top;
-};
 
 // Plan view and skyline, before the joints lean. The long flat centre meets
 // a recessed corner on the left and a projecting pillar on the right.
 FVector SlabAt(float Y, EClimbLevel Level)
 {
+	if (Level == EClimbLevel::ElCapitan) return {0.f, Y, Height};
 	if (Level != EClimbLevel::Hallinden)
 	{
 		// Each seam pins the plan and crest at the same station. Extend the
@@ -158,15 +135,6 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 	return {};
 }
 
-struct FJoint
-{
-	float Z;
-	float Shelf;
-	float Roof;
-	float Split;
-	float Widen = 0.f;
-};
-
 // A cross break can carry a climber past the end of one jam slot to
 // the start of the next. Heights are absolute, widths measured laterally
 // from the path through the solid panel. The pitch changes at each rest.
@@ -254,6 +222,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	const float Z = Joints[Layer];
 	if (Layer == 0 || Layer == Joints.Num() - 1) return {Z, 0, 0, 0};
 	const float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
+	if (Level == EClimbLevel::ElCapitan) return ElCap::Joint(Y, Z, Exposed, Joints[0], Joints.Last());
 	if (Z > Height)
 	{
 		// Fractures run diagonally across several beds. The offsets are
@@ -571,6 +540,12 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 		}
 	}
 
+	if (Level == EClimbLevel::ElCapitan)
+	{
+		ElCap::Point(Mesh, Column, Z, Projection, Recess, bAboveLip);
+		return;
+	}
+
 	// At the starts keep the first two holds at the same physical height
 	// on every wall. Distribute the height difference above them.
 	const float Foot = Level == EClimbLevel::Hallinden ? 0.f : 162.f * Span(BaseY, -61, 55, 60);
@@ -694,12 +669,7 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 
 bool IsLedge(EClimbLevel Level, float Z)
 {
-	if (Level == EClimbLevel::Hallinden)
-	{
-		for (float Lip : ClimbLedges::Heights)
-			if (Lip == Z) return true;
-	}
-	return false;
+	return ClimbLedges::For(Level).Contains(Z);
 }
 
 // Dense samples for finger contact, then a wider spacing over the back
@@ -863,7 +833,9 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 		if (bSummit)
 		{
 			P.Z += 12.f * Noise(.022f * X, .032f * Y) * FMath::SmoothStep(150.f, 330.f, Along);
-			P.Z = MeetRidge(P, Along, Level);
+			if (Level == EClimbLevel::ElCapitan)
+				P.Z = FMath::Lerp(P.Z, double(Summit), FMath::SmoothStep(640.f, 735.f, X));
+			else P.Z = MeetRidge(P, Along, Level);
 		}
 
 		const FLinearColor Rock = FMath::Lerp(Granite, FLinearColor(.166f, .161f, .16f),
@@ -871,7 +843,7 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 		const FLinearColor Oxide = FMath::Lerp(FLinearColor::White, FLinearColor(1.09f, .8f, .66f), Stain);
 		const float Light = (1.f + .31f * Weather + .2f * Grain) * (1.f - .43f * Cut + .1f * Plate);
 		const FLinearColor Boundary = FMath::Lerp(A.Color.ReinterpretAsLinear(), B.Color.ReinterpretAsLinear(), T);
-		const FLinearColor Stone = Mesh.Tint * Rock * Oxide * Exposure * Light * (1.f - .52f * Rear);
+		const FLinearColor Stone = (Level == EClimbLevel::ElCapitan ? ElCap::GraniteColor(Y, Z) : Mesh.Tint * Rock * Oxide) * Exposure * Light * (1.f - .52f * Rear);
 		const float Mix = Fade * FMath::SmoothStep(0.f, 6.f, Along) * (bSummit ? 1.f : FMath::SmoothStep(0.f, 5.f, ToBack));
 		Mesh.Point(P, Granite);
 		Vertices.Last().Color = FMath::Lerp(Boundary, Stone, Mix).CopyWithNewOpacity(1.f).QuantizeRound();
@@ -893,11 +865,6 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 }
 
 // The two returns follow the face and optional cap, before the ground cover.
-struct FWallSides
-{
-	int32 FirstVertex, FirstIndex, Columns;
-};
-
 FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, float Summit)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Wall);
@@ -928,6 +895,7 @@ FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints
 
 	if (CapSize)
 		Shelf(Mesh, Columns, Rows, Joints.Last(), Level, Summit);
+	if (Level == EClimbLevel::ElCapitan) return {};
 
 	const FWallSides Sides{Mesh.Section.ProcVertexBuffer.Num(), Mesh.Section.ProcIndexBuffer.Num(), SideRows};
 	for (int32 Side : {-1, 1})
@@ -1094,7 +1062,7 @@ void IndexSplits(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel 
 				Run.Crack.Height = Run.Stations.Last().Z;
 				Run.Crack.Profile = FClimbCrack::EProfile::Cross;
 				Run.Crack.Path = Run.Stations;
-				Band.Splits.Add(MoveTemp(Run));
+				Band.Splits->Add(MoveTemp(Run));
 			}
 			Run = {};
 		};
@@ -1190,7 +1158,7 @@ void VisitFace(const TArray<FClimbBand>& Bands, UProceduralMeshComponent* Rock, 
 		const auto& Band = Bands[I];
 		if (!Band.Bounds.Intersect(Search)) continue;
 		const int32 Beds = Band.Rows / RowsPerBed;
-		const auto& V = Rock->GetProcMeshSection(2 * I)->ProcVertexBuffer;
+		const auto& V = Band.Surface(Rock, I).ProcVertexBuffer;
 		for (const FClimbStripGroup& Group : Band.Face)
 		{
 			if (!Group.Bounds.Intersect(Search)) continue;
@@ -1438,8 +1406,26 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk& WalkMap)
 
 }
 
+const FProcMeshSection& FClimbBand::Surface(UProceduralMeshComponent* Rock, int32 Index) const
+{
+	return *(Tile ? Tile->GetProcMeshSection(0) : Rock->GetProcMeshSection(2 * Index));
+}
+
+void AClimbingCrag::SetAtmosphere(bool bYosemite)
+{
+	if (auto* Sky = FindComponentByClass<UStaticMeshComponent>())
+		Sky->SetWorldScale3D(FVector(bYosemite ? 34000. : 3000.));
+	if (auto* Haze = FindComponentByClass<UExponentialHeightFogComponent>())
+	{
+		Haze->SetFogDensity(bYosemite ? .00183f : .00225f);
+		Haze->SetFogHeightFalloff(bYosemite ? .005f : .019f);
+		Haze->SetFogCutoffDistance(bYosemite ? 1460000.f : 138000.f);
+	}
+}
+
 AClimbingCrag::AClimbingCrag()
 {
+	ElCapGranite = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_ElCap")).Object;
 	Rock = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Rock"));
 	SetRootComponent(Rock);
 	Rock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -1466,6 +1452,17 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	Bands.Reset();
 	RockTiles.Reset();
 	WalkMap.Cells.Reset();
+	Stream.Reset();
+	for (auto& Tile : Tiles) Tile->DestroyComponent();
+	Tiles.Reset();
+	LocalGranite = Material;
+	const bool bYosemite = ClimbLevel == EClimbLevel::ElCapitan;
+	SetAtmosphere(bYosemite);
+	if (bYosemite)
+	{
+		BuildElCap(TerrainMaterial);
+		return;
+	}
 
 	// Keep the original bed heights and add new, irregular intervals above
 	// them. Band boundaries include the standing ledges and the final rim.
@@ -1509,6 +1506,11 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 
 void AClimbingCrag::UpdateDetail(double EyeZ)
 {
+	if (Stream)
+	{
+		StreamElCap(EyeZ);
+		return;
+	}
 	for (int32 I = 0; I < Bands.Num(); ++I)
 	{
 		const auto& Band = Bands[I];
@@ -1520,14 +1522,14 @@ void AClimbingCrag::UpdateDetail(double EyeZ)
 
 FVector AClimbingCrag::StandingBase(int32 Index) const
 {
-	return CrackPoint(ClimbLedges::Heights[Index]) + FVector(ClimbLedges::Inset, 0., 0.);
+	return CrackPoint(ClimbLedges::For(ClimbLevel)[Index]) + FVector(ClimbLedges::Inset, 0., 0.);
 }
 
 void AClimbingCrag::SetClimbLevel(EClimbLevel NewLevel)
 {
 	if (NewLevel == ClimbLevel) return;
 	ClimbLevel = NewLevel;
-	Build(Rock->GetMaterial(0), Landscape->GetMaterial(0));
+	Build(LocalGranite, Landscape->GetMaterial(0));
 }
 
 FVector AClimbingCrag::CrackPoint(float Z) const
@@ -1539,6 +1541,7 @@ FVector AClimbingCrag::CrackPoint(float Z) const
 // two more high-detail walls in the headset.
 double AClimbingCrag::Skyline(double Y, EClimbLevel Level)
 {
+	if (Level == EClimbLevel::ElCapitan) return ElCap::Height;
 	const double Z = Crag::SlabAt(Y, Level).Z;
 	const double Extension = FClimbCrack::Nearest(0., Level).Height - Crag::SlabAt(0.f, Level).Z;
 	const double Shoulder = (Level == EClimbLevel::Hallinden ? .24 : 1.) *
@@ -1556,7 +1559,7 @@ FVector AClimbingCrag::RimAt(double Y, int32 BandIndex) const
 {
 	using namespace Crag;
 	const FClimbBand& Band = Bands[BandIndex];
-	const auto& V = Rock->GetProcMeshSection(2 * BandIndex)->ProcVertexBuffer;
+	const auto& V = Band.Surface(Rock, BandIndex).ProcVertexBuffer;
 	const int32 Start = Band.Rows * Stride;
 	int32 Lo = HalfColumns - Band.LipStride / 2, Hi = HalfColumns + Band.LipStride / 2;
 	while (Hi - Lo > 1)
@@ -1585,14 +1588,14 @@ double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Posit
 	return Front > 0. && Side > 0. ? FVector2D(Front, Side).Size() : FMath::Max(Front, Side);
 }
 
-const FClimbCrack* AClimbingCrag::CrossCrack(const FVector& Position) const
+const FClimbCrack* AClimbingCrag::CrossCrack(const FVector& Position, FCrossStorage* JointOwner) const
 {
 	const FClimbCrack* Best = nullptr;
 	double Distance = UE_DOUBLE_BIG_NUMBER;
 	for (const FClimbBand& Band : Bands)
 	{
 		if (Position.Z < Band.Bounds.Min.Z - 8. || Position.Z > Band.Bounds.Max.Z + 8.) continue;
-		for (const FCrossJoint& Run : Band.Splits)
+		for (const FCrossJoint& Run : *Band.Splits)
 		{
 			if (!Run.Bounds.ExpandBy(FVector(22., .01, 7.)).IsInsideOrOn(Position)) continue;
 			const FClimbCrack& Crack = Run.Crack;
@@ -1604,6 +1607,7 @@ const FClimbCrack* AClimbingCrag::CrossCrack(const FVector& Position) const
 			{
 				Distance = Offset;
 				Best = &Crack;
+				if (JointOwner && Stream) *JointOwner = Band.Splits;
 			}
 		}
 	}
@@ -1776,7 +1780,7 @@ double AClimbingCrag::FaceDepth(const FVector& Position) const
 	if (FindSloper(Position, Surface, true)) return Surface.Point.X;
 	// Keep the eyes in front of the crack even when the ray goes inside.
 	const FClimbCrack& Crack = FClimbCrack::NearestAt(Position, ClimbLevel);
-	if (FMath::Abs(Position.Y - Crack.Point(Position.Z).Y) < 14.) return Crack.MouthX(Position.Z);
+	if (Stream || FMath::Abs(Position.Y - Crack.Point(Position.Z).Y) < 14.) return Crack.MouthX(Position.Z);
 	return RimAt(Position.Y).X;
 }
 

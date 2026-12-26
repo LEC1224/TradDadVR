@@ -8,6 +8,9 @@
 
 class UMaterialInterface;
 class UProceduralMeshComponent;
+struct FElCapStream;
+struct FCrossJoint;
+using FCrossStorage = TSharedPtr<const TArray<FCrossJoint>>;
 
 struct FClimbContact
 {
@@ -29,7 +32,9 @@ struct FClimbContact
 	FVector Normal = FVector::ZeroVector;
 	FVector Tangent = FVector::ZeroVector;
 	FVector WristAxis = FVector::ZeroVector;
-	// A cross joint is owned by the active wall, like the contact itself.
+	// A held jam can outlive a streamed tile during a tracking reset.
+	// Retain the immutable joint curves, never the mesh or its component.
+	FCrossStorage CrossOwner;
 	const FClimbCrack* Cross = nullptr;
 
 	void TransformJam(const FTransform& Frame)
@@ -67,12 +72,15 @@ struct FCrossJoint
 	FClimbCrack Crack{};
 };
 
-// Each band has two render sections. Contacts always use the fine one.
+// Contacts always use the fine mesh. Streamed bands have their own component
+// so changing one never rebuilds the scene proxy for the rest of the cliff.
 struct FClimbBand
 {
+	UProceduralMeshComponent* Tile = nullptr;
+	const FProcMeshSection& Surface(UProceduralMeshComponent* Rock, int32 Index) const;
 	FBox Bounds{ForceInit};
 	TArray<FClimbStripGroup> Face;
-	TArray<FCrossJoint> Splits;
+	TSharedRef<TArray<FCrossJoint>> Splits = MakeShared<TArray<FCrossJoint>>();
 	int32 Rows = 0;
 	int32 LipStride = 0;
 	double Bottom = 0., Top = 0.;
@@ -119,7 +127,7 @@ public:
 	double GroundHeight(const FVector& Position) const;
 	bool WalkHeight(const FVector& Feet, bool bSummit, double& Z) const;
 	FVector CrackPoint(float Z) const;
-	const FClimbCrack* CrossCrack(const FVector& Position) const;
+	const FClimbCrack* CrossCrack(const FVector& Position, FCrossStorage* Owner = nullptr) const;
 	const FClimbCrack& CrackAt(const FVector& Position) const;
 
 private:
@@ -131,7 +139,22 @@ private:
 	mutable TArray<FRockFrontTile> RockTiles;
 	const FRockFrontTile& FrontTile(int32 Y, int32 Z) const;
 	FCragWalk WalkMap;
+	TSharedPtr<FElCapStream> Stream;
+	void BuildElCap(UMaterialInterface* TerrainMaterial);
+	void StreamElCap(double EyeZ);
+	void SetAtmosphere(bool bYosemite);
+	friend class FElCapRockTest;
+	friend class FElCapAscentTest;
 	friend class FClimbSloperTest;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> LocalGranite;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> ElCapGranite;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UProceduralMeshComponent>> Tiles;
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Rock;
