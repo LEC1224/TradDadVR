@@ -30,7 +30,7 @@ Hold your hand just above a row or move the **right stick** up and down. The lef
 
 | Crag | Height in game | Routes in guide order |
 | --- | ---: | --- |
-| Hallinden | 55–60 m | Tangoläraren, Prismaster, Highway to Hell, Ettan, I andra hand |
+| Hallinden | 55–60 m | Tangoläraren, Prismaster, Highway to Hell, Ettan, I Andra Hand |
 | Birch Slab | 5.2–7 m | First Step, Switchback, Silver Birch, Double Take, Bell Mouth |
 | Raven's Edge | 15.9–20 m | Split Feather, Updraft, Black Wing, Pinion, Needlepoint |
 | El Capitan | 900 m each | The Nose, Free Rider |
@@ -45,7 +45,11 @@ Hallinden's stepped granite, wooded terrace and five lines draw on [TheTopo's Ma
 
 Choose the fourth book in the van. The walk-up starts on **The Nose**. To climb **Free Rider**, start at the base and open the route guide there. Each route loads its own 34.8 m wide climbable face with eight crack systems. Both rise **900 m in 20 pitches** of 33–55 m.
 
-The Nose follows the prow past the Stovelegs, Great Roof and Changing Corners, inspired by [Google’s Street View tour](https://www.google.com/maps/about/behind-the-scenes/streetview/treks/yosemite/). Free Rider follows the southwest face through Freeblast, Hollow Flake, the Monster Offwidth and the Enduro Corner, drawing on [Barbara Zangerl’s account in the American Alpine Journal](https://americanalpineclub.org/publications/aaj/flashing-free-rider/). The game combines pitches, turns downclimbs into diagonal traverses and scales wide cracks to the hand model.
+**The Nose** follows the prow past the Stovelegs, Great Roof and Changing Corners. On pitch 16, follow the crack to the underside of the Great Roof. Turn your palms up and traverse right along the lip for nearly four metres. Two single draws protect the traverse. Look for the exit crack above the far end. The line draws on [Google’s Street View tour](https://www.google.com/maps/about/behind-the-scenes/streetview/treks/yosemite/) and [Lynn Hill and Nina Caprez on The Nose](https://www.petzl.com/GB/en/Sport/News/2018-11-13/Lynn-Hill-and-Nina-Caprez-team-up-to-free-the-Nose-on-the-25th-Anniversary).
+
+**Free Rider** opens with a short slab, a wide crack and a thin seam. Traverse left under a roof just above the first belay. On pitches 2 and 3, follow the bolts up the leaning slabs on small crimps. Higher up, look for the Hollow Flake, the Monster Offwidth, three bolts at the Boulder Problem, the Enduro Corner and the jug traverse to Round Table.
+
+The game groups [theCrag’s 32 Free Rider pitches](https://www.thecrag.com/en/climbing/united-states/yosemite-national-park/route/20684809) into 20 leads to keep existing belay saves. Two downclimbs become rising traverses. Both El Cap lines have fewer reachable edges and longer gaps between protection as you climb. The holds, distances and bolts here describe the game.
 
 Pull onto each ledge and **clip both fixed draws** to save the belay and get your gear back. Complete all 19 belays in order and mantle onto the summit for the check mark. Pause to check the pitch, elevation and respawn point. Each route keeps its own highest belay. The guide at the base offers **Continue** for either saved climb. **Continue The Nose** in the van also works with existing saves. **Start at base** preserves both high points. Moves and placements above a belay are lost when you leave.
 
@@ -76,15 +80,27 @@ At 10 m the crack runs across the ledge. At 25 m a bridge of intact rock separat
 
 Above the 10 m ledge, follow the right arch until it pinches out and move left on the flake. Above 25 m, cross the grey slab to the right on broken shelves. The last pitch links two ribs and a short finishing crack. When a crack closes, look to either side for an edge or another opening.
 
-To the left, **Prismaster** arcs into a recessed corner. Farther left, **Tangoläraren** follows the stepped rib. On the right, **Ettan** follows a hand crack with fist-sized pockets. **I andra hand** takes the flared corner on the far right.
+The outer starts are about 94 m apart. Choose a line in the guide to move straight to its start.
 
-Three shorter cracks run alongside blocks between the main lines in the first 8 m. Follow their sideways steps to find wider openings.
+- **Tangoläraren** starts 45 m left of centre on a stepped rib.
+- **Prismaster** starts 24.4 m left of centre. Follow the flake into a shallow corner. The line bends another 10 m left and passes the small roof on its left side.
+- **Ettan** starts 12.4 m right of centre. Both cracks beside the blocks count. Expect mostly fist jams with hand-sized constrictions and short offwidths. From about 30 to 34 m, move onto small edges where the cracks close.
+- **I Andra Hand** starts 49.2 m right of centre. Step left to the crack and climb past the chockstone. Continue in the left crack above the broad break at 20 m. This shelf has no belay station.
 
 ## Rack at a climb
 
 Look left for the rope mat on a flat granite boulder. The front row holds 12 cams and the back row holds 11 nuts. Reach for a piece to see its width. **Hold the grip**, move the piece to either hip and release when it glows green. The mat always has another of the same size.
 
 Grip a piece on your harness and release it over the mat to put it back, or over the opposite loop to move it. Each side holds at most **10 pieces**, including gear in use. A full loop rejects the transfer. Each loop shortens as you take gear off, down to the length for four pieces. Changes at a crag last through respawns on that climb. Only the van door saves a new standard rack.
+
+To try the ends of the size range, swap pieces at the mat before starting.
+
+| Route | What to try |
+| --- | --- |
+| Birch Slab · Bell Mouth | Try the largest grey, purple or green cam around 1.2 m. Retract the lobes and push the whole head past the lip before releasing the trigger. |
+| Birch Slab · Switchback | Try a micro cam at 1.1–1.3 m or a small nut just above the narrowing. |
+| Hallinden · Prismaster | Look for micro cam and nut seats between 10 and 16 m in the thin seam. |
+| Hallinden · Ettan | Try the big grey around 3.3 m, purple around 9 m and green around 17.7 m. |
 
 ## Place protection
 
@@ -106,13 +122,15 @@ The orange rope starts at a doubled figure eight on the front of your harness. C
 
 Bring the held rope to the gate or basket of the **lower carabiner**. A sharp double click and a stronger pulse confirm the rope is clipped. Release the grip before grabbing again. You can reach into an open crack to clip. If rock blocks the rope or the draw hangs beyond reach, reposition the piece.
 
+A **single fixed quickdraw** is ready to clip. Put the rope through its lower carabiner for a white flash and bomber protection. It uses no rack space and leaves your pitch and checkpoint unchanged. Look for these draws on Free Rider, The Nose, Switchback, Updraft and Needlepoint. The guide and pause panel show bolt counts for El Cap pitches.
+
 Every clipped piece holds in this version, including red placements. The belayer feeds rope as you climb and takes in loose loops. If you fall with your knot 1.5 m above your highest clipped draw, expect to pass it and hang roughly 1.5 m below it, plus slack and stretch. Hitting a ledge or the ground first still counts as a landing.
 
 Once caught, **grip the rope and pull down**. Slide your hand up or regrip higher to repeat. The belayer holds your progress while you rest. You can also take a rock hold and climb again.
 
 ## Start the next pitch
 
-On each of Hallinden’s three standing ledges and El Capitan’s 19 intermediate ledges, look for two quickdraws hanging from bolts on the back wall. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
+On the three standing ledges of Highway to Hell and El Capitan’s 19 intermediate ledges, look for two quickdraws hanging from bolts on the back wall. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
 
 The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. All your nuts and cams return to the harness, and you have a full rope for the next pitch. You can also rest on the ledge without changing pitches.
 
@@ -140,6 +158,7 @@ A metal tap means the piece touched rock. The carabiner clicks when the piece se
 - More fingers and deeper insertion give a better lock. In the starting crack, try four fingers in the 2 cm sections near 1.15 and 7.65 m, or two in the 1.5 cm section near 4.4 m.
 - For a thumbs-up hand jam, face your right palm left or your left palm right. Reverse those directions for thumbs down. A hand fits from 3.4 cm and works best around 4.5 cm. Bury the base of your thumb when the rock allows. Squeeze to tuck your thumb toward your pinky and press your fingertips and knuckles against opposite faces.
 - From 6 cm, you can also turn your palm toward the rock for a thumbs-up fist or toward yourself for a thumbs-down fist. A fist fits best at 8 cm. In wider flares, the thumb moves outside the fist to span the gap. This thumb-fist stack works best around 9 cm and costs more effort.
+- Some splits take gear even when your hand cannot span them. Beyond 10.5 cm even a stacked fist is too narrow. Try the lip, the face beside it or a second crack.
 - A jam holds only when the hand presses against both faces inside the crack. A well-seated hand jam rests the arm like a jug. Fists take more effort, and finger locks tire you like crimps.
 - In horizontal cracks, line your fingers up with the opening and twist and lower your wrist to lock them. In wider sections you can wedge your whole hand. Curl over the bottom lip for a shallow crimp or a deeper jug, or turn your palm up to pull on the underside of the top lip.
 - Your free hand follows the controller all the way overhead. The grip on the rock determines how far you can pull yourself up. On a normal edge, pulling the controller more than 45 cm below your starting eye height gives no extra lift. Thumbs-down hand and fist jams stop at 36 cm and save stamina on a straight arm. Finger locks allow 52 cm either way up. Thumbs-up hand and fist jams and underclings allow 58 cm. Once the higher hand is secure, release the lower one to keep climbing.
@@ -270,7 +289,9 @@ Use `-Render` to exercise the renderer offscreen. To check for leaks during repe
 
 Each cycle visits Climbing 101, Birch Slab, Raven's Edge, Hallinden, the 850 m belay on El Capitan and Birch Slab again, returning to the van between climbs. Odd cycles visit The Nose and even cycles visit Free Rider. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse.
 
-Both screenshot commands print their own directory under `Saved/Automation`. The route captures include Hallinden from the field, the approach, guide pages, route selection and completion.
+Both screenshot commands print their own directory under `Saved/Automation`. The route captures include the guide and pause pages, Hallinden’s approach, the corner on Prismaster, both cracks and the face crux on Ettan, the break on I Andra Hand, Freeblast’s roof and bolted slabs, the Monster and two views of the Great Roof.
+
+`TradDadVR.Climbing.Protection.RouteRack` tests all 23 sizes on the smaller routes using the rack, normal fit grades and gravity. `TradDadVR.Endurance.ElCapitan` tests both full climbs and reports reachable face edges and protection gaps by 300 m thirds.
 
 Add `-ProfileMemory` for Unreal's low-level memory tracker. The runner prints the directory containing both allocation and platform CSV files. Compare samples from the same crag. Tracking itself uses memory and affects timings, so leave it off for speed comparisons.
 
