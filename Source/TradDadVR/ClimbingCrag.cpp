@@ -4,6 +4,7 @@
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
 #include "Algo/BinarySearch.h"
+#include "Async/ParallelFor.h"
 #include "CragWall.h"
 #include "ElCapRoute.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -493,7 +494,7 @@ float JointHeight(const FClimbCrack& Crack, float Z, int32 Index)
 
 // Cross-section of a ledge. Sample the lip finely where fingers can curl
 // over it. In blank rock the same rows spread evenly across the slab.
-void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const FJoint& Upper,
+void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Column, const FJoint& Lower, const FJoint& Upper,
 	int32 Step, EClimbLevel Level, float Summit, bool bAboveLip)
 {
 	const FClimbCrack& Crack = *Column.Crack;
@@ -542,7 +543,7 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 
 	if (Level == EClimbLevel::ElCapitan)
 	{
-		ElCap::Point(Mesh, Column, Z, Projection, Recess, bAboveLip);
+		ElCap::SetPoint(Mesh, Vertex, Column, Z, Projection, Recess, bAboveLip);
 		return;
 	}
 
@@ -566,7 +567,7 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 		const FVector2D Edges = Crack.Section(X, WorldZ);
 		const double Y = Index == 0 ? Crack.Point(WorldZ).Y : (Side < 0.f ? Edges.X : Edges.Y);
 		const float AO = Index == MouthColumn ? .82f : .038f + .45f * FMath::Square(1.f - Inset[Index] / Depth);
-		Mesh.Point({X, Y, WorldZ}, Granite * FMath::Lerp(1.f, AO, Open));
+		Mesh.SetPoint(Vertex, {X, Y, WorldZ}, Granite * FMath::Lerp(1.f, AO, Open));
 		return;
 	}
 
@@ -664,7 +665,7 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 	const FLinearColor Stone = FMath::Lerp(Granite, FLinearColor(.166f, .161f, .16f), Cool);
 	const float Light = 1.f + .24f * Weather + .19f * Grain - .34f * Streak - .20f * Block;
 	const float Ground = .44f + .56f * FMath::SmoothStep(0.f, 33.f, WorldZ);
-	Mesh.Point({X, Y, WorldZ}, Stone * Tint * Light * Shade * Ground * (1.f - Recess));
+	Mesh.SetPoint(Vertex, {X, Y, WorldZ}, Stone * Tint * Light * Shade * Ground * (1.f - Recess));
 }
 
 bool IsLedge(EClimbLevel Level, float Z)
@@ -738,13 +739,13 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 	const int32 Count = bSummit ? ShelfRows : LedgeRows;
 	const int32 WidthInColumns = bSummit ? Stride : LedgeStride;
 	const int32 First = (Stride - WidthInColumns) / 2;
-	FSurface Back;
-	Back.Tint = Mesh.Tint;
+	TArray<FProcMeshVertex> Back;
 	if (!bSummit)
 	{
 		const FJoint Base{Z, 0, 0, 0};
+		Back.SetNum(WidthInColumns);
 		for (int32 U = First; U < First + WidthInColumns; ++U)
-			WallPoint(Back, Columns[U], Base, Base, 0, Level, Summit, true);
+			WallPoint(Mesh, Back[U - First], Columns[U], Base, Base, 0, Level, Summit, true);
 	}
 
 	auto& Vertices = Mesh.Section.ProcVertexBuffer;
@@ -752,7 +753,7 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 	{
 		const int32 U = Local + First;
 		const FProcMeshVertex& A = Vertices[Rows * Stride + U];
-		const FProcMeshVertex& B = bSummit ? A : Back.Section.ProcVertexBuffer[Local];
+		const FProcMeshVertex& B = bSummit ? A : Back[Local];
 		const float T = ShelfProgress(V, bSummit);
 		const FColumn& Column = Columns[U];
 		const FClimbCrack& Joint = *Column.Crack;
@@ -885,13 +886,31 @@ FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints
 	const int32 CapSize = bSummit ? Stride * (ShelfRows + 1) : IsLedge(Level, Joints.Last()) ? LedgeStride * (LedgeRows + 1) : 0;
 	Mesh.Section.ProcVertexBuffer.Reserve((Stride + 2 * (SideRows + 1)) * (Rows + 1) + CapSize);
 	Mesh.Section.ProcIndexBuffer.Reserve(6 * ((Stride - 1 + 2 * SideRows) * Rows + CapSize));
-	Mesh.Grid(Stride - 1, Rows, [&](int32 U, int32 V)
+	// Each row writes directly into disjoint storage. Streamed pieces
+	// already run on worker threads and need no nested jobs.
+	auto& Vertices = Mesh.Section.ProcVertexBuffer;
+	check(Vertices.IsEmpty());
+	Vertices.SetNum(Stride * (Rows + 1));
+	ParallelFor(TEXT("Climb_WallRows"), Rows + 1, 8, [&](int32 V)
 	{
 		const int32 Layer = FMath::Min(V / RowsPerBed, Beds - 1);
-		const int32 I = U * Joints.Num() + Layer;
-		WallPoint(Mesh, Columns[U], Planes[I], Planes[I + 1], V - Layer * RowsPerBed,
-			Level, Summit, bStartOnLedge && V == 0);
-	});
+		for (int32 U = 0; U < Stride; ++U)
+		{
+			const int32 I = U * Joints.Num() + Layer;
+			WallPoint(Mesh, Vertices[V * Stride + U], Columns[U], Planes[I], Planes[I + 1],
+				V - Layer * RowsPerBed, Level, Summit, bStartOnLedge && V == 0);
+		}
+	}, IsInGameThread() ? EParallelForFlags::None : EParallelForFlags::ForceSingleThread);
+
+	// Accumulate shared normals in the original order, after every
+	// neighbour is present. Only this thread changes the bounds and indices.
+	for (int32 V = 0; V <= Rows; ++V)
+		for (int32 U = 0; U < Stride; ++U)
+		{
+			const int32 D = V * Stride + U;
+			Mesh.Section.SectionLocalBox += Vertices[D].Position;
+			if (U && V) Mesh.GridCell(D, Stride - 1, false);
+		}
 
 	if (CapSize)
 		Shelf(Mesh, Columns, Rows, Joints.Last(), Level, Summit);

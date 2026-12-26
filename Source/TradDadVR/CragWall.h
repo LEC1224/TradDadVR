@@ -61,6 +61,8 @@ namespace ElCap
 {
 Crag::FJoint Joint(float Y, float Z, float Exposed, float Low, float High);
 void Point(Crag::FSurface& Mesh, const Crag::FColumn& Column, float Z, float Projection, float Recess, bool bAboveLip);
+void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::FColumn& Column,
+	float Z, float Projection, float Recess, bool bAboveLip);
 FVector Edge(int32 Side, float Z);
 FLinearColor GraniteColor(float Y, float Z);
 void Massif(Crag::FSurface& Rock, FProcMeshSection& Plants, FCragWalk& WalkMap);

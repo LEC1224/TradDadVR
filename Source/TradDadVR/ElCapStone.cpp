@@ -108,6 +108,14 @@ static FVector Panel(const Crag::FColumn& C, float Z, bool bAboveLip)
 
 void Point(Crag::FSurface& Mesh, const Crag::FColumn& Column, float Z, float Projection, float Recess, bool bAboveLip)
 {
+	FProcMeshVertex& Vertex = Mesh.Section.ProcVertexBuffer.Emplace_GetRef();
+	SetPoint(Mesh, Vertex, Column, Z, Projection, Recess, bAboveLip);
+	Mesh.Section.SectionLocalBox += Vertex.Position;
+}
+
+void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::FColumn& Column,
+	float Z, float Projection, float Recess, bool bAboveLip)
+{
 	const FClimbCrack& Crack = *Column.Crack;
 	const int32 K = FMath::Abs(Column.Offset);
 	const float Side = Column.Offset < 0 ? -1.f : 1.f;
@@ -119,7 +127,7 @@ void Point(Crag::FSurface& Mesh, const Crag::FColumn& Column, float Z, float Pro
 		const FVector2D Edges = Opening(Crack, S, X);
 		const double Y = K == 0 ? Crack.Y + S.Offset : Side < 0.f ? Edges.X : Edges.Y;
 		const float AO = K == Crag::MouthColumn ? .81f : .024f + .42f * FMath::Square(1.f - Inset / FClimbCrack::Depth);
-		Mesh.Point({X, Y, Z}, GraniteColor(Y, Z) * FMath::Lerp(1.f, AO, S.Rise));
+		Mesh.SetPoint(Vertex, {X, Y, Z}, GraniteColor(Y, Z) * FMath::Lerp(1.f, AO, S.Rise));
 		return;
 	}
 
@@ -144,6 +152,6 @@ void Point(Crag::FSurface& Mesh, const Crag::FColumn& Column, float Z, float Pro
 	const float Break = .52f * Grain + 1.93f * Fracture + 7.7f * Block + 1.33f * Seam - 4.8f * Plate;
 	P.X += BoltClearance(Column.Y, Z) * (Erode * Break - Projection);
 	const float Light = 1.f + Free * (.14f * Fracture + .09f * Grain - .44f * Seam + .09f * Plate);
-	Mesh.Point(P, GraniteColor(Y, Z) * Light * (1.f - .86f * Recess));
+	Mesh.SetPoint(Vertex, P, GraniteColor(Y, Z) * Light * (1.f - .86f * Recess));
 }
 }

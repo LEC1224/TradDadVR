@@ -20,13 +20,17 @@ struct FSurface
 	FProcMeshSection Section;
 	FLinearColor Tint = FLinearColor::White;
 
-	void Point(const FVector& Position, FLinearColor Color)
+	void SetPoint(FProcMeshVertex& V, const FVector& Position, FLinearColor Color) const
 	{
-		FProcMeshVertex& V = Section.ProcVertexBuffer.Emplace_GetRef();
 		V.Position = Position;
 		V.Normal = FVector::ZeroVector;
 		Color.A = 1.f;
 		V.Color = (Color * Tint).QuantizeRound();
+	}
+
+	void Point(const FVector& Position, FLinearColor Color)
+	{
+		SetPoint(Section.ProcVertexBuffer.Emplace_GetRef(), Position, Color);
 		Section.SectionLocalBox += Position;
 	}
 
@@ -43,6 +47,15 @@ struct FSurface
 	}
 
 	// Clockwise front faces in Unreal. The grid normal is dV cross dU.
+	void GridCell(int32 D, int32 Columns, bool bFlip)
+	{
+		const int32 A = D - Columns - 2;
+		const int32 B = bFlip ? D - 1 : A + 1;
+		const int32 C = bFlip ? A + 1 : D - 1;
+		Triangle(A, B, D);
+		Triangle(A, D, C);
+	}
+
 	template <typename AddPoint>
 	void Grid(int32 Columns, int32 RowCount, AddPoint Emit, bool bFlip = false)
 	{
@@ -52,15 +65,7 @@ struct FSurface
 			for (int32 U = 0; U <= Columns; ++U)
 			{
 				Emit(U, V);
-				if (U && V)
-				{
-					const int32 D = Start + V * (Columns + 1) + U;
-					const int32 A = D - Columns - 2;
-					const int32 B = bFlip ? D - 1 : A + 1;
-					const int32 C = bFlip ? A + 1 : D - 1;
-					Triangle(A, B, D);
-					Triangle(A, D, C);
-				}
+				if (U && V) GridCell(Start + V * (Columns + 1) + U, Columns, bFlip);
 			}
 		}
 	}
