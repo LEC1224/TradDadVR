@@ -113,7 +113,14 @@ bool FClimbBoltTest::RunTest(const FString& Parameters)
 	FRopeRig Rig(*Wall);
 	auto& Rope = Rig.Rope;
 	auto& Fixed = Rope.FixedGear;
-	Fixed.Initialize(Probe, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection")));
+	auto* Hardware = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection"));
+	auto* Sheath = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Rope.M_Rope"));
+	auto* Finish = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Belay.M_Belay"));
+	if (!TestNotNull(TEXT("Weathered hanger material"), Finish)) return false;
+	Rope.Initialize(Probe, Hardware, Sheath, Finish);
+	for (const auto& Slot : Fixed.Slots)
+		TestTrue(TEXT("Single bolts use the anchor hanger finish"), Slot.Model.Material.IsValid() &&
+			Slot.Model.Material->GetMaterial() == Finish->GetMaterial());
 	TestTrue(TEXT("The rack lesson stays clear of fixed protection"), ClimbBolts::Survey(EClimbLevel::BirchTutorial).IsEmpty());
 	// Travel from the largest survey directly to a single bolt.
 	for (const EClimbLevel Level : {EClimbLevel::ElCapitan, EClimbLevel::Freerider,
@@ -175,6 +182,7 @@ bool FClimbBoltTest::RunTest(const FString& Parameters)
 				++Checked;
 				Clearance = FMath::Min(Clearance, Wall->RockFront(Vertex.Position) - Vertex.Position.X);
 			}
+			TestTrue(Label + TEXT(" hanger has steel weathering UVs"), Checked < Mesh->ProcVertexBuffer.Num());
 			TestTrue(Label + FString::Printf(TEXT(" exposed hardware (%.2f cm clearance)"), Clearance),
 				Checked > 100 && Clearance > .05 && Draw.Rotation.GetAxisZ().Z > .86);
 			TestTrue(Label + FString::Printf(TEXT(" reachable from the route (%.1f cm)"), Reach), Reach < 70. &&
