@@ -218,14 +218,36 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Press(Player->NavigateMenu, -1.f);
 	Shot(TEXT("GuideFreeRider"));
 	Confirm(L::Freerider, 1);
+	Shot(TEXT("FreeRiderBase"));
 	Open();
 	Press(Player->NavigateMenu, -1.f);
 	Shot(TEXT("FreeRiderContinue"));
 	Confirm(L::Freerider, 1, 14);
+	Shot(TEXT("FreeRiderAnchor"));
+	if (bShots)
+	{
+		const auto Camera = Player->Eyes->GetRelativeTransform();
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+		{
+			// Freeze desktop look while checking the view along the ledge.
+			Player->SetActorTickEnabled(false);
+			Player->Eyes->SetRelativeRotation(FRotator(-27., 105., 0.));
+		}, 0.f));
+		Shot(TEXT("FreeRiderLedge"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
+		{
+			Player->Eyes->SetRelativeTransform(Camera);
+			Player->SetActorTickEnabled(true);
+		}, 0.f));
+	}
 	Press(Player->ToggleMenu);
 	Shot(TEXT("FreeRiderPause"));
 	Press(Player->NavigateMenu, -1.f);
 	Confirm(L::Freerider, 1, 14);
+	Enter(L::ElCapitan);
+	Open();
+	Press(Player->NavigateMenu, -1.f);
+	Confirm(L::ElCapitan, 0, 3);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Saved, Nose, Free]()
 	{
 		TestTrue(TEXT("Independent belays survive starting over"), Player->Camp.ElCapBelay() == 3 && Player->FreeBelay == 14);
