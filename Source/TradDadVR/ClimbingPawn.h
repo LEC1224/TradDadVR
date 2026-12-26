@@ -30,6 +30,8 @@ struct FClimbTracking
 	bool Update(FClimbMotion& Motion, bool bValid, const FVector& Position, double Yaw, double HomeYaw = 0.);
 	void Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, double ViewYaw,
 		FVector2D Stick, double Turn, bool bLeftBusy, bool bRightBusy, float Dt, const FVanMenu* Camp = nullptr);
+	EClimbTransition Climb(FClimbMotion& Motion, const AClimbingCrag& Wall, FClimbRope& Rope,
+		FClimbInput (&Input)[2], const FQuat& Look, float Dt);
 	void Suspend() { bCenterMove = bCenterTurn = true; }
 
 private:

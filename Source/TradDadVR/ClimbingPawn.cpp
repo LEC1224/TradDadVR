@@ -328,6 +328,36 @@ void FClimbTracking::Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, doub
 	}
 }
 
+EClimbTransition FClimbTracking::Climb(FClimbMotion& Motion, const AClimbingCrag& Wall, FClimbRope& Rope,
+	FClimbInput (&Input)[2], const FQuat& Look, float Dt)
+{
+	// The rope loads at the start of a fall, but only hangs once it arrests
+	// the drop. Sitting back onto a mounted rappel device skips the fall.
+	const bool bCanCatch = !Rope.bHanging && (Motion.IsFalling() || !Rope.Device.bMounted);
+	const auto Next = Motion.Step(Wall, Input, Head, Dt, &Rope, Look.GetAxisX());
+	if (!bCanCatch || !Rope.bHanging || Next != EClimbTransition::None) return Next;
+
+	// Face the rock at the catch height, even after turning physically in
+	// flight. The harness may have a different yaw from the headset.
+	Motion.BodyRotation = Wall.IntoFace(Motion.Origin + Head).ToOrientationQuat();
+	const FQuat Turn = Pivot((Motion.BodyRotation * Look.Inverse()).Rotator().Yaw);
+	// This frame's poses were read before the pivot. Move them with the rig
+	// immediately, without counting the change of space as a pull.
+	Motion.bRebaseGrips = true;
+	for (int32 I : {0, 1})
+	{
+		auto& Sample = Input[I];
+		Sample.Palm = Head + Turn.RotateVector(Sample.Palm - Head);
+		Sample.Rotation = Turn * Sample.Rotation;
+		Sample.GripOffset = Turn.RotateVector(Sample.GripOffset);
+		auto& Hand = Motion.Hands[I];
+		Hand.Preview = EClimbGrip::Free;
+		Hand.Contact = {};
+		Hand.PalmWorld = FTransform(Sample.Rotation, Motion.Origin + Sample.Palm);
+	}
+	return Next;
+}
+
 // Position only. The shader measures distance to each receiver, so a
 // palm that leaves the rock casts no dark patch across the gap.
 static void ShadePalms(UMaterialParameterCollectionInstance& Effects, const FClimbMotion& Motion,
@@ -921,7 +951,7 @@ void AClimbingPawn::Tick(float Dt)
 	const bool bWasResting = Motion.IsRestingOnFeet();
 	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
-	const EClimbTransition Next = bClimbing ? Motion.Step(*Wall, Input, Head, Dt, &Rope, Look.GetAxisX()) : EClimbTransition::None;
+	const EClimbTransition Next = bClimbing ? Tracking.Climb(Motion, *Wall, Rope, Input, Look, Dt) : EClimbTransition::None;
 	if (Motion.IsFalling())
 	{
 		// Free both hands for tracking. Keep placed pieces on the wall

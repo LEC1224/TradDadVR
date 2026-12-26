@@ -369,6 +369,67 @@ bool FClimbHarnessTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbCatchTurnTest, "TradDadVR.Climbing.Facing.RopeCatch",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbCatchTurnTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	constexpr float Dt = 1.f / 90.f;
+	FClimbMotion Motion;
+	FClimbTracking Tracking;
+	FClimbRope Rope;
+	const FVector Raw(36., -20., 163.);
+	const FVector Lean = Raw + FVector(-8., 13., -4.);
+	Tracking.Update(Motion, true, Raw, -35.);
+	Tracking.Update(Motion, true, Lean, 135.);
+	const FTransform Before = Tracking.Calibration;
+	const FQuat HeadYaw = FRotator(0., 135., 0.).Quaternion();
+	const FVector Palm = Lean + FVector(-37., 14., -32.);
+	const FVector Grip = Palm + FVector(0., 3., 1.);
+	const FVector Head = Tracking.Head;
+	FClimbInput Samples[2] = {{Before.TransformPosition(Palm), 0.f, true, Before.GetRotation(),
+		Before.TransformVector(Grip - Palm)}, {}};
+	Motion.Origin.Z = 560.;
+	Motion.UnheldTime = .32f;
+	Rope.AnchorClip = 0;
+	Rope.Anchor = FVector(-20., 0., 520.);
+	Rope.LeadLength = 200.;
+	for (int32 I = 0; I < 3 * 90 && !Rope.bHanging; ++I)
+	{
+		const auto Next = Tracking.Climb(Motion, **Wall, Rope, Samples, Before.GetRotation() * HeadYaw, Dt);
+		if (!TestTrue(TEXT("Protected drop stays in play"), Next == EClimbTransition::None)) return false;
+		if (!Rope.bHanging && !TestTrue(TEXT("No rotation during free fall, even after payout stops"),
+			Motion.IsFalling() && Rope.bLoaded && Tracking.Calibration.Equals(Before))) return false;
+	}
+	if (!TestTrue(TEXT("Rope arrests the drop"), Rope.bHanging && !Motion.IsFalling())) return false;
+	const FVector Face = Wall->IntoFace(Motion.Origin + Head);
+	const FTransform Caught = Tracking.Calibration;
+	TestTrue(TEXT("The calibrated view and the belt face the local wall on the catch frame"),
+		(Caught.GetRotation() * HeadYaw).GetAxisX().Equals(Face, .001) &&
+		Motion.BodyRotation.GetAxisX().Equals(Face, .001) && Face.X > 0.);
+	TestTrue(TEXT("The eyes stay still and the hand matches its new tracking space immediately"),
+		Caught.TransformPosition(Lean).Equals(Head, .001) &&
+		Motion.Hands[0].PalmWorld.GetLocation().Equals(Motion.Origin + Caught.TransformPosition(Palm), .001) &&
+		Samples[0].Rotation.Equals(Caught.GetRotation(), .001) &&
+		(Samples[0].Palm + Samples[0].GripOffset).Equals(Caught.TransformPosition(Grip), .001));
+	Tracking.Drive(Motion, **Wall, 0., {}, 1., false, false, Dt);
+	Tracking.Climb(Motion, **Wall, Rope, Samples, Caught.GetRotation(), Dt);
+	TestTrue(TEXT("Hanging leaves the view free to look around without stick turns or another snap"),
+		Rope.bHanging && Tracking.Calibration.Equals(Caught));
+
+	Rope.Unload();
+	Rope.Device.bMounted = true;
+	Motion.UnheldTime = .32f;
+	Tracking.Climb(Motion, **Wall, Rope, Samples, Caught.GetRotation(), Dt);
+	TestTrue(TEXT("Sitting back for a rappel does not turn the view"),
+		Rope.bHanging && Tracking.Calibration.Equals(Caught));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbWalkTest, "TradDadVR.Climbing.Walking",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
