@@ -176,8 +176,8 @@ public:
 				}
 				else Print(TEXT("Start at base"), 250, Y, 37, Label, .5f, 350.f);
 			}
-			Print(TEXT("Your next belay replaces"), 250, 611, 23, Ink, .5f);
-			Print(TEXT("your saved one."), 250, 649, 23, Ink, .5f);
+			Print(TEXT("Your highest belay"), 250, 611, 23, Ink, .5f);
+			Print(TEXT("stays saved."), 250, 649, 23, Ink, .5f);
 			return Layer;
 		}
 		if (bElCap && PrintSide == EPrint::Notes)
@@ -464,8 +464,10 @@ void FTopoBook::HighlightChoice(EChoice Choice, int32 Belay)
 		PrintedBelay = Belay;
 		Notes->SetSlateWidget(SNew(STopoPrint, PageIndex, EPrint::Notes, EChoice::None, Belay));
 		if (Notes->IsVisible()) Notes->RequestRenderUpdate();
+		else Notes->SetComponentTickEnabled(false);
 	}
 	Highlighted = Choice;
 	Topo->SetSlateWidget(SNew(STopoPrint, PageIndex, EPrint::Cliff, Choice, Belay));
 	if (Topo->IsVisible()) Topo->RequestRenderUpdate();
+	else Topo->SetComponentTickEnabled(false);
 }
