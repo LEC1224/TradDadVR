@@ -11,8 +11,14 @@ from pathlib import Path
 STEAM = Path.home() / ".steam/steam"
 APK = Path.home() / "devkit-game/TradDadVR/TradDadVR.apk"
 PACKAGE = "com.lec1224.traddadvr"
-EXIT_PROBE = ('-project="../../../TradDadVR/TradDadVR.uproject" -vr '
-              '-FrameExitProbe -ExecCmds="TradDadVR.TestXRExit"\n')
+PROJECT = '-project="../../../TradDadVR/TradDadVR.uproject" -vr '
+EXIT_PROBE = PROJECT + '-FrameExitProbe -ExecCmds="TradDadVR.TestXRExit"\n'
+
+
+def automation_probe(cycles=0):
+    suite = "Soak.SceneChanges" if cycles else "Performance"
+    return (PROJECT + f'-FrameTestProbe -ClimbSoakCycles={cycles} '
+            f'-ExecCmds="Automation RunTests TradDadVR.{suite}; Quit"\n')
 
 
 def podman(*args):
@@ -38,12 +44,12 @@ def game_container():
     return None
 
 
-def wait_until(check, message, seconds=45):
+def wait_until(check, message, seconds=45, interval=0.5):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if check():
             return
-        time.sleep(0.5)
+        time.sleep(interval)
     raise SystemExit(message)
 
 
@@ -121,23 +127,50 @@ def report(app_id):
     print(result.stdout.strip() or "No matching records retained.")
 
 
-def launch(app_id, test_exit):
+def check_automation(trace, cycles):
+    # A queue can empty without finding a single test. Check discovery,
+    # per-test results, requested scene count and the command-line exit.
+    found = re.search(r"LogAutomationCommandLine: .*Found (\d+) automation tests", trace)
+    expected = int(found[1]) if found else 0
+    passed = re.findall(r"LogAutomationController: .*Test Completed\. Result=\{Success\} .*Path=\{([^}]+)\}", trace)
+    suite = "TradDadVR.Soak.SceneChanges" if cycles else "TradDadVR.Performance."
+    completed = [int(i) for i in re.findall(r"LogAutomationController: Benchmark Scene cycle (\d+)\b", trace)]
+    errors = [line for line in trace.splitlines() if any(marker in line for marker in
+              ("LogAutomationController: Error:", "Fatal error:", "Ensure condition failed:", "No automation tests matched"))]
+    for measurement in re.findall(r"LogAutomationController: Benchmark (.*)", trace):
+        print(measurement)
+    if (not expected or len(passed) != expected or len(set(passed)) != expected
+            or not all(path.startswith(suite) for path in passed) or errors
+            or completed != list(range(1, cycles + 1))
+            or not re.search(r"LogAutomationCommandLine: .*TEST COMPLETE\. EXIT CODE: 0 ", trace)):
+        for line in errors[:8]:
+            print(line)
+        raise SystemExit(f"Failed or incomplete headset run ({len(passed)}/{expected} passed).")
+    print(f"Headset tests passed ({expected}/{expected}).", flush=True)
+
+
+def launch(app_id, probe=None, cycles=0):
     if game_container():
         raise SystemExit("Trad Dad VR is already running.")
     data = game_data(app_id)
     log = data / "TradDadVR/Saved/Logs/TradDadVR.log"
     override = data / "UECommandLine.txt"
     # Recover only our own override if SteamOS restarted mid-test.
-    def clear_probe():
-        if override.is_file() and override.read_bytes() == EXIT_PROBE.encode():
-            override.unlink()
+    def clear_probe(owned=None):
+        if override.is_file():
+            contents = override.read_bytes()
+            if owned and contents != owned.encode():
+                return
+            match = re.search(rb"-ClimbSoakCycles=(\d{1,3}) ", contents)
+            if contents == EXIT_PROBE.encode() or (match and contents == automation_probe(int(match[1])).encode()):
+                override.unlink()
 
     clear_probe()
-    if test_exit:
+    if probe:
         if not data.is_dir() or override.exists() or (data / "uecommandline.txt").exists():
-            raise SystemExit("Exit tests need a previously launched build with no command-line override.")
-        with override.open("x") as file:
-            file.write(EXIT_PROBE)
+            raise SystemExit("Tests need a previously launched build with no command-line override.")
+        with override.open("xb") as file:
+            file.write(probe.encode())
 
     def loaded():
         try:
@@ -153,14 +186,14 @@ def launch(app_id, test_exit):
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         wait_until(loaded, f"Steam did not load L_Main. Check {log}.", 90)
     finally:
-        if test_exit:
-            clear_probe()
+        if probe:
+            clear_probe(probe)
 
     name = game_container()
     if name != f"lepton-steamlaunch-{app_id}" or not podman("exec", name, "pidof", PACKAGE):
         raise SystemExit("Steam loaded the map but the game is no longer running.")
     print(f"Steam game {game_id} loaded /Game/Maps/L_Main", flush=True)
-    if test_exit:
+    if probe == EXIT_PROBE:
         wait_until(lambda: not game_container(), f"OpenXR exit timed out. Check {log}.")
         trace = log.read_text(errors="replace")
         for marker in ("TestXRExit xrRequestExitSession returned 0", "FrameOpenXR: GPU work drained",
@@ -168,21 +201,33 @@ def launch(app_id, test_exit):
             if marker not in trace:
                 raise SystemExit(f"Exit test failed. Missing '{marker}' in {log}.")
         print("OpenXR exit completed.", flush=True)
+    elif probe:
+        wait_until(lambda: not game_container(), f"Headset tests timed out. Check {log}.", 120 + 90 * cycles, interval=3)
+        check_automation(log.read_text(errors="replace"), cycles)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["check", "stop", "launch", "report"])
     parser.add_argument("--exit-cycles", type=int, default=0)
+    parser.add_argument("--soak-cycles", type=int, default=0)
+    parser.add_argument("--benchmarks", action="store_true")
     args = parser.parse_args()
+    if not 0 <= args.soak_cycles <= 300 or not 0 <= args.exit_cycles <= 20:
+        parser.error("Choose up to 300 scene cycles and 20 exit cycles.")
     if args.action == "report":
         report(shortcut_id())
     elif args.action != "launch":
         ensure_stopped(args.action == "stop")
     else:
         app_id = shortcut_id()
-        for _ in range(args.exit_cycles):
-            launch(app_id, test_exit=True)
+        probes = [(EXIT_PROBE, 0)] * args.exit_cycles
+        if args.benchmarks:
+            probes.append((automation_probe(), 0))
+        if args.soak_cycles:
+            probes.append((automation_probe(args.soak_cycles), args.soak_cycles))
+        for probe, cycles in probes:
+            launch(app_id, probe, cycles)
             # Steam can still be removing tracked processes after Lepton exits.
             time.sleep(5)
-        launch(app_id, test_exit=False)
+        launch(app_id)

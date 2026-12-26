@@ -7,14 +7,18 @@ param(
     [switch] $Launch,
     # Exercise OpenXR session destruction before the final normal launch.
     [ValidateRange(0, 20)]
-    [int] $ExitCycles = 0
+    [int] $ExitCycles = 0,
+    # Run development tests on the headset before the final normal launch.
+    [switch] $Benchmarks,
+    [ValidateRange(0, 300)]
+    [int] $SoakCycles = 0
 )
 
 # Publish the last completed build to the paired headset's Steam library.
 $ErrorActionPreference = 'Stop'
 $apk = Join-Path $PSScriptRoot 'Saved\Frame\Android_ASTC\TradDadVR-arm64.apk'
 if (!(Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'Run Build-Frame.ps1 first.' }
-if ($ExitCycles -and !$Launch) { throw 'Exit cycles require -Launch.' }
+if (($ExitCycles -or $Benchmarks -or $SoakCycles) -and !$Launch) { throw 'Headset tests require -Launch.' }
 & (Join-Path $PSScriptRoot 'Tools\Test-FrameApk.ps1') -Path $apk
 $options = & (Join-Path $PSScriptRoot 'Tools\Get-FrameSshOptions.ps1')
 $target = "steamos@$DevkitHost"
@@ -65,6 +69,8 @@ Write-Output 'Ready in Library > Non-Steam > Devkit Game: TradDadVR'
 if ($Launch) {
     # A resting Frame can suspend between launches, then continue the same
     # test session on wake. Allow up to four minutes to reconnect.
-    Get-Content -Raw -LiteralPath $session | & ssh -o ServerAliveCountMax=48 @options $target "python3 - launch --exit-cycles $ExitCycles"
+    $argsRemote = "launch --exit-cycles $ExitCycles --soak-cycles $SoakCycles"
+    if ($Benchmarks) { $argsRemote += ' --benchmarks' }
+    Get-Content -Raw -LiteralPath $session | & ssh -o ServerAliveCountMax=48 @options $target "python3 - $argsRemote"
     if ($LASTEXITCODE) { throw 'Steam Frame session verification failed.' }
 }

@@ -178,6 +178,18 @@ After the first successful launch, add `-ExitCycles 3` to the install command wi
 
 Use the development console command `TradDadVR.TestXRExit` to request a single exit after four seconds. Android force-stop skips the session events that caused the swapchain crash.
 
+### Measure a development build on the Frame
+
+After the first successful launch, run one or both tests through Steam. This ends the current climb. Each test starts in a fresh process. A successful run returns to a normal launch at the van.
+
+```powershell
+.\Install-Frame.ps1 -DevkitHost $frame -Launch -Benchmarks -SoakCycles 8
+```
+
+`-Benchmarks` measures CPU time for contact queries and rope generation. It also reports mesh sizes. Compare timings on the same headset and check the numerical results before comparing speed. Measuring the frame rate requires a separate play session.
+
+`-SoakCycles` repeats the trip from the van to each test crag and back, then collects garbage and reports component counts and resident memory. Allow about 30 seconds per cycle on a resting Frame. The installer checks the test results and exit status in the Unreal log, since Android can ignore the process exit code. Keep the headset connected and leave the game's Android command-line file unset.
+
 ### Collect a crash report
 
 Run `.\Get-FrameReport.ps1 -DevkitHost $frame` before rebuilding or relaunching. It leaves the game and shortcut alone. The local report in `Saved/FrameReports` compares the installed and local packages, lists recent map loads, handled ensures and exits, and checks the SteamOS journal for native signals from this game. When the game is running, it also records process IDs and memory use.
