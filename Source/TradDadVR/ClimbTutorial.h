@@ -26,6 +26,7 @@ private:
 	int32 Move = INDEX_NONE;
 	int32 Piece = INDEX_NONE;
 	void Advance(const FClimbMotion& Motion, const Protection::FRack& Gear);
+	void HideAnimatedParts();
 	void ShowTarget(const FVector& Point, const FVector& Eye, double Radius);
 	void ShowGear(const FClimbMotion& Motion, const Protection::FRack& Gear, const FClimbRope& Rope,
 		const AClimbingCrag& Wall, const FVector& Eye, float Dt, bool bVR);

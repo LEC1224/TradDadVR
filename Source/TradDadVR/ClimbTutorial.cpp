@@ -121,13 +121,19 @@ void FClimbTutorial::Start(AActor* Owner, UMaterialInterface* Preview, FClimbMot
 	Time = 0.f;
 }
 
+void FClimbTutorial::HideAnimatedParts()
+{
+	for (auto& Hand : Ghosts) Hand.SetVisible(false);
+	for (auto* Model : {&SampleCopy, &Tool, &Strand, &Twist})
+		if (Model->Mesh.IsValid()) Model->Mesh->SetVisibility(false);
+}
+
 void FClimbTutorial::Hide()
 {
+	HideAnimatedParts();
+	if (Target.Mesh.IsValid()) Target.Mesh->SetVisibility(false);
 	Prompt.Hide();
 	Direction.Hide();
-	for (auto& Hand : Ghosts) Hand.SetVisible(false);
-	for (auto* Model : {&SampleCopy, &Tool, &Strand, &Target, &Twist})
-		if (Model->Mesh.IsValid()) Model->Mesh->SetVisibility(false);
 }
 
 void FClimbTutorial::Stop()
@@ -200,14 +206,19 @@ void FClimbTutorial::Update(const FClimbMotion& Motion, const Protection::FRack&
 	if (Step != Before)
 	{
 		Time = 0.f;
-		Hide();
+		// The next prompt and target can update in place. Hiding them before
+		// showing them again would recreate their scene proxies.
+		HideAnimatedParts();
+		Direction.Hide();
 	}
 	Time += Dt;
 	const FVector Eye = Motion.Origin + Head;
 	if (Motion.IsFalling() || Motion.IsMantling()) { Hide(); return; }
 	if (Motion.bOnTop || Rope.bHanging)
 	{
-		Hide();
+		HideAnimatedParts();
+		Target.Mesh->SetVisibility(false);
+		Direction.Hide();
 		const TCHAR* Text = Rope.bHanging ? TEXT("Grip the rope and pull down.\nReach up and repeat.") :
 			Step != EStep::Complete ? TEXT("Missed a step. Choose Respawn\nto try the tutorial again.") :
 			bVR ? TEXT("Tutorial complete\nPress B and choose Return to van.") : TEXT("Tutorial complete\nPress M and choose Return to van.");
@@ -245,16 +256,21 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 			TEXT("Rack the gold nut  •  24.5 mm\nHold the grip and move it to a hip.");
 		Label(Prompt, Text, Sign, Eye);
 		ShowTarget(bTaken ? Hip : Pickup + FVector(0., 0., 3.), Eye, bTaken ? 8. : 5.);
+		const bool bShow = !bTaken && T < 3.1f && FVector::Dist2D(Eye, Pickup) < 110.;
+		for (int32 I : {0, 1}) Ghosts[I].SetVisible(bShow && I == Side);
+		if (!bShow)
+		{
+			SampleCopy.Mesh->SetVisibility(false);
+			return;
+		}
 		const double Carry = FMath::SmoothStep(.85f, 2.5f, T);
 		const FQuat Q = Mat.GetRotation() * FRotator(-25., 0., Side ? 90. : -90.).Quaternion();
 		const FVector Grip = FMath::Lerp(Pickup, Hip, Carry) + FVector::UpVector *
 			(22. * FMath::Sin(Carry * UE_DOUBLE_PI) + 15. * (1. - FMath::SmoothStep(0.f, .75f, T)));
 		const FTransform Palm(Q, Grip - Q.RotateVector({2.4, 0., -3.1}));
-		const bool bShow = !bTaken && T < 3.1f && FVector::Dist2D(Eye, Pickup) < 110.;
 		const bool bCarry = T > .74f && T < 2.7f;
-		for (int32 I : {0, 1}) Ghosts[I].SetVisible(bShow && I == Side);
-		if (bShow) Ghosts[Side].Update(Palm, {}, bCarry ? EClimbGrip::Gear : EClimbGrip::Free, Dt);
-		if (bShow && bCarry) SampleCopy.Preview(Size, FRack::Tool(Palm, Side), .82f);
+		Ghosts[Side].Update(Palm, {}, bCarry ? EClimbGrip::Gear : EClimbGrip::Free, Dt);
+		if (bCarry) SampleCopy.Preview(Size, FRack::Tool(Palm, Side), .82f);
 		else SampleCopy.Mesh->SetVisibility(false);
 		return;
 	}
@@ -263,10 +279,11 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 	const FVector Mouth = Wall.CrackPoint(Goal.GetLocation().Z);
 	if (FVector::Dist2D(Eye, Mouth) > 76.)
 	{
-		Hide();
+		HideAnimatedParts();
 		if (FVector::Dist2D(Eye, Mat.GetLocation()) < 112.)
 			Label(Direction, bVR ? TEXT("Turn to the wall with the right stick.\nWalk with the left stick.") :
 				TEXT("Turn right with Num 9.\nWalk with Num 8."), Sign, Eye);
+		else Direction.Hide();
 		Label(Prompt, TEXT("Walk up to the crack"), Mouth + FVector(-12., 0., 43.), Eye);
 		ShowTarget(Mouth - FVector(4., 0., 0.), Eye, 9.);
 		return;
@@ -294,6 +311,13 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 			TEXT("Slide the nut into the wider\nopening above the pinch.");
 		Label(Prompt, Text, Mouth + FVector(-9., 0., bCam ? 17. : 13.), Eye);
 		ShowTarget(bInHand ? Mouth - FVector(2., 0., 0.) : Slot, Eye, bInHand ? 5. : 6.);
+		const bool bShow = T < 3.45f;
+		for (int32 I : {0, 1}) Ghosts[I].SetVisible(bShow && I == Side);
+		if (!bShow)
+		{
+			Tool.Mesh->SetVisibility(false);
+			return;
+		}
 
 		// Animated hardware has no rack ID or collisions. Retract before the
 		// lip, open against this slot's faces, or slide to the real nut stop.
@@ -315,9 +339,8 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 			Down.AddToTranslation(FVector::DownVector * (15. * FMath::SmoothStep(2.f, 2.9f, T)));
 			Slide(Wall.CrackAt(Mouth), Gear.Size(Piece), {}, Demo.Head, Down);
 		}
-		Tool.Draw(Gear.Size(Piece), Demo, false, T < 3.45f);
-		for (int32 I : {0, 1}) Ghosts[I].SetVisible(I == Side && T < 3.45f);
-		if (T < 3.45f) Ghosts[Side].Update(ToolHand(Demo.Head, Side), {},
+		Tool.Draw(Gear.Size(Piece), Demo, false, true);
+		Ghosts[Side].Update(ToolHand(Demo.Head, Side), {},
 			T < 3.f ? EClimbGrip::Gear : EClimbGrip::Free, Dt);
 		return;
 	}
@@ -333,7 +356,7 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 		TEXT("Grip the rope at your knot.\nBring it to the lower carabiner.");
 	Label(Prompt, Text, Gate + FVector(-6., 0., bCam ? 29. : 21.), Eye);
 	ShowTarget(bBlocked ? Actual.Head.GetLocation() : Gate - FVector(3., 0., 0.), Eye, 5.);
-	if (bBlocked || Actual.Hand != INDEX_NONE)
+	if (bBlocked || Actual.Hand != INDEX_NONE || T >= 3.3f)
 	{
 		Strand.Mesh->SetVisibility(false);
 		Ghosts[1].SetVisible(false);
@@ -342,10 +365,10 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 	const double Feed = FMath::SmoothStep(.68f, 2.6f, T);
 	const FVector Point = FMath::Lerp(Knot, Gate, Feed) + FVector(-6., 6., 5.) * FMath::Sin(Feed * UE_DOUBLE_PI);
 	const FTransform Palm = RopeHand(Point);
-	Ghosts[1].SetVisible(T < 3.3f);
-	if (T < 3.3f) Ghosts[1].Update(Palm, {}, T < .44f || T > 2.8f ? EClimbGrip::Free : EClimbGrip::Rope, Dt);
-	Strand.Mesh->SetVisibility(T > .44f && T < 3.3f);
-	if (Strand.Mesh->IsVisible())
+	Ghosts[1].SetVisible(true);
+	Ghosts[1].Update(Palm, {}, T < .44f || T > 2.8f ? EClimbGrip::Free : EClimbGrip::Rope, Dt);
+	Strand.Mesh->SetVisibility(T > .44f);
+	if (T > .44f)
 	{
 		FClimbMesh Loop(48);
 		const FVector Across = Palm.GetUnitAxis(EAxis::Y) * FClimbingHand::RopeHalfGrip;
@@ -584,9 +607,48 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Sample reaches the loop"), Gear.Loadout[I].Size, Size);
 	}
 	if (!TestTrue(TEXT("Both pieces racked"), Lesson.Step == EStep::PlaceCam)) return false;
+	// Isolate the two approach signs from the mat's loadout counter.
+	TInlineComponentArray<UWidgetComponent*> Signs(Player);
+	Signs.RemoveAll([](UWidgetComponent* Sign) { return !Sign->IsVisible(); });
+	Lesson.Hide();
+	Signs.RemoveAll([](UWidgetComponent* Sign) { return Sign->IsVisible(); });
+	if (!TestEqual(TEXT("Pause hides both approach signs"), Signs.Num(), 2)) return false;
+	TestTrue(TEXT("Paused signs stop ticking and the target disappears"),
+		!Signs[0]->IsComponentTickEnabled() && !Signs[1]->IsComponentTickEnabled() && !Lesson.Target.Mesh->IsVisible());
+	Lesson.Update(Motion, Gear, Rope, Wall, Head, Dt, true);
+	TestTrue(TEXT("Resume requests a redraw for both signs and restores the target"),
+		Signs[0]->IsVisible() && Signs[1]->IsVisible() && Signs[0]->IsComponentTickEnabled()
+		&& Signs[1]->IsComponentTickEnabled() && Lesson.Target.Mesh->IsVisible());
+	const FVector Mat = Gear.Mat.Frame.GetLocation();
+	const int32 NearMat = FVector::DistSquared2D(Signs[0]->GetComponentLocation(), Mat) <
+		FVector::DistSquared2D(Signs[1]->GetComponentLocation(), Mat) ? 0 : 1;
+	auto* Directions = Signs[NearMat];
+	auto* Prompt = Signs[1 - NearMat];
+	const auto WalkSign = Prompt->GetSlateWidget();
+	// Simulate the end of the widget's one render tick, including in NullRHI.
+	Prompt->SetComponentTickEnabled(false);
+	FClimbMotion Walking = Motion;
+	Walking.Origin = FVector(-130., 0., 0.);
+	Lesson.Update(Walking, Gear, Rope, Wall, Head, Dt, true);
+	TestTrue(TEXT("Leaving the mat hides directions without redrawing the walk prompt"),
+		!Directions->IsVisible() && Prompt->IsVisible() && WalkSign.IsValid()
+		&& Prompt->GetSlateWidget() == WalkSign && !Prompt->IsComponentTickEnabled());
+	FClimbRope Hanging;
+	Hanging.bHanging = true;
+	Lesson.Update(Walking, Gear, Hanging, Wall, Head, Dt, true);
+	TestTrue(TEXT("Hanging redraws the new prompt and hides the target"),
+		Prompt->IsVisible() && Prompt->IsComponentTickEnabled() && Prompt->GetSlateWidget() != WalkSign
+		&& !Lesson.Target.Mesh->IsVisible());
 	Motion.Walk(Wall, Head, FClimbMotion::Base - Motion.Origin);
 	TestTrue(TEXT("A direct approach from the mat is clear"), Motion.Origin.Equals(FClimbMotion::Base, 1.));
 	Motion.BodyRotation = FQuat::Identity;
+	Lesson.Time = 3.6f;
+	Lesson.Update(Motion, Gear, Rope, Wall, Head, Dt, true);
+	TestTrue(TEXT("The pause between demonstrations keeps the prompt and target"),
+		Prompt->IsVisible() && Lesson.Target.Mesh->IsVisible() && !Lesson.Tool.Mesh->IsVisible());
+	Lesson.Time = 0.f;
+	Lesson.Update(Motion, Gear, Rope, Wall, Head, Dt, true);
+	TestTrue(TEXT("The next demonstration shows the tool again"), Lesson.Tool.Mesh->IsVisible());
 	for (int32 I : {0, 1})
 	{
 		const bool bCam = I == 0;
@@ -673,6 +735,8 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 	for (int32 N = 0; N < 300 && Motion.IsMantling(); ++N) Tick();
 	TestTrue(FString::Printf(TEXT("Finish on the seven metre summit without a belay, floor %.2f step %d"),
 		Motion.Origin.Z, int32(Lesson.Step)), Lesson.Step == EStep::Complete && Motion.bOnTop && Rope.Belay == INDEX_NONE);
+	TestTrue(TEXT("The summit shows only the final prompt"),
+		Prompt->IsVisible() && !Directions->IsVisible() && !Lesson.Target.Mesh->IsVisible());
 	Player->PlacePlayer(EClimbTransition::ReturnToBase);
 	TestTrue(TEXT("Restart clears clips and returns to the practice mat"), Lesson.AtMat() && Rope.Clips.IsEmpty());
 	Player->PendingScene = EPlayScene::Cabin;
