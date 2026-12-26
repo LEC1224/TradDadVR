@@ -137,7 +137,12 @@ void Countryside(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level)
 	{
 		const FVector Base = Basin.Site(Yard.U, Yard.V, -1040.f);
 		const float Yaw = UE_HALF_PI + FMath::Atan2(Basin.Sin, Basin.Cos) + Yard.Angle;
+		// The paint and slate share a draw with the terrain, but should
+		// not pick up the large dark patches from the forest floor.
+		const int32 First = Mesh.Section.ProcVertexBuffer.Num();
 		Farm(Mesh, Base, Yaw, Yard.Model);
+		for (int32 I = First; I < Mesh.Section.ProcVertexBuffer.Num(); ++I)
+			Mesh.Section.ProcVertexBuffer[I].UV1.Y = -1.;
 		const FVector Along(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.);
 		const FVector Back(-Along.Y, Along.X, 0.);
 		for (const FVector2D& P : {FVector2D(-23,-9), FVector2D(22,11), FVector2D(20,-8),
@@ -192,7 +197,20 @@ void Valley(FSurface& Mesh, EClimbLevel Level)
 		const FLinearColor Hills = FMath::Lerp(Forest * (1.f - .54f * Distant), Granite, Shore);
 		const float Shade = 1.f - .48f * (1.f - FMath::SmoothStep(0.f, 42.f, FMath::Abs(X)))
 			* (1.f - FMath::SmoothStep(280.f, 470.f, FMath::Abs(Y)));
-		Mesh.Point({X, Y, Z}, FMath::Lerp(Soil * Shade, Hills, FMath::SmoothStep(196.f, 1020.f, Radius + 272.f * Grove)));
+		FLinearColor Cover = FMath::Lerp(Soil * Shade, Hills, FMath::SmoothStep(196.f, 1020.f, Radius + 272.f * Grove));
+		if (Radius < 2400.f && X < -235.f)
+		{
+			// A worn footpath threads the existing clearing. Feather the
+			// shoulders into tufts of moss without changing walkable height.
+			const float Drift = Noise(X * .0031f, 4.f + float(CragOf(Level)));
+			const float Edge = Noise(.008f * X, .012f * Y);
+			const float Across = FMath::Abs(Y - Drift * 147.f - .053f * X) + Edge * 74.f;
+			const float Trail = Span(-X, 570.f, 1690.f, 327.f) * (1.f - FMath::SmoothStep(26.f, 138.f, Across));
+			const FLinearColor Peat = FMath::Lerp(FLinearColor(.094f, .064f, .043f),
+				FLinearColor(.221f, .166f, .112f), FMath::SmoothStep(-.43f, .43f, Edge));
+			Cover = FMath::Lerp(Cover, Peat, Trail * .92f);
+		}
+		Mesh.Point({X, Y, Z}, Cover);
 		auto& Vertex = Mesh.Section.ProcVertexBuffer.Last();
 		Vertex.UV0 = (Site + FVector2D(512., 256.)) / 1024.;
 		Vertex.UV1.X = Basin.bCoast ? 0.f : FMath::SmoothStep(6150.f, 8880.f, Radius)
