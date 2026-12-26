@@ -124,6 +124,55 @@ bool FClimbGeometryBenchmark::RunTest(const FString& Parameters)
 	return TestTrue(TEXT("Procedural environment is present"), !Meshes.IsEmpty());
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbBirchTravel, "TradDadVR.Performance.BirchTravel",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbBirchTravel::RunTest(const FString& Parameters)
+{
+	AClimbingCrag* Wall = BenchmarkCrag();
+	if (!TestNotNull(TEXT("Run in game world"), Wall)) return false;
+	const auto Previous = Wall->GetClimbLevel();
+	auto Counts = [&]()
+	{
+		FIntVector Result(0, 0, 0);
+		for (const auto& Pair : Wall->WalkMap.Cells)
+		{
+			const auto& Cell = Pair.Value;
+			Result.X += Cell.Triangles[FCragWalk::Valley].Num() + Cell.Triangles[FCragWalk::Hills].Num();
+			Result.Y += Cell.Obstacles.Num();
+			Result.Z += Cell.Triangles[FCragWalk::Summit].Num();
+		}
+		return Result;
+	};
+	// Get independent references by arriving at each route from another crag.
+	Wall->SetClimbLevel(EClimbLevel::BirchTutorial);
+	const auto Lesson = Counts();
+	Wall->SetClimbLevel(EClimbLevel::RavensEdge);
+	Wall->SetClimbLevel(EClimbLevel::BirchSlab);
+	const auto Slab = Counts();
+	TestTrue(TEXT("Approach, obstacles and top are indexed"), Slab.X > 0 && Slab.Y > 0 && Slab.Z > 0);
+	TArray<double, TInlineAllocator<6>> Times;
+	for (int32 I = 0; I < 6; ++I)
+	{
+		const bool bLesson = I % 2 == 0;
+		const auto Level = bLesson ? EClimbLevel::BirchTutorial : EClimbLevel::BirchSlab;
+		const double Start = FPlatformTime::Seconds();
+		Wall->SetClimbLevel(Level);
+		Times.Add((FPlatformTime::Seconds() - Start) * 1000.);
+		TestTrue(TEXT("Switching routes keeps the correct walk index"), Counts() == (bLesson ? Lesson : Slab));
+		TestTrue(TEXT("The chosen seam is active"), Wall->GetClimbLevel() == Level &&
+			Wall->CrackPoint(150.f).Equals(FClimbCrack::Nearest(0., Level).Point(150.f), .001));
+		double Z = 0.;
+		TestTrue(TEXT("The shared approach stays walkable"), Wall->WalkHeight(FVector(-150., 0., 0.), false, Z));
+		TestTrue(TEXT("The new summit is walkable"), Wall->WalkHeight(Wall->RimAt(0.) + FVector(80., 0., 0.), true, Z));
+	}
+	Wall->SetClimbLevel(Previous);
+	Times.Sort();
+	AddInfo(FString::Printf(TEXT("Benchmark BirchTravel: median %.2f ms switching between the lesson and slab"),
+		(Times[2] + Times[3]) * .5));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeMeshBenchmark, "TradDadVR.Performance.RopeMesh",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

@@ -132,6 +132,7 @@ public:
 
 private:
 	EClimbLevel ClimbLevel = EClimbLevel::Hallinden;
+	void BuildLevel(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial, bool bKeepLandscape);
 	FVector RimAt(double Y, int32 BandIndex) const;
 	EClimbGrip ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper) const;
 	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
@@ -149,6 +150,7 @@ private:
 	friend class FElCapApproachTest;
 	friend class FElCapAscentTest;
 	friend class FClimbSloperTest;
+	friend class FClimbBirchTravel;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> LocalGranite;

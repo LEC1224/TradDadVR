@@ -300,7 +300,7 @@ void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 	FProcMeshSection Pines;
 	ElCap::Massif(Flanks, Pines, WalkMap);
 	Stream->IndexApproach(Flanks.Section);
-	Crag::GroundCover(Flanks, ClimbLevel, WalkMap);
+	Crag::GroundCover(Flanks, ClimbLevel, &WalkMap);
 	Flanks.Upload(Rock, ElCapGranite, 0);
 	Rock->SetMaterial(1, Foliage->GetMaterial(0));
 	Rock->SetProcMeshSection(1, Pines);

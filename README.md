@@ -263,6 +263,7 @@ To find a stall, start with a short recording such as `.\Test-Climbing.ps1 -Isol
 
 Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure CPU work at startup. Compare medians on the same machine and build target. Use the checksums to spot changes in the results.
 
+- `BirchTravel` times switching between Climbing 101 and Birch Slab and checks the approach, obstacles and summit.
 - `Contacts` times face grips and gear placements on Hallinden.
 - `ElCapitanRope` reports the El Capitan build time and geometry, then measures rope contact over pitches 7 and 20.
 - `Geometry` counts triangles in enabled sections before view culling and reports memory allocated for mesh arrays.

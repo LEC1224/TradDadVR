@@ -1376,7 +1376,7 @@ void Scree(FSurface& Mesh, const FVector& Origin, float Size, FRandomStream& Ran
 
 // Jointed blocks weather off the outside buttresses. Keep the central
 // landing open, with only loose fragments close to the starts.
-void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk& WalkMap)
+void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap)
 {
 	RackBoulder(Mesh);
 	FRandomStream Random(271 + 103 * int32(Level));
@@ -1387,7 +1387,7 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk& WalkMap)
 		const float Size = 1.4f + (FMath::Abs(Y) > 684.f ? 57.f : 15.f) * FMath::Pow(Random.FRand(), 5.f);
 		const FVector P(X, Y, Ground(X, Y, Level));
 		Scree(Mesh, P, Size, Random);
-		if (Size > 30.f) WalkMap.Block(P, Size * .8f + 16.f);
+		if (WalkMap && Size > 30.f) WalkMap->Block(P, Size * .8f + 16.f);
 	}
 	for (int32 Side : {-1, 1})
 	{
@@ -1399,7 +1399,7 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk& WalkMap)
 			const float Size = Random.FRandRange(43.f, 105.f) * (.38f + Edge);
 			const FVector P(X, Dist * Side, Ground(X, Dist * Side, Level) - Size * .12f);
 			Scree(Mesh, P, Size, Random);
-			WalkMap.Block(P, Size * .8f + 16.f);
+			if (WalkMap) WalkMap->Block(P, Size * .8f + 16.f);
 		}
 	}
 }
@@ -1442,6 +1442,11 @@ AClimbingCrag::AClimbingCrag()
 
 void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial)
 {
+	BuildLevel(Material, TerrainMaterial, false);
+}
+
+void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial, bool bKeepLandscape)
+{
 	using namespace Crag;
 	// Granite and the baked ground shadows share the crag in slot 0.
 	// Keep the phase continuous across bands, LODs and the skyline.
@@ -1451,7 +1456,13 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	Rock->ClearAllMeshSections();
 	Bands.Reset();
 	RockTiles.Reset();
-	WalkMap.Cells.Reset();
+	// The lesson replaces the slab's central seam. Both the forest and
+	// the scree use CragOf, but summit triangles point into the new wall.
+	if (bKeepLandscape)
+	{
+		for (auto& Pair : WalkMap.Cells) Pair.Value.Triangles[FCragWalk::Summit].Reset();
+	}
+	else WalkMap.Cells.Reset();
 	Stream.Reset();
 	for (auto& Tile : Tiles) Tile->DestroyComponent();
 	Tiles.Reset();
@@ -1494,7 +1505,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 		Band.Top = Cliff.Section.ProcVertexBuffer[Band.Rows * Stride + HalfColumns + MouthColumn].Position.Z;
 		IndexFace(Cliff.Section, Band, ClimbLevel);
 		IndexSplits(Cliff.Section, Band, ClimbLevel);
-		if (I == 0) GroundCover(Cliff, CragOf(ClimbLevel), WalkMap);
+		if (I == 0) GroundCover(Cliff, CragOf(ClimbLevel), bKeepLandscape ? nullptr : &WalkMap);
 		if (I == Ends.Num() - 1)
 		{
 			const int32 Start = Band.Rows * (Stride - 1) * 6;
@@ -1506,7 +1517,8 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	}
 	UpdateDetail(163.);
 
-	BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, CragOf(ClimbLevel), WalkMap);
+	if (!bKeepLandscape)
+		BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, CragOf(ClimbLevel), WalkMap);
 }
 
 void AClimbingCrag::UpdateDetail(double EyeZ)
@@ -1533,8 +1545,9 @@ FVector AClimbingCrag::StandingBase(int32 Index) const
 void AClimbingCrag::SetClimbLevel(EClimbLevel NewLevel)
 {
 	if (NewLevel == ClimbLevel) return;
+	const bool bKeepLandscape = CragOf(NewLevel) == CragOf(ClimbLevel);
 	ClimbLevel = NewLevel;
-	Build(LocalGranite, Landscape->GetMaterial(0));
+	BuildLevel(LocalGranite, Landscape->GetMaterial(0), bKeepLandscape);
 }
 
 FVector AClimbingCrag::CrackPoint(float Z) const

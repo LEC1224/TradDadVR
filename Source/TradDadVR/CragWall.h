@@ -54,7 +54,7 @@ struct FWallSides
 FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, float Summit);
 void IndexSplits(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel Level);
 void IndexFace(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel Level);
-void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk& WalkMap);
+void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap);
 }
 
 namespace ElCap
