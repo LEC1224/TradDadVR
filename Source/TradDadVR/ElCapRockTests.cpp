@@ -20,12 +20,32 @@ bool FElCapRouteTest::RunTest(const FString& Parameters)
 	const auto& Line = Cracks[ElCap::Main];
 	TestEqual(TEXT("900 m of real altitude"), Line.Height, 90000.f);
 	float Sum = 0.f;
+	double Shortest = DBL_MAX, Longest = 0.;
 	int32 Finger = 0, Hand = 0, Fist = 0;
 	for (int32 P = 0; P < ElCap::PitchCount; ++P)
 	{
 		const float Base = ElCap::Bottom(P), End = ElCap::Top(P);
 		TestTrue(TEXT("Pitch is 30 to 60 m"), End - Base >= 3000.f && End - Base <= 6000.f);
 		Sum += End - Base;
+		// Include every turn in the surveyed fracture and the full 90 cm
+		// step from the previous lip to the start of the next crack.
+		double Length = 0.;
+		auto Last = Line.Point(Base);
+		if (P > 0)
+		{
+			Length += 90.;
+			Last.X += 90.;
+		}
+		for (float Z = Base + ElCap::Interval; Z <= End; Z += ElCap::Interval)
+		{
+			const auto Next = Line.Point(Z);
+			Length += FVector::Distance(Last, Next);
+			Last = Next;
+		}
+		Shortest = FMath::Min(Shortest, Length);
+		Longest = FMath::Max(Longest, Length);
+		TestTrue(FString::Printf(TEXT("Pitch %d seam length %.2f m within 30 to 60 m"), P + 1, .01 * Length),
+			Length >= 3000. && Length <= 6000.);
 		TestEqual(TEXT("A belay is the start of the next pitch"), ElCap::PitchAt(Base), P);
 		if (P > 0) TestTrue(TEXT("A real step separates the two mouths at the station"),
 			FMath::IsNearlyEqual(Line.MouthX(Base + .01) - Line.MouthX(Base), 90., .02));
@@ -54,6 +74,7 @@ bool FElCapRouteTest::RunTest(const FString& Parameters)
 		}
 		TestTrue(*FString::Printf(TEXT("P%d: longest missing series %d cm"), P + 1, MaxGap * 8), MaxGap * 8 <= 32);
 	}
+	AddInfo(FString::Printf(TEXT("Surveyed crack length per pitch %.2f to %.2f m"), .01 * Shortest, .01 * Longest));
 	AddInfo(FString::Printf(TEXT("Survey grips: %d finger, %d hand, %d fist"), Finger, Hand, Fist));
 	TestTrue(TEXT("Three distinct techniques across the wall"), Finger > 0 && Hand > 0 && Fist > 0);
 	TestEqual(TEXT("No unaccounted space between pitches"), Sum, 90000.f);
