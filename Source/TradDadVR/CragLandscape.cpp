@@ -80,11 +80,17 @@ float Ground(float X, float Y, EClimbLevel Level)
 	float Near = Rise * Approach(X, Y, R);
 	if (Level == EClimbLevel::Hallinden)
 	{
-		// The starts share a level strip at the edge of a gently falling
-		// field. Hills interrupt the valley on both sides of the pasture.
+		// A strip under the cliff joins the five starts. The meadow
+		// drops away steeply below the wooded eastern apron, leaving
+		// the high starts looking directly down into the tree crowns.
 		const float Turf = 31.f * Noise(.00064f * X, .00091f * Y) - 156.f * FMath::SmoothStep(1100.f, 6430.f, R)
 			- 884.f * FMath::SmoothStep(5180.f, 9290.f, R);
 		Near = FMath::Lerp(Turf, Near, .13f * (1.f - Hallinden::Meadow(X, Y))) * FMath::SmoothStep(1160.f, 1920.f, R);
+		const float Strip = Span(Y, -5130, 5410, 690);
+		const float East = FMath::SmoothStep(250.f, 5430.f, Y);
+		const float Shelf = FMath::SmoothStep(560.f, 1020.f, -X);
+		Near *= FMath::Lerp(1.f, Shelf, Strip);
+		Near -= 1590.f * East * FMath::SmoothStep(660.f, 1370.f, -X) * (1.f - FMath::SmoothStep(2930.f, 6400.f, -X));
 	}
 	if (R <= 6600.f) return Near;
 	const FValley Valley(Level);
@@ -264,17 +270,17 @@ TConstArrayView<FProfile> Profile(EClimbLevel Level)
 	// towards the broad high slab and the abrupt eastern buttress.
 	static constexpr FProfile MainWall[] = {
 		{-14500,3500,-800}, {-12800,1690,910}, {-11050,1470,1900}, {-9690,592,2210},
-		{-8460,85,2690}, {-7790,830,2970}, {-6850,523,2890}, {-6510,107,2990},
-		{-5950,-106,3420}, {-5370,-170,3560}, {-4810,-224,3610}, {-4450,106,3620},
-		{-4290,301,3990}, {-3860,-21,4140}, {-3480,-306,4300}, {-3000,-380,4320},
-		{-2680,-317,4630}, {-2430,159,4590}, {-2180,203,4670}, {-1860,-115,4960},
-		{-1610,-46,5250}, {-1380,162,5410}, {-1190,520,5790}, {-990,540,5970},
+		{-8460,85,2740}, {-7790,830,3220}, {-6850,523,3430}, {-6510,107,3690},
+		{-5950,-106,4050}, {-5530,48,4320}, {-5200,275,4860}, {-4860,540,5310},
+		{-4500,540,5510}, {-3860,540,5570}, {-3480,540,5600}, {-3000,540,5700},
+		{-2680,540,5720}, {-2430,540,5790}, {-2180,540,5820}, {-1860,540,5890},
+		{-1610,540,5900}, {-1380,540,5970}, {-1190,540,5990}, {-990,540,6050},
 		{-743,540,6070}, {-440,540,6170}, {-214,540,6290}, {0,540,6360},
 		{113,540,6380}, {365,540,6330}, {781,540,6360}, {1030,540,6320},
-		{1220,428,6260}, {1410,17,6200}, {1740,-240,6140}, {2020,-279,6130},
-		{2510,94,6120}, {2920,187,6090}, {3180,372,6060}, {3460,490,6020},
-		{3660,38,6020}, {3960,-267,6070}, {4150,-351,6460}, {4420,-545,6680},
-		{5040,-747,6700}, {5640,-690,6770}, {5930,-562,6910}, {6460,-76,6870},
+		{1220,540,6260}, {1410,540,6290}, {1740,540,6370}, {2020,540,6390},
+		{2510,540,6420}, {2920,540,6490}, {3180,540,6440}, {3460,540,6490},
+		{3660,540,6510}, {3960,540,6500}, {4150,540,6740}, {4420,540,6930},
+		{5040,540,7000}, {5640,210,7060}, {5930,-562,6910}, {6460,-76,6870},
 		{6860,-412,6810}, {7160,-737,6630}, {7790,-551,6380}, {8530,480,5930},
 		{9160,311,5790}, {10030,780,5160}, {11600,1190,4150}, {12350,750,3170},
 		{14200,2510,1220}, {15500,3940,-800}
@@ -311,7 +317,7 @@ FProfile Station(TConstArrayView<FProfile> Path, float Y)
 // just above the crest and bury the rear edge underneath the backslope.
 double MeetRidge(const FVector& P, float Along, EClimbLevel Level)
 {
-	const float Limit = Level == EClimbLevel::Hallinden ? 1120.f : 680.f;
+	const float Limit = Level == EClimbLevel::Hallinden ? 5030.f : 680.f;
 	if (Along < 126.f || FMath::Abs(P.Y) > Limit) return P.Z;
 	const FProfile Rock = Station(Profile(Level), P.Y);
 	const float X = P.X - (Rock.Front + CrestSetback);
@@ -337,8 +343,8 @@ struct FRidge
 		float Y = Front.Y;
 		const float Rise = FMath::Min(1.f, T);
 		const float Back = FMath::Max(0.f, T - 1.f);
-		const float Across = FMath::Abs(Y);
-		const float Flank = FMath::SmoothStep(1060.f, 1730.f, Across);
+		const float Margin = Hallinden::Margin(Y);
+		const float Flank = 1.f - FMath::SmoothStep(0.f, 700.f, Margin);
 		const float West = FMath::SmoothStep(1170.f, 3890.f, -Y);
 		const float Base = Ground(Front.Front, Y, Level) - 420.f;
 		const float Lip = Front.Crest + Flank * (86.f * Noise(.0037f * Y, .14f) + 32.f * Noise(.008f * Y, 7.3f));
@@ -367,12 +373,12 @@ struct FRidge
 		const float Recess = FMath::Lerp(1.f, .2f, Span(Y, -6700, 8050, 2200));
 		const float Face = Front.Front * Recess + (Y > 0.f ? -.021f : -.035f) * Y
 			+ .038f * H - 113.f + 126.f * West * Rise + 21.f * Rough + 35.f * Fracture - 52.f * Step - 161.f * Bench;
-		const float Join = FMath::Lerp(540.f, Hallinden::Shoulder(Y, H), FMath::SmoothStep(1060.f, 1480.f, Across));
+		const float Join = FMath::Lerp(Hallinden::Shoulder(Y, H), 540.f, FMath::SmoothStep(260.f, 700.f, Margin));
 		const float Roll = FMath::SmoothStep(.94f, 1.f, Rise);
-		float X = FMath::Lerp(Join, Face, FMath::SmoothStep(1600.f, 2200.f, Across)) + CrestSetback * Roll + Back * Depth;
+		float X = FMath::Lerp(Face, Join, FMath::SmoothStep(-560.f, 155.f, Margin)) + CrestSetback * Roll + Back * Depth;
 		float Z = H + Flank * 8.f * Rough;
 		Shade = (.89f + .36f * Rough) * (1.f - .48f * Fracture);
-		Hallinden::Fault((Path.Last().Y - Path[0].Y) / Columns(), H, X, Y, Shade);
+		if (Margin < 0.f) Hallinden::Fault((Path.Last().Y - Path[0].Y) / Columns(), H, X, Y, Shade);
 		if (Back > 0.f)
 		{
 			Z += FMath::SmoothStep(0.f, .2f, Back) * (141.f + 224.f * Noise(.00082f * X, .001f * Y));
@@ -537,7 +543,7 @@ void Foothills(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level)
 	if (Level == EClimbLevel::Hallinden)
 	{
 		Hallinden::Terrace(Mesh, Woods);
-		Knoll(Mesh, Level, {-165, -3090}, {440, 971}, 557, -.14f, 39, 18);
+		Knoll(Mesh, Level, {-1100, -3400}, {425, 718}, 437, -.14f, 39, 18);
 		Knoll(Mesh, Level, {-765, -6750}, {1350, 1550}, 1650, .27f, 46, 26);
 	}
 	else if (Level == EClimbLevel::BirchSlab)
@@ -734,7 +740,7 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 		for (int32 Col = 8; Col < HillStride - 8; Col += Sites.RandRange(3, 10))
 		{
 			const FVector P = Outcrop[(Hill.FaceRows() + Row) * HillStride + Col].Position;
-			const double Clear = Level == EClimbLevel::Hallinden ? 1120. : 620.;
+			const double Clear = Level == EClimbLevel::Hallinden ? 5110. : 620.;
 			if (P.Z < 165. || (Row == 0 && FMath::Abs(P.Y) < Clear)) continue;
 			if (Row < 4 && Sites.FRand() < .46f)
 			{
@@ -807,7 +813,7 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 			const float X = Sites.FRandRange(-1650.f, -128.f);
 			const float Y = Side * Sites.FRandRange(181.f, 1570.f);
 			if (X > -300.f && FMath::Abs(Y) > 592.f) continue;
-			if (Level == EClimbLevel::Hallinden && X > -487.f && FMath::Abs(Y) < 1110.f) continue;
+			if (Level == EClimbLevel::Hallinden && X > -487.f) continue;
 			// Keep the table, bench and open side of the mat clear of
 			// spreading juniper without reseeding the rest of the approach.
 			const float PatchY = X > -590.f && Y < 0.f && Y > -345.f ? Y - 265.f : Y;

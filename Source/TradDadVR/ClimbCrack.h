@@ -49,6 +49,9 @@ struct FClimbCrack
 	TConstArrayView<FOpening> Hairlines = {};
 	// In a surveyed course every station gives X relative to the toe.
 	bool bSurveyRelief = false;
+	// The fine split and the through-crack on the central rib travel
+	// together as the whole panel inclines across the upper wall.
+	bool bHighwayRib = false;
 
 	static TConstArrayView<FClimbCrack> All(EClimbLevel Level = EClimbLevel::Hallinden);
 	static const FClimbCrack& Nearest(double WorldY, EClimbLevel Level = EClimbLevel::Hallinden);

@@ -2,7 +2,56 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbingCrag.h"
+#include "Hallinden.h"
 #include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMainWallTest, "TradDadVR.Climbing.Hallinden.Lines",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FMainWallTest::RunTest(const FString& Parameters)
+{
+	const auto Slots = FClimbCrack::All(EClimbLevel::Hallinden);
+	// Main Wall #5, #7, #12, #15 and #19 read left to right across
+	// the panorama. Check the toe and exit, independent of the UI.
+	struct FExpected { int32 Seam; double Start, End; };
+	constexpr FExpected Lines[] = {
+		{0,-4500,-3860}, {2,-2440,-3500}, {4,0,-580}, {5,1240,1155}, {7,4920,4506}
+	};
+	for (const FExpected& Line : Lines)
+	{
+		const auto& Slot = Slots[Line.Seam];
+		TestTrue(FString::Printf(TEXT("Course at %.1f m reaches the mapped exit"), .01 * Line.Start),
+			FMath::Abs(Slot.Point(0.).Y - Line.Start) < 20. &&
+			FMath::Abs(Slot.Point(Slot.Height).Y - Line.End) < 10.);
+	}
+	int32 Fists = 0, Hands = 0, Wide = 0, Paired = 0;
+	for (int32 Z = 50; Z < 5500; Z += 10)
+	{
+		const auto& Left = Slots[5];
+		const FVector P = Left.Point(Z);
+		const FVector Q = Slots[6].Point(Z);
+		const auto Edges = Left.Section(P.X + 5., Z);
+		const double Gap = Edges.Y - Edges.X;
+		Hands += Gap >= 3.4 && Gap < 6.;
+		Fists += Gap >= 6. && Gap < 8.55;
+		Wide += Gap > 10.5;
+		Paired += Left.IsOpen(Z) && Slots[6].IsOpen(Z) && Q.Y - P.Y > 45. && Q.Y - P.Y < 95.;
+	}
+	TestTrue(TEXT("Ettan has fist jams, hand pinches and short offwidths"),
+		Fists > Hands && Hands > 60 && Wide > 15);
+	TestTrue(TEXT("Twin slots bound blocks over most of Ettan"), Paired > 365);
+	for (int32 Z = Hallinden::CruxBottom + 10; Z < Hallinden::CruxTop; Z += 10)
+	{
+		for (int32 Index : {5, 6})
+		{
+			const auto& Slot = Slots[Index];
+			const auto Edges = Slot.Section(Slot.MouthX(Z) + 2., Z);
+			if (Edges.Y - Edges.X > 1.3)
+				return TestTrue(TEXT("The upper face crux requires leaving the slots"), false);
+		}
+	}
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbCrackProfileTest, "TradDadVR.Climbing.CrackProfiles",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)

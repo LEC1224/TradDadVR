@@ -74,7 +74,9 @@ FVector SlabAt(float Y, EClimbLevel Level)
 FColumn ColumnAt(int32 Column, EClimbLevel Level)
 {
 	const auto Cracks = FClimbCrack::All(Level);
-	check(Cracks.Num() == UE_ARRAY_COUNT(Seams));
+	const auto& Layout = SeamColumns(Level);
+	check(Cracks.Num() == UE_ARRAY_COUNT(Layout));
+	const bool bMainWall = Level == EClimbLevel::Hallinden;
 	auto MakeColumn = [Level](const FClimbCrack& Joint, int32 Offset, float Y) -> FColumn
 	{
 		if (Level == EClimbLevel::Hallinden)
@@ -86,7 +88,7 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 		return {&Joint, Offset, Y, float(Slab.X), float(Slab.Z)};
 	};
 	int32 Left = -HalfColumns;
-	float LeftY = -ExtentY;
+	float LeftY = bMainWall ? Hallinden::WestEnd : -ExtentY;
 	for (int32 I = 0; I <= Cracks.Num(); ++I)
 	{
 		const bool bEnd = I == Cracks.Num();
@@ -94,15 +96,35 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 		const int32 Radius = bCentral ? CentreRadius : FirstColumn;
 		const float Fan = bCentral ? StartY : 22.f;
 		const float Extent = Fan + Pitch * (Radius - FirstColumn);
-		const int32 Right = bEnd ? HalfColumns : Seams[I] - Radius;
-		const float RightY = bEnd ? ExtentY : Cracks[I].Y - Extent;
+		const int32 Right = bEnd ? HalfColumns : Layout[I] - Radius;
+		const float RightY = bEnd ? (bMainWall ? Hallinden::EastEnd : ExtentY) : Cracks[I].Y - Extent;
 		if (bEnd || Column < Right)
 		{
-			const float Y = FMath::Lerp(LeftY, RightY, float(Column - Left) / (Right - Left));
+			// Sample the twenty-centimetre strips at each lip densely.
+			// Ease out across metres of open granite and keep extra
+			// resolution on the lower traverse beside the central rib.
+			int32 A = Left, B = Right;
+			float Low = LeftY, High = RightY;
+			auto Pin = [&](int32 C, float Y)
+			{
+				if (C <= A || C >= B) return;
+				if (Column < C) { B = C; High = Y; }
+				else { A = C; Low = Y; }
+			};
+			if (bMainWall)
+			{
+				Pin(-87, -478.f);
+				Pin(47, 157.f);
+				Pin(69, 502.f);
+			}
+			float T = float(Column - A) / (B - A);
+			if (bMainWall && High - Low > 540.f)
+				T = FMath::Lerp(T, FMath::SmoothStep(0.f, 1.f, T), .91f);
+			const float Y = FMath::Lerp(Low, High, T);
 			const FClimbCrack& Crack = FClimbCrack::Nearest(Y, Level);
 			return MakeColumn(Crack, Y < Crack.Y ? -FirstColumn : FirstColumn, Y);
 		}
-		const int32 Offset = Column - Seams[I];
+		const int32 Offset = Column - Layout[I];
 		if (Offset <= Radius)
 		{
 			const int32 Index = FMath::Abs(Offset);
@@ -110,7 +132,7 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 			const float Y = Cracks[I].Y + FMath::Sign(Offset) * (Near * Fan + Pitch * FMath::Max(0, Index - FirstColumn));
 			return MakeColumn(Cracks[I], Offset, Y);
 		}
-		Left = Seams[I] + Radius;
+		Left = Layout[I] + Radius;
 		LeftY = Cracks[I].Y + Extent;
 	}
 	checkNoEntry();
@@ -215,11 +237,16 @@ void TransferEdges(FJoint& Joint, const FColumn& Column, float Z, float Exposed,
 	const float H = HallindenHeight(Column, Z);
 	const bool bBridge = Slot.Exposure(H) < .99f || !Slot.IsOpen(H - 58.f) || !Slot.IsOpen(H + 58.f);
 	const FVector2D Opening = Slot.Section(Slot.MouthX(H) + 1.5, H);
-	if (!bBridge && Opening.Y - Opening.X >= 3.9) return;
+	const double Width = Opening.Y - Opening.X;
+	if (!bBridge && Width >= 3.9 && Width < 8.65) return;
+	const bool bCrux = (Slot.Y == Hallinden::Ettan || Slot.Y == Hallinden::Twin) &&
+		H >= Hallinden::CruxBottom - 50.f && H <= Hallinden::CruxTop + 50.f;
 	const float Reach = ((Layer & 1) != 0) == (Across > 0.f) ? 48.f : 29.f;
 	const float Cover = Span(FMath::Abs(Across), 7.f, Reach, 19.f);
 	Joint.Z = FMath::Lerp(Joint.Z, Z - .047f * Across, Cover);
-	Joint.Shelf = FMath::Max(Joint.Shelf, Cover * Exposed * (8.4f + Noise(Z * .01f, Slot.Y)));
+	const float DepthCm = bCrux ? 4.7f : 8.4f;
+	if (bCrux) Joint.Shelf *= 1.f - Cover;
+	Joint.Shelf = FMath::Max(Joint.Shelf, Cover * Exposed * (DepthCm + .7f * Noise(Z * .01f, Slot.Y)));
 	Joint.Roof *= 1.f - Cover;
 	Joint.Split *= 1.f - Cover;
 }
@@ -355,7 +382,10 @@ FVector2D Shear(float Y, float Z, EClimbLevel Level)
 		const auto& A = Joints[I - 1];
 		const auto& B = Joints[I];
 		if (Y < A.Y || Y > B.Y) continue;
-		const float T = (Y - A.Y) / (B.Y - A.Y);
+		// Moving corners on Prismaster and Tangoläraren converge high
+		// up the face. Keep the two banks of each crack incompressible.
+		const float Pin = Level == EClimbLevel::Hallinden && B.Y - A.Y > 260.f ? 34.f : 0.f;
+		const float T = FMath::Clamp((Y - A.Y - Pin) / (B.Y - A.Y - 2.f * Pin), 0.f, 1.f);
 		const FVector2D Left = Displacement(A), Right = Displacement(B);
 		// In the first two metres the starting slab stays flush with its crack.
 		const float Foot = Span(Y, -60, 60, 41) * (1.f - FMath::SmoothStep(234.f, 318.f, Z));
@@ -379,7 +409,7 @@ FVector2D Shear(float Y, float Z, EClimbLevel Level)
 		return FMath::Lerp(Shift, Y < 0.f ? Right : Left, Foot);
 	}
 	const auto& Edge = Y < 0.f ? Joints[0] : Joints.Last();
-	const float Across = Level == EClimbLevel::Hallinden ? ExtentY - FMath::Abs(Edge.Y) : 245.f;
+	const float Across = Level == EClimbLevel::Hallinden ? Hallinden::Margin(Edge.Y) : 245.f;
 	return Displacement(Edge) * (1.f - FMath::SmoothStep(0.f, Across, FMath::Abs(Y - Edge.Y)));
 }
 
@@ -603,7 +633,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 
 	// Large, angular changes of plane and a few tapering flake edges.
 	const float Free = FMath::SmoothStep(0.f, 38.f, Distance);
-	const float Wing = bHallinden ? FMath::SmoothStep(1020.f, 1560.f, FMath::Abs(BaseY))
+	const float Wing = bHallinden ? 1.f - FMath::SmoothStep(138.f, 700.f, Hallinden::Margin(BaseY))
 		: FMath::SmoothStep(665.f, 1130.f, FMath::Abs(BaseY));
 	const float Core = Span(BaseY, -61, 55, 29) * (1.f - FMath::SmoothStep(240.f, 337.f, Z));
 	const float Round = FMath::Square(FMath::SmoothStep(Summit - 121.f, Summit + 40.f, Z));
@@ -624,11 +654,12 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		Shade *= 1.f - .56f * Root;
 	}
 	FLinearColor Tint = FLinearColor::White;
-	if (bHallinden && Z > Height && FMath::Abs(Y) < 182.f)
+	const float RibY = bHallinden ? Y - Hallinden::HighwayShift(WorldZ) : Y;
+	if (bHallinden && Z > Height && FMath::Abs(RibY) < 182.f)
 	{
 		const float Surface = Abrasion, Light = Shade;
-		const float Centre = 1.f - FMath::SmoothStep(94.f, 182.f, FMath::Abs(Y));
-		SculptHallinden(Y, Z, Weather, Abrasion, Shade, Tint);
+		const float Centre = 1.f - FMath::SmoothStep(94.f, 182.f, FMath::Abs(RibY));
+		SculptHallinden(RibY, Z, Weather, Abrasion, Shade, Tint);
 		Abrasion = FMath::Lerp(Surface, Abrasion, Centre);
 		Shade = FMath::Lerp(Light, Shade, Centre);
 		const float Mix = FMath::SmoothStep(0.f, 140.f, FMath::Min3(Z - Height, FMath::Abs(Z - 2500.f), FMath::Abs(Z - 4500.f)));
@@ -636,9 +667,10 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	}
 	if (bHallinden)
 	{
-		Hallinden::Plates(Y, WorldZ, Weather, Abrasion, Shade);
-		// The traversing edge to the left of Prismaster cuts back
-		// into a block that otherwise projects beyond arm's reach.
+		Hallinden::Plates(RibY, WorldZ, Weather, Abrasion, Shade);
+		Hallinden::CornerBlocks(Crack, BaseY, WorldZ, Weather, Abrasion, Shade, Tint);
+		// The traversing edge left of the central rib cuts into a block
+		// that otherwise projects beyond arm's reach.
 		Abrasion += 23.f * Span(BaseY, -445, -380, 62) * Span(Z, 649, 721, 66);
 	}
 	const float Flake = Span(Y + .072f * (Z - 220.f), 33, 53, 2) * Span(Z, 197, 250, 32);
@@ -671,9 +703,9 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	float X = Column.X + float(Shift.X) + (Free * Relief + Flaking) * (1.f - Landing) - Projection;
 	if (bHallinden && Wing > 0.f)
 	{
-		const float Setback = FMath::Clamp((FMath::Abs(Y) - 1470.f) * .2f, -40.f, 100.f);
+		const float Setback = FMath::Clamp((260.f - Hallinden::Margin(Y)) * .2f, -40.f, 100.f);
 		X = FMath::Lerp(X, Hallinden::Shoulder(Y, WorldZ) + Setback,
-			FMath::SmoothStep(1020.f, 1390.f, FMath::Abs(BaseY)));
+			1.f - FMath::SmoothStep(335.f, 700.f, Hallinden::Margin(BaseY)));
 	}
 	if (Landing > 0.f)
 	{
@@ -706,7 +738,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		: FMath::Lerp(Granite, FLinearColor(.166f, .161f, .16f), Cool);
 	// The Hallinden material carries the fine mineral grain. Keep the
 	// larger wet streaks continuous onto the coarser shoulders.
-	const float SideBlend = bHallinden ? FMath::SmoothStep(715.f, 1240.f, FMath::Abs(BaseY)) : 0.f;
+	const float SideBlend = bHallinden ? 1.f - FMath::SmoothStep(370.f, 870.f, Hallinden::Margin(BaseY)) : 0.f;
 	Shade = FMath::Lerp(Shade, .89f, .85f * SideBlend);
 	const float Contrast = bHallinden ? .69f - .51f * SideBlend : 1.f;
 	const float Light = 1.f + Contrast * (.24f * Weather + .19f * Grain - .34f * Streak - .20f * Block);
@@ -985,9 +1017,9 @@ FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints
 
 // The interior of an open slot descends under the rim. Use the line
 // between its two banks for mantle height, never the bottom of the slot.
-FVector RimPoint(const TArray<FProcMeshVertex>& Vertices, int32 Start, int32 U)
+FVector RimPoint(const TArray<FProcMeshVertex>& Vertices, int32 Start, int32 U, EClimbLevel Level)
 {
-	for (int32 Seam : Seams)
+	for (int32 Seam : SeamColumns(Level))
 	{
 		const int32 Centre = HalfColumns + Seam;
 		if (FMath::Abs(U - Centre) >= MouthColumn) continue;
@@ -1019,10 +1051,10 @@ struct FDistantColumns
 	int32 U[Stride]{};
 	int32 Count = 0;
 
-	constexpr FDistantColumns()
+	constexpr FDistantColumns(EClimbLevel Level)
 	{
 		bool Slot[Stride]{};
-		for (int32 Seam : Seams)
+		for (int32 Seam : SeamColumns(Level))
 			for (int32 I = -MouthColumn; I <= MouthColumn; ++I)
 				Slot[HalfColumns + Seam + I] = true;
 		for (int32 I = 0; I < Stride; ++I)
@@ -1030,7 +1062,9 @@ struct FDistantColumns
 				U[Count++] = I;
 	}
 };
-constexpr FDistantColumns DistantColumns;
+constexpr FDistantColumns DistantColumns(EClimbLevel::BirchSlab);
+constexpr FDistantColumns MainWallColumns(EClimbLevel::Hallinden);
+static_assert(MainWallColumns.Count == DistantColumns.Count);
 static_assert(DistantColumns.U[0] == 0 && DistantColumns.U[DistantColumns.Count - 1] == Stride - 1);
 
 constexpr int32 DistantTopStart(int32 Rows)
@@ -1038,8 +1072,9 @@ constexpr int32 DistantTopStart(int32 Rows)
 	return Stride + (DistantRows(Rows) - 1) * DistantColumns.Count;
 }
 
-void DistantWall(FSurface& Far, const FProcMeshSection& Fine, int32 Rows, const FWallSides& Sides)
+void DistantWall(FSurface& Far, const FProcMeshSection& Fine, int32 Rows, const FWallSides& Sides, EClimbLevel Level)
 {
+	const auto& Layout = Level == EClimbLevel::Hallinden ? MainWallColumns : DistantColumns;
 	auto& Coarse = Far.Section;
 	Coarse.SectionLocalBox = Fine.SectionLocalBox;
 	const int32 FarRows = DistantRows(Rows);
@@ -1063,12 +1098,12 @@ void DistantWall(FSurface& Far, const FProcMeshSection& Fine, int32 Rows, const 
 	for (int32 U = 0; U < Stride; ++U) Sample(U);
 	Far.Grid(DistantColumns.Count - 1, FarRows - 2, [&](int32 U, int32 V)
 	{
-		Sample(SourceRow(V + 1) * Stride + DistantColumns.U[U]);
+		Sample(SourceRow(V + 1) * Stride + Layout.U[U]);
 	});
 	for (int32 U = 0; U < Stride; ++U) Sample(Rows * Stride + U);
 	for (int32 I = 0; I < DistantColumns.Count - 1; ++I)
 	{
-		const int32 A = DistantColumns.U[I], B = DistantColumns.U[I + 1];
+		const int32 A = Layout.U[I], B = Layout.U[I + 1];
 		const int32 First = Stride + I, Last = Top - DistantColumns.Count + I;
 		for (int32 U = A; U < B; ++U)
 		{
@@ -1448,9 +1483,9 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap)
 	FRandomStream Random(271 + 103 * int32(Level));
 	for (int32 I = 0; I < 295; ++I)
 	{
-		const float Y = Random.FRandRange(92.f, 1410.f) * ((I & 1) ? 1.f : -1.f);
+		const float Y = Random.FRandRange(92.f, bHallinden ? 5260.f : 1410.f) * ((I & 1) ? 1.f : -1.f);
 		const float X = Random.FRandRange(-421.f, -62.f);
-		const bool bTalus = FMath::Abs(Y) > (bHallinden ? 1130.f : 684.f);
+		const bool bTalus = FMath::Abs(Y) > (bHallinden ? 5100.f : 684.f);
 		const float Size = 1.4f + (bTalus ? 57.f : bHallinden ? 6.f : 15.f) * FMath::Pow(Random.FRand(), 5.f);
 		const FVector P(X, Y, Ground(X, Y, Level));
 		Scree(Mesh, P, Size, Random);
@@ -1460,7 +1495,7 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap)
 	{
 		for (int32 I = 0; I < 31; ++I)
 		{
-			const float Dist = Random.FRandRange(bHallinden ? 1160.f : 712.f, 1690.f);
+			const float Dist = bHallinden ? Random.FRandRange(5190.f, 5710.f) : Random.FRandRange(712.f, 1690.f);
 			const float Edge = FMath::SmoothStep(675.f, 1390.f, Dist);
 			const float X = Random.FRandRange(-230.f, -52.f) - 93.f * Edge;
 			const float Size = Random.FRandRange(43.f, 105.f) * (.38f + Edge);
@@ -1591,7 +1626,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 			const int32 Start = Band.Rows * (Stride - 1) * 6;
 			WalkMap.Index(Cliff.Section, FCragWalk::Summit, Start, Start + ShelfRows * (Stride - 1) * 6);
 		}
-		DistantWall(Distant, Cliff.Section, Band.Rows, Sides);
+		DistantWall(Distant, Cliff.Section, Band.Rows, Sides, ClimbLevel);
 		// UE culls a whole primitive, not individual sections. Keep the
 		// approach on the root and give each upper band its own bounds.
 		Band.Tile = Rock;
@@ -1652,7 +1687,21 @@ FVector AClimbingCrag::CrackPoint(float Z) const
 double AClimbingCrag::Skyline(double Y, EClimbLevel Level)
 {
 	if (IsElCap(Level)) return ElCap::Height;
-	if (Level == EClimbLevel::Hallinden) return Hallinden::SectionAt(Y).Rim;
+	if (Level == EClimbLevel::Hallinden)
+	{
+		// Invert the horizontal lean of the same columns that form the
+		// mantle. The surveyed Y of a start can be ten metres from
+		// the exit vertically above that column in the unshifted grid.
+		float Low = Hallinden::WestEnd, High = Hallinden::EastEnd;
+		for (int32 I = 0; I < 17; ++I)
+		{
+			const float Mid = .5f * (Low + High);
+			const float HeightAtLip = Hallinden::SectionAt(Mid).Rim;
+			if (Mid + Crag::Shear(Mid, HeightAtLip, Level).Y < Y) Low = Mid;
+			else High = Mid;
+		}
+		return Hallinden::SectionAt(.5f * (Low + High)).Rim;
+	}
 	const double Z = Crag::SlabAt(Y, Level).Z;
 	const double Extension = FClimbCrack::Nearest(0., Level).Height - Crag::SlabAt(0.f, Level).Z;
 	const double Shoulder = FMath::SmoothStep(675., 1730., FMath::Abs(Y));
@@ -1675,11 +1724,11 @@ FVector AClimbingCrag::RimAt(double Y, int32 BandIndex) const
 	while (Hi - Lo > 1)
 	{
 		const int32 Mid = (Lo + Hi) / 2;
-		if (RimPoint(V, Start, Mid).Y < Y) Lo = Mid;
+		if (RimPoint(V, Start, Mid, ClimbLevel).Y < Y) Lo = Mid;
 		else Hi = Mid;
 	}
-	const FVector A = RimPoint(V, Start, Lo);
-	const FVector B = RimPoint(V, Start, Hi);
+	const FVector A = RimPoint(V, Start, Lo, ClimbLevel);
+	const FVector B = RimPoint(V, Start, Hi, ClimbLevel);
 	return B.Y > A.Y ? FMath::Lerp(A, B, FMath::Clamp((Y - A.Y) / (B.Y - A.Y), 0., 1.)) : A;
 }
 
@@ -2133,7 +2182,7 @@ bool FClimbEdgeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-static bool TestDistantBand(FAutomationTestBase& Test, const FClimbBand& Band,
+static bool TestDistantBand(FAutomationTestBase& Test, const FClimbBand& Band, EClimbLevel Level,
 	const FProcMeshSection& Fine, const FProcMeshSection& Coarse, FVector (&LowerEnds)[2][2], bool bFirst)
 {
 	using namespace Crag;
@@ -2168,7 +2217,8 @@ static bool TestDistantBand(FAutomationTestBase& Test, const FClimbBand& Band,
 	{
 		if (I < Stride) return {I, 0};
 		if (I >= Top) return {I - Top, Rows};
-		return {DistantColumns.U[(I - Stride) % DistantColumns.Count], 1 + (I - Stride) / DistantColumns.Count};
+		const auto& Layout = Level == EClimbLevel::Hallinden ? MainWallColumns : DistantColumns;
+		return {Layout.U[(I - Stride) % DistantColumns.Count], 1 + (I - Stride) / DistantColumns.Count};
 	};
 	int32 Area = 0;
 	for (int32 I = 0; I < FaceIndices; I += 3)
@@ -2249,17 +2299,21 @@ static bool TestHallinden(FAutomationTestBase& Test, const AClimbingCrag& Wall, 
 		if (!Wall.WalkHeight({X, 0., 0.}, false, Floor) || FMath::Abs(Floor) > 250.)
 			return Test.TestTrue(TEXT("The approach across the field stays clear"), false);
 	}
-	double West = 0., East = 0., Terrace = 0.;
+	double West = 0., East = 0., Foot = 0., Terrace = -10000.;
 	for (const auto& Vertex : Ridge.ProcVertexBuffer)
 	{
 		const FVector& P = Vertex.Position;
 		if (FMath::Abs(P.Y + 5500.) < 500.) West = FMath::Max(West, P.Z);
 		if (FMath::Abs(P.Y - 5500.) > 500.) continue;
 		East = FMath::Max(East, P.Z);
-		if (P.X < -1300.) Terrace = FMath::Max(Terrace, P.Z);
+		if (P.X < -1300. && P.X > -2450.)
+		{
+			Foot = FMath::Min(Foot, P.Z);
+			Terrace = FMath::Max(Terrace, P.Z);
+		}
 	}
 	return Test.TestTrue(TEXT("The high right buttress stands behind a separate wooded cliff"),
-		West > 2800. && East > West + 2000. && Terrace > 800. && Terrace < West);
+		West > 3950. && East > West + 1500. && Terrace - Foot > 1150. && Terrace < 100.);
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbSloperTest, "TradDadVR.Climbing.SloperSurface",
@@ -2392,8 +2446,8 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 			for (int32 U = 1; U < Stride; ++U)
 			{
 				if (!bSummit && (!Band.LipStride || FMath::Abs(U - HalfColumns) > CentreRadius)) continue;
-				const FVector A = RimPoint(V, Rows * Stride, U - 1);
-				const FVector B = RimPoint(V, Rows * Stride, U);
+				const FVector A = RimPoint(V, Rows * Stride, U - 1, Level);
+				const FVector B = RimPoint(V, Rows * Stride, U, Level);
 				if (!TestTrue(FString::Printf(TEXT("The rim never folds across a crack at column %d"), U),
 					B.Y > A.Y || B.Equals(A, .001)))
 					return false;
@@ -2403,7 +2457,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 				const FClimbCrack& Crack = Cracks[I];
 				for (int32 Row = 0; Row <= Rows; Row += 7)
 				{
-					const int32 Centre = Row * Stride + HalfColumns + Seams[I];
+					const int32 Centre = Row * Stride + HalfColumns + SeamColumns(Level)[I];
 					const FVector Mouth = Crack.Point(V[Centre + MouthColumn].Position.Z);
 					if (!TestTrue(TEXT("Crack entrance follows the 3D seam"),
 						FMath::IsNearlyEqual(V[Centre + MouthColumn].Position.X, Mouth.X, .001))) return false;
@@ -2429,7 +2483,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 			}
 			const auto* Distant = Tile->GetProcMeshSection(1);
 			if (!TestNotNull(TEXT("Distant rock mesh is present"), Distant) ||
-				!TestDistantBand(*this, Band, *Surface, *Distant, LowerEnds, Part == 0)) return false;
+				!TestDistantBand(*this, Band, Level, *Surface, *Distant, LowerEnds, Part == 0)) return false;
 			const auto& Far = Distant->ProcVertexBuffer;
 			if (Band.LipStride)
 			{
@@ -2482,7 +2536,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 	const auto& V = Rock->GetProcMeshSection(0)->ProcVertexBuffer;
 	// Probe triangle interiors in the irregular strips beside the seam and the
 	// regular grid. Sample mid-bed to avoid the overhanging folds at a lip.
-	for (int32 Strip : {-205, -164, -116, -73, -68, -32, -9, 8, 31, 63, 85, 110, 150, 195})
+	for (int32 Strip : {-205, -152, -106, -73, -68, -32, -9, 8, 31, 63, 85, 110, 150, 195})
 	{
 		const int32 A = (20 * RowsPerBed + 7) * Stride + HalfColumns + Strip;
 		const FVector Point = Frame.TransformPosition(
@@ -2498,7 +2552,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Cannot reach back through the rock"), Cliff->FindSloper(Point + 14. * IntoWall, Hit));
 	}
 	TestFalse(TEXT("No palm support in an open crack"), Cliff->FindSloper(Cliff->CrackPoint(260.f), Hit));
-	TestFalse(TEXT("No rock beyond the cliff"), Cliff->FindSloper(Frame.TransformPosition({0., ExtentY + 10., 50.}), Hit, true));
+	TestFalse(TEXT("No rock beyond the cliff"), Cliff->FindSloper(Frame.TransformPosition({0., Hallinden::EastEnd + 10., 50.}), Hit, true));
 
 	// Slide over the same shelf, moving the wrist only in depth. Check that
 	// each marked digit can actually reach the contact in its flexion plane.

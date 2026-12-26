@@ -1,5 +1,6 @@
 #include "Hallinden.h"
 
+#include "ClimbCrack.h"
 #include "ClimbForest.h"
 #include "CragSurface.h"
 
@@ -8,6 +9,18 @@ namespace Hallinden
 using Crag::Noise;
 using Crag::Span;
 
+float HighwayShift(float Z)
+{
+	// Most of the leftward travel occurs between belays. Keep a plumb
+	// section through the first lip and through the last mantle.
+	return -580.f * FMath::Clamp((Z - 1120.f) / 3970.f, 0.f, 1.f);
+}
+
+float Margin(float Y)
+{
+	return FMath::Min(Y - WestEnd, EastEnd - Y);
+}
+
 // The first break and the rim are independent. The middle steps up
 // above the two lower exits on each side. Keeping a short level lip at
 // each exit gives the hands room to mantle on either side of the slot.
@@ -15,23 +28,34 @@ FSection SectionAt(float Y)
 {
 	struct FStation { float Y, X, FirstBreak, Rim; };
 	constexpr FStation Front[] = {
-		{-1740, 382, 628, 4110}, {-1600, 184, 714, 4320}, {-1505, -42, 749, 4350},
-		{-1430, -67, 807, 4590}, {-1390, 82, 832, 4510}, {-1340, 97, 850, 4630},
-		{-1260, -109, 831, 4750}, {-1134, -182, 857, 4910}, {-1102, -176, 912, 5235},
-		{-1005, -128, 950, 5460}, {-953, -111, 956, 5500}, {-927, -106, 956, 5500},
-		{-901, -108, 956, 5500}, {-789, -141, 938, 5475}, {-715, -132, 939, 5500},
-		{-619, -106, 949, 5500}, {-540, -81, 957, 5500}, {-455, -65, 967, 5520},
-		{-363, -20, 980, 5500}, {-293, 13, 982, 5500}, {-258, 24, 982, 5500},
-		{-226, 10, 982, 5500}, {-207, 1, 978, 5500}, {-158, -11, 999, 5500},
-		{-141, -7, 1000, 5500}, {-110, 0, 1000, 6000}, {110, 0, 1000, 6000},
-		{161, -21, 979, 5660}, {235, -41, 954, 5500}, {281, -36, 956, 5500},
-		{313, -32, 956, 5500}, {348, -39, 956, 5500}, {422, -66, 965, 5500},
-		{503, -97, 971, 5500}, {594, -66, 983, 5500}, {712, -89, 995, 5500},
-		{812, -125, 1008, 5525}, {911, -84, 1006, 5500}, {949, -42, 1006, 5500},
-		{984, -44, 1006, 5500}, {1055, -121, 1026, 5520}, {1121, -190, 986, 5575},
-		{1210, -207, 969, 5680}, {1270, -162, 912, 5710}, {1350, 125, 902, 5540},
-		{1384, 97, 870, 5540}, {1492, -82, 824, 5680}, {1570, -29, 810, 5710},
-		{1650, 162, 783, 5660}, {1740, 345, 768, 5510}
+		{WestEnd,350,792,4420}, {-5360,101,811,4670}, {-5160,-35,862,5040},
+		{-4920,-181,918,5300}, {-4670,-173,963,5490}, {-4560,-129,988,5500},
+		{Tango,-121,988,5500}, {-4450,-114,988,5500}, {-4200,-53,949,5530},
+		{-4010,-36,931,5480}, {-3900,-72,913,5480}, {-3740,-129,940,5500},
+		{Flake,-66,961,5500}, {-3450,-55,962,5500}, {-3200,-141,951,5520},
+		{-2990,-164,966,5550}, {-2750,-125,985,5520}, {-2590,-48,997,5500},
+		{-2475,10,1000,5500}, {Prismaster,12,1000,5500}, {-2405,6,1000,5500},
+		{-2190,-23,983,5510}, {-1940,-18,976,5550}, {-1770,-145,951,5550},
+		{-1510,-201,927,5510}, {-1360,-95,915,5490}, {-1150,-46,932,5560},
+		{-908,-110,957,5500}, {-789,-141,938,5475}, {-715,-132,939,5500},
+		{-619,-106,949,5500}, {-540,-81,957,5500}, {-455,-65,967,5520},
+		{-363,-20,980,5500}, {-293,13,982,5500}, {-258,24,982,5500},
+		{-226,10,982,5500}, {-207,1,978,5500}, {-158,-11,999,5500},
+		{-141,-7,1000,5500}, {-110,0,1000,6000}, {110,0,1000,6000},
+		{161,-21,979,5660}, {235,-41,954,5500}, {281,-36,956,5500},
+		{313,-32,956,5500}, {348,-39,956,5500}, {422,-66,965,5500},
+		{503,-97,971,5500}, {594,-66,983,5500}, {712,-89,995,5500},
+		{812,-125,1008,5525}, {911,-84,1006,5500}, {1060,-174,1000,5500},
+		{1150,-136,1000,5500}, {1210,-98,1000,5500}, {Ettan,-97,1000,5500},
+		{Twin,-99,1000,5500}, {1345,-97,1000,5500}, {1560,-133,982,5500},
+		{1750,-105,981,5540}, {2020,-61,968,5540}, {2250,-136,962,5510},
+		{2520,-192,955,5520}, {2710,-213,973,5560}, {2950,-78,993,5600},
+		{3280,-109,1000,5540}, {3510,-211,998,5540}, {3680,-78,962,5530},
+		{3860,-42,947,5500}, {4190,-153,953,5530}, {4420,-226,951,5500},
+		{4620,-248,979,5500}, {4820,-181,1000,5500}, {4888,-130,1000,5500},
+		{Corner,-128,1000,5500}, {4952,-131,1000,5500}, {5050,-196,987,5520},
+		{5310,-237,976,5650}, {5470,-273,980,5680}, {5630,-44,986,5780},
+		{EastEnd,354,1010,5700}
 	};
 	int32 I = 1;
 	while (I + 1 < UE_ARRAY_COUNT(Front) && Y > Front[I].Y) ++I;
@@ -47,6 +71,65 @@ FSection SectionAt(float Y)
 float Shoulder(float Y, float Z)
 {
 	return 32.f + .038f * Z + 18.f * Noise(.0029f * Y, .0013f * Z);
+}
+
+// Model the walls that meet the slots in the same grid as the hand
+// contacts. Local Y follows the surveyed line as it turns up the crag.
+void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
+	float& Relief, float& Shade, FLinearColor& Tint)
+{
+	const float D = Y - Seam.Y;
+	if (FMath::Abs(D) > 370.f) return;
+	const float Across = D + 4.f * Weather;
+	const float Cover = Span(D, -218, 218, 148);
+	const float Dip = Z + .18f * D + 5.f * Weather;
+	const FLinearColor Moss(.63f, .73f, .47f);
+	if (Seam.Y == Prismaster)
+	{
+		// Looking up, a pink slab meets a much steeper shaded return.
+		// The overlap at the headwall leaves the exit clear on the left.
+		const float Side = FMath::SmoothStep(-5.f, 15.f, Across);
+		const float Depth = FMath::Min(164.f, FMath::Abs(D));
+		const float CornerWall = Span(Z, 388, 4920, 265);
+		const float Lap = Span(Dip, 440, 1170, 31) * Span(Across, -194, -16, 29);
+		const float Shelf = Span(Dip, 1210, 1510, 16);
+		const float Roof = Span(Dip, 4730, 5060, 18) * Span(Across, 23, 280, 34);
+		Relief -= Cover * (Depth * (.105f + .47f * Side) * CornerWall + 23.f * Lap + 33.f * Shelf + 55.f * Roof);
+		Shade *= 1.f - Cover * (.23f * Side * CornerWall + .3f * Roof);
+		Tint = FMath::Lerp(Tint, Moss, .49f * Shelf * Span(Across, -158, -67, 55));
+	}
+	else if (Seam.Y == Ettan || Seam.Y == Twin)
+	{
+		// A string of discrete chockstones divides the two openings.
+		// The alternating recessed courses expose their top edges.
+		const float Stone = Span(Y, Ettan + 7, Twin - 7, 6);
+		const float Bed = Z + .31f * (Y - Ettan) + Weather * 3.f;
+		const float End = Span(Bed, 345, 680, 10) + Span(Bed, 1100, 1340, 9)
+			+ Span(Bed, 1705, 1940, 12) + Span(Bed, 2160, 2350, 10)
+			+ Span(Bed, 2410, 2620, 9) + Span(Bed, 3970, 4180, 11)
+			+ Span(Bed, 4430, 4620, 8) + Span(Bed, 4930, 5120, 14);
+		const float Crux = Span(Z, CruxBottom, CruxTop, 60.f);
+		const float Return = Span(Y, Twin + 28, Twin + 149, 51);
+		Relief = FMath::Lerp(Relief, -8.f - 15.f * End + Weather * 4.f, Stone);
+		Relief -= 18.f * Return * Span(Dip, 1340, 2460, 62);
+		Relief *= 1.f - .86f * Crux * Cover;
+		Shade *= 1.f - .22f * Stone * (1.f - End);
+		Tint = FMath::Lerp(Tint, FLinearColor(1.2f, 1.04f, .79f), Stone * End);
+	}
+	else if (Seam.Y == Corner)
+	{
+		// A chockstone, the broad break at twenty metres, then a darker
+		// groove interrupted by tawny, staggered blocks near the rim.
+		const float Stop = Span(Dip, 228, 312, 10) * Span(Across, -45, 54, 17);
+		const float Shelf = Span(Dip, 1290, 1980, 28);
+		const float Groove = Span(Z, 2160, 4190, 254);
+		const float Return = FMath::Min(197.f, FMath::Abs(D)) * (D < 0.f ? .18f : .45f) * Groove;
+		const float Block = Span(Across, 16, 238, 29) * (Span(Dip, 4050, 4450, 21)
+			+ Span(Dip, 4660, 4920, 23) + Span(Dip, 5025, 5390, 19));
+		Relief -= Cover * (28.f * Stop + 47.f * Shelf + Return + 43.f * Block);
+		Shade *= 1.f - .27f * Groove * Cover;
+		Tint = FMath::Lerp(Tint, Moss, .46f * Block);
+	}
 }
 
 // Pin each major cleft to a column of the hill mesh. Gather the two
@@ -114,8 +197,8 @@ void Plates(float Y, float Z, float Weather, float& Relief, float& Shade)
 {
 	const float Dip = Z + .206f * Y + 6.f * Weather;
 	const float Joint = Y - .049f * Z + 3.f * Weather;
-	const float Corner = Span(Joint, -1080, -962, 31);
-	const float Right = Span(Y + .026f * Z, 1095, 1340, 74);
+	const float Recess = Span(Joint, -1080, -962, 31);
+	const float Right = Span(Y + .026f * Z, 837, 968, 62);
 	const float Roof = Span(Dip, 3978, 4210, 22) * Span(Y, -275, 830, 80);
 	const float Side = FMath::SmoothStep(80.f, 197.f, FMath::Abs(Y));
 	const float Upper = FMath::SmoothStep(790.f, 1130.f, Z);
@@ -123,9 +206,9 @@ void Plates(float Y, float Z, float Weather, float& Relief, float& Shade)
 	const float Block = Span(Dip, 3150, 3710, 23) * Span(Joint, -1020, -455, 45);
 	const float Cap = Span(Dip, 4860, 5150, 30) * Span(Y, -507, 1100, 100);
 	const float Face = FMath::Max(Upper, FMath::SmoothStep(660.f, 930.f, FMath::Abs(Y)));
-	Relief += Side * Face * (58.f * Corner - 61.f * Right - 27.f * West
+	Relief += Side * Face * (58.f * Recess - 61.f * Right - 27.f * West
 		- 29.f * Block - 44.f * Roof - 24.f * Cap);
-	Shade *= 1.f - Face * (.33f * Corner + .21f * Block + .24f * Roof);
+	Shade *= 1.f - Face * (.33f * Recess + .21f * Block + .24f * Roof);
 }
 
 // The open pasture runs down the approach. Its irregular margins
@@ -145,24 +228,23 @@ void Terrace(Crag::FSurface& Mesh, FProcMeshSection& Woods)
 	FRandomStream Pines(1381);
 	Mesh.Grid(157, Rows + 11, [&](int32 I, int32 J)
 	{
-		const float Y = 1400.f + I * 52.f;
+		const float Y = 380.f + I * 56.f;
 		const float T = FMath::Min(1.f, float(J) / Rows);
 		const float Back = FMath::Max(0.f, (J - Rows) / 11.f);
-		const float TerraceWidth = Span(Y, 3430, 7230, 2010);
+		const float TerraceWidth = Span(Y, 2560, 6740, 2180);
 		const float Flank = Noise(.00089f * Y, 2.8f);
 		const float Shelf = Noise(.0029f * Y + T * .26f, .99f);
 		const float Block = Noise(Y * .006f, T * 4.7f + .0021f * Y);
-		const float Face = TerraceWidth * (1620.f + 420.f * Flank + 126.f * Shelf + 36.f * Block);
-		const float X = FMath::Lerp(-315.f - Face + 146.f * T, 375.f, Back);
+		const float Face = TerraceWidth * (930.f + 295.f * Flank + 110.f * Shelf + 33.f * Block);
+		const float X = FMath::Lerp(-960.f - Face + 146.f * T, -641.f, Back);
 		const float Soil = Crag::Ground(X, Y, EClimbLevel::Hallinden);
-		const float Rock = TerraceWidth * (1270.f + .16f * (Y - 3200.f)
-			+ 420.f * Flank + 156.f * Shelf + 47.f * Block);
-		const float Z = FMath::Lerp(Soil - 340.f, Rock + 490.f * Back, T * TerraceWidth);
+		const float Rock = -247.f + 130.f * Flank + 108.f * Shelf + 35.f * Block;
+		const float Z = FMath::Lerp(Soil - 340.f, FMath::Lerp(Rock, -45.f, Back), T * TerraceWidth);
 		const FLinearColor Stone = Granite(Y, Z, .5f + Block);
 		const float Turf = FMath::SmoothStep(.02f, .34f, Back + .17f * Block);
 		Mesh.Point({X, Y, Z}, FMath::Lerp(Stone, FLinearColor(.051f, .077f, .033f), Turf)
 			* (.8f + .29f * Block + .34f * Shelf));
-		if (J < Rows || (J - Rows) % 3 || Z < 165.f || Pines.FRand() > .31f) return;
+		if (J < Rows || (J - Rows) % 3 || TerraceWidth < .46f || Pines.FRand() > .25f) return;
 		// Root the pines on the drawn shelf. Thicker stands fill the
 		// hollows, with smaller trees on the exposed outer lip.
 		const FVector Root(X, Y, Z);

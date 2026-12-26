@@ -24,6 +24,13 @@ constexpr float ExtentY = 1740.f;
 // The same grid runs the full width of the outcrop, including its returns.
 // The jam slots and the small starting flake need denser sampling.
 constexpr int32 Seams[] = {-177, -133, -91, -58, 0, 74, 120, 166};
+// More of the same 505 columns go into the approaches to the outlying
+// lines. The close pair on Ettan only needs a short block between slots.
+constexpr int32 MainWallSeams[] = {-216, -166, -118, -58, 0, 98, 132, 217};
+constexpr const auto& SeamColumns(EClimbLevel Level)
+{
+	return Level == EClimbLevel::Hallinden ? MainWallSeams : Seams;
+}
 
 struct FColumn
 {
