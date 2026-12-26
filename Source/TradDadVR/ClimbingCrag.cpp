@@ -1490,6 +1490,7 @@ void AClimbingCrag::SetAtmosphere(bool bYosemite)
 
 AClimbingCrag::AClimbingCrag()
 {
+	HallindenGranite = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Hallinden")).Object;
 	ElCapGranite = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_ElCap")).Object;
 	Rock = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Rock"));
 	SetRootComponent(Rock);
@@ -1542,7 +1543,9 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	};
 	RemoveTiles(Tiles);
 	RemoveTiles(PitchFaces);
+	// Preserve the forest crags' material for the next level change.
 	LocalGranite = Material;
+	if (ClimbLevel == EClimbLevel::Hallinden) Material = HallindenGranite;
 	const bool bYosemite = IsElCap(ClimbLevel);
 	// The eastern buttress recedes well behind the back of the summit
 	// slab. Keep the whole 24 m of ground behind the base of the Nose.
@@ -2309,6 +2312,11 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		const auto* Woods = Cliff->Landscape->GetProcMeshSection(2);
 		const auto* Plants = Cliff->Foliage->GetProcMeshSection(0);
 		if (!TestTrue(TEXT("All landscape sections are present"), Ridge && Woods && Plants)) return false;
+		auto* Stone = Level == EClimbLevel::Hallinden ? Cliff->HallindenGranite.Get() : Cliff->LocalGranite.Get();
+		if (!TestTrue(TEXT("Rock, summit and surrounding hills share this crag's granite"),
+			Stone && Rock->GetMaterial(0) == Stone && Cliff->Landscape->GetMaterial(1) == Stone &&
+			Cliff->Bands.Last().Tile->GetMaterial(0) == Stone && Cliff->Bands.Last().Tile->GetMaterial(1) == Stone))
+			return false;
 		if (Level == EClimbLevel::Hallinden && !TestHallinden(*this, **Cliff, *Ridge)) return false;
 		const double Summit = FClimbCrack::Nearest(0., Level).Height;
 		TestTrue(TEXT("Rock continues behind the summit and across both shoulders"),
