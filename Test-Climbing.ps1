@@ -4,6 +4,7 @@ param(
     [string] $Filter = 'TradDadVR.Climbing',
     [switch] $SkipBuild,
     [switch] $Render,
+    [switch] $ProfileMemory,
     [Parameter(ParameterSetName='Scenes')]
     [ValidateRange(1, 300)]
     [int] $SoakCycles,
@@ -43,9 +44,17 @@ if ($Render -or $VanShots) {
     $commands = "t.MaxFPS 60, $commands"
 }
 if ($SoakCycles) { $options += "-ClimbSoakCycles=$SoakCycles" }
+if ($ProfileMemory -or $VanShots) {
+    # Redirect profiling and screenshots so parallel runs keep their own data.
+    $options += "-UserDir=$run"
+}
+if ($ProfileMemory) {
+    $options += @('-LLM', '-LLMCSV')
+    $profile = Join-Path $run 'Saved\Profiling\LLM'
+    Write-Host "Low-level memory reports in $profile"
+}
 if ($VanShots) {
-    # Redirect the screenshot folder so parallel runs cannot replace each other's captures.
-    $options += @('-VanShots', "-UserDir=$run")
+    $options += '-VanShots'
     $shots = Join-Path $run 'Saved\Screenshots\WindowsEditor'
     Write-Host "Menu captures in $shots"
 }
@@ -68,6 +77,13 @@ if ($exitCode -or !$complete -or $errors -or $passed -eq 0 -or $passed -ne $expe
     $messages -match 'Error:|Fatal error:|Ensure condition failed:|Result=\{Fail|No automation tests matched' |
         Select-Object -Last 25 | Write-Host
     throw "Incomplete or failed test run ($passed of $expected passed, process exit $exitCode). See $log"
+}
+if ($ProfileMemory) {
+    foreach ($pattern in 'LLM_*.csv', 'LLMPlatform_*.csv') {
+        if (!(Get-ChildItem -LiteralPath $profile -Filter $pattern -File -ErrorAction SilentlyContinue)) {
+            throw "Missing $pattern in $profile. See $log"
+        }
+    }
 }
 if ($VanShots) {
     foreach ($name in 'VanInterior.png', 'TopoOpen0.png', 'Arrival.png') {

@@ -234,6 +234,8 @@ Use `-Render` to exercise the renderer offscreen. To check for leaks during repe
 
 Each cycle visits Climbing 101, Birch Slab, Raven's Edge and Hallinden, returning to the van between climbs. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse. The menu run prints its own screenshot directory under `Saved/Automation`.
 
+Add `-ProfileMemory` for Unreal's low-level memory tracker. The runner prints the directory containing both allocation and platform CSV files. Compare samples from the same crag. Tracking itself uses memory and affects timings, so leave it off for speed comparisons.
+
 Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure CPU work at startup. Compare medians on the same machine and build target. Use the checksums to spot changes in the results.
 
 - `Contacts` times face grips and gear placements on Hallinden.
