@@ -34,6 +34,8 @@ static const FString ProgressSlot(TEXT("ElCapitan"));
 
 static int32 ReadStation(const FString& Slot)
 {
+	// Either copy can be absent until the player has completed two pitches.
+	if (!UGameplayStatics::DoesSaveGameExist(Slot, 0)) return INDEX_NONE;
 	TArray<uint8> Data;
 	if (!UGameplayStatics::LoadDataFromSlot(Data, Slot, 0) || Data.Num() != 3 || Data[0] != 1
 		|| Data[1] >= UE_ARRAY_COUNT(Belays) || Data[2] != uint8(~Data[1])) return INDEX_NONE;
