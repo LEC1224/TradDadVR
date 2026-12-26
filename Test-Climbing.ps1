@@ -38,4 +38,7 @@ if ($exitCode -or !$complete -or $errors -or $passed -eq 0 -or $passed -ne $expe
         Select-Object -Last 25 | Write-Host
     throw "Incomplete or failed test run ($passed of $expected passed, process exit $exitCode). See $log"
 }
+$messages -match 'LogAutomationController: Benchmark ' | ForEach-Object {
+    Write-Host ($_ -replace '^.*LogAutomationController: Benchmark ', '')
+}
 Write-Host "$Filter passed ($passed/$expected)."

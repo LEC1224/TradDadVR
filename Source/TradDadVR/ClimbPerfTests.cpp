@@ -1,0 +1,89 @@
+#include "ClimbingCrag.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Misc/AutomationTest.h"
+#include "Protection.h"
+
+// Opt in with -Filter TradDadVR.Performance. Assertions cover the workload,
+// never a time budget. Compare timings on the same machine and build target.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbContactBenchmark, "TradDadVR.Performance.Contacts",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbContactBenchmark::RunTest(const FString& Parameters)
+{
+	AClimbingCrag* Wall = nullptr;
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+	{
+		if (Context.WorldType != EWorldType::Game || !Context.World()) continue;
+		TActorIterator<AClimbingCrag> It(Context.World());
+		if (It) Wall = *It;
+	}
+	if (!TestNotNull(TEXT("Run in game world"), Wall)) return false;
+	if (!TestTrue(TEXT("Start at Hallinden"), Wall->GetClimbLevel() == EClimbLevel::Hallinden)) return false;
+
+	auto Measure = [this](const TCHAR* Name, int32 Count, auto Query)
+	{
+		auto Pass = [&]()
+		{
+			double Sum = 0.;
+			for (int32 I = 0; I < Count; ++I) Sum += Query(I);
+			return Sum;
+		};
+		const double Reference = Pass();
+		TestTrue(*FString::Printf(TEXT("%s exercises contacts"), Name), Reference > 0. && FMath::IsFinite(Reference));
+		TArray<double, TInlineAllocator<5>> Times;
+		for (int32 Run = 0; Run < 5; ++Run)
+		{
+			const double Start = FPlatformTime::Seconds();
+			const double Result = Pass();
+			Times.Add((FPlatformTime::Seconds() - Start) * 1.e6 / Count);
+			TestEqual(*FString::Printf(TEXT("%s repeats deterministically"), Name), Result, Reference);
+		}
+		Times.Sort();
+		AddInfo(FString::Printf(TEXT("Benchmark %s: median %.3f us/query, %d queries, checksum %.9f"),
+			Name, Times[2], Count, Reference));
+	};
+
+	TArray<FTransform> Palms;
+	for (int32 Z = 40; Z <= 955; Z += 11)
+	for (int32 Y = -73; Y <= 73; Y += 8)
+	{
+		FClimbContact Surface;
+		if (!Wall->FindSloper(FVector(-6., Y, Z), Surface, true)) continue;
+		const FVector Point = Surface.Point - FVector(1.5, 0., 0.);
+		Palms.Emplace(FRotator(59., 0., 0.), Point);
+		Palms.Emplace((-Surface.Normal).Rotation(), Point);
+	}
+	if (!TestTrue(TEXT("Sampled both sides of the route"), Palms.Num() >= 500)) return false;
+	Measure(TEXT("SeatFaceGrip"), Palms.Num(), [&](int32 I)
+	{
+		FTransform Palm = Palms[I];
+		FClimbContact Hit;
+		const EClimbGrip Grip = Wall->SeatFaceGrip(Palm, (I & 2) != 0, Hit);
+		return int32(Grip) + double(Hit.Quality) + Hit.FingerCount + Hit.Point.Z * .0001;
+	});
+
+	using namespace Protection;
+	const FClimbCrack& Crack = FClimbCrack::Nearest(0.);
+	for (int32 Index : {8, NutCount + 4})
+	{
+		const FSize& Size = Catalogue()[Index];
+		TArray<FTransform> Poses;
+		for (int32 I = 0; I < 512; ++I)
+		{
+			const double Height = (Size.bCam ? 165. : 144.) + (I % 17 - 8) * .5;
+			const FVector Offset(1. + I % 9, (I % 11 - 5) * .07, 0.);
+			Poses.Emplace(FRotator(-25., 0., 0.), Crack.Point(Height) + Offset);
+		}
+		Measure(Size.bCam ? TEXT("Cam") : TEXT("Nut"), Poses.Num(), [&](int32 I)
+		{
+			const FFit Fit = Evaluate(Crack, Size, Poses[I], 0.);
+			return Fit.Contact + Fit.Depth + Fit.Size + double(Fit.bTouching) + double(Fit.bSeated);
+		});
+	}
+	return true;
+}
+#endif
