@@ -288,6 +288,52 @@ bool FClimbPullTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFacingTest, "TradDadVR.Climbing.Facing.Rock",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbFacingTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const FVector Head(0., 0., 163.);
+	const FQuat Pose = FRotator(59., 0., 0.).Quaternion();
+	FClimbMotion Motion;
+	FClimbInput Samples[2] = {{{44., -31., 132.}, 1.f, true, Pose}, {{40., 33., 158.}, 0.f, true, Pose}};
+	auto Step = [&](const FVector& Forward)
+	{
+		Motion.Step(**Wall, Samples, Head, 1.f / 90.f, nullptr, Forward);
+	};
+	Step(-FVector::ForwardVector);
+	TestTrue(TEXT("A hand reaching behind the head cannot catch or preview rock"),
+		!Motion.Hands[0].IsHolding() && Motion.Hands[0].Preview == EClimbGrip::Free &&
+		Motion.Hands[0].PalmWorld.GetLocation().Equals(Motion.Origin + Samples[0].Palm));
+	Samples[0].Squeeze = 0.f;
+	Step(FVector::ForwardVector);
+	Motion.BodyRotation = FRotator(0., 180., 0.).Quaternion();
+	Samples[0].Squeeze = 1.f;
+	Step(FVector::ForwardVector);
+	if (!TestTrue(TEXT("The view can face the rock before the belt catches up"), Motion.Hands[0].IsHolding())) return false;
+	const FTransform Planted = Motion.Hands[0].PalmWorld;
+	Samples[0].Palm.Z -= 6.;
+	Samples[1].Squeeze = 1.f;
+	Step(-FVector::ForwardVector);
+	TestTrue(TEXT("Looking back preserves the anchor without lifting or taking a second hold"),
+		Motion.Hands[0].IsHolding() && Motion.Hands[0].PalmWorld.Equals(Planted) &&
+		!Motion.Hands[1].IsHolding() && Motion.Origin.Equals(FClimbMotion::Base));
+	Samples[1].Squeeze = 0.f;
+	Step(FVector::ForwardVector);
+	TestTrue(TEXT("Facing forward cannot cash in a missed stroke"), Motion.Origin.Equals(FClimbMotion::Base));
+	Samples[0].Palm.Z -= 10.;
+	Step(FVector::ForwardVector);
+	TestEqual(TEXT("Normal pulling resumes from the current controller position"), Motion.Origin.Z, 10.);
+	Samples[0].Squeeze = 0.f;
+	Step(-FVector::ForwardVector);
+	TestFalse(TEXT("Looking away cannot lock a hand onto the rock"), Motion.Hands[0].IsHolding());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbWalkTest, "TradDadVR.Climbing.Walking",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

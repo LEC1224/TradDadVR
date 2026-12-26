@@ -98,7 +98,7 @@ struct FClimbMotion
 	bool CanWalk() const { return HasFooting() && !Hands[0].IsHolding() && !Hands[1].IsHolding(); }
 	void Walk(const AClimbingCrag& Wall, const FVector& Head, const FVector& Travel);
 	EClimbTransition Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt,
-		struct FClimbRope* Rope = nullptr);
+		struct FClimbRope* Rope = nullptr, const FVector& ViewForward = FVector::ForwardVector);
 	void Stand();
 	void Place(bool bSummit);
 	void BeginMantle(bool bSummit);

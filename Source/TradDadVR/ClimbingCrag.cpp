@@ -2235,6 +2235,16 @@ double AClimbingCrag::FaceDepth(const FVector& Position) const
 	return RimAt(Position.Y).X;
 }
 
+FVector AClimbingCrag::IntoFace(const FVector& Position) const
+{
+	// Take the horizontal normal across a shoulder-width of rock. A single
+	// triangle can be a shelf top, a crack wall or the side of a small chip.
+	const FVector Across(0., 22., 0.);
+	const double Left = FaceDepth(Position - Across);
+	const double Right = FaceDepth(Position + Across);
+	return FVector(2. * Across.Y, Left - Right, 0.).GetSafeNormal();
+}
+
 EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const
 {
 	return ProbeFace(Palm, bLeft, Out, true);

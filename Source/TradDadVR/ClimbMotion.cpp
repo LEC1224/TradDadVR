@@ -567,7 +567,7 @@ EClimbTransition FClimbMotion::Fall(const AClimbingCrag& Wall, const FClimbInput
 }
 
 EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt,
-	FClimbRope* Rope)
+	FClimbRope* Rope, const FVector& ViewForward)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Motion);
 	if (IsMantling())
@@ -666,6 +666,9 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		if (Hand.IsHolding()) Limit = FMath::Min(Limit, Hand.MaxOriginZ);
 	}
 
+	// Use the calibrated view, independent of where the belt is pointing.
+	// Looking back keeps planted hands but cannot add a pull or a new grip.
+	const bool bFacingRock = (ViewForward | Wall.IntoFace(Origin + Head)) > 0.;
 	// Average controller deltas. Both hands stop at the same rig height.
 	FVector Pull = FVector::ZeroVector;
 	float PullSpeed = 0.f;
@@ -684,9 +687,9 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		if (bCanShake) Hand.ShakeOut.Update(Grip, Head, Dt);
 		if (Hand.IsHolding())
 		{
-			if (bReset)
+			if (bReset || !bFacingRock)
 			{
-				// Carry the remaining travel into the new tracking space.
+				// Discard this stroke without spending the remaining travel.
 				Hand.GripAnchorZ -= Delta.Z;
 			}
 			else
@@ -750,7 +753,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		const FClimbInput& Sample = Input[I];
 		const FVector Palm = Origin + Sample.Palm;
 		Hand.PalmWorld = FTransform(Sample.Rotation, Palm);
-		if (Sample.bUsingGear)
+		if (Sample.bUsingGear || !bFacingRock)
 		{
 			Hand.Contact = {};
 			continue;

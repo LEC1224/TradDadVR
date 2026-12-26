@@ -919,7 +919,7 @@ void AClimbingPawn::Tick(float Dt)
 	const bool bWasResting = Motion.IsRestingOnFeet();
 	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
-	const EClimbTransition Next = bClimbing ? Motion.Step(*Wall, Input, Head, Dt, &Rope) : EClimbTransition::None;
+	const EClimbTransition Next = bClimbing ? Motion.Step(*Wall, Input, Head, Dt, &Rope, Look.GetAxisX()) : EClimbTransition::None;
 	if (Motion.IsFalling())
 	{
 		// Free both hands for tracking. Keep placed pieces on the wall
