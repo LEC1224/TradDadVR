@@ -1150,15 +1150,14 @@ void IndexFace(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel Le
 
 // Visit nearby patches without allocating or scanning the whole mesh.
 template <typename Visitor>
-void VisitFace(const TArray<FClimbBand>& Bands, UProceduralMeshComponent* Rock, const FBox& Search,
+void VisitFace(const TArray<FClimbBand>& Bands, const FBox& Search,
 	bool bIncludeRim, Visitor Visit)
 {
-	for (int32 I = 0; I < Bands.Num(); ++I)
+	for (const FClimbBand& Band : Bands)
 	{
-		const auto& Band = Bands[I];
 		if (!Band.Bounds.Intersect(Search)) continue;
 		const int32 Beds = Band.Rows / RowsPerBed;
-		const auto& V = Band.Surface(Rock, I).ProcVertexBuffer;
+		const auto& V = Band.Surface().ProcVertexBuffer;
 		for (const FClimbStripGroup& Group : Band.Face)
 		{
 			if (!Group.Bounds.Intersect(Search)) continue;
@@ -1406,9 +1405,10 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap)
 
 }
 
-const FProcMeshSection& FClimbBand::Surface(UProceduralMeshComponent* Rock, int32 Index) const
+const FProcMeshSection& FClimbBand::Surface() const
 {
-	return *(Tile ? Tile->GetProcMeshSection(0) : Rock->GetProcMeshSection(2 * Index));
+	check(Tile);
+	return *Tile->GetProcMeshSection(0);
 }
 
 void AClimbingCrag::SetAtmosphere(bool bYosemite)
@@ -1521,10 +1521,23 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 			WalkMap.Index(Cliff.Section, FCragWalk::Summit, Start, Start + ShelfRows * (Stride - 1) * 6);
 		}
 		DistantWall(Distant, Cliff.Section, Band.Rows, Sides);
-		Cliff.Upload(Rock, Material, 2 * I);
-		Distant.Upload(Rock, Material, 2 * I + 1);
+		// UE culls a whole primitive, not individual sections. Keep the
+		// approach on the root and give each upper band its own bounds.
+		Band.Tile = Rock;
+		if (I > 0)
+		{
+			Band.Tile = NewObject<UProceduralMeshComponent>(this);
+			Tiles.Add(Band.Tile);
+			Band.Tile->SetupAttachment(Rock);
+			Band.Tile->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Band.Tile->SetCustomPrimitiveDataFloat(0, Phase);
+		}
+		Cliff.Section.bSectionVisible = Band.IsNear(163.);
+		Distant.Section.bSectionVisible = !Cliff.Section.bSectionVisible;
+		Cliff.Upload(Band.Tile, Material, 0);
+		Distant.Upload(Band.Tile, Material, 1);
+		if (I > 0) Band.Tile->RegisterComponent();
 	}
-	UpdateDetail(163.);
 
 	if (!bKeepLandscape)
 		BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, CragOf(ClimbLevel), WalkMap);
@@ -1537,12 +1550,11 @@ void AClimbingCrag::UpdateDetail(double EyeZ)
 		StreamElCap(EyeZ);
 		return;
 	}
-	for (int32 I = 0; I < Bands.Num(); ++I)
+	for (const FClimbBand& Band : Bands)
 	{
-		const auto& Band = Bands[I];
-		const bool bNear = EyeZ >= Band.Bottom - 250. && EyeZ <= Band.Top + 250.;
-		if (Rock->IsMeshSectionVisible(2 * I) != bNear) Rock->SetMeshSectionVisible(2 * I, bNear);
-		if (Rock->IsMeshSectionVisible(2 * I + 1) == bNear) Rock->SetMeshSectionVisible(2 * I + 1, !bNear);
+		const bool bNear = Band.IsNear(EyeZ);
+		if (Band.Tile->IsMeshSectionVisible(0) != bNear) Band.Tile->SetMeshSectionVisible(0, bNear);
+		if (Band.Tile->IsMeshSectionVisible(1) == bNear) Band.Tile->SetMeshSectionVisible(1, !bNear);
 	}
 }
 
@@ -1586,7 +1598,7 @@ FVector AClimbingCrag::RimAt(double Y, int32 BandIndex) const
 {
 	using namespace Crag;
 	const FClimbBand& Band = Bands[BandIndex];
-	const auto& V = Band.Surface(Rock, BandIndex).ProcVertexBuffer;
+	const auto& V = Band.Surface().ProcVertexBuffer;
 	const int32 Start = Band.Rows * Stride;
 	int32 Lo = HalfColumns - Band.LipStride / 2, Hi = HalfColumns + Band.LipStride / 2;
 	while (Hi - Lo > 1)
@@ -1700,7 +1712,7 @@ const FRockFrontTile& AClimbingCrag::FrontTile(int32 Y, int32 Z) const
 	for (auto& Row : Tile.Front) for (float& X : Row) X = MAX_flt;
 	const int32 Y0 = Key.X * N, Z0 = Key.Y * N;
 	const FBox Box = FBox::BuildAABB(FVector(0., Y0 + N / 2, Z0 + N / 2), FVector(UE_BIG_NUMBER, N / 2 + .55, N / 2 + .55));
-	VisitFace(Bands, Rock, Box, true, [&](const auto& V, int32 Start, int32 Count, int32 PitchU)
+	VisitFace(Bands, Box, true, [&](const auto& V, int32 Start, int32 Count, int32 PitchU)
 	{
 		for (int32 Row = 0; Row < Count; ++Row)
 		{
@@ -1839,7 +1851,7 @@ EClimbGrip AClimbingCrag::ProbeFace(const FTransform& Palm, bool bLeft, FClimbCo
 	if (bLateral && Probe.Along.Y * Probe.Bearing.Y > .4)
 		Probe.SampleBank(FClimbCrack::NearestAt(P, ClimbLevel), P);
 	const FBox Reach = FBox::BuildAABB(P, FVector(14.));
-	VisitFace(Bands, Rock, Reach, true, [&](const auto& V, int32 Start, int32 Count, int32 RowSize)
+	VisitFace(Bands, Reach, true, [&](const auto& V, int32 Start, int32 Count, int32 RowSize)
 	{
 		for (int32 Step = 0; Step < Count; ++Step)
 		{
@@ -1990,7 +2002,7 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 		if (Normal.X >= 0.) Normal = ((PC - PA) ^ (PB - PA)).GetSafeNormal();
 	};
 	const FBox Ray = FBox::BuildAABB(Local, FVector(UE_BIG_NUMBER, 0., 0.));
-	VisitFace(Bands, Rock, Ray, false, [&](const auto& V, int32 Start, int32 Count, int32 RowSize)
+	VisitFace(Bands, Ray, false, [&](const auto& V, int32 Start, int32 Count, int32 RowSize)
 	{
 		for (int32 Step = 0; Step < Count; ++Step)
 		{
@@ -2251,9 +2263,13 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 			const auto& Band = Cliff->Bands[Part];
 			const int32 Rows = Band.Rows;
 			Cliff->UpdateDetail(.5 * (Band.Top + Band.Bottom));
-			TestTrue(TEXT("Detail follows the climber"), Rock->IsMeshSectionVisible(2 * Part) &&
-				!Rock->IsMeshSectionVisible(2 * Part + 1));
-			const auto* Surface = Rock->GetProcMeshSection(2 * Part);
+			auto* Tile = Band.Tile;
+			if (!TestTrue(TEXT("Each band has its own registered fine and distant pair"),
+				Tile && Tile->IsRegistered() && Tile->GetNumSections() == 2 &&
+				(Part == 0 ? Tile == Rock : Tile != Rock && Tile != Cliff->Bands[Part - 1].Tile))) return false;
+			TestTrue(TEXT("Detail follows the climber"), Tile->IsMeshSectionVisible(0) &&
+				!Tile->IsMeshSectionVisible(1));
+			const auto* Surface = Tile->GetProcMeshSection(0);
 			if (!TestNotNull(TEXT("Rock mesh has been built"), Surface)) return false;
 			const auto& V = Surface->ProcVertexBuffer;
 			const auto Cracks = FClimbCrack::All(Level);
@@ -2298,7 +2314,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 						Cliff->FindSloper(Frame.TransformPosition(Mouth), Hit, true))) return false;
 				}
 			}
-			const auto* Distant = Rock->GetProcMeshSection(2 * Part + 1);
+			const auto* Distant = Tile->GetProcMeshSection(1);
 			if (!TestNotNull(TEXT("Distant rock mesh is present"), Distant) ||
 				!TestDistantBand(*this, Band, *Surface, *Distant, LowerEnds, Part == 0)) return false;
 			const auto& Far = Distant->ProcVertexBuffer;
@@ -2344,7 +2360,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 				const int32 Join = Band.LipStride && FMath::Abs(U - HalfColumns) <= Band.LipStride / 2
 					? LipStart(Band, U) + LedgeRows * Band.LipStride : Rows * Stride + U;
 				if (!TestTrue(TEXT("The upper face meets the rock below"),
-					V[Join].Position.Equals(Rock->GetProcMeshSection(2 * Part + 2)->ProcVertexBuffer[U].Position, .001)))
+					V[Join].Position.Equals(Cliff->Bands[Part + 1].Surface().ProcVertexBuffer[U].Position, .001)))
 					return false;
 			}
 		}

@@ -118,7 +118,7 @@ bool FElCapRockTest::RunTest(const FString& Parameters)
 		int32 Vertices = 0;
 		for (const auto& Band : Wall->Bands)
 		{
-			const auto& V = Band.Surface(Wall->Rock, 0).ProcVertexBuffer;
+			const auto& V = Band.Surface().ProcVertexBuffer;
 			Vertices += V.Num();
 			const int32 Row = (Band.Rows / 2) * Crag::Stride + Crag::HalfColumns;
 			const FVector A = V[Row - Crag::MouthColumn].Position;
@@ -129,7 +129,7 @@ bool FElCapRockTest::RunTest(const FString& Parameters)
 			for (const auto& Next : Wall->Bands)
 			{
 				if (Next.Bottom != Band.Top || Band.LipStride) continue;
-				const auto& Above = Next.Surface(Wall->Rock, 0).ProcVertexBuffer;
+				const auto& Above = Next.Surface().ProcVertexBuffer;
 				for (int32 U = 0; U < Crag::Stride; ++U)
 				{
 					if (!V[Band.Rows * Crag::Stride + U].Position.Equals(Above[U].Position, .001))

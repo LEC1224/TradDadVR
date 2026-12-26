@@ -72,12 +72,13 @@ struct FCrossJoint
 	FClimbCrack Crack{};
 };
 
-// Contacts always use the fine mesh. Streamed bands have their own component
-// so changing one never rebuilds the scene proxy for the rest of the cliff.
+// Each band has independent render bounds. Contacts always use section 0
+// (fine) even when only the distant section is visible.
 struct FClimbBand
 {
 	UProceduralMeshComponent* Tile = nullptr;
-	const FProcMeshSection& Surface(UProceduralMeshComponent* Rock, int32 Index) const;
+	const FProcMeshSection& Surface() const;
+	bool IsNear(double EyeZ) const { return EyeZ >= Bottom - 250. && EyeZ <= Top + 250.; }
 	FBox Bounds{ForceInit};
 	TArray<FClimbStripGroup> Face;
 	TSharedRef<TArray<FCrossJoint>> Splits = MakeShared<TArray<FCrossJoint>>();

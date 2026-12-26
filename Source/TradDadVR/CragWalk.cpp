@@ -99,7 +99,7 @@ bool AClimbingCrag::WalkHeight(const FVector& Feet, bool bSummit, double& Z) con
 	{
 		const FVector Rim = RimAt(Feet.Y);
 		if (Feet.X < Rim.X + 12. || Feet.X > 710. || FMath::Abs(Rim.Y - Feet.Y) > 1.) return false;
-		return WalkMap.Height(Bands.Last().Surface(Rock, Bands.Num() - 1), FCragWalk::Summit, Feet, Z);
+		return WalkMap.Height(Bands.Last().Surface(), FCragWalk::Summit, Feet, Z);
 	}
 	Z = GroundHeight(Feet);
 	double RockZ;
