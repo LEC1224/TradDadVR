@@ -59,4 +59,7 @@ struct FClimbCrack
 	double Inset(const FVector& P) const { return P.X - MouthX(P.Z); }
 	FVector Point(double Z) const;
 	FVector2D Section(double WorldX, double Z) const;
+
+private:
+	double CenterY(float H, float Offset) const;
 };

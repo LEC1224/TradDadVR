@@ -357,12 +357,13 @@ double FClimbCrack::MouthX(double Z) const
 FVector FClimbCrack::Point(double Z) const
 {
 	const float H = float(Z);
-	if (IsCross())
-	{
-		const FStation S = Interpolate(Path, H);
-		return {S.Relief, S.Offset, Z};
-	}
-	float Offset = Interpolate(Path, H).Offset;
+	const FStation S = Interpolate(Path, H);
+	if (IsCross()) return {S.Relief, S.Offset, Z};
+	return {MouthX(Z), CenterY(H, S.Offset), Z};
+}
+
+double FClimbCrack::CenterY(float H, float Offset) const
+{
 	if (Profile == EProfile::Mixed)
 	{
 		const float Wiggle = 4.f * FMath::Sin(H / 89.f) + 2.3f * FMath::Sin(H / 36.f) + .6f * FMath::Sin(H / 15.f);
@@ -391,7 +392,7 @@ FVector FClimbCrack::Point(double Z) const
 			Offset = FMath::Lerp(Offset, 1.8f * FMath::Sin(T * .024f + Y) + .0007f * T * T, Weight);
 		}
 	}
-	return {MouthX(Z), Y + Offset, Z};
+	return Y + Offset;
 }
 
 static float TrainingWidth(float Z)
@@ -407,9 +408,9 @@ static float TrainingWidth(float Z)
 
 FVector2D FClimbCrack::Section(double WorldX, double Z) const
 {
+	const FStation S = Interpolate(Path, float(Z));
 	if (IsCross())
 	{
-		const FStation S = Interpolate(Path, float(Z));
 		const double T = FMath::Clamp((WorldX - S.Relief) / S.Recess, 0., 1.);
 		const double Middle = S.Offset + T * S.Rise;
 		const double Half = .5 * (S.Width + T * S.Widen);
@@ -417,15 +418,16 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	}
 	const float Recess = float(WorldX - MouthX(Z));
 	const float Bevel = .6f * FMath::Clamp(1.f - Recess / 1.5f, 0.f, 1.f);
+	const double Center = CenterY(float(Z), S.Offset);
+	const float Exposed = Exposure(Z);
 	for (const FOpening& Run : Hairlines)
 	{
 		if (Z < Run.Start || Z > Run.Finish) continue;
 		// Widen to a small pod above a neck, still too narrow to admit
 		// a finger behind the bevel. The ordinary nut sweep finds the stop.
 		const double Mid = .5 * (Run.Start + Run.Finish);
-		const double Half = Exposure(Z) * (.28 + .30 * FMath::SmoothStep(Mid - 8., Mid + 9., Z) + .32 * Bevel);
-		const double Centre = Point(Z).Y;
-		return {Centre - Half, Centre + Half};
+		const double Half = Exposed * (.28 + .30 * FMath::SmoothStep(Mid - 8., Mid + 9., Z) + .32 * Bevel);
+		return {Center - Half, Center + Half};
 	}
 	// Parallel walls, a funnel and a pocket behind a narrow throat give
 	// different cross-sections even at the same opening width.
@@ -440,19 +442,18 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 			+ FMath::SmoothStep(1020.f, 1140.f, float(Z))
 		: Profile == EProfile::Splitter ? FMath::SmoothStep(118.f, 228.f, float(Z)) : 1.f;
 	const float Width = Profile == EProfile::Mixed && Z <= ClimbLedges::Heights[0]
-		? TrainingWidth(float(Z)) : Interpolate(Path, float(Z)).Width;
+		? TrainingWidth(float(Z)) : S.Width;
 	// Fracture chips vary independently down the slot. Keep the original
 	// training widths behind the bevel for the existing hand techniques.
-	const float Chip = FMath::PerlinNoise2D({Z * .137, Recess * .071 + Y});
 	const float Wear = Profile == EProfile::Mixed || Profile == EProfile::Practice ? .55f * Bevel : .35f;
-	const float Half = Exposure(Z) * FMath::Max(.11f,
+	const float Chip = Wear == 0.f ? 0.f : FMath::PerlinNoise2D({Z * .137, Recess * .071 + Y});
+	const float Half = Exposed * FMath::Max(.11f,
 		FMath::Lerp(.36f, .5f * Width, Open) + Bevel - Taper + Chip * Wear * (1.f - Lip));
 	// A lip can overhang just one wall. Behind that tooth the slot
 	// broadens into a pocket, then pinches again towards the back.
 	const float Neck = Profile == EProfile::Branch ? .8f : Profile == EProfile::Stepped ? .53f : 0.f;
-	const float Pocket = Neck * Exposure(Z) * (1.f - Lip)
+	const float Pocket = Neck == 0.f ? 0.f : Neck * Exposed * (1.f - Lip)
 		* FMath::SmoothStep(4.f, 10.f, Recess) * (1.f - FMath::SmoothStep(10.f, Depth, Recess))
 		* FMath::SmoothStep(-.14f, .43f, FMath::PerlinNoise1D(float(Z) * .026f + Y));
-	const double Center = Point(Z).Y;
 	return {Center - Half - (Y < 0.f ? Pocket : 0.f), Center + Half + (Y > 0.f ? Pocket : 0.f)};
 }
