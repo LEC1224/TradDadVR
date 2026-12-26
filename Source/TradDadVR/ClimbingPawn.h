@@ -57,6 +57,7 @@ protected:
 private:
 	friend class FClimbMenuTest;
 	friend class FRouteTravelTest;
+	friend class FRouteStartTest;
 	friend class FClimbSceneSoak;
 	friend class FClimbViewTest;
 	friend class ElCapEndurance::FPlayback;

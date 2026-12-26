@@ -167,6 +167,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Press(Player->NavigateMenu, 1.f);
 	Confirm(L::Hallinden, 1);
 	Shot(TEXT("Prismaster"));
+	Detail(TEXT("RouteMat"), L::Hallinden, 1, 145., {-53., 0., 18.}, {-175., 78., -56.});
 	Detail(TEXT("PrismasterCorner"), L::Hallinden, 1, 3470., {-155., 50., -84.}, {0., -32., 90.});
 	Detail(TEXT("FromPrismaster"), L::Hallinden, 1, 3470., {-54., 0., 0.}, {-119., 408., -94.});
 	Detail(TEXT("EttanBlocks"), L::Hallinden, 3, 2140., {-166., 4., -38.}, {0., 34., 64.});

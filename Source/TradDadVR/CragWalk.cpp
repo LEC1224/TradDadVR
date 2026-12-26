@@ -1,6 +1,7 @@
 #include "CragWalk.h"
 #include "ClimbingCrag.h"
 #include "CragSurface.h"
+#include "ProtectionRack.h"
 #include "Algo/BinarySearch.h"
 
 namespace
@@ -131,6 +132,8 @@ bool AClimbingCrag::WalkHeight(const FVector& Feet, bool bSummit, double& Z) con
 		if (Feet.X <= Rim.X + 12.) { Z = Rim.Z; return true; }
 		return WalkMap.Height(Bands.Last().Surface(), FCragWalk::Summit, Feet, Z);
 	}
+	// The guide's boulder stays at the approach when the mat travels.
+	if (Protection::FGearMat::BoulderBlocks(Feet)) return false;
 	Z = GroundHeight(Feet);
 	double RockZ;
 	return !WalkMap.Height(*Landscape->GetProcMeshSection(1), FCragWalk::Hills, Feet, RockZ) || RockZ <= Z + 14.;

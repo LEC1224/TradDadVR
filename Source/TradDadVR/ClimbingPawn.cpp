@@ -407,13 +407,14 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach)
 	for (double Back = 53.; Back <= 253.; Back += 10.)
 	{
 		FVector Feet(Start.X - Back, Start.Y, Attempt.Line->Crack().BaseZ);
-		if (!Wall->WalkHeight(Feet, false, Feet.Z) || Gear.Mat.Blocks(Feet)) continue;
+		if (!Wall->WalkHeight(Feet, false, Feet.Z)) continue;
 		if (Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 163.)) - 25. ||
 			Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 85.)) - 20.) continue;
 		Motion.Origin = Feet;
 		Motion.GroundZ = Feet.Z;
 		Motion.bWalked = true;
 		Rope.GroundFeed = Feet + FVector(-57., 42., 0.);
+		Gear.Mat.PlaceAtStart(*Wall, Feet);
 		break;
 	}
 	Announcement = 2.5f;

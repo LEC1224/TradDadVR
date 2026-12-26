@@ -192,6 +192,34 @@ void FGearMat::Place(const FTransform& Location, bool bUseTable)
 	}
 }
 
+void FGearMat::PlaceAtStart(const AClimbingCrag& Wall, const FVector& Feet)
+{
+	// Face the open edge of the folding table towards the climber. Leave
+	// the rope feed and a walking lane clear between the table and wall.
+	for (double Back : {122., 150.})
+	for (double Side : {78., -78., 0.})
+	{
+		const FVector Centre = Feet + FVector(-Back, Side, 0.);
+		double Floor = Feet.Z;
+		bool bClear = true;
+		for (double Y : {-84., 0., 84.})
+		for (double X : {-60., 0., 32., 56.})
+		{
+			// Include the bench at the back and the stance at the front.
+			const FVector P = Centre + FVector(X, Y, 0.);
+			double Z;
+			if (!Wall.WalkHeight(P, false, Z) || FMath::Abs(Z - Feet.Z) > 5. ||
+				P.X > Wall.FaceDepth(P + FVector(0., 0., 89.)) - 12.)
+				bClear = false;
+			else Floor = FMath::Min(Floor, Z);
+		}
+		if (!bClear) continue;
+		Place(FTransform(FRotator(0., 180., 0.), FVector(Centre.X, Centre.Y, Floor + 89.)), true);
+		return;
+	}
+	Place(Approach);
+}
+
 void FGearMat::Hide()
 {
 	bVisible = false;
@@ -202,11 +230,18 @@ void FGearMat::Hide()
 	Label.Hide();
 }
 
+bool FGearMat::BoulderBlocks(const FVector& Feet)
+{
+	const FVector P = Approach.InverseTransformPosition(Feet);
+	return P.X > -46. && P.X < 53. && FMath::Abs(P.Y) < 104. && P.Z < 0.;
+}
+
 bool FGearMat::Blocks(const FVector& Feet) const
 {
 	if (!bVisible) return false;
+	if (!bOnTable) return BoulderBlocks(Feet);
 	const FVector P = Frame.InverseTransformPosition(Feet);
-	return P.X > -46. && P.X < (bOnTable ? 76. : 53.) && FMath::Abs(P.Y) < (bOnTable ? 98. : 104.) && P.Z < 0.;
+	return P.X > -46. && P.X < 76. && FMath::Abs(P.Y) < 98. && P.Z < 0.;
 }
 
 bool FGearMat::Over(const FVector& Grip) const

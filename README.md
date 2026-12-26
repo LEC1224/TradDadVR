@@ -91,7 +91,9 @@ The outer starts are about 94 m apart. Choose a line in the guide to move straig
 
 ## Rack at a climb
 
-Look left for the rope mat on a flat granite boulder. The front row holds 12 cams and the back row holds 11 nuts. Reach for a piece to see its width. **Hold the grip**, move the piece to either hip and release when it glows green. The mat always has another of the same size.
+At the approach, look left for the rope mat on the granite boulder beside the guide. When you jump to a route start, turn around to find the mat on a folding table behind you. It stays there while you climb.
+
+The front row holds 12 cams and the back row holds 11 nuts. Reach for a piece to see its width. **Hold the grip**, move the piece to either hip and release when it glows green. The mat always has another of the same size.
 
 Grip a piece on your harness and release it over the mat to put it back, or over the opposite loop to move it. Each side holds at most **10 pieces**, including gear in use. A full loop rejects the transfer. Each loop shortens as you take gear off, down to the length for four pieces. Changes at a crag last through respawns on that climb. Only the van door saves a new standard rack.
 

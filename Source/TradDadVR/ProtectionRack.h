@@ -128,7 +128,9 @@ struct FGearMat
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Camper);
 	void Place(const FTransform& Location, bool bUseTable = false);
+	void PlaceAtStart(const AClimbingCrag& Wall, const FVector& Feet);
 	void Hide();
+	static bool BoulderBlocks(const FVector& Feet);
 	bool Blocks(const FVector& Feet) const;
 	bool Over(const FVector& Grip) const;
 	int32 Nearest(const FVector& Grip) const;
