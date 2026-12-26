@@ -155,6 +155,7 @@ private:
 	friend class FElCapApproachTest;
 	friend class FElCapAscentTest;
 	friend class FClimbSloperTest;
+	friend class FRockSurvey;
 	friend class FClimbBirchTravel;
 	friend class FClimbGeometryBenchmark;
 

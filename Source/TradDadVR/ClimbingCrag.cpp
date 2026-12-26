@@ -6,6 +6,7 @@
 #include "Algo/BinarySearch.h"
 #include "Async/ParallelFor.h"
 #include "CragWall.h"
+#include "RockWeather.h"
 #include "ElCapRoute.h"
 #include "Hallinden.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -1178,13 +1179,19 @@ FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints
 	}, IsInGameThread() ? EParallelForFlags::None : EParallelForFlags::ForceSingleThread);
 
 	if (Level == EClimbLevel::Hallinden) WeatherRock(Vertices, Rows, Columns);
+	int32 BridgeRow = INDEX_NONE;
+	if (Level == EClimbLevel::ElCapitan)
+	{
+		const int32 Bed = Joints.IndexOfByKey(ElCap::GreatRoof.Z);
+		if (Bed != INDEX_NONE) BridgeRow = Bed * RowsPerBed + 6;
+	}
+	SmoothFolds(Vertices, Rows, Columns, BridgeRow);
 
 	// Accumulate shared normals in the original order, after every
 	// neighbour is present. Only this thread changes the bounds and indices.
 	for (int32 V = 0; V <= Rows; ++V)
 	{
-		const bool bJoin = Level == EClimbLevel::ElCapitan && V % RowsPerBed == 6 &&
-			Joints[V / RowsPerBed] == ElCap::GreatRoof.Z;
+		const bool bJoin = V == BridgeRow;
 		constexpr int32 First = HalfColumns + Seams[0], Last = HalfColumns + Seams[UE_ARRAY_COUNT(Seams) - 1];
 		for (int32 U = 0; U < Stride; ++U)
 		{

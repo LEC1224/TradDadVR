@@ -309,6 +309,8 @@ Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure CPU work at s
 
 Run `.\Test-Climbing.ps1 -Render -Filter TradDadVR.Rendering` for four fixed views on Hallinden. Each view settles for 45 frames, then reports median draw calls and primitives over 31 frames. These are desktop renderer counters across all passes, including shadows. Compare the same camera and graphics settings between builds. Headset frame time needs a separate measurement.
 
+Run `.\\Test-Climbing.ps1 -Isolated -Filter TradDadVR.Survey.Rock` to scan every fine wall, including the tutorial and every streamed section of both El Cap climbs. The generator smooths narrow folds before indexing grips or rope contact. The survey reads the resulting triangle indices and reports the positions of remaining folds under 22° with both faces extending at least 9 mm from the edge.
+
 The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of the smaller crags, El Capitan’s crack survey, belays and checkpoints, hands-free rests on Hallinden's ledges, the summit restart and menu controls.
 
 ### El Capitan endurance tests
