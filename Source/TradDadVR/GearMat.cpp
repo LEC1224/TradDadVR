@@ -1,5 +1,5 @@
 #include "ProtectionRack.h"
-#include "CampMesh.h"
+#include "VanMesh.h"
 #include "CragSurface.h"
 
 // Batch the block into the surrounding scree. Its level top sits directly
@@ -43,41 +43,111 @@ void Crag::RackBoulder(FSurface& Mesh)
 
 namespace Protection
 {
-void FGearMat::Initialize(AActor* Owner, UMaterialInterface* Surface)
+static constexpr double SampleSpacing = 11.6;
+
+// The supply stays on the mat when a copy is picked up. Use the same
+// width-sorted positions for its soft contact shadow and the grab target.
+static FTransform SamplePose(const FSize& Size)
 {
-	Table.Initialize(Owner, Surface);
-	Cloth.Initialize(Owner, Surface);
+	double Rank = 0.;
+	for (const FSize& Other : Catalogue())
+		if (Other.bCam == Size.bCam && Other.Width != Size.Width)
+			Rank += Other.Width < Size.Width ? .5 : -.5;
+	const double Scale = Size.bCam ? .75 : 1.;
+	const double Height = Size.bCam ? (Size.HalfAxle() + .2) * Scale : FMath::Max(.37, Size.Width * .5);
+	return FTransform(FRotator(-90., 0., 0.), FVector(Size.bCam ? -6.5 : 20., SampleSpacing * Rank, Height), FVector(Scale));
+}
+
+static void MatSurface(FCampMesh& Mesh, FLinearColor Fabric)
+{
+	// A strip per piece puts vertices under the head and the stem.
+	// Shade the cloth itself to avoid extra translucent decals or z-fighting.
+	for (const FSize& Size : Catalogue())
+	{
+		const FVector P = SamplePose(Size).GetLocation();
+		const double Left = P.Y - 1.5 * SampleSpacing < -74. ? -74. : P.Y - SampleSpacing * .5;
+		const double Right = P.Y + 1.5 * SampleSpacing > 74. ? 74. : P.Y + SampleSpacing * .5;
+		const double Points[] = {Size.bCam ? -26.5 : 0., P.X-14., P.X-10., P.X-4., P.X, P.X+3., Size.bCam ? 0. : 26.5};
+		for (int32 I = 0; I < UE_ARRAY_COUNT(Points); ++I)
+		{
+			const bool bHead = I == 4;
+			const double Width = bHead ? FMath::Min(4.6, .59 + Size.Width * .35) : 1.3;
+			const double Across[] = {Left, P.Y-Width, P.Y, P.Y+Width, Right};
+			const float Shade = bHead ? .64f : I >= 1 && I <= 3 ? .32f : 0.f;
+			for (int32 J = 0; J < UE_ARRAY_COUNT(Across); ++J)
+			{
+				const float Amount = J == 2 ? Shade : J == 1 || J == 3 ? Shade * .36f : 0.f;
+				const int32 End = Mesh.P.Num();
+				Mesh.Vertex({Points[I], Across[J], 0.}, FVector::UpVector, FVanMesh::Shade(Fabric, 1.f - Amount));
+				if (I && J) Mesh.Indices.Append({End-6, End-5, End, End-6, End, End-1});
+			}
+		}
+	}
+	// The underside always sits on the block or the table.
+	for (double S : {-1., 1.})
+	{
+		const FVector Top(26.5*S, 74.*S, 0.), Bottom(26.5*S, 74.*S, -1.);
+		const FVector X(53.*S, 0., 0.), Y(0., 148.*S, 0.);
+		Mesh.Face(Top, Top-X, Bottom-X, Bottom, Y, Fabric);
+		Mesh.Face(Top, Top-Y, Bottom-Y, Bottom, X, Fabric);
+	}
+}
+
+void FGearMat::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Camper)
+{
+	Table.Initialize(Owner, Camper);
+	Cloth.Initialize(Owner, Camper);
 	Label.Initialize(Owner);
 	Stock.SetNum(Catalogue().Num());
 	for (FModel& Model : Stock) Model.Initialize(Owner, Surface);
 	for (FModel& Model : Lifted) Model.Initialize(Owner, Surface);
 
 	FCampMesh Mesh;
-	const auto Oak = Mesh.Paint(0xb67543), End = Mesh.Paint(0x865333), Fastener = Mesh.Paint(0x9ca5a5, .42f);
+	const auto Oak = FVanMesh::Wood(0xb0784c), End = FVanMesh::Wood(0x754932), Fastener = Mesh.Paint(0x9ca5a5, .42f);
+	// Project each plank along its own longest axis, before it is rotated
+	// into place. The faces of the folding legs share grain around the edge.
+	auto Board = [&](FVector Centre, FVector Size, FLinearColor Color, FRotator Rotation = FRotator::ZeroRotator, double Bevel = 0.)
+	{
+		const int32 Start = Mesh.P.Num();
+		if (Bevel > 0.) Mesh.Cushion(Centre, Size, Bevel, Color, Rotation);
+		else Mesh.Block(Centre, Size, Color, Rotation);
+		const int32 Axis = Size.X == Size.GetMax() ? 0 : Size.Y > Size.Z ? 1 : 2;
+		const FQuat Orientation = Rotation.Quaternion();
+		for (int32 I = Start; I < Mesh.P.Num(); ++I)
+		{
+			const FVector P = Orientation.UnrotateVector(Mesh.P[I] - Centre);
+			const double Across = P[(Axis + 1) % 3] + P[(Axis + 2) % 3] * .71;
+			Mesh.UV.Emplace(P[Axis] / 117. + Centre.X * .037, Across / 32. + Centre.Y * .019);
+		}
+	};
 	// Cross braced picnic table. Leave the near side clear for reaching.
 	for (int32 J = -2; J <= 2; ++J)
-		Mesh.Block({13. * J, 0., -3.}, {12.65, 169., 4.}, Oak * (1.f + .055f * J));
+		Board({13. * J, 0., -3.}, {12.65, 169., 4.}, FVanMesh::Shade(Oak, 1. + .055 * J), FRotator::ZeroRotator, .26);
 	for (double S : {-1., 1.})
 	{
 		const double Y = S * 63.;
-		Mesh.Block({0., Y, -9.}, {60., 7., 8.}, End);
-		Mesh.Block({13., Y, -49.}, {95., 7., 8.}, Oak);
+		Board({0., Y, -9.}, {60., 7., 8.}, End);
+		Board({13., Y, -49.}, {95., 7., 8.}, Oak);
 		for (double Dir : {-1., 1.})
-		{
-			Mesh.Block({Dir * 13., Y + Dir * 4., -48.}, {8., 7., 85.}, End, FRotator(Dir * 19., 0., 0.));
-			for (double Z : {-9., -49.})
-				Mesh.Rod({Dir * 16., Y, Z}, {Dir * 16., Y + 8. * S, Z}, 1.18, Fastener);
-			Mesh.Rod({29., Y + Dir * 2., -2.}, {29., Y + Dir * 2., -0.9}, .65, Fastener);
-		}
+			Board({Dir * 13., Y + Dir * 4., -48.}, {8., 7., 85.}, End, FRotator(Dir * 19., 0., 0.));
 	}
-	Mesh.Block({0., 0., -52.}, {6., 135., 11.}, End);
-	for (double X : {45., 56.}) Mesh.Block({X, 0., -43.}, {10.5, 169., 4.}, Oak);
+	Board({0., 0., -52.}, {6., 135., 11.}, End);
+	for (double X : {45., 56.}) Board({X, 0., -43.}, {10.5, 169., 4.}, Oak);
+	for (double S : {-1., 1.})
+	{
+		const double Y = S * 63.;
+		for (double Dir : {-1., 1.})
+		for (double Z : {-9., -49.})
+			Mesh.Rod({Dir * 16., Y, Z}, {Dir * 16., Y + 8. * S, Z}, 1.18, Fastener);
+		for (double Offset : {-2., 2.}) Mesh.Rod({29., Y + Offset, -2.}, {29., Y + Offset, -0.9}, .65, Fastener);
+	}
+	Mesh.UV.SetNumZeroed(Mesh.P.Num());
 	Mesh.Upload(*Table.Mesh.Get());
 	Mesh = FCampMesh();
 
 	// Rope mat with a bound edge, stitched size lanes and tie-out loops.
-	const auto Fabric = Mesh.Paint(0x213f42), Welt = Mesh.Paint(0xe38343), Stitch = Mesh.Paint(0x7daca3);
-	Mesh.Cushion({0., 0., -.5}, {53., 148., 1.}, .45, Fabric);
+	const auto Fabric = FVanMesh::Fabric(0x21484a), Welt = FVanMesh::Fabric(0xe38343), Stitch = Mesh.Paint(0x7daca3);
+	MatSurface(Mesh, Fabric);
 	for (double S : {-1., 1.})
 	{
 		Mesh.Rod({S * 26., -73., 0.}, {S * 26., 73., 0.}, .45, Welt);
@@ -90,9 +160,11 @@ void FGearMat::Initialize(AActor* Owner, UMaterialInterface* Surface)
 		Mesh.Rod({0., double(I), .03}, {0., I + 1.2, .03}, .085, Stitch, 4);
 	for (int32 I = -5; I <= 5; ++I)
 	{
-		Mesh.Rod({-24., 11.6 * I, 0.}, {-2., 11.6 * I, 0.}, .076, Stitch, 4);
-		if (I < 5) Mesh.Rod({2., 11.6 * (I + .5), 0.}, {24., 11.6 * (I + .5), 0.}, .076, Stitch, 4);
+		Mesh.Rod({-24., SampleSpacing * I, 0.}, {-2., SampleSpacing * I, 0.}, .076, Stitch, 4);
+		if (I < 5) Mesh.Rod({2., SampleSpacing * (I + .5), 0.}, {24., SampleSpacing * (I + .5), 0.}, .076, Stitch, 4);
 	}
+	Mesh.UV.Reserve(Mesh.P.Num());
+	for (const FVector& P : Mesh.P) Mesh.UV.Emplace(P.X / 14., P.Y / 14.);
 	Mesh.Upload(*Cloth.Mesh.Get());
 	Hide();
 }
@@ -115,14 +187,7 @@ void FGearMat::Place(const FTransform& Location, bool bUseTable)
 	for (int32 J = 0; J < Sizes.Num(); ++J)
 	{
 		const FSize& Size = Sizes[J];
-		double Rank = 0.;
-		for (const FSize& Other : Sizes)
-			if (Other.bCam == Size.bCam && Other.Width != Size.Width)
-				Rank += Other.Width < Size.Width ? .5 : -.5;
-		const double Scale = Size.bCam ? .75 : 1.;
-		const double Height = Size.bCam ? (Size.HalfAxle() + .2) * Scale : FMath::Max(.37, Size.Width * .5);
-		const FVector P(Size.bCam ? -6.5 : 20., 11.6 * Rank, Height);
-		Samples[J] = FTransform(FRotator(-90., 0., 0.), P, FVector(Scale)) * Frame;
+		Samples[J] = SamplePose(Size) * Frame;
 		if (Stock.IsValidIndex(J)) Stock[J].Preview(J, Samples[J], 1.f);
 	}
 }

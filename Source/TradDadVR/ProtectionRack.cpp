@@ -107,9 +107,10 @@ FRack::FRack(const FLoadout& Kit) : Loadout(Kit)
 	Pieces.SetNum(FLoadout::Capacity);
 }
 
-void FRack::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* PreviewMaterial)
+void FRack::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* PreviewMaterial,
+	UMaterialInterface* Camper)
 {
-	Mat.Initialize(Owner, Surface);
+	Mat.Initialize(Owner, Surface, Camper);
 	Models.SetNum(Pieces.Num());
 	for (FModel& Model : Models) Model.Initialize(Owner, Surface);
 	Belt.Initialize(Owner, Surface);

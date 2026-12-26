@@ -584,8 +584,19 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		Model.Material->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Flash")), Color) &&
 		Color == Flash(EGrade::Bad, .5f));
 	FRack Picker(TestRackKit());
+	auto* Camper = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Camper.M_Camper"));
 	Picker.Initialize(Probe, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection")),
-		LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_GearPreview.M_GearPreview")));
+		LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_GearPreview.M_GearPreview")), Camper);
+	for (const FModel* Part : {&Picker.Mat.Table, &Picker.Mat.Cloth})
+	{
+		if (!TestTrue(TEXT("The table and mat use the camper finish"), Camper && Part->Material.IsValid() &&
+			Part->Material->GetMaterial() == Camper->GetMaterial())) return false;
+		const auto* Section = Part->Mesh.IsValid() ? Part->Mesh->GetProcMeshSection(0) : nullptr;
+		if (!TestNotNull(TEXT("The table and mat have uploaded geometry"), Section)) return false;
+		const auto& Board = Section->ProcVertexBuffer;
+		TestTrue(TEXT("The grain and weave have local texture coordinates"), Board.ContainsByPredicate(
+			[](const FProcMeshVertex& V) { return !V.UV0.IsNearlyZero() && V.Color.A > 210; }));
+	}
 	FPiece& Held = Picker.Pieces[RedCam];
 	Picker.Hands[0].Held = RedCam;
 	Picker.Hands[0].bGripping = true;

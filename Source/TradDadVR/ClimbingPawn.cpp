@@ -137,7 +137,7 @@ void AClimbingPawn::BeginPlay()
 		Hands[I].Initialize(this, RootComponent, Skin, I == 0);
 		Hands[I].SetVisible(false);
 	}
-	Gear.Initialize(this, GearMaterial, GearPreview);
+	Gear.Initialize(this, GearMaterial, GearPreview, CamperMaterial);
 	Rope.Initialize(this, GearMaterial, RopeMaterial, BelayMaterial);
 	Camp.Initialize(this, GearMaterial, CamperMaterial, RopeMaterial);
 	PendingScene = EPlayScene::Cabin;

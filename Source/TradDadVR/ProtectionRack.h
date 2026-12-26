@@ -124,7 +124,7 @@ struct FGearMat
 	int32 FullSide = INDEX_NONE;
 	float FullTime = 0.f;
 
-	void Initialize(AActor* Owner, UMaterialInterface* Surface);
+	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Camper);
 	void Place(const FTransform& Location, bool bUseTable = false);
 	void Hide();
 	bool Blocks(const FVector& Feet) const;
@@ -175,7 +175,8 @@ struct FRack
 	// Contact and placement edges for this frame, including free-sliding nuts.
 	TArray<FGearSound, TInlineAllocator<6>> Sounds;
 
-	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* PreviewMaterial);
+	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* PreviewMaterial,
+		UMaterialInterface* Camper);
 	void Reset(bool bKeepPlaced);
 	void HideHeld();
 	void Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&Input)[2], int32 Shortcut = INDEX_NONE);
