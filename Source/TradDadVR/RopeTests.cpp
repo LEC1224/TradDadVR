@@ -579,6 +579,60 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeReleaseTest, "TradDadVR.Climbing.Rope.InterruptedGrip",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRopeReleaseTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	FRopeRig Rig(*Wall);
+	Rig.Grip(0, Rig.Tie());
+	Rig.Grip(1, Rig.Motion.Origin + Rig.Head + FRappelDevice::Rear);
+	Rig.Update(true);
+	if (!TestTrue(TEXT("Both hands are occupied before loss"),
+		Rig.Rope.Hands[0].IsHolding() && Rig.Rope.Device.Hand == 1)) return false;
+	Rig.Input[0] = {};
+	Rig.Input[1] = {};
+	Rig.Update(true);
+	TestTrue(TEXT("Losing tracking frees the strand and the brake"),
+		!Rig.Rope.Hands[0].IsHolding() && Rig.Rope.Device.Hand == INDEX_NONE);
+
+	// Recover at two real holds with the old inputs still squeezed.
+	auto Reach = [&](float Grip, float Trigger)
+	{
+		const FQuat Pose = FRotator(59., 0., 0.).Quaternion();
+		Rig.Input[0] = {{44., -31., 132.}, Grip, true, Pose};
+		Rig.Input[1] = {{40., 33., 158.}, Grip, true, Pose};
+		for (auto& Sample : Rig.Input) Sample.Trigger = Trigger;
+		Rig.Update(true);
+	};
+	Reach(1.f, 1.f);
+	TestTrue(TEXT("Restored rope and brake grips cannot grab the wall"),
+		!Rig.Motion.Hands[0].IsHolding() && !Rig.Motion.Hands[1].IsHolding());
+	Reach(0.f, 1.f);
+	TestTrue(TEXT("A lingering trigger still waits for release"),
+		!Rig.Motion.Hands[0].IsHolding() && !Rig.Motion.Hands[1].IsHolding());
+	Reach(0.f, 0.f);
+	Reach(1.f, 0.f);
+	TestTrue(TEXT("Fresh squeezes catch both edges"),
+		Rig.Motion.Hands[0].IsHolding() && Rig.Motion.Hands[1].IsHolding());
+
+	FRopeRig Drop(*Wall);
+	Drop.Lead(410., -98.);
+	const auto& Strand = Drop.Rope.Spans[16].Nodes;
+	const FVector Middle = Strand[Strand.Num() / 2].P;
+	Drop.Grip(1, Middle);
+	Drop.Update(true);
+	if (!TestEqual(TEXT("Grip the outgoing strand"), Drop.Rope.Hands[1].Span, 16)) return false;
+	Drop.Rack.Pieces[15] = {};
+	Drop.Grip(1, Middle);
+	Drop.Update(true);
+	TestTrue(TEXT("Removing a threaded piece only disarms the hand on its outgoing strand"),
+		!Drop.Rope.Hands[1].IsHolding() && Drop.Rack.Hands[1].bWaitForRelease && !Drop.Rack.Hands[0].bWaitForRelease);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopePalmTest, "TradDadVR.Climbing.Rope.PalmRoute",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

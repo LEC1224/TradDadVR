@@ -136,6 +136,8 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 		if (!Sample.bTracked || Motion.bOnTop || Motion.Hands[I].IsHolding() ||
 			Control.IsCarrying() || Control.bWaitForRelease)
 		{
+			// A lost rope or brake grip must not catch rock when tracking resumes.
+			if (!Sample.bTracked && (Hand.IsHolding() || Device.Hand == I)) Control.bWaitForRelease = true;
 			Hand = {};
 			if (Device.Hand == I)
 			{
@@ -207,6 +209,12 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		const int32 Fixed = J - Rack.Pieces.Num();
 		return Fixed < 0 ? Protection::FQuickdraw(Rack.Pieces[J].Head) : Stations[Fixed / 2].Draw(Fixed % 2);
 	};
+	auto ReleaseStrand = [&](int32 I)
+	{
+		Hands[I] = {};
+		auto& Control = Rack.Hands[I];
+		Control.bWaitForRelease |= Control.bGripping || Input[I].Trigger >= .26f;
+	};
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FHand& Hand = Hands[I];
@@ -257,11 +265,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 			Rack.Sounds.Add({Protection::EGearSound::RopeClip, DrawAt(Target).Basket()});
 			Control.Pulse = bComplete ? .85f : .56f;
 		}
-		if (Target != INDEX_NONE || !Control.bGripping)
-		{
-			Hand = {};
-			Control.bWaitForRelease |= Control.bGripping || Input[I].Trigger >= .26f;
-		}
+		if (Target != INDEX_NONE || !Control.bGripping) ReleaseStrand(I);
 	}
 
 	for (int32 J = 0; J < UE_ARRAY_COUNT(Stations); ++J)
@@ -281,7 +285,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	{
 		if (!Rack.Pieces.IsValidIndex(J) || Rack.Pieces[J].bClipped) return false;
 		Spans[J + 1] = {};
-		for (FHand& Hand : Hands) if (Hand.Span == J + 1) Hand = {};
+		for (int32 I : {0, 1}) if (Hands[I].Span == J + 1) ReleaseStrand(I);
 		return true;
 	});
 	auto Seated = [&](int32 J)
