@@ -52,8 +52,8 @@ struct FSection
 		const float Bend = Noise(.0029f * Y, .61f);
 		River = Axis + 151.f * Bend + 67.f * Noise(.0067f * Y, 7.12f)
 			+ 41.f * FMath::Sin(.0074f * Y - 3.2f) + 13.f * Noise(.019f * Y, 9.18f);
-		HalfWidth = FMath::Clamp(11.9f + 6.f * Noise(.0052f * Y, 2.7f)
-			+ 3.f * Noise(.018f * Y, .41f) + 1.4f * Noise(.039f * Y, .97f), 6.8f, 19.f);
+		HalfWidth = FMath::Clamp(13.6f + 6.f * Noise(.0052f * Y, 2.7f)
+			+ 3.f * Noise(.018f * Y, .41f) + 1.4f * Noise(.039f * Y, .97f), 7.f, 19.f);
 		South = FMath::Min(River - 283.f, Axis - 417.f - 146.f * Noise(.0016f * Y, 3.12f)
 			- 43.f * Noise(.006f * Y, .68f));
 		const float Wing = -80.f + FMath::Max(0.f, AbsY - 80.f) * (Y > 0.f ? .54f : .38f);
@@ -106,12 +106,15 @@ struct FSection
 void Stand(FProcMeshSection& Woods, FRandomStream& Random, const FVector& P, float H, bool bOak)
 {
 	const float Distance = P.Size2D();
-	const bool bGroup = Distance > Random.FRandRange(1070.f, 1960.f);
+	// Use a single narrow crown on isolated rock shelves. A group would
+	// hang in space where a bluff drops away either side of the tree.
+	const float GroupStart = P.Z > 147. ? 2360.f : 1070.f;
+	const bool bGroup = Distance > Random.FRandRange(GroupStart, GroupStart + 890.f);
 	const float Mix = FMath::Clamp(.49f + .46f * Noise(.006f * P.X, .011f * P.Y)
 		+ Random.FRandRange(-.41f, .43f), 0.f, 1.f);
 	const FLinearColor Hue = bOak
-		? FMath::Lerp(FLinearColor(.041f,.073f,.023f), FLinearColor(.116f,.157f,.049f), Mix)
-		: FMath::Lerp(FLinearColor(.016f,.037f,.022f), FLinearColor(.078f,.108f,.041f), Mix);
+		? FMath::Lerp(FLinearColor(.034f,.062f,.018f), FLinearColor(.106f,.132f,.041f), Mix)
+		: FMath::Lerp(FLinearColor(.008f,.019f,.014f), FLinearColor(.041f,.068f,.026f), Mix);
 	const FVector Out = P.GetSafeNormal2D();
 	const float Angle = Random.FRandRange(-.91f, .91f);
 	const int32 Layers = Distance < 362.f ? 2 : 1;
@@ -120,7 +123,8 @@ void Stand(FProcMeshSection& Woods, FRandomStream& Random, const FVector& P, flo
 		const float A = Angle + Layer * 1.53f;
 		const FVector Away = Out * FMath::Cos(A) + (FVector::UpVector ^ Out) * FMath::Sin(A);
 		const FVector Across = FVector::UpVector ^ Away;
-		const float Span = H * Random.FRandRange(.82f, 1.2f) * (bGroup ? .97f : bOak ? .55f : .394f);
+		const float Span = H * Random.FRandRange(.82f, 1.2f) * (bGroup ? .96f : bOak ? .49f : .361f);
+		const float Taper = bGroup || bOak ? 1.f : Random.FRandRange(.29f, .69f);
 		const float Tilt = bGroup ? .06f : FMath::Min(1.f, 310.f / Distance) * Random.FRandRange(.36f,.81f);
 		const FVector Lean = H * (Tilt * Away + Random.FRandRange(-.14f, .14f) * Across);
 		const float U = bGroup ? .519f : bOak ? .266f : .016f;
@@ -134,10 +138,10 @@ void Stand(FProcMeshSection& Woods, FRandomStream& Random, const FVector& P, flo
 			const FVector Side = Across * (bRight ? 1. : -1.);
 			const FVector End = bTop ? Lean + H * FVector::UpVector : RootZ * H * FVector::UpVector;
 			FProcMeshVertex& V = Woods.ProcVertexBuffer.Emplace_GetRef();
-			V.Position = Scale * (P + Side * Span + End);
+			V.Position = Scale * (P + Side * (bTop ? Taper * Span : Span) + End);
 			V.Normal = (FVector::UpVector + .48 * Side - .31 * Away).GetSafeNormal();
 			V.Tangent = FProcMeshTangent(Across, false);
-			V.Color = (Hue * (bTop ? Random.FRandRange(1.11f, 1.72f) : .39f)).CopyWithNewOpacity(1.f).QuantizeRound();
+			V.Color = (Hue * (bTop ? Random.FRandRange(1.07f, 1.49f) : .46f)).CopyWithNewOpacity(1.f).QuantizeRound();
 			V.UV0 = FVector2D(U + (bMirror == bRight ? Width : 0.f), bTop ? .511 : .864);
 			Woods.SectionLocalBox += V.Position;
 		}
@@ -153,9 +157,9 @@ void RiverGrove(FProcMeshSection& Woods, FRandomStream& Random, const FVector& P
 	const float Bank = FMath::Abs(P.X - S.River) - S.HalfWidth;
 	const float Road = FMath::Min(FMath::Abs(P.X - S.NorthRoad), FMath::Abs(P.X - S.SouthRoad));
 	const bool bBridge = FMath::Abs(P.Y - BridgeY) < 11. && P.X > S.SouthRoad && P.X < S.NorthRoad;
-	if (Bank < 2.f || Road < 5.5f || bBridge || S.Meadow(P.X) > Random.FRandRange(.02f, .997f)) return;
+	if (Bank < 6.f || Road < 7.5f || bBridge || S.Meadow(P.X) > Random.FRandRange(.02f, .997f)) return;
 	const float Grove = Noise(.013f * P.X, .016f * P.Y);
-	const bool bOak = Bank < 19.f || Grove > .37f;
+	const bool bOak = Bank < 16.f || Grove > .44f;
 	const float H = Random.FRandRange(21.f, 43.f) * (1.f + .37f * Grove) * (bOak ? .61f : 1.f);
 	if (D < 99.f)
 	{
@@ -163,7 +167,7 @@ void RiverGrove(FProcMeshSection& Woods, FRandomStream& Random, const FVector& P
 			P * Scale, H * Scale, 0);
 		return;
 	}
-	Stand(Woods, Random, P, FMath::Min3(H, Bank * 1.84f, Road * 2.22f), bOak);
+	Stand(Woods, Random, P, FMath::Min3(H, Bank * .94f, Road * 1.36f), bOak);
 }
 
 void ValleyFloor(FSurface& GroundMesh, FProcMeshSection& Woods)
@@ -213,8 +217,8 @@ void ValleyFloor(FSurface& GroundMesh, FProcMeshSection& Woods)
 		Emit(L - .2f, S.Water, FMath::Lerp(BankL, Shingle, BarL));
 		const float Sun = FMath::SmoothStep(.02f, .48f, Noise(S.Y * .0067f, .57f) + .37f * Bend);
 		const float Fleck = FMath::SmoothStep(.16f, .57f, Noise(S.Y * .039f, 7.2f));
-		const FLinearColor Current = FMath::Lerp(FLinearColor(.025f,.061f,.060f),
-			FLinearColor(.121f,.171f,.189f), Sun);
+		const FLinearColor Current = FMath::Lerp(FLinearColor(.029f,.073f,.081f),
+			FLinearColor(.134f,.197f,.228f), Sun);
 		const FLinearColor Shadow(.009f,.026f,.022f);
 		const float Thread = S.River + S.HalfWidth * .72f * Bend;
 		Emit(L, S.Water, FMath::Lerp(Shadow, Current, BarL));
@@ -242,7 +246,8 @@ void ValleyFloor(FSurface& GroundMesh, FProcMeshSection& Woods)
 			const FVector C = Vertices[J].Position / Scale;
 			const FVector D = Vertices[J + 1].Position / Scale;
 			const float Area = .5f * (B.X - A.X + D.X - C.X) * (C.Y - A.Y);
-			const float Spacing = 92.f + .000126f * A.SizeSquared2D();
+			const float Sparse = FMath::SmoothStep(1900.f, 4800.f, float(A.Size2D()));
+			const float Spacing = 92.f + (.000126f + .000093f * Sparse) * A.SizeSquared2D();
 			const int32 Groups = FMath::Min(17, int32(Area / Spacing + Random.FRand()));
 			for (int32 N = 0; N < Groups; ++N)
 			{
@@ -281,29 +286,55 @@ void Crossing(FSurface& GroundMesh)
 // and the full valley meet on the X = North line of every cross section.
 void Footpath(FSurface& GroundMesh, FProcMeshSection& Woods)
 {
-	constexpr int32 Steps = 36;
-	FSection S(0.f);
 	FRandomStream Random(6618);
-	GroundMesh.Grid(Steps, 2 * Rows, [&](int32 I, int32 J)
+	const auto& Vertices = GroundMesh.Section.ProcVertexBuffer;
+	int32 PreviousSteps = 0;
+	for (int32 J = 0; J <= 2 * Rows; ++J)
 	{
-		if (!I) S = FSection(DistanceUpValley(J));
-		const float X = S.North + 104.f * I / Steps;
-		const float Z = Approach(X, S.Y, S.North);
-		const float Radius = FMath::Sqrt(X * X + S.Y * S.Y);
-		const float Edge = FMath::Abs(S.Y + 2.8f * Noise(.081f * X, .1f));
-		const float Path = 1.f - FMath::SmoothStep(2.f, 6.f, Edge);
-		const float Grain = .5f + .43f * Noise(.41f * X, .36f * S.Y) + .36f * Noise(.172f * X, .109f * S.Y);
-		const FLinearColor Duff = FMath::Lerp(FLinearColor(.042f,.044f,.017f), FLinearColor(.168f,.124f,.076f), Grain);
-		const FLinearColor Soil = FMath::Lerp(Duff, FLinearColor(.231f,.194f,.158f), Path);
-		const float Cover = FMath::SmoothStep(13.f, 77.f, Radius);
-		GroundMesh.Point(FVector(X, S.Y, Z) * Scale, FMath::Lerp(Soil, S.Soil(X), Cover));
-		if (I < 25 && Radius > 80.f && Radius < 3600.f)
+		const FSection S(DistanceUpValley(J));
+		const int32 Steps = FMath::Abs(S.Y) <= 80.f ? 36 : 5;
+		const int32 Start = Vertices.Num();
+		for (int32 I = 0; I <= Steps; ++I)
 		{
-			const float Dy = S.Y - DistanceUpValley(FMath::Max(J - 1, 0));
-			if (Random.FRand() < Dy * 2.9f / (123.f + .00019f * Radius * Radius))
-				Stand(Woods, Random, FVector(X, S.Y, Z), Random.FRandRange(21.f, 37.f), false);
+			const float X = S.North + 104.f * I / Steps;
+			const float Z = Approach(X, S.Y, S.North);
+			const float Radius = FMath::Sqrt(X * X + S.Y * S.Y);
+			const float Edge = FMath::Abs(S.Y + 2.8f * Noise(.081f * X, .1f));
+			const float Path = 1.f - FMath::SmoothStep(2.f, 6.f, Edge);
+			const float Grain = .5f + .43f * Noise(.41f * X, .36f * S.Y) + .36f * Noise(.172f * X, .109f * S.Y);
+			const FLinearColor Duff = FMath::Lerp(FLinearColor(.042f,.044f,.017f), FLinearColor(.168f,.124f,.076f), Grain);
+			const FLinearColor Soil = FMath::Lerp(Duff, FLinearColor(.231f,.194f,.158f), Path);
+			const float Cover = FMath::SmoothStep(13.f, 77.f, Radius);
+			GroundMesh.Point(FVector(X, S.Y, Z) * Scale, FMath::Lerp(Soil, S.Soil(X), Cover));
 		}
-	}, true);
+
+		// Once the walking grid ends, join its 36 intervals directly to
+		// five on the next hillside row. Share the entire transition edge.
+		int32 A = Start - PreviousSteps - 1, B = Start;
+		const int32 End = Start + Steps;
+		while (J && (A < Start - 1 || B < End))
+		{
+			const bool Advance = (Start - 1 - A) * Steps > (End - B) * PreviousSteps;
+			const int32 C = Advance ? A + 1 : B + 1;
+			GroundMesh.Triangle(A, B, C);
+			const FVector P = Vertices[A].Position / Scale;
+			const FVector U = Vertices[B].Position / Scale - P, V = Vertices[C].Position / Scale - P;
+			const float Area = .5 * (V ^ U).Z;
+			const float Density = 126.f + .00019f * P.SizeSquared2D();
+			const int32 Count = FMath::Min(6, int32(Area / Density + Random.FRand()));
+			for (int32 K = 0; K < Count; ++K)
+			{
+				const float R = FMath::Sqrt(Random.FRand()), T = Random.FRand();
+				const FVector Root = P + U * (R * T) + V * (R * (1.f - T));
+				const float D = Root.Size2D();
+				if (D > 80.f && D < 3600.f && Root.X < S.North + 71.f)
+					Stand(Woods, Random, Root, Random.FRandRange(21.f, 37.f), false);
+			}
+			if (Advance) A = C;
+			else B = C;
+		}
+		PreviousSteps = Steps;
+	}
 }
 
 void Talus(FSurface& Rock, FRandomStream& Random, const FVector& P, float Size)
@@ -430,13 +461,25 @@ struct FWoodland
 			const FVector N = W ^ U;
 			const float D2 = P.SizeSquared2D();
 			if (N.Z < .33 * N.Size() || D2 < 141.f * 141.f || D2 > 6500.f * 6500.f) continue;
-			const float Area = 164.f + .000158f * D2;
-			const int32 Count = FMath::Min(11, int32(.5 * N.Z * Weight / Area + Random.FRand()));
+			// Skip the portion of the north apron behind the El Capitan
+			// massif and the floor buried inside the Cathedral buttresses.
+			// Their crowns are supplied by the actual summit meshes.
+			const double Across = FMath::Abs(P.Y);
+			if (P.X > 115. + .87 * Across && P.Z < 840.) continue;
+			if (P.X < -1430. && Across < 515. && P.Z < 302.) continue;
+			// A sloping apron occupies more of the view than its footprint.
+			// Keep it dense below the cliffs, thinning into the upper forest.
+			const float Low = 1.f - FMath::SmoothStep(126.f, 346.f, float(P.Z));
+			const float Far = FMath::SmoothStep(2300.f * 2300.f, 4300.f * 4300.f, D2);
+			const float Area = 183.f + (.000183f + .00023f * Far) * D2;
+			const float Density = Weight * (1.f + .94f * Low);
+			const float Patch = .5 * FMath::Lerp(N.Z, N.Size(), .63f * Low);
+			const int32 Count = FMath::Min(13, int32(Patch * Density / Area + Random.FRand()));
 			for (int32 K = 0; K < Count; ++K)
 			{
 				const float R = FMath::Sqrt(Random.FRand()), T = Random.FRand();
 				const FVector Root = P + U * (R * T) + W * (R * (1.f - T));
-				const float Size = Random.FRandRange(13.f, 36.f) * (.58f + .46f * Weight);
+				const float Size = Random.FRandRange(14.f, 35.f) * (.54f + .49f * Weight + .19f * Low);
 				Stand(Woods, Random, Root, Size, false);
 			}
 		}
@@ -553,12 +596,14 @@ void Tower(FSurface& Rock, FProcMeshSection& Woods, const FButtress& B)
 
 		const float Rib = Noise(1.91f * X + .42f * T, 2.08f * Y + .26f * T + Key);
 		const float Joint = Noise(4.26f * X - .31f * T, 4.77f * Y + Key + .67f * T);
-		const float Chimney = FMath::SmoothStep(.27f, .62f, Joint - .28f * Rib);
+		const float Chimney = FMath::SmoothStep(.17f, .51f, Joint - .28f * Rib);
+		const float Rift = 1.f - FMath::SmoothStep(.007f, .093f, FMath::Abs(Y + .14f * T + .26f * Rib + .37f));
 		const float Terrace = Noise(1.12f * X + 1.52f * Y, 4.13f * T - .38f * Y + Key);
 		const float Shelf = FMath::SmoothStep(.11f, .29f, Terrace + .23f * Rib);
 		const float Flare = 1.f - FMath::SmoothStep(.09f, .43f + .17f * Rib, T);
+		const float Step = bSpire ? FMath::SmoothStep(.59f, .7f, T + .12f * Y + .14f * Rib) : 0.f;
 		const float Face = .99f - .17f * T + (bSpire ? .67f : .32f) * Flare
-			+ .15f * Rib - .074f * Chimney + .026f * Joint + .047f * Shelf;
+			+ .16f * Rib - .091f * Chimney + .029f * Joint + .051f * Shelf - .061f * Rift - .24f * Step;
 		const float Radius = Cap * Face;
 		const float Along = Radius * (B.Depth * Cos * X - B.Width * Sin * Y);
 		const float Across = Radius * (B.Depth * Sin * X + B.Width * Cos * Y);
@@ -570,7 +615,7 @@ void Tower(FSurface& Rock, FProcMeshSection& Woods, const FButtress& B)
 		const float Rise = FMath::Lerp(-78.f, B.Top, T) - B.Top * T * Cap * Drop;
 		const FVector P(B.X + T * B.LeanX + Along, B.Y + T * B.LeanY + Across,
 			Rise + Radius * (6.f * Rib + 4.f * Terrace - 2.f * Chimney));
-		const float Light = (.86f - .46f * Chimney + .21f * Terrace + .24f * Rib)
+		const float Light = (.86f - .41f * Chimney + .21f * Terrace + .24f * Rib) * (1.f - .58f * Rift)
 			* (.43f + .57f * FMath::SmoothStep(23.f, 282.f, float(P.Z)));
 		const float Low = 1.f - FMath::SmoothStep(.16f, .44f, T);
 		const float Top = FMath::SmoothStep(.62f, .94f, T) * (bSpire ? .15f : .55f);
@@ -590,9 +635,9 @@ void Landmarks(FSurface& Rock, FProcMeshSection& Woods)
 		{-1513,-122,731, 439,311,-.14f,  -76, 48,.14f,-.18f},
 		{-1728, 356,808, 408,256,-.42f, -148, 33,.17f, .39f},
 		// The Higher and Lower Cathedral Spires and their broken pedestal.
-		{-1520, 644,349, 331,284, .35f,  -73, 21,.25f, .36f},
-		{-1403, 596,606, 108, 72,-.34f,  -29,-35,.12f,-.17f},
-		{-1338, 756,505,  86, 57, .39f,   -9,  4,.19f, .13f},
+		{-1596, 644,324, 331,284, .35f,  -73, 21,.25f, .36f},
+		{-1393, 596,606, 108, 77,-.34f,  -29,-18,.08f,-.11f},
+		{-1338, 756,492,  85, 68, .39f,  -29, 10,.21f, .26f},
 		// Leaning Tower, the shoulders below Taft Point, Sentinel Rock.
 		{-1660,-1900,523, 252,188, .36f,  48, 37,.21f, .23f},
 		{-1704, 1920,716, 438,349,-.25f, -90, 72,.31f,-.42f},
@@ -628,12 +673,11 @@ void HalfDome(FSurface& Rock)
 			const float T = .412f * FMath::Min(1.f, J / 8.f) + .588f * FMath::Sin(Arc);
 			const float Radius = J == Levels ? 0.f : FMath::Cos(Arc);
 			const float K = bCut ? 2.f * U - 1.f : FMath::Cos(UE_PI * U);
-			const float V = K * (.37f + .63f * Radius);
+			const float V = K * (.48f + .52f * Radius);
 			const float Flank = Noise(3.21f * V + .38f * T, 1.41f * T);
 			const float Joint = Noise(7.43f * V - .53f * T, 1.87f * T);
 			const float Stain = FMath::SmoothStep(.11f, .52f, Joint - .34f * Flank);
-			const float Seam = 106.f * (1.f - T) + 71.f * Flank + 28.f * Joint
-				+ 315.f * (1.f - FMath::SmoothStep(.1f, .54f, T));
+			const float Seam = 81.f * (1.f - T) + 71.f * Flank + 28.f * Joint;
 			const float Shell = bCut ? 0.f : Radius * FMath::Sin(UE_PI * U) * (1510.f + 116.f * Flank);
 			const float Z = FMath::Lerp(-56.f, 1459.f, T) + T * (74.f * V - 195.f * V * V + 12.f * Joint);
 			const FVector P = Centre + (Seam - Shell) * North + 1080.f * V * Across + FVector::UpVector * Z;
