@@ -19,12 +19,14 @@ void FCampLabel::Initialize(AActor* Owner)
 	Component->SetManuallyRedraw(true);
 	Component->SetVisibility(false);
 	Component->RegisterComponent();
+	Component->SetTickMode(ETickMode::Disabled);
 	Panel = Component;
 }
 
 void FCampLabel::Show(const FString& Text, const FVector& Position, const FVector& Eye, double Height)
 {
 	if (!Panel.IsValid()) return;
+	const bool bRedraw = Last != Text || !Panel->IsVisible();
 	if (Last != Text)
 	{
 		static const FSlateRoundedBoxBrush Paper(FLinearColor(.012f, .046f, .047f, .97f), 14.f);
@@ -42,14 +44,16 @@ void FCampLabel::Show(const FString& Text, const FVector& Position, const FVecto
 		Sign->SlatePrepass(1.f);
 		Panel->SetDrawSize(Sign->GetDesiredSize() + FVector2D(4., 4.));
 		Panel->SetSlateWidget(Sign);
-		Panel->RequestRenderUpdate();
 		Last = Text;
 	}
 	Panel->SetWorldTransform(FTransform((Eye - Position).Rotation(), Position, FVector(Height / 80.)));
 	Panel->SetVisibility(true);
+	if (bRedraw) Panel->RequestRenderUpdate();
 }
 
 void FCampLabel::Hide()
 {
-	if (Panel.IsValid()) Panel->SetVisibility(false);
+	if (!Panel.IsValid() || !Panel->IsVisible()) return;
+	Panel->SetVisibility(false);
+	Panel->SetComponentTickEnabled(false);
 }

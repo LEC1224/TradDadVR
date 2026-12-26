@@ -256,9 +256,10 @@ void FTopoBook::Initialize(AActor* Owner, UMaterialInterface* Surface, int32 Ind
 		Panel->SetBlendMode(EWidgetBlendMode::Opaque);
 		Panel->SetManuallyRedraw(true);
 		Panel->SetDrawSize(FVector2D(500., 700.));
+		Panel->SetVisibility(false);
 		Panel->RegisterComponent();
 		Panel->SetSlateWidget(SNew(STopoPrint, Index, Side));
-		Panel->RequestRenderUpdate();
+		Panel->SetTickMode(ETickMode::Disabled);
 		return Panel;
 	};
 	Title = Print(EPrint::Title);
@@ -273,9 +274,18 @@ void FTopoBook::Draw(const FTransform& Frame, bool bVisible)
 	if (!Pages.Mesh.IsValid()) return;
 	Pages.Mesh->SetVisibility(bVisible);
 	Cover.Mesh->SetVisibility(bVisible);
-	Title->SetVisibility(bVisible && Open < .72f);
-	Topo->SetVisibility(bVisible && Open > .01f);
-	Notes->SetVisibility(bVisible && Open > .45f);
+	// Manual redraw alone still ticks every hidden page. RequestRenderUpdate
+	// wakes a disabled panel until it paints, including after a quick reopen.
+	auto Show = [](UWidgetComponent& Panel, bool bShow)
+	{
+		if (Panel.IsVisible() == bShow) return;
+		Panel.SetVisibility(bShow);
+		if (bShow) Panel.RequestRenderUpdate();
+		else Panel.SetComponentTickEnabled(false);
+	};
+	Show(*Title, bVisible && Open < .72f);
+	Show(*Topo, bVisible && Open > .01f);
+	Show(*Notes, bVisible && Open > .45f);
 	if (!bVisible) return;
 	Pages.Mesh->SetWorldTransform(Frame);
 	const FQuat Hinge(FVector::UpVector, FMath::DegreesToRadians(153. * FMath::SmoothStep(0.f, 1.f, Open)));
@@ -306,7 +316,8 @@ FTopoBook::EChoice FTopoBook::ChoiceAt(const FVector& Palm) const
 
 void FTopoBook::HighlightChoice(EChoice Choice)
 {
-	if (!Topo.IsValid()) return;
+	if (!Topo.IsValid() || Choice == Highlighted) return;
+	Highlighted = Choice;
 	Topo->SetSlateWidget(SNew(STopoPrint, Tutorial, EPrint::Cliff, Choice));
-	Topo->RequestRenderUpdate();
+	if (Topo->IsVisible()) Topo->RequestRenderUpdate();
 }

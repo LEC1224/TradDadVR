@@ -29,6 +29,7 @@ struct FTopoBook
 	FTransform Home = FTransform::Identity;
 	FTransform Pose = FTransform::Identity;
 	float Open = 0.f;
+	EChoice Highlighted = EChoice::None;
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface, int32 Index, const FVector& Shelf);
 	void Draw(const FTransform& Frame, bool bVisible);

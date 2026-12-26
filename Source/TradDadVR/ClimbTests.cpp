@@ -2036,6 +2036,9 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(TEXT("Hand opens the corresponding cliff page"), Pawn->Camp.BookIndex == J &&
 				Pawn->Camp.Books[J].Open == 1.f && Pawn->Camp.Books[J].Topo->IsVisible());
+			TestFalse(TEXT("The covered title stops ticking"), Pawn->Camp.Books[J].Title->IsComponentTickEnabled());
+			TestTrue(TEXT("The open page has a render target or a pending draw"),
+				Pawn->Camp.Books[J].Topo->GetRenderTarget() || Pawn->Camp.Books[J].Topo->IsComponentTickEnabled());
 			Pawn->DesktopPalm[0].Z = 91.;
 		}, .36f));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
@@ -2055,6 +2058,10 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				!Pawn->Camp.Van.Mesh->IsVisible() && !Pawn->Camp.Harness.Mesh->IsVisible() &&
 				!Pawn->Camp.Bulbs.Mesh->IsVisible() && Pawn->Gear.Loadout.Count(1) == 7 &&
 				Pawn->Motion.Origin.Equals(FVanMenu::Approach));
+			for (const auto& Book : Pawn->Camp.Books)
+				TestFalse(TEXT("Closed books do not tick during a climb"),
+					Book.Title->IsComponentTickEnabled() || Book.Topo->IsComponentTickEnabled() ||
+					Book.Notes->IsComponentTickEnabled());
 			Pawn->Gear.Loadout.Add(15, 0);
 			TestEqual(TEXT("Crag edits leave the standard alone"), Pawn->Camp.Standard.Count(0), 6);
 		}, .56f));

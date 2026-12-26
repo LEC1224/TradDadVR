@@ -77,6 +77,7 @@ AClimbingPawn::AClimbingPawn()
 	MenuPanel->SetCastShadow(false);
 	MenuPanel->SetVisibility(false);
 	MenuPanel->SetManuallyRedraw(true);
+	MenuPanel->SetTickMode(ETickMode::Disabled);
 	// The eyes can be only 21 cm from the wall. Draw over it so the panel
 	// can stay at a comfortable stereo distance, even inside a corner.
 	MenuPanel->SetMaterial(0, ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_ClimbMenu")).Object);
@@ -396,6 +397,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 	{
 		Tracking.Suspend();
 		MenuPanel->SetVisibility(Menu.bOpen);
+		if (!Menu.bOpen) MenuPanel->SetComponentTickEnabled(false);
 		// Controllers may move a long way during a pause. Resume with
 		// fresh pull deltas while keeping the original anchors in place.
 		Motion.bRebaseGrips = true;
