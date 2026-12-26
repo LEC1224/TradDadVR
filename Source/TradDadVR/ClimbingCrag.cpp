@@ -1756,6 +1756,28 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		Cliff->SetClimbLevel(Level);
 		// Check the final uploaded sections after each level change. A stale
 		// tree at an old summit would hang in open air above the next climb.
+		const auto* Terrain = Cliff->Landscape->GetProcMeshSection(0);
+		if (!TestNotNull(TEXT("Valley floor is present"), Terrain)) return false;
+		bool bFields = false, bWater = false, bOpenWater = false;
+		for (const FProcMeshVertex& V : Terrain->ProcVertexBuffer)
+		{
+			if (V.UV1.X > 0.)
+			{
+				bFields = true;
+				if (V.Position.Size2D() <= FCragWalk::Radius || V.UV0.X < 0. || V.UV0.X > 1. ||
+					V.UV0.Y < 0. || V.UV0.Y > 1.)
+					return TestTrue(TEXT("Field mapping stays beyond the approach and inside the atlas"), false);
+			}
+			if (V.UV1.Y > 0.)
+			{
+				bWater = true;
+				if (V.Normal.Z < .99) return TestTrue(TEXT("Water surface faces up"), false);
+				bOpenWater |= Terrain->SectionLocalBox.Min.Z < V.Position.Z && V.Position.Z < 0.;
+			}
+		}
+		const bool bCoastal = Level == EClimbLevel::RavensEdge;
+		TestTrue(TEXT("Inland climbs overlook fields"), bFields == !bCoastal);
+		TestTrue(TEXT("Only the coastal climb has a flooded inlet"), bWater == bCoastal && bOpenWater == bCoastal);
 		const auto* Ridge = Cliff->Landscape->GetProcMeshSection(1);
 		const auto* Woods = Cliff->Landscape->GetProcMeshSection(2);
 		const auto* Plants = Cliff->Foliage->GetProcMeshSection(0);

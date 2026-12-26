@@ -44,12 +44,12 @@ void AClimbingGameMode::StartPlay()
 	Sun->RegisterComponent();
 
 	UExponentialHeightFogComponent* Haze = NewObject<UExponentialHeightFogComponent>(Crag);
-	Haze->SetFogDensity(.012f);
-	Haze->SetFogHeightFalloff(.043f);
-	Haze->SetFogInscatteringColor(FLinearColor(.61f, .72f, .83f));
+	Haze->SetFogDensity(.00225f);
+	Haze->SetFogHeightFalloff(.019f);
+	Haze->SetFogInscatteringColor(FLinearColor(.35f, .49f, .67f));
 	Haze->SetStartDistance(1400.f);
-	Haze->SetFogMaxOpacity(.77f);
-	Haze->SetFogCutoffDistance(110000.f);
+	Haze->SetFogMaxOpacity(.71f);
+	Haze->SetFogCutoffDistance(138000.f);
 	Haze->RegisterComponent();
 
 	USkyLightComponent* Fill = NewObject<USkyLightComponent>(Crag);

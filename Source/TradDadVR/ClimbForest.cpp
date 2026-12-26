@@ -87,29 +87,33 @@ struct FPlant
 	{
 		const bool bBirch = Kind == EPlant::Birch;
 		const bool bCrown = Detail == 0 && Kind != EPlant::Juniper;
-		const float U = bBirch ? .5f : 0.f;
+		const float Tile = bCrown ? .25f : .5f;
+		const float U = bBirch ? Tile : 0.f;
 		const float V = bCrown ? .5f : 0.f;
 		const float Phase = Range(0.f, UE_TWO_PI);
 		const float Width = Radius * (bCrown ? 1.24f : 1.47f);
 		const float Depth = Radius * (bCrown ? 1.48f : bBirch ? 1.54f : .89f);
-		for (int32 I = 0; I < 3; ++I)
+		// Overlap the two upright sprays with smaller angled ones to give
+		// the crowns volume when viewed from above.
+		for (int32 I = 0; I < (bCrown ? 5 : 3); ++I)
 		{
-			const bool bFlat = I == 2;
-			const FVector Side = Radial(Phase + I * 1.53f);
+			const bool bFlat = I >= 2;
+			const FVector Side = Radial(Phase + I * (bCrown ? 1.29f : 1.53f));
 			const FVector Away = Up ^ Side;
-			const FVector Along = bFlat ? Away + .22 * Up : Up + Away * Range(-.43f, .43f);
+			const FVector Along = bFlat ? Away + (bCrown ? .53 : .22) * Up : Up + Away * Range(-.43f, .43f);
 			const FVector Rise = Along * (bFlat ? Width : Depth);
 			const FVector Across = Width * Side * Range(.83f, 1.12f);
+			const FVector Offset = bCrown && bFlat ? Radius * (.33 * Side + .61 * Up) : FVector::ZeroVector;
 			const int32 Start = Mesh.ProcVertexBuffer.Num();
 			for (int32 J = 0; J < 4; ++J)
 			{
 				const bool bTip = J >= 2;
 				const FVector Local = (J % 2 ? Across : -Across) + (bTip ? Rise : -Rise);
 				const float Light = bFlat ? 1.07f : bTip ? 1.24f : .54f;
-				const FVector Normal = Up + Local.GetSafeNormal() * .66;
-				const int32 Index = Point(Centre + Local, Normal, Color * Light);
+				const FVector Normal = Up + Local.GetSafeNormal() * (bCrown ? .24 : .66);
+				const int32 Index = Point(Centre + Offset + (bCrown && bFlat ? .72 : 1.) * Local, Normal, Color * Light);
 				const double Bottom = bCrown ? .36 : .484;
-				Mesh.ProcVertexBuffer[Index].UV0 = FVector2D(U + (J % 2 ? .484 : .016), V + (bTip ? .016 : Bottom));
+				Mesh.ProcVertexBuffer[Index].UV0 = FVector2D(U + (J % 2 ? Tile - .016 : .016), V + (bTip ? .016 : Bottom));
 			}
 			Face(Start, Start + 2, Start + 3);
 			Face(Start, Start + 3, Start + 1);
@@ -266,6 +270,30 @@ struct FPlant
 		}
 	}
 };
+}
+
+// Fixed to the ground, with no view-dependent rotation in either eye.
+// A broad base overlaps the forest floor on the coarse, distant ridges.
+void HorizonTree(FProcMeshSection& Mesh, FRandomStream& Random, FVector Base, float Height, bool bBirch)
+{
+	const float Width = Height * Random.FRandRange(.87f, 1.32f);
+	const FVector Across = FVector(-Base.Y, Base.X, 0.).GetSafeNormal() * Width;
+	const FVector Lean = Across * Random.FRandRange(-.061f, .061f);
+	const FVector Top = Lean + Up * Height;
+	const bool bMirror = Random.FRand() < .5f;
+	const FLinearColor Color = (bBirch ? FLinearColor(.057f, .091f, .032f) : FLinearColor(.023f, .046f, .025f))
+		* Random.FRandRange(.67f, 1.17f);
+	FPlant Plant{Mesh, Random, EPlant::Pine, Base, 1.f, 0};
+	const uint32 First = Mesh.ProcVertexBuffer.Num();
+	for (int32 J = 0; J < 4; ++J)
+	{
+		const bool bTip = J >= 2;
+		const FVector Local = (bTip ? Top : -.42 * Height * Up) + (J % 2 ? Across : -Across);
+		const int32 Index = Plant.Point(Local, Up, Color * (bTip ? 1.13f : .45f));
+		Mesh.ProcVertexBuffer[Index].UV0 = FVector2D(((J % 2 != 0) == bMirror) ? .982 : .518, bTip ? .518 : .856);
+	}
+	Plant.Face(First, First + 2, First + 3);
+	Plant.Face(First, First + 3, First + 1);
 }
 
 void Add(FProcMeshSection& Mesh, FRandomStream& Random, EPlant Kind, FVector Base, float Height, int32 Detail)

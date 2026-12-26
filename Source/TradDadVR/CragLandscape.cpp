@@ -3,61 +3,204 @@
 
 namespace Crag
 {
-// Keep the belay clear, then drop into a narrow wooded valley. Successive
-// ridges run obliquely to the cliff instead of following the radial grid.
-float Elevation(float X, float Y)
+// Coordinates on the valley floor are in metres, measured across and
+// away from the crag. Rotate the whole basin, including farms and tracks,
+// for the view from the lower birch slab.
+constexpr int32 Sectors = 192;
+constexpr int32 BackRows = 32;
+constexpr int32 ValleyRows = 180;
+constexpr float SeaLevel = -1730.f;
+
+struct FValley
 {
-	const float R = FMath::Sqrt(X * X + Y * Y);
+	float Cos, Sin;
+	bool bCoast;
+
+	explicit FValley(EClimbLevel Level)
+	{
+		const float Angle = CragOf(Level) == EClimbLevel::BirchSlab ? .69f : 0.f;
+		Cos = FMath::Cos(Angle);
+		Sin = FMath::Sin(Angle);
+		bCoast = Level == EClimbLevel::RavensEdge;
+	}
+
+	FVector2D Map(float X, float Y) const
+	{
+		return {.01f * (Y * Cos - X * Sin), -.01f * (X * Cos + Y * Sin)};
+	}
+
+	FVector Site(float U, float V, float Z) const
+	{
+		return {-100.f * (V * Cos + U * Sin), 100.f * (U * Cos - V * Sin), Z};
+	}
+
+	// Signed distance out of the fields or inlet. Exposed headlands reach
+	// much farther out into the sound than the wooded sides of the valley.
+	float Margin(float U, float V) const
+	{
+		const float Rock = 31.f * Noise(.014f * U, .017f * V) + 10.f * Noise(.039f * U, .034f * V);
+		if (bCoast)
+		{
+			const float Head = 84.f + 46.f * Noise(.011f * U + 8.3f, .84f)
+				+ 213.f * Span(U, 219, 255, 93) + 136.f * Span(U, -348, -241, 130);
+			const float West = -U - 528.f + 206.f * Span(V, 451, 478, 141)
+				+ 93.f * Span(V, 756, 830, 95);
+			const float East = U - 565.f + 325.f * Span(V, 551, 612, 213);
+			return FMath::Max(FMath::Max(West, East),
+				FMath::Max(Head - V, V - 969.f + 120.f * Noise(.008f * U, .2f))) + Rock;
+		}
+		const float Width = 439.f - .00094f * FMath::Square(V - 159.f);
+		const float End = 459.f + 22.f * Noise(U * .009f, .7f) - .00027f * U * U;
+		return FMath::Max3(FMath::Abs(U) - Width, V - End, 14.f - V) + Rock;
+	}
+};
+
+// The original approach and walkable triangles extend out to 60 m.
+// Blend beyond that boundary into the near pastures or the foreshore.
+static float Approach(float X, float Y, float R)
+{
 	const float Rise = FMath::SmoothStep(670.f, 2450.f, R);
 	const float Divide = Noise(X * .00012f, Y * .00014f);
 	const float Folds = Noise((X - .34f * Y) * .00029f, Y * .00014f);
 	const float Knolls = Noise(X * .00059f, Y * .00063f);
 	const float Ridges = FMath::SmoothStep(3700.f, 13800.f, R);
 	const float Basin = FMath::SmoothStep(1700.f, 5900.f, R);
-	const float Moor = Noise(X * .000034f, Y * .000031f);
 	return Rise * (68.f * Noise(X * .0017f, Y * .0021f) + 253.f * Knolls)
-		+ Basin * (-887.f + 513.f * Folds) + Ridges * (1400.f + 2960.f * Divide + 950.f * Folds)
-		+ FMath::SmoothStep(17100.f, 53000.f, R) * (R * .079f + 6040.f * Moor);
+		+ Basin * (-887.f + 513.f * Folds) + Ridges * (1400.f + 2960.f * Divide + 950.f * Folds);
 }
 
 float Ground(float X, float Y, EClimbLevel Level)
 {
-	const float Rise = Level == EClimbLevel::BirchSlab ? .64f : Level == EClimbLevel::RavensEdge ? 1.21f : 1.f;
-	return Rise * Elevation(X, Y);
+	const float Rise = CragOf(Level) == EClimbLevel::BirchSlab ? .64f : Level == EClimbLevel::RavensEdge ? 1.21f : 1.f;
+	const float R = FMath::Sqrt(X * X + Y * Y);
+	const float Near = Rise * Approach(X, Y, R);
+	if (R <= 6600.f) return Near;
+	const FValley Valley(Level);
+	const FVector2D Site = Valley.Map(X, Y);
+	const float U = Site.X, V = Site.Y;
+	const float D = Valley.Margin(U, V);
+	const float Divide = Noise((U + .57f * V) * .0052f, .0045f * V);
+	const float Folds = Noise(.016f * U, .014f * V);
+	const float Crest = 4130.f + 3450.f * Divide + 1150.f * Folds;
+	float Elevation = -1040.f + FMath::SmoothStep(-8.f, 101.f, D) * Crest;
+	if (Valley.bCoast)
+	{
+		Elevation = SeaLevel - 1250.f + FMath::SmoothStep(-25.f, 74.f, D) * (Crest * .84f + 810.f);
+	}
+	const float Far = 6900.f + 5770.f * Noise(.0031f * U, .0039f * V) + 1880.f * Divide;
+	// Continue the sound between the headlands to a lower, uneven far shore.
+	const float Fade = Valley.bCoast ? FMath::SmoothStep(99000.f, 126000.f, R)
+		: FMath::SmoothStep(66100.f, 106000.f, R);
+	Elevation = FMath::Lerp(Elevation, Valley.bCoast ? Far * .59f : Far, Fade);
+	return FMath::Lerp(Near, Elevation, FMath::SmoothStep(6600.f, 9670.f, R));
 }
 
-constexpr int32 Sectors = 192;
-constexpr int32 BackRows = 32;
+static float Ring(int32 Row)
+{
+	// Keep the original close mesh. Use smaller spacing than a cubic
+	// extrapolation for the distant shore and the hills beyond it.
+	constexpr int32 Join = 79;
+	const float NearRow = FMath::Min(Row, Join);
+	const float D = FMath::Max(0.f, NearRow - 32.f);
+	const float T = Row - NearRow;
+	return 2.f + 24.f * NearRow + .054f * D * D * D + 386.f * T + 8.28f * T * T;
+}
+
+// The only buildings are in the open basin beyond the walkable map.
+// Meshes share the terrain material and are drawn in the same section.
+void Countryside(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level)
+{
+	using namespace ClimbForest;
+	const FValley Basin(Level);
+	if (Basin.bCoast)
+	{
+		// Submerge the bed itself, so the waterline follows the granite
+		// peninsulas and coves with full stereo depth.
+		Mesh.Grid(24, 21, [&](int32 I, int32 J)
+		{
+			const float U = (I - 12) * 62.f;
+			const float V = (J - 2) * 60.f;
+			Mesh.Point(Basin.Site(U,V,SeaLevel), FLinearColor::White);
+			auto& Water = Mesh.Section.ProcVertexBuffer.Last();
+			Water.UV0 = FVector2D(U,V) / 527.;
+			Water.UV1.Y = 1.;
+		}, true);
+		return;
+	}
+
+	struct FFarm { float U, V, Angle; int32 Model; };
+	constexpr FFarm Farms[] = {
+#include "BohusSites.inl"
+	};
+	FRandomStream Roots(9176);
+	for (const FFarm& Yard : Farms)
+	{
+		const FVector Base = Basin.Site(Yard.U, Yard.V, -1040.f);
+		const float Yaw = UE_HALF_PI + FMath::Atan2(Basin.Sin, Basin.Cos) + Yard.Angle;
+		Farm(Mesh, Base, Yaw, Yard.Model);
+		const FVector Along(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.);
+		const FVector Back(-Along.Y, Along.X, 0.);
+		for (const FVector2D& P : {FVector2D(-23,-9), FVector2D(22,11), FVector2D(20,-8),
+			FVector2D(-6,13), FVector2D(-21,-3)})
+		{
+			Add(Woods, Roots, EPlant::Birch, Base + 100. * (Along * P.X + Back * P.Y),
+				Roots.FRandRange(785.f, 1270.f), 1);
+		}
+	}
+
+	// Scattered sallows follow drainage ditches between the long strips.
+	auto Windbreak = [&](float Bank, float Start, float End)
+	{
+		for (float V = Start; V < End; V += Roots.FRandRange(2.5f, 6.f))
+		{
+			const float U = Bank - .22f * V - 5.3f * FMath::Sin(.017f * V);
+			const float X = U - 2.4f * FMath::Sin(.025f * U) + Roots.FRandRange(-1.3f, 1.3f);
+			const float Size = Roots.FRandRange(2.4f, 6.6f) + (Roots.FRand() < .23f ? 5.f : 0.f);
+			const FVector P = Basin.Site(X,V,-1040.f);
+			Add(Woods, Roots, EPlant::Birch, P, Size * 100.f, 0);
+			HorizonTree(Woods, Roots, P, Size * 48.f, true);
+		}
+	};
+	Windbreak(-113, 101, 128);
+	Windbreak(-28, 226, 258);
+	Windbreak(91, 158, 277);
+	Windbreak(187, 98, 134);
+	Windbreak(304, 255, 326);
+	Windbreak(-238, 245, 351);
+}
 
 void Valley(FSurface& Mesh, EClimbLevel Level)
 {
-	Mesh.Grid(Sectors, 149, [&](int32 U, int32 V)
+	const FValley Basin(Level);
+	Mesh.Grid(Sectors, ValleyRows, [&](int32 U, int32 V)
 	{
 		const float Angle = UE_TWO_PI * (U % Sectors) / Sectors;
-		const float Distance = FMath::Max(0.f, V - 32.f);
-		const float Radius = 2.f + 24.f * V + .054f * Distance * Distance * Distance;
+		const float Radius = Ring(V);
 		const float X = Radius * FMath::Cos(Angle);
 		const float Y = Radius * FMath::Sin(Angle);
 		const float Z = Ground(X, Y, Level);
 		const FLinearColor Soil = FMath::Lerp(FLinearColor(.178f, .156f, .137f),
 			FLinearColor(.106f, .102f, .088f), FMath::SmoothStep(-.2f, .44f, Noise(X * .009f, Y * .013f)));
-		const float Haze = FMath::SmoothStep(5400.f, 54000.f, Radius);
+		const FVector2D Site = Basin.Map(X, Y);
+		const float D = Basin.Margin(Site.X, Site.Y);
 		const float Grove = Noise(X * .00091f, Y * .00091f);
-		const FLinearColor Forest = FMath::Lerp(FLinearColor(.029f, .055f, .024f),
-			FLinearColor(.144f, .16f, .067f), FMath::SmoothStep(-.43f, .38f, Grove));
-		const float Rock = FMath::SmoothStep(.22f, .54f, Noise(X * .00053f, Y * .00039f) - .24f * Grove);
-		const FLinearColor Hills = FMath::Lerp(FMath::Lerp(Forest, Granite * .73f, Rock),
-			FLinearColor(.126f, .186f, .23f), Haze);
+		const float Green = FMath::SmoothStep(-.47f, .56f, Grove + .36f * Noise(X * .00018f, Y * .00021f));
+		const FLinearColor Forest = FMath::Lerp(FLinearColor(.013f, .032f, .02f),
+			FLinearColor(.074f, .097f, .035f), Green);
+		const float Shore = Basin.bCoast ? 1.f - FMath::SmoothStep(SeaLevel, SeaLevel + 510.f, Z) : 0.f;
+		const float Distant = FMath::SmoothStep(35000.f, 75000.f, Radius);
+		const FLinearColor Hills = FMath::Lerp(Forest * (1.f - .54f * Distant), Granite, Shore);
 		const float Shade = 1.f - .48f * (1.f - FMath::SmoothStep(0.f, 42.f, FMath::Abs(X)))
 			* (1.f - FMath::SmoothStep(280.f, 470.f, FMath::Abs(Y)));
 		Mesh.Point({X, Y, Z}, FMath::Lerp(Soil * Shade, Hills, FMath::SmoothStep(196.f, 1020.f, Radius + 272.f * Grove)));
+		auto& Vertex = Mesh.Section.ProcVertexBuffer.Last();
+		Vertex.UV0 = (Site + FVector2D(512., 256.)) / 1024.;
+		Vertex.UV1.X = Basin.bCoast ? 0.f : FMath::SmoothStep(6150.f, 8880.f, Radius)
+			* (1.f - FMath::SmoothStep(-24.f, 6.f, D));
 	});
 	const int32 Center = Mesh.Section.ProcVertexBuffer.Num();
 	Mesh.Point(FVector::ZeroVector, Granite * .33f);
-	for (int32 U = 0; U < Sectors; ++U)
-	{
-		Mesh.Triangle(Center, U + 1, U);
-	}
+	for (int32 U = 0; U < Sectors; ++U) Mesh.Triangle(Center, U + 1, U);
 }
 
 // The skyline and front of the outcrop are surveyed independently.
@@ -241,7 +384,46 @@ void Knoll(FSurface& Mesh, EClimbLevel Level, FVector2D Centre, FVector2D Radii,
 	}, true);
 }
 
-void Foothills(FSurface& Mesh, EClimbLevel Level)
+// Short, steep exposures set into the wooded hills. The centre of each
+// wall stands proud of its flanks and the cap rolls back into the hill.
+// Dimensions are in metres, including the absolute height of the lip.
+static void Bluff(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level, float U, float V, float Width, float Lip)
+{
+	const FValley Basin(Level);
+	const FVector Centre = Basin.Site(U, V, 0.f);
+	const FVector Front = -Centre.GetSafeNormal();
+	const FVector Along(Front.Y, -Front.X, 0.);
+	const float Key = .041f * U;
+	FRandomStream Pines(FMath::RoundToInt(U * 1021.f));
+	constexpr int32 Rows = 15;
+	Mesh.Grid(72, Rows + 4, [&](int32 I, int32 J)
+	{
+		const float W = (I - 36) / 36.f;
+		const float Outcrop = 1.f - FMath::SmoothStep(.49f, 1.f, FMath::Abs(W));
+		const float T = FMath::Min(1.f, float(J) / Rows);
+		const float Cap = FMath::Max(0.f, (J - Rows) * .25f);
+		const float Ribs = Noise(2.7f * W + .21f * T, Key);
+		const float Bench = Noise(3.4f * W, 6.7f * T - W * .81f + Key);
+		const float Step = FMath::SmoothStep(.04f, .22f, Bench);
+		const float Split = Noise(9.4f * W + .43f * T, Key + .51f * T);
+		const float Crease = 1.f - FMath::SmoothStep(.03f, .17f, FMath::Abs(Split));
+		const float Stain = Noise(W * 21.f - T * 1.4f, Key + 1.72f * T);
+		const float Nose = 12.f * Outcrop + 5.4f * Ribs + 2.1f * Split - 1.4f * Crease + 2.f * Step
+			- 5.f * T - 4.f * FMath::Pow(T, 8.f) - 42.f * Cap;
+		FVector P = Centre + 50.f * W * Width * Along + 100.f * Nose * Front;
+		const float Foot = Ground(P.X, P.Y, Level) - 420.f;
+		const float Top = 100.f * (Lip + 8.f * Ribs + 1.7f * Split + 8.f * W + 2.f * Cap);
+		P.Z = FMath::Lerp(Foot, Top, Outcrop * T * (1.f - Cap * Cap));
+		const float Shade = (1.f - .52f * Crease) * (1.f + .48f * Stain + .27f * Ribs - .24f * Step);
+		const float Cover = FMath::SmoothStep(.68f, 1.14f, T + Cap + .38f * Stain + .43f * Bench);
+		if (J == Rows && Outcrop > .32f && Pines.FRand() < .61f)
+			ClimbForest::HorizonTree(Woods, Pines, P, Pines.FRandRange(267.f, 761.f), false);
+		const FLinearColor Rock(.51f, .355f, .272f);
+		Mesh.Point(P, FMath::Lerp(Rock, FLinearColor(.035f, .063f, .023f), Cover) * Shade);
+	});
+}
+
+void Foothills(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level)
 {
 	FRandomStream Random(222 + int32(Level) * 461);
 	if (Level == EClimbLevel::Hallinden)
@@ -260,13 +442,45 @@ void Foothills(FSurface& Mesh, EClimbLevel Level)
 		Knoll(Mesh, Level, {-530, -2540}, {1230, 1520}, 1260, -.34f, 52, 29);
 		Knoll(Mesh, Level, {-390, 2780}, {890, 1770}, 722, .48f, 41, 22);
 	}
-	for (int32 I = 0; I < 18; ++I)
+	// Keep the fields open. Exposed rock breaks through the tree line on
+	// the opposite side of the valley, or along the seaward headlands.
+	const FValley Basin(Level);
+	if (Basin.bCoast)
 	{
-		const float A = Random.FRandRange(.82f, 5.44f);
-		const float D = Random.FRandRange(14000.f, 33300.f);
-		const float Width = Random.FRandRange(1200.f, 3810.f);
-		Knoll(Mesh, Level, {D * FMath::Cos(A), D * FMath::Sin(A)}, {Width, Width * 1.47f},
-			Width * Random.FRandRange(.16f, .52f), Random.FRandRange(-1.6f, 1.6f), 25, 12);
+		Bluff(Mesh, Woods, Level, -284, 192, 112, 21);
+		Bluff(Mesh, Woods, Level, 226, 249, 122, 25);
+		Bluff(Mesh, Woods, Level, -366, 465, 113, 18);
+		for (const FVector2D Site : {FVector2D(-276,216), FVector2D(-364,181), FVector2D(210,260),
+			FVector2D(274,247), FVector2D(-146,620), FVector2D(-69,653), FVector2D(253,519)})
+		{
+			const FVector Centre = Basin.Site(Site.X, Site.Y, 0.f);
+			const float Size = Random.FRandRange(1940.f, 3560.f);
+			Knoll(Mesh, Level, {Centre.X, Centre.Y}, {Size, Size * 1.65f},
+				Size * (Site.Y > 600. ? .62f : .72f), Random.FRandRange(-.9f, .9f), 38, 17);
+		}
+	}
+	else
+	{
+		Bluff(Mesh, Woods, Level, 118, 492, 149, 38);
+		Bluff(Mesh, Woods, Level, 49, 508, 93, 30);
+		Bluff(Mesh, Woods, Level, -210, 487, 115, 21);
+		Bluff(Mesh, Woods, Level, -452, 231, 210, 48);
+		Bluff(Mesh, Woods, Level, -459, 116, 106, 34);
+		Bluff(Mesh, Woods, Level, 469, 255, 157, 36);
+		Bluff(Mesh, Woods, Level, 427, 59, 115, 26);
+		// Low patches of bedrock interrupt the rough grazing at field edges.
+		for (const FVector2D Site : {FVector2D(-24,96), FVector2D(88,186), FVector2D(-272,152),
+			FVector2D(216,86), FVector2D(-158,264), FVector2D(274,294)})
+		{
+			for (int32 I = 0; I < 5; ++I)
+			{
+				const FVector Centre = Basin.Site(Site.X + Random.FRandRange(-15.f, 15.f),
+					Site.Y + Random.FRandRange(-4.f, 4.f), 0.f);
+				const float Size = Random.FRandRange(208.f, 674.f);
+				Knoll(Mesh, Level, {Centre.X, Centre.Y}, {Size * .53, Size},
+					Size * Random.FRandRange(.16f, .43f), .19f, 19, 6);
+			}
+		}
 	}
 }
 
@@ -290,6 +504,7 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 	auto Stand = [&](FVector P, float H, int32 Detail, float Chance)
 	{
 		const EPlant Kind = Sites.FRand() < Chance ? EPlant::Birch : EPlant::Pine;
+		if (P.SizeSquared2D() > FMath::Square(7300.)) return;
 		WalkMap.Block(P, 22.f + H * (Kind == EPlant::Birch ? .014f : .019f));
 		Add(Detail == 2 ? NearTrees : Woods, Twigs, Kind, P, H, Detail);
 		if (Detail == 2)
@@ -324,7 +539,10 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 			const FVector C = GroundV[I + Sectors + 2].Position;
 			const FVector P = FMath::Lerp(FMath::Lerp(A, B, Sites.FRand()), C, Sites.FRand());
 			const float Size = Sites.FRandRange(630.f, 1520.f) * (.93f + Grove * .36f);
-			Stand(P, Size, R < 3750.f ? 1 : 0, Birch);
+			const float Window = Level == EClimbLevel::BirchSlab ? 1.f - FMath::SmoothStep(.18f, .45f,
+				float(FMath::Abs(P.Y + .085 * P.X) / R)) : 0.f;
+			Stand(P, Size * (1.f - .77f * Window), R < 3750.f ? 1 : 0, Birch);
+			if (P.SizeSquared2D() > FMath::Square(7300.)) continue;
 			// Distant vegetation sits outside the dynamic shadow cascades.
 			for (int32 J = -1; J <= 1; ++J)
 			for (int32 K = -2; K <= 2; ++K)
@@ -332,6 +550,35 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 				auto& Soil = GroundV[I + J * (Sectors + 1) + K];
 				const float D = FVector::Dist(Soil.Position, P);
 				ShadeSoil(Soil, .6f * (1.f - FMath::SmoothStep(.13f * Size, .57f * Size, D)));
+			}
+		}
+	}
+
+	// At the edge of the fields, each fixed quad shows a group of pines.
+	// Face them toward the crag and break up the skyline with variations
+	// in height, tint, tilt and spacing.
+	const FValley Basin(Level);
+	FRandomStream Border(1453 + int32(Level));
+	for (int32 Row = 80; Row < ValleyRows - 5; ++Row)
+	{
+		for (int32 Col = 0; Col < Sectors; ++Col)
+		{
+			const int32 I = Row * (Sectors + 1) + Col;
+			const FVector A = GroundV[I].Position;
+			const FVector2D Map = Basin.Map(A.X, A.Y);
+			const float D = Basin.Margin(Map.X, Map.Y);
+			if (D < (Basin.bCoast ? 9.f : -26.f) || A.Z < SeaLevel + 226.) continue;
+			const float R = A.Size2D();
+			const int32 Count = (R > 67000.f || (D < 64.f && R > 24800.f)) ? 2 : 1;
+			const float Grove = Noise(.023f * Map.X, .021f * Map.Y);
+			const FVector B = GroundV[I + 1].Position;
+			const FVector C = GroundV[I + Sectors + 2].Position;
+			for (int32 J = 0; J < Count; ++J)
+			{
+				const FVector Root = FMath::Lerp(FMath::Lerp(A, B, Border.FRand()), C, Border.FRand());
+				if (Basin.bCoast && Root.Z < SeaLevel + 180.) continue;
+				const float Canopy = Border.FRandRange(760.f, 1440.f) * (1.f + .46f * Grove);
+				HorizonTree(Woods, Border, Root, Canopy, Grove > .22f);
 			}
 		}
 	}
@@ -416,11 +663,12 @@ void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponen
 	FSurface Terrain, Hills;
 	Valley(Terrain, Level);
 	Ridge(Hills, Spine(Level));
-	Foothills(Hills, Level);
 	FProcMeshSection NearTrees, Woods;
+	Foothills(Hills, Woods, Level);
 	Woodland(NearTrees, Woods, Terrain, Hills, Level, WalkMap);
 	WalkMap.Index(Terrain.Section, FCragWalk::Valley);
 	WalkMap.Index(Hills.Section, FCragWalk::Hills);
+	Countryside(Terrain, Woods, Level);
 	Terrain.Upload(Landscape, TerrainMaterial);
 	Hills.Upload(Landscape, Material, 1);
 	Landscape->SetMaterial(2, Foliage->GetMaterial(0));

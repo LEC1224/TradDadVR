@@ -1,4 +1,4 @@
-"""Bake the foliage shader's four botanical coverage masks. Run with Pillow before BuildFoliage.py."""
+"""Bake the foliage shader's botanical coverage masks. Run with Pillow before BuildFoliage.py."""
 from math import cos, sin, pi
 from pathlib import Path
 from random import Random
@@ -59,8 +59,35 @@ for tile in range(4):
             shoot(p, a, rand(94, 139) * (1.03 - step**4*.61), 2, rand(.57, 1.13) + step*.26, birch)
     # Centre and pad each crown for independent mip levels.
     box = field.getbbox()
-    sprig = field.crop(box).resize((476, 476 if tile < 2 else 350), Image.Resampling.LANCZOS)
-    atlas.paste(sprig, ((tile % 2)*512 + 18, (tile // 2)*512 + 18))
+    width = 512 if tile < 2 else 256
+    sprig = field.crop(box).resize((width-36, 476 if tile < 2 else 350), Image.Resampling.LANCZOS)
+    atlas.paste(sprig, ((tile % 2)*width + 18, (tile // 2)*512 + 18))
+
+# A copse rather than a single crown per quad in the distance. Stagger
+# successive ranks of firs and leave sky between the highest leaders.
+stand = Image.new("RGBA", (476, 350), (116, 121, 104, 0))
+draw = ImageDraw.Draw(stand)
+trees = Random(485)
+for row in range(3):
+    for i in range(9):
+        x = i * 46 + trees.uniform(40, 67)
+        height = (trees.uniform(208, 344) - row * 63) * (1.-.56*(abs(i-4)/4)**2)
+        lean = trees.uniform(-17, 17)
+        bright = trees.uniform(.65, 1.31)
+        draw.line((x, 350, x+lean, 350-height), tint(.57), 3)
+        for j in range(53):
+            t = (j+1) / 54
+            y = 350 - height*t
+            u = x + lean*t
+            for sign in (-1, 1):
+                reach = sign * trees.uniform(22, 38) * (1.-t**2)**.78
+                slope = trees.uniform(-.16, .64)
+                b = bright * (.45 + t*.78) * trees.uniform(.64, 1.25)
+                for k in range(10):
+                    f = trees.uniform(.08, 1.)
+                    p, q = u+reach*f, y+slope*abs(reach)*f
+                    draw.line((p-4*sign, q-3, p+4*sign, q+6), tint(b * trees.uniform(.61, 1.42)), 5)
+atlas.paste(stand, (530, 530))
 
 # A strip running lengthwise up the trunk. Overlap weathered scales,
 # long splits and the small scars left by dead twigs.

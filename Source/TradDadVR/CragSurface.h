@@ -85,7 +85,7 @@ inline float Span(float Y, float Start, float End, float Taper)
 	return FMath::SmoothStep(Start - Taper, Start, Y) * (1.f - FMath::SmoothStep(End, End + Taper, Y));
 }
 
-float Elevation(float X, float Y);
+void Farm(FSurface& Mesh, FVector Base, float Yaw, int32 Variant);
 void RackBoulder(FSurface& Mesh);
 float Ground(float X, float Y, EClimbLevel Level);
 double MeetRidge(const FVector& P, float Along, EClimbLevel Level);
