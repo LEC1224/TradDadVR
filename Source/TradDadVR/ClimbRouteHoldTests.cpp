@@ -1,0 +1,219 @@
+#include "ClimbMotion.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "ClimbLedges.h"
+#include "ClimbRoutes.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRouteHoldTest, "TradDadVR.Climbing.Routes.Holds",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+namespace RouteHolds
+{
+const FVector Head(0., 0., 163.);
+constexpr float Dt = 1.f / 45.f;
+
+struct FRig
+{
+	FClimbMotion Motion;
+	FClimbInput Input[2];
+};
+
+// Probe the next handoff on a copy. Only a catch that supports the entire
+// stroke changes the climber or the logbook. Skip the free arm's approach
+// animation, retaining normal arm reach, squeeze, release and fatigue.
+struct FRun
+{
+	const AClimbingCrag& Wall;
+	const ClimbRoutes::FRoute& Line;
+	ClimbRoutes::FAttempt Attempt;
+	FRig Rig;
+	int32 Moves = 0, Jams = 0, Tried = 0, Attached = 0;
+
+	FRun(const AClimbingCrag& InWall, int32 Choice)
+		: Wall(InWall), Line(ClimbRoutes::For(Wall.GetClimbLevel())[Choice])
+	{
+		Attempt.Start(Line.Level, Choice);
+		auto& M = Rig.Motion;
+		M.Origin = Line.Point(Head.Z) - Head - FVector(44., 0., 0.);
+		M.Origin.Z = M.GroundZ = Wall.GroundHeight(M.Origin);
+	}
+
+	bool Transfer(double Top, double Rise)
+	{
+		Tried = Attached = 0;
+		const bool bLip = Rise == 0.;
+		const bool bSummit = Top == Line.Height();
+		const int32 I = Moves % 2;
+		const double Side = I ? 1. : -1.;
+		const FVector Start = Rig.Motion.Origin;
+		const FVector Eye = Start + Head;
+		const FVector Shoulder(0., Side * 18., 143.);
+		const FVector Next = Line.Point(Eye.Z + Rise);
+		auto Try = [&](const FVector& Palm, FQuat Pose)
+		{
+			const FVector Pull = bLip ? FVector(0., 0., Palm.Z + 41. - Eye.Z) :
+				Next - Eye - FVector(44., 0., 0.);
+			FClimbInput Reach{Palm - Start, 1.f, true, Pose};
+			const FVector Arm = Reach.Wrist() - Shoulder;
+			if (Reach.Palm.X < 16. || Reach.Palm.X > 68. || Arm.Size() > 75. || (Arm - Pull).Size() > 75.)
+				return false;
+			++Tried;
+			FRig Trial = Rig;
+			FClimbMotion& M = Trial.Motion;
+			FClimbInput& Hand = Trial.Input[I];
+			const FClimbAnchor& Hold = M.Hands[I];
+			auto Step = [&]() { return M.Step(Wall, Trial.Input, Head, Dt); };
+			Hand = Reach;
+			if (Step() != EClimbTransition::None) return false;
+			if (Hold.Preview == EClimbGrip::FingerJam)
+			{
+				Hand.Rotation *= FRotator(0., 0., Side * 30.).Quaternion();
+				if (Step() != EClimbTransition::None) return false;
+				Hand.Palm.Z -= 4.;
+				if (Step() != EClimbTransition::None) return false;
+			}
+			if (!Hold.IsHolding() || !Line.OnLine(Hold.Contact.Point) ||
+				(!M.HasFooting() && !M.Hands[1 - I].IsHolding())) return false;
+			++Attached;
+			if (bLip && (Hold.Grip != EClimbGrip::Ledge || FMath::Abs(Hold.Contact.Point.Z - Palm.Z - 5.) > 5.)) return false;
+			if (Hold.MaxOriginZ < Start.Z + Pull.Z - 2.) return false;
+
+			// Lower and shake the free arm while pulling to the next stance.
+			const FVector Contact = Hold.Contact.Point;
+			const FVector Catch = Hand.Palm;
+			const int32 Frames = FMath::CeilToInt(Pull.Size() / (55. * Dt));
+			auto Result = EClimbTransition::None;
+			for (int32 J = 1; J <= Frames && Result == EClimbTransition::None; ++J)
+			{
+				Hand.Palm = Catch - Pull * (double(J) / Frames);
+				Trial.Input[1 - I] = {{17., -24. * Side + 5. * FMath::Sin(8. * UE_DOUBLE_PI * J * Dt), 100.}, 0.f, true};
+				Result = Step();
+				if (!Hold.IsHolding() || !Hold.Contact.Point.Equals(Contact, .01)) return false;
+			}
+			const auto Expected = bSummit ? EClimbTransition::TopOut : EClimbTransition::Stand;
+			if (Result != (bLip ? Expected : EClimbTransition::None) ||
+				(!bLip && !FMath::IsNearlyEqual(M.Origin.Z, Start.Z + Rise, .01))) return false;
+			Attempt.Catch(Contact);
+			++Moves;
+			if (IsJam(Hold.Grip)) ++Jams;
+			Rig = Trial;
+			return true;
+		};
+
+		if (bLip)
+		{
+			const FVector Centre = Line.Point(Top);
+			for (int32 Offset = 12; Offset <= 40; ++Offset)
+			for (double Sign : {Side, -Side})
+			{
+				const FVector P = Centre + FVector(0., Sign * Offset, 0.);
+				const FVector Rim = bSummit ? Wall.RimAt(P.Y) : P;
+				if (Try(Rim - FVector(4., 0., 5.), FRotator(70., 0., 0.).Quaternion())) return true;
+			}
+			return false;
+		}
+
+		const auto& Seam = Line.Crack();
+		for (double Up : {173., 178., 168., 182., 165., 187., 160., 192., 155.})
+		{
+			const double Z = Start.Z + Up;
+			if (Z > Top - 9. || !Seam.IsOpen(Z)) continue;
+			const FVector P = Seam.Point(Z);
+			const auto Edges = Seam.Section(P.X + 1.5, Z);
+			const bool bThin = Edges.Y - Edges.X < FClimbContact::HandWidthCm;
+			const bool bWide = Edges.Y - Edges.X >= FClimbContact::FistWidthCm;
+			const FQuat Tilt = FRotationMatrix::MakeFromXZ(FVector::ForwardVector, Seam.Point(Z + 4.) - Seam.Point(Z - 4.)).ToQuat();
+			for (const FQuat& Axis : {FQuat::Identity, Tilt})
+			{
+				const FRotator Pose = bWide ? FRotator(73., 0., 0.) : FRotator(bThin ? 0. : 19., 0., Side * 90.);
+				if (Try(P + FVector(bThin ? -6. : 7., 0., 0.), Axis * Pose.Quaternion())) return true;
+			}
+		}
+
+		// Closed cracks can be passed on nearby ledges, undercuts or
+		// slopers. Find the actual front of the mesh before reaching.
+		for (double Up = 193.; Up >= 149.; Up -= 2.)
+		for (double Offset : {13., 19., 25., 33., 40., 48.})
+		for (double Sign : {Side, -Side})
+		{
+			FClimbContact Patch;
+			const FVector Probe = Line.Point(Start.Z + Up) + FVector(0., Sign * Offset, 0.);
+			if (Probe.Z > Top - 8. || !Wall.FindSloper(Probe, Patch, true)) continue;
+			const FVector P = Patch.Point - FVector(4., 0., 0.);
+			if (Try(P, FRotator(59., 0., 0.).Quaternion()) || Try(P, FRotator(-45., 0., 180.).Quaternion()) ||
+				Try(Patch.Point - FVector(1.5, 0., 0.), (-Patch.Normal).Rotation().Quaternion())) return true;
+		}
+		return false;
+	}
+
+	bool Pitch(double Top)
+	{
+		auto& M = Rig.Motion;
+		for (int32 Step = 0; Step < 400; ++Step)
+		{
+			const double Left = Top - M.Origin.Z - Head.Z - 1.;
+			if (Left < .01) break;
+			const double Rise = Left / FMath::CeilToInt(Left / 36.);
+			if (!Transfer(Top, Rise) && !Transfer(Top, Rise * .6)) return false;
+		}
+		if (!Transfer(Top, 0.)) return false;
+		const bool bSummit = Top == Line.Height();
+		M.BeginMantle(bSummit);
+		const FClimbInput Open[2] = {{{17., -24., 100.}, 0.f, true}, {{17., 24., 100.}, 0.f, true}};
+		for (int32 J = 0; J < 3. / Dt && M.IsMantling(); ++J) M.Step(Wall, Open, Head, Dt);
+		if (!M.CanWalk() || M.bOnTop != bSummit || !M.Origin.Equals(M.Landing, .01)) return false;
+		if (bSummit) return Attempt.Finish(M.Origin);
+		for (int32 J = 0; J < 18. / Dt; ++J)
+			if (M.Step(Wall, Open, Head, Dt) != EClimbTransition::None || !M.bOnLedge) return false;
+		Rig.Input[0] = Open[0];
+		Rig.Input[1] = Open[1];
+		return true;
+	}
+};
+}
+
+bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
+{
+	AClimbingCrag* Wall = nullptr;
+	for (const auto& Context : GEngine->GetWorldContexts())
+	{
+		if (Context.WorldType != EWorldType::Game || !Context.World()) continue;
+		TActorIterator<AClimbingCrag> It(Context.World());
+		if (It) { Wall = *It; break; }
+	}
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const auto Original = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
+	int32 Ticks = 0;
+	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge})
+	{
+		Wall->SetClimbLevel(Level);
+		const auto Lines = ClimbRoutes::For(Level);
+		for (int32 I = 0; I < Lines.Num(); ++I)
+		{
+			RouteHolds::FRun Run(*Wall, I);
+			bool bPassed = true;
+			if (Run.Line.Crack().Y == 0.f)
+				for (float Top : ClimbLedges::For(Level))
+					if (!Run.Pitch(Top)) { bPassed = false; break; }
+			if (bPassed && Run.Pitch(Run.Line.Height()))
+			{
+				++Ticks;
+				AddInfo(FString::Printf(TEXT("%s: %d catches, %d jams, mantle at %.2f m"),
+					Run.Line.Name, Run.Moves, Run.Jams, .01 * Run.Rig.Motion.Origin.Z));
+				continue;
+			}
+			const auto& M = Run.Rig.Motion;
+			AddError(FString::Printf(TEXT("%s stalled after %d pulls at %s cm, eyes %.2f m, %d reachable poses, %d catches, arms %.2f/%.2f, next section ends at %.2f m"),
+				Run.Line.Name, Run.Moves, *M.Origin.ToString(), .01 * (M.Origin.Z + RouteHolds::Head.Z),
+				Run.Tried, Run.Attached, M.Hands[0].GripStrength, M.Hands[1].GripStrength, .01 * Run.Attempt.NextHeight()));
+		}
+	}
+	return TestEqual(TEXT("All fifteen smaller routes finish on their own rims"), Ticks, 15);
+}
+#endif
