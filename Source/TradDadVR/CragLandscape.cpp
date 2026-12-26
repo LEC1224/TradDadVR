@@ -277,12 +277,12 @@ TConstArrayView<FProfile> Profile(EClimbLevel Level)
 		{-1610,540,5900}, {-1380,540,5970}, {-1190,540,5990}, {-990,540,6050},
 		{-743,540,6070}, {-440,540,6170}, {-214,540,6290}, {0,540,6360},
 		{113,540,6380}, {365,540,6330}, {781,540,6360}, {1030,540,6320},
-		{1220,540,6260}, {1410,540,6290}, {1740,540,6370}, {2020,540,6390},
-		{2510,540,6420}, {2920,540,6490}, {3180,540,6440}, {3460,540,6490},
-		{3660,540,6510}, {3960,540,6500}, {4150,540,6740}, {4420,540,6930},
-		{5040,540,7000}, {5640,210,7060}, {5930,-562,6910}, {6460,-76,6870},
-		{6860,-412,6810}, {7160,-737,6630}, {7790,-551,6380}, {8530,480,5930},
-		{9160,311,5790}, {10030,780,5160}, {11600,1190,4150}, {12350,750,3170},
+		{1220,540,6420}, {1410,540,6470}, {1740,540,6610}, {2020,540,6620},
+		{2510,540,6670}, {2920,540,6790}, {3180,540,6750}, {3460,540,6810},
+		{3660,540,6920}, {3960,540,6990}, {4150,540,7880}, {4420,540,8230},
+		{5040,540,8570}, {5640,210,8750}, {5930,-562,8520}, {6460,-76,8370},
+		{6860,-412,8130}, {7160,-737,8010}, {7790,-551,7360}, {8530,480,6390},
+		{9160,311,5890}, {10030,780,5160}, {11600,1190,4150}, {12350,750,3170},
 		{14200,2510,1220}, {15500,3940,-800}
 	};
 	static constexpr FProfile Birch[] = {
@@ -320,7 +320,11 @@ double MeetRidge(const FVector& P, float Along, EClimbLevel Level)
 	const float Limit = Level == EClimbLevel::Hallinden ? 5030.f : 680.f;
 	if (Along < 126.f || FMath::Abs(P.Y) > Limit) return P.Z;
 	const FProfile Rock = Station(Profile(Level), P.Y);
-	const float X = P.X - (Rock.Front + CrestSetback);
+	// The right-hand headwall is several storeys taller than the
+	// accessible rim. Break up its return with slanting vertical joints.
+	const float Slant = Level == EClimbLevel::Hallinden ?
+		(27.f * Noise(.0029f * P.Y, .0021f * P.X) - 25.f * Span(P.Y - .4f * P.X, 3940, 4130, 63)) : 0.f;
+	const float X = P.X - (Rock.Front + CrestSetback + Slant);
 	const float Join = FMath::SmoothStep(-186.f, 0.f, X) * FMath::SmoothStep(126.f, 258.f, Along)
 		* (1.f - FMath::SmoothStep(Limit - 130.f, Limit, float(FMath::Abs(P.Y))));
 	const float Dome = 12.f + 14.f * Noise(.014f * P.X, .013f * P.Y)

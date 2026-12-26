@@ -150,7 +150,7 @@ struct FEdge
 constexpr FEdge Crossings[] = {
 	// Traverse left under a long, pale diagonal flake.
 	{1371,-54,28,8}, {1402,-22,64,7}, {1437,-104,-11,11}, {1466,-47,33,6},
-	{1502,-71,-14,8}, {1534,-55,74,9}, {1560,9,47,7}, {1597,-36,38,10}, {1631,-30,63,6},
+	{1502,-71,62,10}, {1534,-55,74,9}, {1560,9,47,7}, {1597,-36,38,10}, {1631,-30,63,6},
 	// A corner opens onto a pair of overlapping shelves.
 	{1995,-72,40,7}, {2032,12,93,9}, {2061,-41,62,7}, {2098,10,57,11},
 	{2129,-39,37,8}, {2166,-48,107,6}, {2194,-68,-9,10}, {2226,-47,32,8},
@@ -226,6 +226,15 @@ float HallindenHeight(const FColumn& Column, float Z)
 		FMath::Lerp(Column.Top, Column.Rim, (Z - Height) / (Hallinden::HighPoint - Height));
 }
 
+// On the open slabs the sampling strips spread metres apart. Do not
+// stretch a hand-sized notch on one column into a long horizontal rail.
+// The low traverse has its own dense columns across the whole rib.
+float OpenSlab(const FColumn& Column, float Z)
+{
+	return FMath::SmoothStep(62.f, 141.f, FMath::Abs(Column.Y - Column.Crack->Y)) *
+		FMath::Max(FMath::SmoothStep(520.f, 720.f, FMath::Abs(Column.Y)), FMath::SmoothStep(975.f, 1210.f, Z));
+}
+
 // Where a through-joint closes behind a block, expose the horizontal
 // edges on that block. Keep the two banks level near the seam so the
 // bearing area is wide enough for a real set of fingertips.
@@ -256,7 +265,8 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	const float Y = Column.Y;
 	const float Z = Joints[Layer];
 	if (Layer == 0 || Layer == Joints.Num() - 1) return {Z, 0, 0, 0};
-	const float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
+	float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
+	if (Level == EClimbLevel::Hallinden) Exposed *= 1.f - OpenSlab(Column, Z);
 	if (IsElCap(Level)) return ElCap::Joint(Level, Y, Z, Exposed, Joints[0], Joints.Last());
 	if (Z > Height)
 	{
@@ -268,6 +278,19 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 		{
 			FJoint Joint = HighJoint(Y, Z, Exposed, Dip, Bank);
 			TransferEdges(Joint, Column, Z, Exposed, Layer);
+			// I andra hand's first pitch ends on the broad break at
+			// 19.9 m. The meeting edges share the same horizontal bed,
+			// with a shallow notch through the centre for the restart.
+			if (Column.Crack->Y == Hallinden::Corner && Z == 2098.f)
+			{
+				const float D = Y - Column.Crack->Y;
+				const float Ledge = Span(D, -209.f, 284.f, 86.f);
+				const float DepthCm = FMath::Lerp(10.f, D < 0.f ? 57.f : 82.f, FMath::SmoothStep(23.f, 89.f, FMath::Abs(D)));
+				Joint.Z = FMath::Lerp(Joint.Z, Z - .047f * D + 1.7f * Bank, Ledge);
+				Joint.Shelf = FMath::Lerp(Joint.Shelf, DepthCm * FMath::SmoothStep(3.f, 17.f, FMath::Abs(D)), Ledge);
+				Joint.Split *= 1.f - Ledge;
+				Joint.Roof *= 1.f - Ledge;
+			}
 			return Joint;
 		}
 		const float Split = FMath::SmoothStep(.33f, .52f, Bank);
@@ -653,6 +676,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 
 	// Large, angular changes of plane and a few tapering flake edges.
 	const float Free = FMath::SmoothStep(0.f, 38.f, Distance);
+	const float Slab = bHallinden ? OpenSlab(Column, Z) : 0.f;
 	const float Wing = bHallinden ? 1.f - FMath::SmoothStep(138.f, 700.f, Hallinden::Margin(BaseY))
 		: FMath::SmoothStep(665.f, 1130.f, FMath::Abs(BaseY));
 	const float Core = Span(BaseY, -61, 55, 29) * (1.f - FMath::SmoothStep(240.f, 337.f, Z));
@@ -660,7 +684,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const float Block = Noise(Y * .0049f, Z * .0041f + 2.7f * int32(Level));
 	const float Grain = Noise(Y * .092f, Z * .105f);
 	const float Weather = Noise(Y * .019f, Z * .015f + 8.3f * int32(Level));
-	const float Rough = 1.14f * Grain + 4.1f * Weather + 12.8f * Block;
+	const float Rough = (1.f - .91f * Slab) * (1.14f * Grain + 4.1f * Weather) + 12.8f * Block;
 	float Abrasion = 0.f;
 	float Shade = 1.f;
 	if (Z <= Height) FractureRock(Level == EClimbLevel::BirchSlab ? -Y : Y, Z, Weather, Abrasion, Shade);
@@ -687,6 +711,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	}
 	if (bHallinden)
 	{
+		Abrasion *= 1.f - Slab;
 		Hallinden::Plates(RibY, WorldZ, Weather, Abrasion, Shade);
 		Hallinden::CornerBlocks(Crack, BaseY, WorldZ, Weather, Abrasion, Shade, Tint);
 		// The traversing edge left of the central rib cuts into a block
@@ -720,7 +745,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		FMath::SmoothStep(.06f, .85f, Upper.Shelf) * FMath::SmoothStep(.6f, 1.f, Fraction));
 	const float Flaking = Cleavage(Y, Z + 317.f * int32(Level), Grain, Weather, Shade)
 		* FMath::SmoothStep(4.f, 21.f, Distance) * (1.f - Starter) * (1.f - Sidepull) * (1.f - Bearing);
-	float X = Column.X + float(Shift.X) + (Free * Relief + Flaking) * (1.f - Landing) - Projection;
+	float X = Column.X + float(Shift.X) + (Free * Relief + (1.f - Slab) * Flaking) * (1.f - Landing) - Projection;
 	if (bHallinden && Wing > 0.f)
 	{
 		const float Setback = FMath::Clamp((260.f - Hallinden::Margin(Y)) * .2f, -40.f, 100.f);
@@ -759,8 +784,8 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	// The Hallinden material carries the fine mineral grain. Keep the
 	// larger wet streaks continuous onto the coarser shoulders.
 	const float SideBlend = bHallinden ? 1.f - FMath::SmoothStep(370.f, 870.f, Hallinden::Margin(BaseY)) : 0.f;
-	Shade = FMath::Lerp(Shade, .89f, .85f * SideBlend);
-	const float Contrast = bHallinden ? .69f - .51f * SideBlend : 1.f;
+	Shade = FMath::Lerp(Shade, .89f, FMath::Max(.85f * SideBlend, .86f * Slab));
+	const float Contrast = bHallinden ? .69f - .51f * FMath::Max(SideBlend, Slab) : 1.f;
 	const float Light = 1.f + Contrast * (.24f * Weather + .19f * Grain - .34f * Streak - .20f * Block);
 	const float Ground = .44f + .56f * FMath::SmoothStep(0.f, 33.f, WorldZ);
 	Mesh.SetPoint(Vertex, {X, Y, WorldZ}, Stone * Tint * Light * Shade * Ground * (1.f - Recess));
@@ -2321,12 +2346,15 @@ static bool TestHallinden(FAutomationTestBase& Test, const AClimbingCrag& Wall, 
 	{
 		const auto& Slot = Joints[I];
 		const FVector Exit = Slot.Point(Slot.Height);
+		const FVector Rim = Wall.RimAt(Exit.Y);
+		const double Outline = Wall.Skyline(Exit.Y, EClimbLevel::Hallinden);
 		double Floor = 0.;
-		if (!Test.TestTrue(TEXT("The five surveyed courses reach the same rim shown on the topo"),
+		const bool bWalk = Wall.WalkHeight(Exit + FVector(110., 0., 0.), true, Floor);
+		if (!Test.TestTrue(FString::Printf(TEXT("Course %d reaches %s. Rim %s, skyline %.2f, walkable %d at %.2f"),
+			I, *Exit.ToString(), *Rim.ToString(), Outline, int32(bWalk), Floor),
 			Slot.Height == (I == 4 ? 6000.f : 5500.f) && Slot.IsOpen(Slot.Height) &&
-			Wall.RimAt(Exit.Y).Equals(Exit, .01) &&
-			FMath::IsNearlyEqual(Wall.Skyline(Exit.Y, EClimbLevel::Hallinden), Exit.Z, 1.) &&
-			Wall.WalkHeight(Exit + FVector(110., 0., 0.), true, Floor) && FMath::Abs(Floor - Exit.Z) < 20.))
+			Rim.Equals(Exit, .01) && FMath::IsNearlyEqual(Outline, Exit.Z, 1.) &&
+			bWalk && FMath::Abs(Floor - Exit.Z) < 20.))
 			return false;
 	}
 	// Walk from the field to the wall. The outside cliffs are scenery,

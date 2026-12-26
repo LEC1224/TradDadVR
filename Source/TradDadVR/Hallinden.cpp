@@ -121,14 +121,17 @@ void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 		// A chockstone, the broad break at twenty metres, then a darker
 		// groove interrupted by tawny, staggered blocks near the rim.
 		const float Stop = Span(Dip, 228, 312, 10) * Span(Across, -45, 54, 17);
-		const float Shelf = Span(Dip, 1290, 1980, 28);
+		const float Break = Z + .047f * D;
+		const float Shelf = Span(Break, 1290, 1988, 24);
+		const float Lip = Span(Break, 1830, 1988, 12) * Span(Across, 24, 288, 33);
+		const float Niche = Span(Break, 2008, 2130, 26) * Span(Across, -210, 135, 45);
 		const float Groove = Span(Z, 2160, 4190, 254);
 		const float Return = FMath::Min(197.f, FMath::Abs(D)) * (D < 0.f ? .18f : .45f) * Groove;
 		const float Block = Span(Across, 16, 238, 29) * (Span(Dip, 4050, 4450, 21)
 			+ Span(Dip, 4660, 4920, 23) + Span(Dip, 5025, 5390, 19));
-		Relief -= Cover * (28.f * Stop + 47.f * Shelf + Return + 43.f * Block);
-		Shade *= 1.f - .27f * Groove * Cover;
-		Tint = FMath::Lerp(Tint, Moss, .46f * Block);
+		Relief -= Cover * (28.f * Stop + 52.f * Shelf + 21.f * Lip - 22.f * Niche + Return + 43.f * Block);
+		Shade *= 1.f - Cover * (.27f * Groove + .29f * Niche);
+		Tint = FMath::Lerp(Tint, Moss, .46f * Block + .26f * Lip);
 	}
 }
 
