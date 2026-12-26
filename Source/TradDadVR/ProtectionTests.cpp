@@ -433,6 +433,64 @@ bool FCrossPlacementTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHarnessPickupTest, "TradDadVR.Climbing.Protection.HarnessPickup",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FHarnessPickupTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	UWorld* World = nullptr;
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+		if (Context.WorldType == EWorldType::Game) World = Context.World();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const FVector Eye(0., 0., 163.);
+	const FClimbCrack& Crack = FClimbCrack::Nearest(0.);
+	for (int32 I : {0, 1})
+	for (int32 Id : {GoldNut, RedCam})
+	{
+		// Side-on next to the wall, the compact hip loop overlaps the face.
+		FClimbMotion Motion;
+		const double Side = I ? 1. : -1.;
+		Motion.Origin = FVector(-22., 24. * Side, 0.);
+		Motion.BodyRotation = FRotator(0., -70. * Side, 0.).Quaternion();
+		FLoadout Kit;
+		const int32 J = Kit.Add(Id, I);
+		FRack Gear(Kit);
+		const FVector Slot = Gear.Slot(J, Motion.Origin + Eye, Motion.BodyRotation).GetLocation();
+		const FQuat R = FRotator(0., 0., 90. * Side).Quaternion();
+		const FVector Tip = FRack::Tool(FTransform(R), I).GetLocation();
+		auto Step = [&](const FVector& Aim, float Trigger)
+		{
+			FClimbInput Input[2] = {};
+			Input[I] = {Aim - Tip - Motion.Origin, 1.f, true, R};
+			Input[I].Trigger = Trigger;
+			Gear.Read(Motion, Eye, Input);
+			Motion.Step(**Wall, Input, Eye, 1.f / 90.f);
+			Gear.Update(Motion, Eye, Input, **Wall, 1.f / 90.f);
+		};
+		const FVector Pick = Slot - 4. * FVector::UpVector + FRack::Tool(FTransform(R), I).GetUnitAxis(EAxis::Z) * 10.5;
+		Step(Pick, 0.f);
+		if (!TestTrue(TEXT("Grip the compact stem on the turned hip"), Gear.Hands[I].Held == J)) return false;
+		const FPiece& Piece = Gear.Pieces[J];
+		const FVector Clear = Pick - FVector(29., 0., 0.);
+		for (int32 K = 1; K <= 10; ++K) Step(FMath::Lerp(Pick, Clear, K * .1), .35f);
+		TestTrue(TEXT("Hand and full-size piece leave the overlapping loop together"),
+			Piece.Head.GetLocation().Equals(Clear, .01) && Motion.Hands[I].PalmWorld.GetLocation().Equals(Clear - Tip, .01));
+		const FVector Target = Crack.Point(Id == RedCam ? 165. : 144.) + FVector(5., 0., 0.);
+		Step(Target - FVector(17., 0., 0.), 1.f);
+		Step(Target, 1.f);
+		TestTrue(TEXT("A piece from either hip can enter the wall"), Piece.Head.GetLocation().Equals(Target, .1));
+		if (Id == RedCam)
+		{
+			Step(Target, 0.f);
+			TestTrue(TEXT("Normal cam contacts resume after pickup"), Piece.Location == ELocation::Placed);
+		}
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProtectionHandsTest, "TradDadVR.Climbing.Protection.Hands",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

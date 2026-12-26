@@ -65,4 +65,9 @@ bool FitsInHand(const FClimbCrack& Crack, const FSize& Size, const FTransform& H
 // Return false on a hard stop, leaving the last non-penetrating pose.
 bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head,
 	const FTransform& Goal);
+
+// A tracked hand can approach from an overlapping loop or move between
+// different lip profiles. Keep its sweep separate from a falling nut.
+bool MoveHeld(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head,
+	const FTransform& Goal, bool bFromRack);
 }

@@ -412,4 +412,33 @@ bool Slide(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransf
 	Head = Local * Frame;
 	return bClear;
 }
+
+bool MoveHeld(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTransform& Head,
+	const FTransform& Goal, bool bFromRack)
+{
+	const FTransform Frame = Crack.Frame();
+	FTransform Local = Head.GetRelativeTransform(Frame);
+	const FTransform Aim = Goal.GetRelativeTransform(Frame);
+	const double Inset = Crack.Inset(Local.GetLocation());
+	// A full-size head may start inside the face when lifted off the hip.
+	// An adjacent horizontal lip can also overhang the last valid pose.
+	// In either case sweep in from air, keeping the height and angle.
+	const double BackOff = Inset + Size.Width + 2.;
+	if (BackOff > 0. && (bFromRack || !Clearance(Crack, Size, Local, Fit).Fits()))
+		Local.AddToTranslation(FVector(-BackOff, 0., 0.));
+
+	const bool bClear = SlideLocal(Crack, Size, Fit, Local, Aim);
+	const double Stop = Crack.Inset(Local.GetLocation());
+	if (!bClear && Stop < 0.)
+	{
+		// Let the fingers feel along the lip while pressing into it.
+		FTransform Along = Aim;
+		FVector Point = Aim.GetLocation();
+		Point.X = Crack.MouthX(Point.Z) + Stop;
+		Along.SetLocation(Point);
+		SlideLocal(Crack, Size, Fit, Local, Along);
+	}
+	Head = Local * Frame;
+	return bClear;
+}
 }

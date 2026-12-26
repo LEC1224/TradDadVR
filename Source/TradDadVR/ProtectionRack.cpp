@@ -261,7 +261,9 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 				Hand.Pulse = .28f;
 				if (Piece.Location == ELocation::Rack)
 				{
-					Piece.Head = Slot(Near, Motion.Origin + Head, Motion.BodyRotation);
+					// The scaled loop model is not a valid collision pose for the
+					// full-size tool, especially with a hip against the wall.
+					Piece.Head = Aim;
 					Piece.Location = ELocation::InHand;
 					Hand.Offset = FTransform::Identity;
 				}
@@ -309,7 +311,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 			const FClimbCrack* Arrival = !Start.IsCross() && Piece.Location == ELocation::InHand
 				? Wall.CrossCrack(Goal.GetLocation()) : nullptr;
 			const FClimbCrack& Crack = Arrival ? *Arrival : Start;
-			const FTransform Frame = Crack.Frame();
+			const bool bFromRack = Hand.bPressed && Piece.Location == ELocation::InHand;
 			if (Piece.Location == ELocation::Placed)
 			{
 				// Re-squeeze past the rock stops to remove a cam. A nut
@@ -339,19 +341,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 				// envelope to the tracked pose before letting the springs open.
 				FFit Envelope = Piece.Fit;
 				for (double& Pull : Envelope.Pull) Pull = FMath::Max(Pull, Trigger);
-				const bool bClear = Slide(Crack, Size, Envelope, Piece.Head, Goal);
-				bHitRock = !bClear;
-				const FVector P = Frame.InverseTransformPosition(Piece.Head.GetLocation());
-				if (!bClear && Crack.Inset(P) < 0.)
-				{
-					// When pressing against the lip the player can still feel
-					// along the face for the opening without first backing up.
-					FTransform Along = Goal;
-					FVector Point = Frame.InverseTransformPosition(Goal.GetLocation());
-					Point.X = Crack.MouthX(Point.Z) + Crack.Inset(P);
-					Along.SetLocation(Frame.TransformPosition(Point));
-					Slide(Crack, Size, Envelope, Piece.Head, Along);
-				}
+				bHitRock = !MoveHeld(Crack, Size, Envelope, Piece.Head, Goal, bFromRack);
 				const bool bTouch = Piece.Fit.bSeated;
 				OpenCam(Crack, Size, Piece.Head, Piece.Trigger, Trigger);
 				Piece.Fit = Evaluate(Crack, Size, Piece.Head, Trigger);
