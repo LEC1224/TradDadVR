@@ -345,7 +345,7 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 		return;
 	}
 
-	const FQuickdraw Draw(Actual.Head);
+	const FQuickdraw Draw = Actual.Draw();
 	const FVector Gate = Draw.Gate();
 	const bool bBlocked = !FClimbRope::Accessible(Draw, Wall);
 	const bool bHolding = Rope.Hands[0].IsHolding() || Rope.Hands[1].IsHolding();
@@ -674,7 +674,7 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 		if (!TestTrue(FString::Printf(TEXT("Piece %d seats at %s"), I, *Set.Head.GetLocation().ToString()),
 			Set.Location == ELocation::Placed && Set.Fit.bSeated &&
 			Lesson.Step == (bCam ? EStep::ClipCam : EStep::ClipNut))) return false;
-		const FQuickdraw Draw(Set.Head);
+		const FQuickdraw Draw = Set.Draw();
 		TestTrue(TEXT("The example draw has a reachable gate"), FClimbRope::Accessible(Draw, Wall));
 		auto Feed = [&](FVector Point, float Pressure)
 		{

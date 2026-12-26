@@ -51,9 +51,17 @@ struct FQuickdraw
 
 	explicit FQuickdraw(const FTransform& Head) : Top(Head.TransformPosition(Eye)) {}
 	explicit FQuickdraw(const FVector& Hanger) : Top(Hanger) {}
-	FVector Gate() const { return Top - 1.4 * Side + FVector::DownVector * (Length - 3.3); }
-	FVector Basket() const { return Top + FVector::DownVector * (Length - 1.15); }
+	// Each carabiner pivots in its own sewn eye. All three links stay
+	// rigid, including when only the top one rests on a shelf.
+	static constexpr double Bar = 7.45;
+	static constexpr double Web = Length - 2. * Bar;
+	FVector UpperEye() const { return Top - Bar * Upper.GetAxisZ(); }
+	FVector LowerEye() const { return UpperEye() - Web * Sling.GetAxisZ(); }
+	FVector Gate() const { return LowerEye() + Rotation.RotateVector(-1.4 * Side + FVector::DownVector * (Bar - 3.3)); }
+	FVector Basket() const { return LowerEye() - (Bar - 1.15) * Rotation.GetAxisZ(); }
+	FVector Pin(double Sign) const { return Basket() + (.85 * Sign) * Rotation.RotateVector(Front); }
 	FVector Top;
+	FQuat Upper = FQuat::Identity, Sling = FQuat::Identity, Rotation = FQuat::Identity;
 };
 
 struct FPiece
@@ -75,7 +83,10 @@ struct FPiece
 	bool bTriggerDown = false;
 	bool bClipped = false;
 	float ContactCooldown = 0.f;
+	TOptional<FQuickdraw> Hanging;
 
+	FQuickdraw Draw() const { return Hanging.IsSet() && Location == ELocation::Placed ? *Hanging : FQuickdraw(Head); }
+	void ResolveDraw(const AClimbingCrag& Wall);
 	void Release(const FSize& Size, const FClimbCrack& Crack);
 	void Fall(const FSize& Size, const FClimbCrack& Crack, float Dt);
 	void Seat();
@@ -85,7 +96,7 @@ struct FModel
 {
 	TWeakObjectPtr<UProceduralMeshComponent> Mesh;
 	TWeakObjectPtr<UMaterialInstanceDynamic> Material;
-	FQuat LastDrawRotation = FQuat::Identity;
+	FQuickdraw LastDraw{FQuickdraw::Eye};
 	double Pull[4] = {};
 	FLinearColor Glow = FLinearColor::Transparent;
 	int32 PreviewIndex = INDEX_NONE;

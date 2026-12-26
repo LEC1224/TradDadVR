@@ -7,6 +7,7 @@ namespace Protection
 void FPiece::Seat()
 {
 	Location = ELocation::Placed;
+	Hanging.Reset();
 	CamGrab.Reset();
 	bTriggerDown = false;
 	FlashTime = FlashSeconds;
@@ -231,9 +232,8 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 				const bool bRack = Piece.Location == ELocation::Rack;
 				if (!bRack && Piece.Location != ELocation::Placed) continue;
 				const FTransform Frame = bRack ? Slot(J, Motion.Origin + Head, Motion.BodyRotation) : Piece.Head;
-				const FVector Local = Frame.InverseTransformPosition(Grip);
-				const double Length = 14. * (bRack ? RackScale(Size(J)) : 1.);
-				double Distance = FVector::Dist(Local, FVector(0., 0., FMath::Clamp(Local.Z, -Length, 0.)));
+				const FVector End = bRack ? Frame.TransformPosition(FQuickdraw::Eye * RackScale(Size(J))) : Piece.Draw().Top;
+				double Distance = FMath::PointDistToSegment(Grip, Frame.GetLocation(), End);
 				if (!bRack)
 				{
 					// Open fingers enter a crack ahead of the closed grip centre.
@@ -396,6 +396,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 			}
 		}
 		const bool bPlaced = Piece.Location == ELocation::Placed;
+		if (bPlaced && !Piece.Hanging.IsSet()) Piece.ResolveDraw(Wall);
 		const bool bContact = Piece.Location != ELocation::Rack && (bPlaced || bHitRock || Piece.Fit.bTouching);
 		if (bContact && !Piece.bTouching && Piece.ContactCooldown <= 0.f)
 		{
@@ -404,7 +405,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 		}
 		Piece.bTouching = bContact;
 		if (bPlaced && !bWasPlaced)
-			Sounds.Add({EGearSound::Clip, Piece.Head.TransformPosition(FVector(0., 0., -17.))});
+			Sounds.Add({EGearSound::Clip, Piece.Draw().Top});
 		Piece.Trigger = Piece.Hand != INDEX_NONE ? Input[Piece.Hand].Trigger : 0.f;
 	}
 	// Resolve both releases before sizing the loops or drawing any slots.

@@ -207,7 +207,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	auto DrawAt = [&](int32 J)
 	{
 		const int32 Fixed = J - Rack.Pieces.Num();
-		return Fixed < 0 ? Protection::FQuickdraw(Rack.Pieces[J].Head) : Stations[Fixed / 2].Draw(Fixed % 2);
+		return Fixed < 0 ? Rack.Pieces[J].Draw() : Stations[Fixed / 2].Draw(Fixed % 2);
 	};
 	auto ReleaseStrand = [&](int32 I)
 	{
@@ -314,7 +314,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	}
 	if (!bMoving && !bOrdered)
 		Clips.StableSort([&](int32 A, int32 B) { return DrawAt(A).Basket().Z > DrawAt(B).Basket().Z; });
-	Anchor = AnchorClip == INDEX_NONE ? FVector::ZeroVector : DrawAt(AnchorClip).Basket() + Protection::FQuickdraw::Front * .85;
+	Anchor = AnchorClip == INDEX_NONE ? FVector::ZeroVector : DrawAt(AnchorClip).Pin(1.);
 	// Use the same fit grades as the placement flash. A nearby sound
 	// backup matters most when the lead piece is marginal. These weights
 	// describe the climber's response and never change what catches a fall.
@@ -357,7 +357,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		TArray<int32, TInlineAllocator<2>> Palms;
 		Guides.Add(From);
 		const bool bLast = K == Clips.Num();
-		FVector Basket = FVector::ZeroVector;
+		FVector NextFrom = FVector::ZeroVector;
 		FVector To;
 		if (bLast && Belay != INDEX_NONE)
 		{
@@ -370,8 +370,9 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		}
 		else
 		{
-			Basket = DrawAt(Clips[K]).Basket();
-			To = Basket + Protection::FQuickdraw::Front * .85;
+			const auto Draw = DrawAt(Clips[K]);
+			To = Draw.Pin(1.);
+			NextFrom = Draw.Pin(-1.);
 		}
 		const int32 First = Hands[0].Along <= Hands[1].Along ? 0 : 1;
 		for (int32 I : {First, 1 - First})
@@ -400,7 +401,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		if (K || bLooseLead || !bLoaded) Length = FMath::Max(Desired, Length - 155. * Dt);
 		const double Offset = K == 0 && Device.bMounted ? FVector::Distance(KnotEnd, Anchor) - FVector::Distance(From, Anchor) : 0.;
 		Span.Simulate(Guides, Length - Offset, Wall, Dt, Palms);
-		From = Basket - Protection::FQuickdraw::Front * .85;
+		From = NextFrom;
 	}
 	Draw(Belt, Wall);
 }

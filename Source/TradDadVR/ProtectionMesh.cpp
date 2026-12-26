@@ -96,6 +96,18 @@ void WaistBand(FClimbMesh& Belt)
 // piece needs vertex updates. The flash never rebuilds geometry.
 struct FHardware : FClimbMesh
 {
+	// Turn only the flexible cable and its fittings. Axles, lobes and
+	// the nut's wire exits remain in the measured placement.
+	FQuat Stem = FQuat::Identity;
+	void BendStem(int32 First)
+	{
+		if (Stem.IsIdentity()) return;
+		for (int32 I = First; I < P.Num(); ++I)
+		{
+			P[I] = Stem.RotateVector(P[I]);
+			N[I] = Stem.RotateVector(N[I]);
+		}
+	}
 
 	void Nut(const FSize& Size, FLinearColor Paint)
 	{
@@ -116,13 +128,15 @@ struct FHardware : FClimbMesh
 		const double Bore = .32 * Size.Width, Z = Size.NutPoint(0., 0., 1.).Z;
 		Sweep({{-Bore, 0., -Z}, {-Bore, 0., Z}, {-.72 * Bore, 0., Z + .15},
 			{.72 * Bore, 0., Z + .15}, {Bore, 0., Z}, {Bore, 0., -Z}}, .115, Wire);
+		const int32 Start = P.Num();
 		for (double Side : {-1., 1.})
 		{
-			Sweep({{Side * Bore, 0., -Z}, {Side * .12, 0., -8.}, {Side * .12, 0., -10.},
+			Sweep({Stem.UnrotateVector({Side * Bore, 0., -Z}), {Side * .12, 0., -8.}, {Side * .12, 0., -10.},
 				{Side * .86, 0., -13.6}, {Side * .65, 0., -14.65}, {0., 0., -15.}}, .115, Wire);
 		}
 		Rod({0., 0., -7.5}, {0., 0., -10.3}, .32, Paint);
 		Rod({0., 0., -8.}, {0., 0., -8.3}, .33, Alloy);
+		BendStem(Start);
 	}
 
 	void Lobe(const FSize& Size, const FLobe& Blade, FLinearColor Paint)
@@ -168,7 +182,7 @@ struct FHardware : FClimbMesh
 			const FLobe Blade(Size, I, Stops[I]);
 			Lobe(Size, Blade, Paint);
 			const FVector Eye = FMath::Lerp(Blade.Pivot, Blade.Point(FSize::ArcSteps - 1), .83);
-			const FVector End((I - 1.5) * 1.18, 0., Bar);
+			const FVector End = Stem.RotateVector({(I - 1.5) * 1.18, 0., Bar});
 			Rod(Eye, End, .055, Alloy, 5);
 			Rod(End, FMath::Lerp(End, Eye, .23), .105, Rubber, 6);
 		}
@@ -178,8 +192,9 @@ struct FHardware : FClimbMesh
 			Rod({-Axle, Y, 0.}, {Axle, Y, 0.}, Pin, Alloy);
 			for (double End : {-1., 1.})
 				Rod({Axle * End, Y, 0.}, {(Axle + .11) * End, Y, 0.}, Pin * 1.29, Wire);
-			Rod({0., Y, 0.}, {0., 0., -1.9}, Pin, Wire);
+			Rod({0., Y, 0.}, Stem.RotateVector({0., 0., -1.9}), Pin, Wire);
 		}
+		const int32 Start = P.Num();
 		Rod({0., 0., -1.1}, {0., 0., -11.8}, .33, Rubber, 10);
 		Rod({0., 0., -2.35}, {0., 0., -4.5}, .37, Wire);
 		Sweep({{-2.45, 0., Bar + .35}, {-2.15, 0., Bar}, {0., 0., Bar - .09},
@@ -188,19 +203,19 @@ struct FHardware : FClimbMesh
 		Sweep({{0., 0., -11.3}, {-1.35, 0., -12.7}, {-1.34, 0., -14.2}, {-.86, 0., -14.85},
 			{0., 0., -15.}, {.86, 0., -14.85}, {1.34, 0., -14.2}, {1.35, 0., -12.7}, {0., 0., -11.3}}, .22, Paint);
 		Rod({0., 0., -10.1}, {0., 0., -11.94}, .47, Wire);
+		BendStem(Start);
 	}
 
-	void Draw(const FQuat& Orientation, FLinearColor Paint, const FVector& Eye = FQuickdraw::Eye, bool bTopOnly = false)
+	void Draw(const FQuickdraw& Pose, FLinearColor Paint, bool bTopOnly = false)
 	{
-		// The first basket passes through the wire eye. Gravity keeps the
-		// draw hanging as the player turns the stem, including side-on nuts.
-		const FVector Down = Orientation.UnrotateVector(FVector::DownVector);
-		const FVector Side = Orientation.UnrotateVector(FQuickdraw::Side);
-		const FVector Front = Side ^ Down;
-		auto Point = [&](double Y, double Z, double X = 0.) { return Eye + Y * Side + Z * Down + X * Front; };
 		auto Carabiner = [&](bool bBottom)
 		{
-			auto B = [&](double Y, double Z) { return bBottom ? Point(-Y, FQuickdraw::Length - Z) : Point(Y, Z); };
+			const FQuat& Q = bBottom ? Pose.Rotation : Pose.Upper;
+			const FVector Front = Q.RotateVector(FQuickdraw::Front);
+			const FVector End = bBottom ? Pose.LowerEye() - FQuickdraw::Bar * Q.GetAxisZ() : Pose.Top;
+			auto B = [&](double Y, double Z) {
+				return End + (bBottom ? -1. : 1.) * Q.RotateVector(Y * FQuickdraw::Side + Z * FVector::DownVector);
+			};
 			Sweep({B(1.86, 1.52), B(1.96, .72), B(1.62, .08), B(.8, -.19), B(-.53, .02),
 				B(-1.61, .57), B(-2.01, 1.53), B(-1.46, 6.25), B(-1., 7.09), B(0., 7.45),
 				B(.96, 7.2), B(1.46, 6.52), B(1.54, 5.79)}, .46, bBottom ? Paint : Alloy, 10);
@@ -213,6 +228,12 @@ struct FHardware : FClimbMesh
 		Carabiner(false);
 		if (bTopOnly) return;
 		Carabiner(true);
+		const FVector Side = Pose.Sling.RotateVector(FQuickdraw::Side);
+		const FVector Front = Pose.Sling.RotateVector(FQuickdraw::Front);
+		auto Point = [&](double Y, double Z, double X = 0.)
+		{
+			return Pose.UpperEye() + Y * Side - (Z - FQuickdraw::Bar) * Pose.Sling.GetAxisZ() + X * Front;
+		};
 		for (double S : {-1., 1.})
 		{
 			Sweep({Point(0., 6.77), Point(0., 6.99, S * .56), Point(0., 7.5, S * .75),
@@ -242,7 +263,7 @@ void FBelayStation::Render(bool bVisible, bool bRigged)
 	FHardware Hardware;
 	BuildAnchor(Hardware, bRigged);
 	for (int32 Side : {0, 1})
-		Hardware.Draw(FQuat::Identity, FLinearColor(.025f, .52f, .66f, .32f), Draw(Side).Top, bRigged && Side == 1);
+		Hardware.Draw(Draw(Side), FLinearColor(.025f, .52f, .66f, .32f), bRigged && Side == 1);
 	// Only the permanent bolt hardware has weathering coordinates.
 	Hardware.UV.SetNumZeroed(Hardware.P.Num());
 	Model.Mesh->ClearAllMeshSections();
@@ -346,8 +367,19 @@ bool FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 	if (bWasCam != Size.bCam) Mesh->ClearAllMeshSections();
 	// Racked pieces turn with the belt, which only rotates around vertical.
 	// In hand and on the wall the draw must match the world-space clip gate.
-	const FQuat DrawRotation = bRacked ? FQuat::Identity : Piece.Head.GetRotation();
-	bool bChanged = !Mesh->GetNumSections() || LastWidth != Size.Width || !LastDrawRotation.Equals(DrawRotation, .003);
+	FQuickdraw Local(FQuickdraw::Eye);
+	if (!bRacked)
+	{
+		const FQuickdraw World = Piece.Draw();
+		const FQuat Inverse = Piece.Head.GetRotation().Inverse();
+		Local.Top = Piece.Head.InverseTransformPosition(World.Top);
+		Local.Upper = Inverse * World.Upper;
+		Local.Sling = Inverse * World.Sling;
+		Local.Rotation = Inverse * World.Rotation;
+	}
+	bool bChanged = !Mesh->GetNumSections() || LastWidth != Size.Width || !Local.Top.Equals(LastDraw.Top, .01)
+		|| !Local.Upper.Equals(LastDraw.Upper, .003) || !Local.Sling.Equals(LastDraw.Sling, .003)
+		|| !Local.Rotation.Equals(LastDraw.Rotation, .003);
 	LastWidth = Size.Width;
 	bWasCam = Size.bCam;
 	for (int32 I = 0; Size.bCam && I < 4; ++I)
@@ -359,13 +391,14 @@ bool FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 	}
 	if (!bChanged) return false;
 	FHardware Model;
+	Model.Stem = FQuat::FindBetweenNormals(FVector::DownVector, Local.Top.GetSafeNormal());
 	FLinearColor Paint(Size.Color);
 	Paint.A = .32f;
 	if (Size.bCam) Model.Cam(Size, Pull, Paint);
 	else Model.Nut(Size, Paint);
-	Model.Draw(DrawRotation, Paint);
+	Model.Draw(Local, Paint);
 	Model.Upload(*Mesh.Get());
-	LastDrawRotation = DrawRotation;
+	LastDraw = Local;
 	return true;
 }
 }

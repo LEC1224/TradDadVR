@@ -42,7 +42,8 @@ struct FRopeRig
 		Protection::FPiece& P = Rack.Pieces[J];
 		P.Head = FTransform(FRotator(-25., 0., 0.), Crack.Point(Height) + FVector(Depth, 0., 0.));
 		P.Seat();
-		return Protection::FQuickdraw(P.Head);
+		P.ResolveDraw(Wall);
+		return P.Draw();
 	}
 
 	void Grip(int32 I, const FVector& P, float Squeeze = 1.f, float Trigger = 0.f)
@@ -91,6 +92,69 @@ struct FRopeRig
 		Update(true);
 	}
 };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDrawClearanceTest, "TradDadVR.Climbing.Rope.DrawClearance",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FDrawClearanceTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	for (int32 Id : {8, 15})
+	{
+		FRopeRig Rig(*Wall);
+		const FQuickdraw Draw = Rig.Place(Id, Id == 8 ? 144. : 165., 12.);
+		const FPiece& Piece = Rig.Rack.Pieces[Id];
+		const FTransform Head = Piece.Head;
+		const FQuickdraw Straight(Head);
+		TestTrue(TEXT("A deep placement angles out toward the climber"),
+			Draw.Top.X < Straight.Top.X && Draw.Basket().X < Straight.Basket().X - 4.);
+		TestTrue(TEXT("The bend preserves cable, metal and webbing lengths"),
+			FMath::IsNearlyEqual(FVector::Dist(Head.GetLocation(), Draw.Top), 14.15, .001) &&
+			FMath::IsNearlyEqual(FVector::Dist(Draw.Top, Draw.UpperEye()), FQuickdraw::Bar, .001) &&
+			FMath::IsNearlyEqual(FVector::Dist(Draw.UpperEye(), Draw.LowerEye()), FQuickdraw::Web, .001));
+		TestTrue(TEXT("Both sides of the rope clear the face"),
+			Draw.Pin(-1.).X + .53 <= Wall->RockFront(Draw.Pin(-1.)) &&
+			Draw.Pin(1.).X + .53 <= Wall->RockFront(Draw.Pin(1.)));
+		Rig.ClipAt(0, Draw.Gate());
+		TestTrue(TEXT("The exposed gate clips without disturbing the placement"),
+			Piece.Head.Equals(Head, .001) && Piece.bClipped && Rig.Rope.Anchor.Equals(Draw.Pin(1.), .01) &&
+			Rig.Rope.Spans[Id + 1].Nodes[0].P.Equals(Draw.Pin(-1.), .01));
+	}
+	// Follow the low horizontal pockets with the head a few cm behind
+	// the lip. A piece can be over a shelf on just one side of the draw.
+	int32 Blocked = 0;
+	for (int32 Y = -80; Y <= 80; Y += 4)
+	for (int32 Z = 90; Z <= 320; Z += 8)
+	{
+		const FClimbCrack* Cross = Wall->CrossCrack({0., double(Y), double(Z)});
+		if (!Cross) continue;
+		const double U = Y - Cross->Y;
+		FVector P = Cross->Point(U);
+		P.X += FMath::Min(5., Cross->DepthAt(U) * .65);
+		const FVector2D Gap = Cross->Section(P.X, U);
+		P.Y = .5 * (Gap.X + Gap.Y);
+		const FVector Axle = Cross->Point(U - 1.) - Cross->Point(U + 1.);
+		FPiece Piece;
+		const FQuat Tilt = FRotationMatrix::MakeFromZX(FVector::ForwardVector, Axle).ToQuat();
+		Piece.Head = FTransform(Tilt * FQuat(FVector::ForwardVector, .8), P) * Cross->Frame();
+		Piece.Seat();
+		const auto Free = Piece.Draw();
+		double Along;
+		if (Wall->RopeIntrusion(Free.Top, Free.Basket(), Along) < 1.) continue;
+		Piece.ResolveDraw(*Wall);
+		const auto D = Piece.Draw();
+		++Blocked;
+		if (Wall->RopeIntrusion(D.Top, D.UpperEye(), Along) > .01 ||
+			Wall->RopeIntrusion(D.UpperEye(), D.LowerEye(), Along) > .01 ||
+			Wall->RopeIntrusion(D.LowerEye(), D.Basket(), Along) > .01 ||
+			!FClimbRope::Accessible(D, *Wall))
+			return TestTrue(FString::Printf(TEXT("A draw over the horizontal lip clears rock at %s"), *Piece.Head.GetLocation().ToString()), false);
+	}
+	TestTrue(TEXT("Exercised obstructed horizontal placements"), Blocked > 0);
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFearTest, "TradDadVR.Climbing.Fear",
@@ -213,7 +277,7 @@ bool FClimbBumpTest::RunTest(const FString& Parameters)
 	Nut.Release(Catalogue()[8], Seam);
 	for (int32 J = 0; J < 30 && Nut.Location == ELocation::Sliding; ++J) Rig.Update();
 	if (!TestTrue(TEXT("Lower nut wedges in the constriction"), Nut.Location == ELocation::Placed)) return false;
-	const FQuickdraw Lower(Nut.Head);
+	const FQuickdraw Lower = Nut.Draw();
 	Rig.Place(15, 165.);
 	FPiece& Cam = RackState.Pieces[15];
 	Cam.Fit = Evaluate(Seam, Catalogue()[15], Cam.Head, 0.);
@@ -238,14 +302,14 @@ bool FClimbBumpTest::RunTest(const FString& Parameters)
 		RackState.Hands[0].Held == 15 && Cam.Location == ELocation::InHand && Cam.bClipped)) return false;
 	TestTrue(TEXT("Moving gear guides the strand while the lower piece protects the climber"),
 		Rope.Clips.Num() == 2 && Rope.Anchor.Equals(Lower.Basket(), 1.) &&
-		Rope.Spans[0].Nodes.Last().P.Equals(FQuickdraw(Cam.Head).Basket(), 1.));
+		Rope.Spans[0].Nodes.Last().P.Equals(Cam.Draw().Pin(1.), .01));
 	Reach(Finish - FVector(12., 0., 0.), 1.f, 1.f);
 	Reach(Finish, 1.f, 1.f);
 	Reach(Finish, 1.f, 0.f);
 	Reach(Finish, 0.f, 0.f);
 	TestTrue(TEXT("Reseating protects from the new location without clipping again"),
 		Cam.Location == ELocation::Placed && Cam.Head.GetLocation().Equals(Finish, .1) &&
-		Rope.Clips.Num() == 2 && Rope.Anchor.Equals(FQuickdraw(Cam.Head).Basket(), 1.));
+		Rope.Clips.Num() == 2 && Rope.Anchor.Equals(Cam.Draw().Pin(1.), .01));
 	Reach(Finish, 1.f, 1.f);
 	Reach(Finish - FVector(12., 0., 0.), 1.f, 1.f);
 	Reach(Finish - FVector(12., 0., 0.), 0.f, 1.f);
@@ -263,7 +327,7 @@ bool FClimbBumpTest::RunTest(const FString& Parameters)
 	for (int32 J = 0; J < 30 && Nut.Location == ELocation::Sliding; ++J) Reach(Pocket, 0.f, 0.f);
 	TestTrue(TEXT("A sliding nut carries the rope and protects again when it wedges"),
 		Nut.Location == ELocation::Placed && Nut.bClipped && Rope.AnchorClip == 8 &&
-		Rope.Anchor.Equals(FQuickdraw(Nut.Head).Basket(), 1.));
+		Rope.Anchor.Equals(Nut.Draw().Pin(1.), .01));
 	return true;
 }
 
@@ -514,7 +578,10 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 	FRopeRig Rig(*Wall);
 	auto& Rope = Rig.Rope;
 	const auto Draw = Rig.Place(15, 165.);
-	const auto Deep = Rig.Place(8, 193., 23.);
+	Rig.Place(8, 193., 23.);
+	// A straight drop would bury this gate. Reaching through the wall
+	// to that old position must not clip the rotated draw.
+	const Protection::FQuickdraw Deep(Rig.Rack.Pieces[8].Head);
 	const auto& Seam = FClimbCrack::Nearest(0., Wall->GetClimbLevel());
 	// Centre the basket in the opening, with the gate close to one wall.
 	const FVector Basket = Seam.Point(176.) + FVector(8., -.8, 0.);
