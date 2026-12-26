@@ -31,7 +31,8 @@ struct FColumn
 	int32 Offset;
 	float Y;
 	float X;
-	float Top;
+	float Top; // Height of the first band.
+	float Rim = 0.f; // Independently measured on Hallinden.
 };
 
 struct FJoint

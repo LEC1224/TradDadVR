@@ -3,6 +3,7 @@
 #include "Algo/BinarySearch.h"
 #include "ClimbLedges.h"
 #include "ElCapRoute.h"
+#include "Hallinden.h"
 
 TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 {
@@ -14,12 +15,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{0, 29, 4}, {112, 6, 6}, {124, 9, 3}, {146, 12, 6}, {213, -14, 8},
 		{237, -36, 5}, {253, -37, 2}, {296, -41, 5}, {372, 23, 3},
 		{398, 20, 6}, {521, 14, 7}, {539, 5, 3}, {548, -5, 6}, {596, -8, 4},
-		{716, -58, 2}, {756, -54, 7}, {802, -66, 4}, {844, -46, 6}, {905, -50, 5},
-		{1165, 5, 4}, {1378, 24, 7}, {1455, 11, 3}, {1639, 8, 6}, {1968, -50, 8},
-		{2114, -39, 4}, {2456, 25, 5}, {2607, 17, 7}, {2659, 7, 4}, {2973, -64, 8},
-		{3225, -55, 5}, {3498, -1, 3}, {3767, 22, 7}, {4020, -21, 4}, {4153, -44, 5},
-		{4411, -30, 2}, {4623, 12, 4}, {4878, 26, 7}, {5236, -55, 4}, {5469, -38, 6},
-		{5701, 9, 5}, {5905, -14, 8}
+		{716, -58, 2}, {756, -54, 7}, {802, -66, 4}
 	};
 	static constexpr FStation Thin[] = {
 		{0, -67, 1}, {126, -59, 2.4f}, {138, -54, 1.4f}, {163, -40, 2.8f},
@@ -27,12 +23,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{354, 10, 2.6f}, {383, 6, 2}, {408, 19, 4}, {448, 24, 2},
 		{482, 7, 1}, {566, -3, 2.4f}, {643, 40, 4}, {663, 43, 1.6f},
 		{715, 38, 2}, {798, 17, .9f}, {901, 37, 1}, {982, 42, .8f},
-		{1151, 19, 2}, {1345, -15, 2.4f}, {1487, -34, 4.5f}, {1557, -29, 1.8f},
-		{1853, 7, 3}, {2074, 25, 1.6f}, {2241, 6, 4}, {2497, -38, 2.4f},
-		{2718, -8, 4}, {3106, -12, 2}, {3326, 16, 1.5f}, {3450, 7, 4.5f},
-		{3658, -29, 2.6f}, {3886, -15, 1}, {4199, 29, 2}, {4351, 25, 4},
-		{4565, -13, 3}, {4761, -32, 1.6f}, {4991, 1, 2.4f}, {5045, 4, 4.6f},
-		{5358, 29, 1.9f}, {5540, 1, 3}, {5811, -36, 4}, {5982, -25, 2}
+		{1151, 19, 2}, {1345, -15, 2.4f}, {1487, -34, 4.5f}, {1557, -29, 1.8f}, {1853, 7, 3}
 	};
 	static constexpr FStation Centre[] = {
 		{0, 17, 0}, {52, 4, 0}, {66, 6, 0}, {96, 0, 0}, {277, 0, 0},
@@ -61,29 +52,80 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{5340, -18, 5.2f}, {5450, -35, 7.6f}, {5530, -43, 7.8f}, {5660, -2, 0},
 		{5720, 15, 4.9f}, {5880, 0, 4.3f}, {6000, 0, 4.8f}
 	};
-	static constexpr FStation Hands[] = {
-		{0, -38, 1}, {113, -38, 2}, {151, -17, 4}, {252, -24, 4.7f}, {266, -20, 2.6f},
-		{292, -1, 5.2f}, {328, 6, 4}, {356, 4, 2.2f}, {384, 10, 4.6f},
-		{463, -24, 4.4f}, {484, -26, 2.3f}, {503, -22, 5}, {614, -14, 4},
-		{713, 31, 4.6f}, {746, 28, 2}, {771, 12, 5}, {835, 13, 4}, {956, -12, 4.6f},
-		{1150, -38, 4}, {1348, -17, 5}, {1497, 16, 2.5f}, {1630, 38, 4.2f},
-		{1875, 10, 5}, {2110, -30, 4.4f}, {2377, -19, 2.2f}, {2450, -13, 4.5f},
-		{2710, 36, 5}, {2875, 21, 4}, {3080, -24, 4.6f}, {3182, -29, 2},
-		{3420, 6, 4.1f}, {3620, 25, 4.9f}, {3867, -17, 4.5f}, {4000, -30, 3},
-		{4280, 9, 5}, {4480, 40, 4.4f}, {4680, 15, 4}, {4740, 12, 2.6f},
-		{4935, -18, 5.2f}, {5175, -31, 4.2f}, {5314, -2, 2}, {5428, 20, 4.5f},
-		{5635, 41, 5}, {5900, -3, 4.3f}, {5956, -5, 4.8f}
+	// On Stora väggen the fourth coordinate measures the change in depth
+	// from the toe. The courses control both walls and the line followed
+	// by hands, cams and nuts.
+	// Tangoläraren climbs the stepped west rib, then sweeps right.
+	static constexpr FStation Tango[] = {
+		{0, -32, 4, 0}, {97, -21, 4.7f, 9}, {171, -16, 4.4f, 16}, {242, 0, 5, 23},
+		{265, 1, 2.2f, 24}, {287, 1, 4.7f, 25}, {394, -17, 7.8f, 32}, {489, -13, 5, 28},
+		{555, -2, 4.3f, 25}, {706, 7, 5, 32}, {830, -9, 7, 43}, {946, -22, 4.3f, 57},
+		{1095, -31, 4.6f, 66}, {1224, -26, 2.5f, 62}, {1345, -2, 4.5f, 48},
+		{1511, 14, 5.2f, 34}, {1680, 26, 7.8f, 25}, {1810, 14, 4.6f, 38},
+		{1982, 19, 4.2f, 54}, {2130, 45, 4.9f, 67}, {2235, 71, 2.2f, 70},
+		{2372, 84, 5, 86}, {2565, 75, 4.3f, 115}, {2688, 92, 4.8f, 128},
+		{2821, 98, 7.9f, 124}, {3030, 85, 4.6f, 99}, {3210, 103, 4.4f, 93},
+		{3465, 126, 4.9f, 121}, {3552, 142, 7.8f, 132}, {3776, 168, 4.5f, 151},
+		{3850, 168, 2.2f, 150}, {3972, 178, 4.6f, 142}, {4189, 189, 4.2f, 138},
+		{4374, 180, 4.9f, 160}, {4463, 184, 7.7f, 168}, {4519, 186, 4.7f, 177},
+		{4684, 209, 4.2f, 206}, {4789, 203, 4.8f, 221}, {4962, 220, 4.3f, 234},
+		{5120, 236, 7.6f, 247}, {5314, 243, 4.4f, 277}, {5500, 243, 4.9f, 281}
+	};
+	// Prismaster arcs left through a thin, recessed corner before
+	// returning to the higher of two parallel hand cracks.
+	static constexpr FStation Prismaster[] = {
+		{0, -52, 4.2f, 0}, {94, -57, 4.7f, 6}, {144, -65, 4.1f, 9}, {197, -72, 4.8f, 12},
+		{242, -73, 2.2f, 15}, {289, -73, 4.5f, 18}, {381, -60, 5, 23}, {462, -64, 4.2f, 28},
+		{592, -87, 4.7f, 35}, {678, -96, 7.8f, 41}, {767, -106, 4.5f, 48}, {834, -110, 4.2f, 55},
+		{915, -110, 2.3f, 65}, {996, -110, 4.6f, 75}, {1170, -128, 4.3f, 86},
+		{1290, -139, 5, 91}, {1421, -137, 4.5f, 84}, {1595, -121, 7.6f, 73},
+		{1780, -133, 4.3f, 64}, {1891, -144, 4.8f, 71}, {2103, -151, 4.5f, 88},
+		{2234, -152, 2.4f, 98}, {2385, -152, 4.4f, 106}, {2521, -136, 4.8f, 119},
+		{2663, -116, 5.1f, 142}, {2840, -112, 7.3f, 150}, {3044, -97, 4.3f, 166},
+		{3280, -76, 4.7f, 181}, {3391, -79, 2.3f, 179}, {3457, -79, 4.4f, 176},
+		{3622, -92, 4.9f, 160}, {3793, -93, 7.7f, 142}, {3932, -69, 4.5f, 136},
+		{4145, -50, 4.3f, 159}, {4330, -58, 4.8f, 170}, {4486, -52, 4.1f, 198},
+		{4623, -33, 5, 215}, {4827, -32, 4.5f, 231}, {4962, -40, 4.2f, 227},
+		{5058, -32, 4.9f, 216}, {5217, -16, 7.7f, 220}, {5347, -12, 4.2f, 229},
+		{5500, -12, 4.7f, 230}
+	};
+	// Ettan starts with a plumb splitter and fist pods. Above the roof,
+	// the upper slot rolls right onto a separate granite sheet.
+	static constexpr FStation Ettan[] = {
+		{0, -28, 4.2f, 0}, {113, -18, 4.7f, -4}, {151, -17, 4.3f, -5}, {252, -24, 4.7f, -9},
+		{266, -20, 2.6f, -9}, {292, -15, 5.2f, -10}, {328, -6, 4, -11}, {356, -4, 4.2f, -12},
+		{384, 1, 4.6f, -13}, {463, -9, 7.8f, -15}, {484, -10, 7.6f, -14}, {503, -12, 5, -12},
+		{614, -14, 4, 4}, {713, 4, 4.6f, 5}, {746, 5, 7, 3}, {771, 7, 7.9f, 2},
+		{835, 13, 5, 0}, {956, -2, 4.6f, -4}, {1150, -11, 4, -9}, {1348, -17, 5, -13},
+		{1497, -8, 7.5f, 3}, {1630, 2, 4.2f, 20}, {1875, 10, 5, 36}, {2110, 6, 4.4f, 63},
+		{2283, -7, 4.8f, 75}, {2377, -9, 2.2f, 69}, {2450, -10, 4.5f, 67}, {2710, 12, 5, 92},
+		{2875, 21, 7.9f, 109}, {3080, 3, 4.6f, 125}, {3182, 2, 4.2f, 112},
+		{3420, 6, 4.1f, 92}, {3620, 25, 4.9f, 97}, {3798, 32, 7.8f, 106}, {3867, 33, 7.4f, 99},
+		{4000, 46, 4.9f, 82}, {4112, 63, 4.3f, 71}, {4280, 87, 5, 85},
+		{4480, 110, 4.4f, 114}, {4680, 104, 7.5f, 121}, {4740, 112, 4.6f, 126},
+		{4935, 139, 5, 149}, {5175, 149, 4.2f, 177}, {5314, 155, 4.8f, 184},
+		{5428, 155, 4.5f, 185}, {5500, 155, 4.7f, 185}
+	};
+	// I andra hand follows the recessed right corner nearly to the rim.
+	static constexpr FStation Corner[] = {
+		{0, -17, 4.6f, 0}, {90, -8, 4.3f, 5}, {146, -7, 4.9f, 10}, {223, 6, 4.2f, 14},
+		{351, 2, 5, 25}, {394, 6, 7.6f, 32}, {449, 4, 4.6f, 39}, {563, 14, 4.3f, 53},
+		{664, 8, 4.9f, 55}, {796, -6, 4.1f, 59}, {940, -4, 4.6f, 74}, {1121, 7, 4.2f, 86},
+		{1305, 19, 4.8f, 97}, {1493, 16, 7.8f, 103}, {1648, 0, 4.7f, 101},
+		{1789, -15, 4.3f, 92}, {2016, -27, 4.9f, 111}, {2138, -21, 4.2f, 128},
+		{2335, -2, 5.1f, 158}, {2497, 5, 4.3f, 169}, {2694, 6, 4.7f, 178},
+		{2888, -12, 5.2f, 188}, {3057, -27, 4.4f, 201}, {3196, -21, 7.7f, 198},
+		{3310, -13, 4.8f, 197}, {3482, -21, 4.3f, 208}, {3741, -7, 4.7f, 227},
+		{3950, 13, 4.2f, 241}, {4185, -4, 4.6f, 212}, {4310, -13, 5.1f, 209},
+		{4510, -29, 4.4f, 223}, {4688, -31, 4.9f, 243}, {4850, -14, 4.2f, 262},
+		{5095, 7, 7.6f, 283}, {5267, 4, 4.9f, 298}, {5370, -10, 4.5f, 299}, {5500, -10, 4.7f, 299}
 	};
 	static constexpr FStation East[] = {
 		{0, 99, 3}, {91, 62, 6}, {108, 48, 4}, {134, 46, 9}, {167, 47, 8},
 		{205, 57, 4}, {225, 57, 7}, {309, 11, 6}, {378, 6, 9}, {431, 14, 5},
 		{469, -17, 2}, {493, -8, 7}, {542, 3, 9}, {638, -36, 4}, {707, -31, 7},
 		{745, -10, 3}, {762, -12, 8}, {836, -51, 6}, {891, -59, 8}, {1034, -95, 4},
-		{1330, -29, 7}, {1570, 18, 8}, {1845, 54, 4}, {1950, 44, 9}, {2100, 13, 7},
-		{2350, -35, 5}, {2589, -58, 9}, {2690, -37, 8}, {2870, -14, 4}, {3100, 30, 6},
-		{3350, 62, 9}, {3482, 44, 4}, {3741, -7, 7}, {3950, 13, 8}, {4185, -34, 4},
-		{4310, -57, 8}, {4510, -29, 6}, {4850, 36, 4}, {5095, 7, 8}, {5370, 52, 9},
-		{5585, 25, 5}, {5815, -8, 8}, {6034, -45, 6}
+		{1330, -29, 7}, {1570, 18, 8}, {1845, 54, 4}
 	};
 	// Several short flakes share a vertical panel. The fourth coordinate
 	// measures setback in X, so a flake can wrap onto the face of a rib.
@@ -96,7 +138,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{2695, 57, 2, 15}, {2809, 14, 3.5f, 4}, {2873, 10, 2, 7}, {3010, -33, 1, 12},
 		{3958, 50, 1, -14}, {4150, 7, 5, -32}, {4178, 7, 2.4f, -33},
 		{4222, -2, 4, -31}, {4415, -45, 7, -22}, {4550, -48, 1, -6},
-		{5175, -52, 1, 6}, {5320, -5, 3, 22}, {5469, 16, 5, 14}, {5570, 56, 1}
+		{5048, -52, 1, 6}, {5164, -5, 3, 22}, {5275, 4, 5, 14}, {5350, 4, 1}
 	};
 	static constexpr FStation HighFlake[] = {
 		{490, -43, 1.8f}, {529, -34, 2.1f}, {558, -3, 4.5f}, {594, 11, 4},
@@ -108,7 +150,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{3210, 23, 1, -15}, {3546, 51, 1, -34}, {3632, 29, 5, -29},
 		{3800, -15, 7.3f, -17}, {3886, -15, 4, -7}, {3921, -24, 1.4f, -6},
 		{4770, 43, 1, 7}, {4867, 15, 2.3f, 15}, {4972, -4, 4.1f, 23}, {5045, -30, 1, 15},
-		{5410, 15, 1, -12}, {5540, 48, 4.7f, -18}, {5660, 31, 4, -11}, {5735, 11, 1}
+		{5160, 15, 1, -12}, {5250, 19, 4.7f, -18}, {5314, 0, 4, -11}, {5398, 0, 1}
 	};
 	static constexpr FStation Shield[] = {
 		{301, -84, 1.3f}, {433, -66, 4.6f}, {494, -31, 2}, {508, -17, 3},
@@ -119,43 +161,42 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{3210, -27, 5.1f, -28}, {3352, -62, 3.8f, -23}, {3478, -49, 1, -5},
 		{4090, -73, 1, 17}, {4260, -40, 4.6f, 31}, {4352, 4, 1, 25},
 		{4820, -43, 1, -18}, {4985, 14, 4.5f, -37}, {5149, 38, 4.3f, -31},
-		{5200, 33, 2, -30}, {5270, 48, 7, -20}, {5390, 70, 1, -5}
+		{5200, 33, 2, -30}, {5270, 13, 7, -20}, {5390, 13, 1, -5}
 	};
 
-	// Stagger the tips across panels. The left arch breaks into flakes,
-	// the right splitter disappears behind the shield, and only a few
-	// joints reach the crest. Heights beyond each rim keep its slot open.
+	// Where a through-joint disappears behind a plate, short broken
+	// shelves transfer the load. Leave the slot open at all five exits.
 	static constexpr FOpening WestRuns[] = {
-		{-100, 1590}, {1938, 2230}, {3150, 4202}, {4330, 4980}, {5440, 6005}
+		{-100, 1730}, {1810, 2480}, {2610, 3510}, {3600, 4485}, {4600, 5620}
 	};
-	static constexpr FOpening LowRuns[] = {{1330, 1885}, {2695, 3010}, {3958, 4550}, {5175, 5570}};
+	static constexpr FOpening LowRuns[] = {{1330, 1885}, {2695, 3010}, {3958, 4550}, {5048, 5350}};
 	static constexpr FOpening ThinRuns[] = {
-		{-100, 1282}, {1420, 2120}, {2290, 3280}, {3604, 3760}, {4055, 4444}, {4875, 5220}, {5532, 5830}
+		{-100, 1282}, {1380, 2570}, {2680, 3815}, {3950, 4865}, {4960, 5620}
 	};
 	static constexpr FOpening HighRuns[] = {
-		{1180, 1560}, {1890, 2260}, {2775, 3210}, {3546, 3921}, {4770, 5045}, {5410, 5735}
+		{1180, 1560}, {1890, 2260}, {2775, 3210}, {3546, 3921}, {4770, 5045}, {5160, 5398}
 	};
 	static constexpr FOpening CentreRuns[] = {
 		{-100, 1420}, {1580, 2050}, {2260, 3000}, {3350, 4030}, {4170, 4930}, {5170, 5530}, {5720, 6200}
 	};
 	static constexpr FOpening HandRuns[] = {
-		{-100, 1770}, {1930, 2235}, {2670, 3550}, {3750, 4410}, {4720, 5180}, {5650, 6040}
+		{-100, 1710}, {1780, 3182}, {3250, 3980}, {4090, 5620}
 	};
 	static constexpr FOpening ShieldRuns[] = {{1575, 1965}, {2220, 2490}, {2790, 3478}, {4090, 4352}, {4820, 5390}};
-	static constexpr FOpening EastRuns[] = {{-100, 1160}, {1760, 2680}, {3290, 3850}, {4400, 4670}, {5300, 5910}};
+	static constexpr FOpening EastRuns[] = {{-100, 2380}, {2450, 5620}};
 	// Small, isolated seams in the solid stretches between larger flakes.
 	static constexpr FOpening LeftThin[] = {{805, 890}, {2225, 2310}, {4740, 4814}};
 	static constexpr FOpening NearThin[] = {{114, 206}, {896, 972}, {2510, 2590}, {4180, 4260}};
-	static constexpr FOpening RightThin[] = {{127, 209}, {836, 913}, {2560, 2630}, {5560, 5650}};
+	static constexpr FOpening RightThin[] = {{127, 209}, {836, 913}, {2560, 2630}, {5410, 5480}};
 	static const FClimbCrack Cracks[] = {
-		{-76.f, -561.f, 5905.f, EProfile::Stepped, West, 0, 0, WestRuns},
-		{-81.f, -414.f, 5957.f, EProfile::Branch, LowFlake, 139, 437, LowRuns, LeftThin},
-		{ 24.f, -258.f, 5982.f, EProfile::Fingers, Thin, 0, 0, ThinRuns},
-		{-11.f, -158.f, 5999.f, EProfile::Branch, HighFlake, 490, 777, HighRuns, NearThin},
-		{  0.f,    0.f, 6000.f, EProfile::Mixed, Centre, 0, 0, CentreRuns},
-		{-32.f,  189.f, 5956.f, EProfile::Splitter, Hands, 0, 0, HandRuns},
-		{-66.f,  352.f, 5983.f, EProfile::Branch, Shield, 301, 722, ShieldRuns, RightThin},
-		{-38.f,  524.f, 6034.f, EProfile::Flare, East, 0, 0, EastRuns}
+		{-106, -927, 5500, EProfile::Stepped, Tango, 0, 0, WestRuns, {}, true},
+		{ -81, -540, 5500, EProfile::Branch, LowFlake, 139, 437, LowRuns, LeftThin},
+		{  24, -258, 5500, EProfile::Fingers, Prismaster, 0, 0, ThinRuns, {}, true},
+		{ -11, -158, 5500, EProfile::Branch, HighFlake, 490, 777, HighRuns, NearThin},
+		{   0,    0, Hallinden::HighPoint, EProfile::Mixed, Centre, 0, 0, CentreRuns},
+		{ -32,  313, 5500, EProfile::Splitter, Ettan, 0, 0, HandRuns, {}, true},
+		{ -66,  594, 5500, EProfile::Branch, Shield, 301, 722, ShieldRuns, RightThin},
+		{ -42,  949, 5500, EProfile::Flare, Corner, 0, 0, EastRuns, {}, true}
 	};
 
 	// Birch Slab. An open hand crack arcs right past the low steps.
@@ -273,6 +314,7 @@ float FClimbCrack::Exposure(double Z) const
 {
 	if (Profile == EProfile::Yosemite) return Z < 0. || Z > Height ? 0.f : ElCap::Read(*this, Z).Rise;
 	if (IsCross()) return Z >= 0. && Z <= Height ? 1.f : 0.f;
+	if (bSurveyRelief && (Z < 0. || Z > Height)) return 0.f;
 	auto Taper = [Z](float Start, float Finish)
 	{
 		return FMath::SmoothStep(Start, Start + 22.f, float(Z)) *
@@ -313,6 +355,7 @@ double FClimbCrack::MouthX(double Z) const
 	if (Profile == EProfile::Yosemite) return ElCap::Read(*this, Z).Relief;
 	if (IsCross()) return Interpolate(Path, float(Z)).Relief;
 	const double H = FMath::Clamp(Z, 0., double(Height));
+	if (bSurveyRelief) return X + Interpolate(Path, float(H)).Relief;
 	// Shallow changes of angle leave the wall upright for the first
 	// placements from each landing and for the final pull over the rim.
 	auto Bend = [H](double Start, double Apex, double End)
@@ -449,7 +492,7 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	const float Lip = FMath::SmoothStep(Height - 22.f, Height, float(Z));
 	const float Taper = FMath::Lerp(Back, .2f, Lip) * FMath::Clamp((Recess - 1.5f) / (Depth - 1.5f), 0.f, 1.f);
 	// Some joints die out into a hairline or first open above a cross break.
-	const float Open = Profile == EProfile::Fingers ? 1.f - FMath::SmoothStep(694.f, 835.f, float(Z))
+	const float Open = bSurveyRelief ? 1.f : Profile == EProfile::Fingers ? 1.f - FMath::SmoothStep(694.f, 835.f, float(Z))
 			+ FMath::SmoothStep(1020.f, 1140.f, float(Z))
 		: Profile == EProfile::Splitter ? FMath::SmoothStep(118.f, 228.f, float(Z)) : 1.f;
 	const float Width = Profile == EProfile::Mixed && Z <= ClimbLedges::Heights[0]

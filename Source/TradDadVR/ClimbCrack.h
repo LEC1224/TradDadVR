@@ -47,6 +47,8 @@ struct FClimbCrack
 	// higher on that panel can lean in entirely different directions.
 	TConstArrayView<FOpening> Openings = {};
 	TConstArrayView<FOpening> Hairlines = {};
+	// In a surveyed course every station gives X relative to the toe.
+	bool bSurveyRelief = false;
 
 	static TConstArrayView<FClimbCrack> All(EClimbLevel Level = EClimbLevel::Hallinden);
 	static const FClimbCrack& Nearest(double WorldY, EClimbLevel Level = EClimbLevel::Hallinden);
