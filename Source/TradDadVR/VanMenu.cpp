@@ -30,11 +30,12 @@ bool FVanMenu::SaveStandard(const Protection::FLoadout& Kit)
 	return !bSaveFailed;
 }
 
-void FVanMenu::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Mist)
+void FVanMenu::Initialize(AActor* Owner, UMaterialInterface* Surface)
 {
 	LoadStandard();
-	BuildVan(Owner, Surface, Mist);
+	BuildVan(Owner, Surface);
 	Prompt.Initialize(Owner);
+	Guide.Initialize(Owner, Surface, FTopoBook::Tutorial, Kitchen);
 	for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
 		Books[J].Initialize(Owner, Surface, J, Shelf);
 }
@@ -43,6 +44,8 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 {
 	Scene = Next;
 	bBrowsing = bSaveFailed = false;
+	bReadingGuide = false;
+	Guide.Open = GuideTravel = 0.f;
 	TravelTime = 0.f;
 	Hover = ETarget::None;
 	BookIndex = INDEX_NONE;
@@ -50,7 +53,9 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	bPressed[0] = bPressed[1] = bSelecting = bClosing = true;
 	const bool bVan = Scene != EPlayScene::Crag;
 	const bool bInside = Scene == EPlayScene::Cabin;
-	for (auto* Part : {&Van, &Harness, &Steam, &Bulbs})
+	Guide.Draw(Guide.Home, bVan);
+	Guide.HighlightChoice(FTopoBook::EChoice::None);
+	for (auto* Part : {&Van, &Harness, &Bulbs})
 		if (Part->Mesh.IsValid()) Part->Mesh->SetVisibility(bVan);
 	for (FTopoBook& Book : Books)
 	{
@@ -114,26 +119,7 @@ void FVanMenu::DrawBooks(float Dt)
 TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
 	const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt)
 {
-	Time += Dt;
 	const bool bCabin = Scene == EPlayScene::Cabin;
-	if (bCabin && Steam.Mesh.IsValid())
-	{
-		// Rebuild only the three strands of rising steam. The room is static.
-		FClimbMesh Wisps(252);
-		for (int32 J = 0; J < 3; ++J)
-		{
-			TArray<FVector, TInlineAllocator<14>> Path;
-			for (int32 K = 0; K < 14; ++K)
-			{
-				const double T = K / 13.;
-				const double Phase = 7. * T - 3. * Time + J * 2.;
-				Path.Add({(J - 1) * 4. + T * 2.8 * FMath::Sin(Phase), 2. * FMath::Cos(Phase), T * (14. + J * 2.)});
-			}
-			Wisps.Tube(Path, .27 + J * .063, FLinearColor(.69f, .73f, .78f), 6);
-		}
-		Wisps.Upload(*Steam.Mesh.Get());
-		Steam.Mesh->SetWorldLocation(Site.TransformPosition({-25., -61., 101.}));
-	}
 
 	const bool bAccept = bSelect && !bSelecting;
 	const bool bCancel = bBack && !bClosing;
@@ -156,7 +142,14 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		const FVector Local = Site.InverseTransformPosition(Palm);
 		ETarget Target = ETarget::None;
 		int32 Index = INDEX_NONE;
-		if (bBrowsing)
+		if (bReadingGuide)
+		{
+			const auto Choice = Guide.ChoiceAt(Palm);
+			if (Choice == FTopoBook::EChoice::Yes) Target = ETarget::Yes;
+			if (Choice == FTopoBook::EChoice::No) Target = ETarget::No;
+		}
+		else if (GuideTravel > 0.f) continue;
+		else if (bBrowsing)
 		{
 			if (TravelTime >= .96f)
 				for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
@@ -164,7 +157,9 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		}
 		else if (bCabin)
 		{
-			if (FBox::BuildAABB(Shelf, {43., 30., 41.}).IsInside(Local)) Target = ETarget::Shelf;
+			if (FBox::BuildAABB(Kitchen + FVector(0., 0., 6.), {16., 20., 12.}).IsInside(Local))
+				Target = ETarget::Tutorial;
+			else if (FBox::BuildAABB(Shelf, {43., 30., 41.}).IsInside(Local)) Target = ETarget::Shelf;
 			else if (FBox::BuildAABB(Seat - FVector(9., 3., 0.), {34., 33., 23.}).IsInside(Local))
 				Target = ETarget::Harness;
 		}
@@ -177,8 +172,13 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	}
 
 	if (Last != Hover || BookIndex != Previous) bSaveFailed = false;
+	if (Last != Hover && bReadingGuide)
+		Guide.HighlightChoice(Hover == ETarget::Yes ? FTopoBook::EChoice::Yes :
+			Hover == ETarget::No ? FTopoBook::EChoice::No : FTopoBook::EChoice::None);
 	Harness.Highlight(Hover == ETarget::Harness ? FLinearColor(.25f, .17f, .055f, .13f) : FLinearColor::Transparent);
-	if (Hover == ETarget::Shelf)
+	if (Hover == ETarget::Tutorial)
+		Prompt.Show(TEXT("Open Climbing 101"), Site.TransformPosition(Kitchen + FVector(0., 0., 22.)), Eye);
+	else if (Hover == ETarget::Shelf)
 		Prompt.Show(TEXT("Pick your climbing destination"), Site.TransformPosition(Shelf + FVector(0., 20., 25.)), Eye);
 	else if (Hover == ETarget::Harness)
 		Prompt.Show(TEXT("Show your gear and build your standard rack"), Site.TransformPosition(Seat + FVector(-18., -17., 37.)), Eye);
@@ -187,7 +187,9 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 			Site.TransformPosition(Door + FVector(0., 13., 19.)), Eye);
 	else Prompt.Hide();
 
-	if (bCancel && bBrowsing)
+	if (bCancel && bReadingGuide)
+		bReadingGuide = false;
+	else if (bCancel && bBrowsing)
 	{
 		bBrowsing = false;
 		BookIndex = INDEX_NONE;
@@ -196,6 +198,23 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	{
 		switch (Hover)
 		{
+		case ETarget::Tutorial:
+		{
+			bReadingGuide = true;
+			Guide.HighlightChoice(FTopoBook::EChoice::None);
+			const FRotator Yaw(0., Look.Rotator().Yaw, 0.);
+			const FVector Goal = Site.InverseTransformPosition(Eye + Yaw.RotateVector({49., 11., -16.}));
+			GuideReading = FTransform(FRotator(-19., Yaw.Yaw, 0.),
+				Site.TransformPosition(Goal.BoundToBox({-88., -54., 122.}, {58., 68., 191.})), Guide.Home.GetScale3D());
+			Prompt.Hide();
+			break;
+		}
+		case ETarget::No:
+			bReadingGuide = false;
+			break;
+		case ETarget::Yes:
+			Destination = EClimbLevel::BirchTutorial;
+			return EPlayScene::Crag;
 		case ETarget::Shelf:
 		{
 			bBrowsing = true;
@@ -221,5 +240,13 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		}
 	}
 	if (bBrowsing || TravelTime > 0.f) DrawBooks(Dt);
+	if (bReadingGuide || GuideTravel > 0.f)
+	{
+		GuideTravel = FMath::FInterpConstantTo(GuideTravel, bReadingGuide ? 1.f : 0.f, Dt, 1.8f);
+		FTransform Frame;
+		Frame.Blend(Guide.Home, GuideReading, FMath::SmoothStep(0.f, .77f, GuideTravel));
+		Guide.Open = FMath::SmoothStep(.47f, 1.f, GuideTravel);
+		Guide.Draw(Frame, true);
+	}
 	return {};
 }

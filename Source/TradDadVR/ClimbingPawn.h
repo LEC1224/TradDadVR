@@ -4,6 +4,7 @@
 #include "ClimbMenu.h"
 #include "ClimbMotion.h"
 #include "ClimbRope.h"
+#include "ClimbTutorial.h"
 #include "ProtectionRack.h"
 #include "VanMenu.h"
 #include "GameFramework/Pawn.h"
@@ -51,6 +52,7 @@ protected:
 
 private:
 	friend class FClimbMenuTest;
+	friend class FClimbTutorialTest;
 
 	UPROPERTY()
 	TObjectPtr<UCameraComponent> Eyes;
@@ -97,6 +99,7 @@ private:
 	ClimbAudio::FFall FallAudio;
 	FClimbMenu Menu;
 	FVanMenu Camp;
+	FClimbTutorial Tutorial;
 	TOptional<EPlayScene> PendingScene;
 	FClimbingHand Hands[2];
 	float PulseTime[2] = {};

@@ -63,7 +63,7 @@ FVector SlabAt(float Y, EClimbLevel Level)
 		// Each seam pins the plan and crest at the same station. Extend the
 		// central landing across the lip before dropping into the shoulders.
 		const auto Cracks = FClimbCrack::All(Level);
-		const bool bSlab = Level == EClimbLevel::BirchSlab;
+		const bool bSlab = CragOf(Level) == EClimbLevel::BirchSlab;
 		FVector Left(385., -ExtentY, 119.);
 		FVector Right(427., ExtentY, 151.);
 		auto SpanTo = [&](const FVector& End)
@@ -592,6 +592,7 @@ void WallPoint(FSurface& Mesh, const FColumn& Column, const FJoint& Lower, const
 	}
 
 	const FVector2D Shift = Shear(BaseY, WorldZ, Level);
+	Level = CragOf(Level);
 	float Y = BaseY + float(Shift.Y);
 	if (Index < FirstColumn)
 	{
@@ -899,7 +900,7 @@ void Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, floa
 	for (int32 U = 0; U < Stride; ++U)
 	{
 		Columns[U] = ColumnAt(U - HalfColumns, Level);
-		for (int32 I = 0; I <= Beds; ++I) Planes.Add(JointAt(Columns[U], I, Level, Joints));
+		for (int32 I = 0; I <= Beds; ++I) Planes.Add(JointAt(Columns[U], I, CragOf(Level), Joints));
 	}
 
 	const int32 SideRows = bSummit ? ShelfRows : 14;
@@ -1375,7 +1376,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 		if (I > 0) UpperJoints(Joints, ClimbLevel, Ends[I - 1], Ends[I], Random);
 
 		FSurface Cliff, Distant;
-		if (ClimbLevel == EClimbLevel::BirchSlab) Cliff.Tint = FLinearColor(1.23f, 1.38f, 1.2f);
+		if (CragOf(ClimbLevel) == EClimbLevel::BirchSlab) Cliff.Tint = FLinearColor(1.23f, 1.38f, 1.2f);
 		if (ClimbLevel == EClimbLevel::RavensEdge) Cliff.Tint = FLinearColor(.57f, .8f, 1.03f);
 		Wall(Cliff, ClimbLevel, Joints, Ends.Last());
 		FClimbBand& Band = Bands.AddDefaulted_GetRef();
@@ -1385,7 +1386,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 		Band.Top = Cliff.Section.ProcVertexBuffer[Band.Rows * Stride + HalfColumns + MouthColumn].Position.Z;
 		IndexFace(Cliff.Section, Band, ClimbLevel);
 		IndexSplits(Cliff.Section, Band, ClimbLevel);
-		if (I == 0) GroundCover(Cliff, ClimbLevel, WalkMap);
+		if (I == 0) GroundCover(Cliff, CragOf(ClimbLevel), WalkMap);
 		if (I == Ends.Num() - 1)
 		{
 			const int32 Start = Band.Rows * (Stride - 1) * 6;
@@ -1397,7 +1398,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	}
 	UpdateDetail(163.);
 
-	BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, ClimbLevel, WalkMap);
+	BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, CragOf(ClimbLevel), WalkMap);
 }
 
 void AClimbingCrag::UpdateDetail(double EyeZ)

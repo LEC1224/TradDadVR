@@ -6,9 +6,21 @@ You start in a converted camper van. The van, hands, cliffs, surrounding hills a
 
 Walk with the left stick and turn with the right. Reach towards an object with either hand and pull that hand’s **index trigger** to select it. You can also press **A**. Use the grips to handle gear.
 
+- **Climbing 101** lies flat beside the mug on the kitchen counter. Pull the trigger to open it, release, then select **Yes** on the right page. **No** or **B** closes the book.
 - **Topo books** on the left let you choose a crag. Select the shelf to bring all three guides in front of you. Hold a hand in front of a book to open it and inspect the cliff. Select the book to start there, or press **B** to put the books back.
 - **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Select the van’s sliding door to save and go inside. The game loads that rack each time you choose a crag, even after restarting.
 - The **fingerboard** above the side door has no training controls yet.
+
+## Climbing 101
+
+The tutorial starts at the gear mat on **Birch Slab** with empty practice loops. Your saved rack stays in the van. Follow the blue hands and rings, using either hand.
+
+1. Rack the red cam and gold nut. Turn right and walk to the crack.
+2. Set the cam and clip the rope to its lower carabiner. Wedge the nut higher up and clip its draw too.
+3. Grip a jug and pull down. Follow the crack through hand jams, fists and a finger lock. Keep your fingers in the slot, twist your forearm about 25° either way, then lower your wrist a few centimetres and squeeze.
+4. Pull the rim below your chest to finish. Open the pause menu and choose **Return to van** to leave.
+
+**Respawn** restarts the lesson at the mat. The Birch Slab topo still opens the regular climb with your standard rack.
 
 ## Levels
 

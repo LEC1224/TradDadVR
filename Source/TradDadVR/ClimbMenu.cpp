@@ -74,7 +74,9 @@ public:
 		Box(50, 56, 13, 46, Amber);
 		Box(75, 56, 13, 46, Amber);
 		Text(113, 78, TEXT("Paused"), 44, Chalk, true);
-		for (const auto& Here : Destinations)
+		if (Current == EClimbLevel::BirchTutorial)
+			Text(910, 80, TEXT("Climbing 101  /  Birch Slab"), 26, Muted, false, true);
+		else for (const auto& Here : Destinations)
 			if (Here.Level == Current) Text(910, 80, Here.Name, 26, Muted, false, true);
 
 		for (int32 Row = 0; Row < RowCount; ++Row)

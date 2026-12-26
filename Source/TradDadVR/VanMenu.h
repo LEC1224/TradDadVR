@@ -22,6 +22,8 @@ class UWidgetComponent;
 
 struct FTopoBook
 {
+	enum class EChoice { None, Yes, No };
+	static constexpr int32 Tutorial = INDEX_NONE;
 	Protection::FModel Pages, Cover;
 	TWeakObjectPtr<UWidgetComponent> Title, Topo, Notes;
 	FTransform Home = FTransform::Identity;
@@ -31,28 +33,33 @@ struct FTopoBook
 	void Initialize(AActor* Owner, UMaterialInterface* Surface, int32 Index, const FVector& Shelf);
 	void Draw(const FTransform& Frame, bool bVisible);
 	bool InReach(const FVector& Palm) const;
+	EChoice ChoiceAt(const FVector& Palm) const;
+	void HighlightChoice(EChoice Choice);
 };
 
 struct FVanMenu
 {
 	inline static const FTransform Site{FRotator(0., 180., 0.), FVector(-365., 0., 44.)};
 	inline static const FVector Shelf{41., -76., 133.};
+	inline static const FVector Kitchen{-25., -61., 92.58};
 	inline static const FVector Seat{102., 49., 70.};
 	inline static const FVector Door{9., 104., 87.};
 	inline static const FVector Approach{-295., 0., 0.};
 
-	enum class ETarget { None, Shelf, Harness, Door, Book };
+	enum class ETarget { None, Shelf, Harness, Door, Book, Tutorial, Yes, No };
 	EPlayScene Scene = EPlayScene::Cabin;
 	EClimbLevel Destination = Destinations[0].Level;
 	Protection::FLoadout Standard = Protection::FLoadout::Starter();
-	Protection::FModel Van, Harness, Steam, Bulbs;
+	Protection::FModel Van, Harness, Bulbs;
 	FTopoBook Books[UE_ARRAY_COUNT(Destinations)];
+	FTopoBook Guide;
 	FCampLabel Prompt;
 	ETarget Hover = ETarget::None;
 	int32 BookIndex = INDEX_NONE;
 	bool bBrowsing = false;
+	bool bReadingGuide = false;
 
-	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Mist);
+	void Initialize(AActor* Owner, UMaterialInterface* Surface);
 	void Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& Gear);
 	void Walk(FClimbMotion& Motion, const FVector& Travel) const;
 	TOptional<EPlayScene> Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
@@ -64,13 +71,14 @@ private:
 	friend class FClimbMenuTest;
 	FString SaveSlot = TEXT("StandardRack");
 	bool bSaveFailed = false;
-	float Time = 0.f;
 	float TravelTime = 0.f;
+	float GuideTravel = 0.f;
+	FTransform GuideReading = FTransform::Identity;
 	FTransform Reading = FTransform::Identity;
 	bool bPressed[2] = {};
 	bool bSelecting = false;
 	bool bClosing = false;
 
-	void BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Mist);
+	void BuildVan(AActor* Owner, UMaterialInterface* Surface);
 	void DrawBooks(float Dt);
 };

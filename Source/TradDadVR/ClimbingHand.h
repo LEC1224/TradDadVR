@@ -61,7 +61,7 @@ public:
 	static float JamQuality(EClimbGrip Grip, const FClimbContact& Hit);
 	static bool HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit,
 		EClimbLevel Level);
-	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft);
+	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft, bool bGhost = false);
 	void Update(const FTransform& PalmWorld, const FClimbContact& Contact, EClimbGrip Grip,
 		float DeltaSeconds, float GripStrength = 1.f, float Stamina = 1.f, EClimbLevel Level = EClimbLevel::Hallinden);
 	void SetVisible(bool bVisible);
@@ -78,6 +78,7 @@ private:
 	int32 GripBars = 5;
 	int32 StaminaPercent = 100;
 	bool bLeft = false;
+	bool bGuide = false;
 	bool bPlaced = false;
 	bool bTouching = false;
 	bool bLoaded = false;

@@ -698,9 +698,10 @@ FClimbDigit FClimbingHand::CurlToPad(int32 I, const FVector& Goal, const FVector
 	return D;
 }
 
-void FClimbingHand::Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft)
+void FClimbingHand::Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft, bool bGhost)
 {
 	bLeft = bIsLeft;
+	bGuide = bGhost;
 	UProceduralMeshComponent* Surface = NewObject<UProceduralMeshComponent>(Owner);
 	Owner->AddInstanceComponent(Surface);
 	Surface->SetupAttachment(Parent);
@@ -708,6 +709,7 @@ void FClimbingHand::Initialize(AActor* Owner, USceneComponent* Parent, UMaterial
 	Surface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Surface->SetGenerateOverlapEvents(false);
 	Surface->SetCanEverAffectNavigation(false);
+	if (bGuide) Surface->SetCastShadow(false);
 	ClimbingHands::FHandSurface Rest;
 	ClimbingHands::Shape(Rest, bLeft, FTransform::Identity, {}, EClimbGrip::Free, 1.f, Digits, 1.);
 	Rest.Upload(*Surface);
@@ -753,6 +755,12 @@ void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 				Local, Grip, GripStrength, Digits, Blend, Percent * .01f);
 		}
 		else Shape(Surface, bLeft, FHandPlacement(PalmWorld, Level), Contact, Grip, GripStrength, Digits, Blend, Percent * .01f);
+		if (bGuide)
+		{
+			// Cool blue chalk with a brighter outline from the preview material.
+			for (FColor& C : Surface.Colors)
+				C = FColor(18 + C.R / 3, 125 + C.R / 2, 189 + C.R / 4);
+		}
 		Surface.Upload(*Mesh.Get());
 		ActiveGrip = Grip;
 		ActiveLevel = Level;

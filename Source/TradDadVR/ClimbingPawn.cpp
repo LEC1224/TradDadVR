@@ -112,7 +112,7 @@ void AClimbingPawn::BeginPlay()
 	}
 	Gear.Initialize(this, GearMaterial, GearPreview);
 	Rope.Initialize(this, GearMaterial, RopeMaterial, BelayMaterial);
-	Camp.Initialize(this, GearMaterial, GearPreview);
+	Camp.Initialize(this, GearMaterial);
 	PendingScene = EPlayScene::Cabin;
 	PlacePlayer(EClimbTransition::ReturnToBase);
 }
@@ -238,6 +238,7 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 	Rope.Reset(Destination != EClimbTransition::ReturnToBase);
 	if (PendingScene)
 	{
+		Tutorial.Stop();
 		const bool bClimbing = *PendingScene == EPlayScene::Crag;
 		if (bClimbing) Wall->SetClimbLevel(Camp.Destination);
 		Camp.Enter(*PendingScene, Motion, Gear);
@@ -252,6 +253,9 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 		}
 		for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
 	}
+	if (Destination == EClimbTransition::ReturnToBase && Camp.Scene == EPlayScene::Crag &&
+		Wall->GetClimbLevel() == EClimbLevel::BirchTutorial)
+		Tutorial.Start(this, GearPreview, Motion, Gear);
 	PulseTime[0] = PulseTime[1] = 0.f;
 	FeelCooldown[0] = FeelCooldown[1] = 0.f;
 	Felt[0] = Felt[1] = false;
@@ -265,7 +269,7 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 // Two independent virtual controllers for testing in the editor without an HMD.
 int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt)
 {
-	const double Pitch = Camp.Scene == EPlayScene::Table ? -44. : Camp.Scene == EPlayScene::Cabin ? -18. : -10.;
+	const double Pitch = Camp.Scene == EPlayScene::Table || Tutorial.AtMat() ? -44. : Camp.Scene == EPlayScene::Cabin ? -18. : -10.;
 	Eyes->SetRelativeRotation(FRotator(PC.IsInputKeyDown(EKeys::V) ? -70. : Pitch, 0., 0.));
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,
 		EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero};
@@ -373,6 +377,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 		Motion.bRebaseGrips = true;
 		if (Menu.bOpen)
 		{
+			Tutorial.Hide();
 			Gear.HideHeld();
 			FVector Eye;
 			FRotator View;
@@ -460,7 +465,9 @@ void AClimbingPawn::Tick(float Dt)
 		{
 			UHeadMountedDisplayFunctionLibrary::GetOrientationAndPosition(Orientation, Position);
 		}
-		if (!Tracking.Update(Motion, bValid, Position, Orientation.Yaw, bClimbing ? 0. : FVanMenu::Site.Rotator().Yaw))
+		const double HomeYaw = !bClimbing ? FVanMenu::Site.Rotator().Yaw :
+			Tutorial.AtMat() ? Gear.Mat.Frame.Rotator().Yaw : 0.;
+		if (!Tracking.Update(Motion, bValid, Position, Orientation.Yaw, HomeYaw))
 		{
 			ClimbSounds->SetPaused(true);
 			FallAudio.Stop();
@@ -560,6 +567,7 @@ void AClimbingPawn::Tick(float Dt)
 	}
 	if (Camp.Scene != EPlayScene::Cabin) Gear.Update(Motion, Head, Input, *Wall, Dt);
 	if (bClimbing) Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
+	if (Tutorial.Step != FClimbTutorial::EStep::Off) Tutorial.Update(Motion, Gear, Rope, *Wall, Head, Dt, bVR);
 	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt);
 	if (Next != EClimbTransition::None) StartTransition(*PC, Next);
 	MoveRig();

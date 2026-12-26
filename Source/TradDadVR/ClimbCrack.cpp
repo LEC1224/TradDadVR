@@ -181,6 +181,22 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{-15,  570, 595, EProfile::Flare, East}
 	};
 
+	// A parallel cam slot and a nut taper within reach of the ground,
+	// then hand, fist and finger widths with room for a handoff between.
+	static constexpr FStation Practice[] = {
+		{0, -21, 3}, {91, -6, 4.4f}, {111, -4, 4.6f}, {147, -4, 4.6f},
+		{165, 2, 1.7f}, {174, 2, 1.7f}, {185, 2, 3.8f}, {204, 2, 4.5f},
+		{271, 17, 4.6f}, {294, 19, 7.8f}, {354, 24, 7.8f}, {374, 32, 4.5f},
+		{400, 42, 4.5f}, {422, 49, 2.3f}, {454, 49, 2.3f}, {475, 52, 4.6f},
+		{493, 52, 5.2f}, {556, 39, 4.3f}, {632, 41, 5}, {700, 46, 4.5f}
+	};
+	static const TArray<FClimbCrack> Lesson = [] {
+		TArray<FClimbCrack> Line(Slab, UE_ARRAY_COUNT(Slab));
+		Line[4].Profile = EProfile::Practice;
+		Line[4].Path = Practice;
+		return Line;
+	}();
+
 	// Raven's Edge. Follow a shallow overhang left onto the projecting
 	// rib, then work back right. A third fist band guards the upper prow.
 	static constexpr FStation Raven[] = {
@@ -216,6 +232,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 	switch (Level)
 	{
 	case EClimbLevel::BirchSlab: return Slab;
+	case EClimbLevel::BirchTutorial: return Lesson;
 	case EClimbLevel::RavensEdge: return Edge;
 	default: return Cracks;
 	}
@@ -319,6 +336,7 @@ double FClimbCrack::MouthX(double Z) const
 	const double Base = X + .05 * (H - Lower);
 	switch (Profile)
 	{
+	case EProfile::Practice:
 	case EProfile::Slab: return X + .105 * FMath::Max(0., H - 185.);
 	case EProfile::Stepped: return Base + .105 * Lower - 18. * FMath::SmoothStep(348., 459., H)
 		- 13. * Bend(1290., 1590., 1890.) + 17. * Bend(3560., 3880., 4210.);
@@ -350,7 +368,7 @@ FVector FClimbCrack::Point(double Z) const
 		const float Wiggle = 4.f * FMath::Sin(H / 89.f) + 2.3f * FMath::Sin(H / 36.f) + .6f * FMath::Sin(H / 15.f);
 		Offset += Wiggle * (1.f - .55f * FMath::SmoothStep(1000.f, 1140.f, H));
 	}
-	else
+	else if (Profile != EProfile::Practice)
 	{
 		// On the upper prow the crack sweeps sideways. Keep its smaller
 		// bends gentle enough for a fist to bear against both faces.
@@ -426,7 +444,7 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	// Fracture chips vary independently down the slot. Keep the original
 	// training widths behind the bevel for the existing hand techniques.
 	const float Chip = FMath::PerlinNoise2D({Z * .137, Recess * .071 + Y});
-	const float Wear = Profile == EProfile::Mixed ? .55f * Bevel : .35f;
+	const float Wear = Profile == EProfile::Mixed || Profile == EProfile::Practice ? .55f * Bevel : .35f;
 	const float Half = Exposure(Z) * FMath::Max(.11f,
 		FMath::Lerp(.36f, .5f * Width, Open) + Bevel - Taper + Chip * Wear * (1.f - Lip));
 	// A lip can overhang just one wall. Behind that tooth the slot

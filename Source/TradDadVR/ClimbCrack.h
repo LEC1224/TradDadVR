@@ -2,13 +2,20 @@
 
 #include "CoreMinimal.h"
 
-enum class EClimbLevel : uint8 { Hallinden, BirchSlab, RavensEdge };
+enum class EClimbLevel : uint8 { Hallinden, BirchSlab, RavensEdge, BirchTutorial };
+
+// The practice line has its own central seam, but shares Birch's rock,
+// approach, skyline and scenery seeds.
+constexpr EClimbLevel CragOf(EClimbLevel Level)
+{
+	return Level == EClimbLevel::BirchTutorial ? EClimbLevel::BirchSlab : Level;
+}
 
 // The mesh, hands and contact checks use the same meandering 3D seam.
 struct FClimbCrack
 {
 	static constexpr float Depth = 26.f;
-	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross };
+	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross, Practice };
 
 	struct FStation
 	{

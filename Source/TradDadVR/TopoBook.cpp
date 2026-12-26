@@ -14,6 +14,9 @@ namespace
 {
 constexpr double PageWidth = 17., PageHeight = 23.8;
 enum class EPrint { Title, Cliff, Notes };
+using EChoice = FTopoBook::EChoice;
+constexpr float ButtonOffset = 130.f, ButtonHeight = 186.f, ButtonWidth = 390.f;
+constexpr FDestination Guidebook{EClimbLevel::BirchTutorial, TEXT("Climbing 101"), TEXT("Birch Slab"), 0xefab3b};
 
 // Printed once on each physical cover and page. The route and the
 // smaller fissures come from the same survey stations used by the hands.
@@ -23,10 +26,11 @@ public:
 	SLATE_BEGIN_ARGS(STopoPrint) {}
 	SLATE_END_ARGS()
 
-	void Construct(const FArguments&, int32 InIndex, EPrint Side)
+	void Construct(const FArguments&, int32 InIndex, EPrint Side, EChoice Hover = EChoice::None)
 	{
 		Index = InIndex;
 		PrintSide = Side;
+		Choice = Hover;
 	}
 
 	virtual FVector2D ComputeDesiredSize(float) const override { return {500., 700.}; }
@@ -34,7 +38,8 @@ public:
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&,
 		FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
 	{
-		const auto& Crag = Destinations[Index];
+		const bool bGuide = Index == FTopoBook::Tutorial;
+		const auto& Crag = bGuide ? Guidebook : Destinations[Index];
 		const double Height = FClimbCrack::Nearest(0., Crag.Level).Height;
 		auto Dye = [](uint32 RGB) { return FCampMesh::Paint(RGB, 1.f); };
 		const auto Paper = Dye(0xffefd0), Ink = Dye(0x152e34), Binding = Dye(Crag.Ink);
@@ -63,6 +68,45 @@ public:
 		};
 		Box(0, 0, 500, 700, bPage ? Paper : Binding);
 		++Layer;
+		if (bGuide)
+		{
+			if (!bPage)
+			{
+				Box(0, 0, 26, 700, Ink);
+				Box(47, 42, 431, 618, Ink);
+				++Layer;
+				Print(TEXT("Climbing"), 260, 145, 75, Paper, .5f);
+				Print(TEXT("101"), 260, 303, 158, Binding, .5f);
+				// Bent gate carabiner and a strand running through the basket.
+				Line({{199, 516}, {182, 483}, {187, 459}, {206, 447}, {327, 432},
+					{352, 440}, {364, 467}, {350, 496}, {239, 575}, {216, 569}, {199, 516}}, Paper, 17);
+				Line({{208, 447}, {292, 436}}, Binding, 24);
+				Line({{65, 570}, {148, 615}, {192, 603}, {223, 547}, {242, 533}, {262, 541},
+					{286, 593}, {312, 608}, {345, 603}, {458, 540}}, Binding, 13);
+			}
+			else if (PrintSide == EPrint::Notes)
+			{
+				Print(Guidebook.Name, 250, 92, 40, Ink, .5f);
+				Box(48, 150, 404, 8, Binding);
+				Print(TEXT("Do you want"), 250, 265, 50, Ink, .5f);
+				Print(TEXT("to enter the"), 250, 353, 50, Ink, .5f);
+				Print(TEXT("tutorial?"), 250, 441, 50, Ink, .5f);
+				Print(Guidebook.Style, 250, 613, 33, Dye(0x246256), .5f);
+			}
+			else
+			{
+				for (EChoice Button : {EChoice::Yes, EChoice::No})
+				{
+					const bool bYes = Button == EChoice::Yes;
+					const float Y = 350.f + (bYes ? -ButtonOffset : ButtonOffset);
+					const auto Fill = Choice == Button ? Binding : bYes ? Dye(0x16645a) : Ink;
+					Box(250 - ButtonWidth / 2, Y - ButtonHeight / 2, ButtonWidth, ButtonHeight, Fill);
+					++Layer;
+					Print(bYes ? TEXT("Yes") : TEXT("No"), 250, Y, 66, Choice == Button ? Ink : Paper, .5f);
+				}
+			}
+			return Layer;
+		}
 		if (PrintSide == EPrint::Notes)
 		{
 			// A magnified line of the main crack with actual stance and
@@ -177,15 +221,17 @@ public:
 private:
 	int32 Index = 0;
 	EPrint PrintSide = EPrint::Title;
+	EChoice Choice = EChoice::None;
 };
 }
 
 void FTopoBook::Initialize(AActor* Owner, UMaterialInterface* Surface, int32 Index, const FVector& Shelf)
 {
-	Home = FTransform(FRotator(-6., -90., 0.), Shelf + FVector(21. * (Index - 1), 4., 0.)) * FVanMenu::Site;
+	Home = (Index == Tutorial ? FTransform(FRotator(-90., -84., 0.), Shelf, FVector(1.45))
+		: FTransform(FRotator(-6., -90., 0.), Shelf + FVector(21. * (Index - 1), 4., 0.))) * FVanMenu::Site;
 	Pages.Initialize(Owner, Surface);
 	Cover.Initialize(Owner, Surface);
-	const auto Binding = FCampMesh::Paint(Destinations[Index].Ink);
+	const auto Binding = FCampMesh::Paint(Index == Tutorial ? Guidebook.Ink : Destinations[Index].Ink);
 	const auto Paper = FCampMesh::Paint(0xf8e5bb);
 	FCampMesh Block, Board;
 	Block.Block({.13, 0., 0.}, {1.94, PageWidth, PageHeight}, Paper);
@@ -247,4 +293,20 @@ bool FTopoBook::InReach(const FVector& Palm) const
 {
 	const FVector P = Pose.InverseTransformPosition(Palm);
 	return P.X > -24. && P.X < 7. && FMath::Abs(P.Y) <= 11. && FMath::Abs(P.Z) < 15.;
+}
+
+FTopoBook::EChoice FTopoBook::ChoiceAt(const FVector& Palm) const
+{
+	const FVector P = Pose.InverseTransformPosition(Palm);
+	constexpr double Cm = PageWidth / 500.;
+	if (Open < .98f || P.X < -16. || P.X > 5. || FMath::Abs(P.Y) > .5 * ButtonWidth * Cm + 1.) return EChoice::None;
+	if (FMath::Abs(FMath::Abs(P.Z) - ButtonOffset * Cm) > .5 * ButtonHeight * Cm + .5) return EChoice::None;
+	return P.Z > 0. ? EChoice::Yes : EChoice::No;
+}
+
+void FTopoBook::HighlightChoice(EChoice Choice)
+{
+	if (!Topo.IsValid()) return;
+	Topo->SetSlateWidget(SNew(STopoPrint, Tutorial, EPrint::Cliff, Choice));
+	Topo->RequestRenderUpdate();
 }

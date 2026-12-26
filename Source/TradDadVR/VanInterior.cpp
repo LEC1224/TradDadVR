@@ -1,8 +1,6 @@
 #include "VanMenu.h"
 #include "CampMesh.h"
 
-#include "Materials/MaterialInstanceDynamic.h"
-
 namespace
 {
 struct FCamper : FCampMesh
@@ -128,38 +126,21 @@ struct FCamper : FCampMesh
 		}
 		Cushion({-24., -70., 88.}, {182., 58., 5.}, 2., Pine);
 		Block({-24., -41., 87.}, {178., 1., 1.}, Edge);
-		// Recessed sink, gooseneck tap, chopping board and striped towel.
+		// Recessed sink, gooseneck tap and striped towel.
 		Cushion({-82., -72., 90.5}, {41., 34., 2.}, .95, Metal);
 		Cushion({-82., -72., 91.}, {34., 28., 2.}, .95, Charcoal);
 		Sweep({{-82., -91., 91.}, {-82., -91., 112.}, {-82., -88., 117.},
 			{-82., -80., 118.}, {-82., -76., 115.}, {-82., -76., 111.}}, 1.25, Metal);
-		Cushion({-25., -62., 91.5}, {46., 35., 2.}, .95, Cedar, FRotator(0., -8., 0.));
 		Block({-63., -40., 76.}, {17., 1., 30.}, Cream);
 		for (double Z : {64., 66., 71.}) Block({-63., -39.4, Z}, {17., .3, 1.}, Rust);
 
-		// Enamel bowl with a flared rim, tomato stew, herbs and a spoon.
-		const FVector Bowl(-25., -61., 92.5);
-		for (int32 J = 0; J < 12; ++J)
-		{
-			const double Z = J * .68;
-			Rod(Bowl + FVector(0., 0., Z), Bowl + FVector(0., 0., Z + .71),
-				6.5 + 6. * FMath::Sqrt(J / 11.), J == 11 ? Moss : Cream, 32);
-		}
-		Rod(Bowl + FVector(0., 0., 8.), Bowl + FVector(0., 0., 8.3), 11.6, Paint(0xb6451c), 32);
-		FRandomStream Random(1983);
-		for (int32 J = 0; J < 32; ++J)
-		{
-			const double R = Random.FRandRange(1.f, 9.f);
-			Cushion(Bowl + FVector(R * FMath::Cos(2.4 * J), R * FMath::Sin(2.4 * J), 8.37),
-				{1.8, 1.2, .8}, .38, J % 4 == 0 ? Paint(0x4c883a) : J % 2 ? Paint(0xff9928) : Paint(0xf6d573),
-				FRotator(0., 33. * J, 0.));
-		}
-		Rod(Bowl + FVector(4., 3., 8.), Bowl + FVector(16., 9., 20.), .59, Metal);
+		// Leave the counter between the sink and mug clear for the book.
 		Rod({5., -58., 90.5}, {5., -58., 102.}, 5., Rust, 18);
 		Rod({5., -58., 101.8}, {5., -58., 102.2}, 4.45, Edge, 18);
 		Ring({10., -58., 96.}, {3.7, 0., 0.}, {0., 0., 4.}, .84, Rust, 16);
 
 		// A face-out display shelf above a row of journals and field guides.
+		FRandomStream Random(1983);
 		Block({41., -94., 133.}, {79., 4., 81.}, Edge);
 		for (double X : {2., 80.}) Block({X, -80., 133.}, {3., 27., 81.}, Cedar);
 		for (double Z : {94., 119., 150., 172.})
@@ -235,11 +216,10 @@ struct FCamper : FCampMesh
 };
 }
 
-void FVanMenu::BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Mist)
+void FVanMenu::BuildVan(AActor* Owner, UMaterialInterface* Surface)
 {
 	Van.Initialize(Owner, Surface);
 	Harness.Initialize(Owner, Surface);
-	Steam.Initialize(Owner, Mist);
 	Bulbs.Initialize(Owner, Surface);
 	FCamper Room;
 	Room.Shell();
@@ -284,5 +264,4 @@ void FVanMenu::BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInt
 	Bulbs.Mesh->SetWorldTransform(Site);
 	Room.Upload(*Van.Mesh.Get());
 	Van.Mesh->SetWorldTransform(Site);
-	Steam.Material->SetScalarParameterValue(TEXT("Opacity"), .33f);
 }
