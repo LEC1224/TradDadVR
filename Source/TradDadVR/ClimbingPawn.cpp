@@ -520,7 +520,10 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 	}
 	if (Menu.bOpen && (!bWasOpen || Previous != Menu.Selection))
 	{
-		Menu.Draw(*MenuPanel, Wall->GetClimbLevel(), bVR, Motion.Origin.Z, Rope.Belay);
+		const auto Level = Wall->GetClimbLevel();
+		// The summit is uneven. Walking across a dip still counts as a top-out.
+		const double Height = Level == EClimbLevel::ElCapitan && Motion.bOnTop ? ElCap::Height : Motion.Origin.Z;
+		Menu.Draw(*MenuPanel, Level, bVR, Height, Rope.Belay);
 	}
 	if (Action == FClimbMenu::EAction::Van) PendingScene = EPlayScene::Cabin;
 	if (Action != FClimbMenu::EAction::None) StartTransition(PC, EClimbTransition::ReturnToBase);
@@ -713,7 +716,7 @@ void AClimbingPawn::Tick(float Dt)
 			const bool bOne = Rope.Clips.Contains(FClimbRope::FixedDraw(Stance, 0)) ||
 				Rope.Clips.Contains(FClimbRope::FixedDraw(Stance, 1));
 			Camp.Prompt.Show(bOne ? TEXT("Clip the other draw") : TEXT("Clip both draws to start the next pitch"),
-				Motion.Landing + FVector(34., 0., 184.), Motion.Origin + Head, 2.45);
+				Motion.Landing + FVector(34., 0., bVR ? 184. : 169.), Motion.Origin + Head, 2.45);
 		}
 		else Camp.Prompt.Hide();
 	}
