@@ -1944,9 +1944,27 @@ double AClimbingCrag::FaceDepth(const FVector& Position) const
 {
 	FClimbContact Surface;
 	if (FindSloper(Position, Surface, true)) return Surface.Point.X;
+	if (Stream)
+	{
+		// Closed seams still set the depth of the enclosing rock. Nominal
+		// start positions can be metres away from the seam above a traverse.
+		const auto Slots = ElCap::Survey(ClimbLevel);
+		const FClimbCrack* Best = &Slots[ElCap::Main];
+		double Closest = UE_DOUBLE_BIG_NUMBER;
+		for (const auto& Slot : Slots)
+		{
+			const double Distance = FMath::Abs(Slot.Point(Position.Z).Y - Position.Y);
+			if (Distance < Closest)
+			{
+				Closest = Distance;
+				Best = &Slot;
+			}
+		}
+		return Best->MouthX(Position.Z);
+	}
 	// Keep the eyes in front of the crack even when the ray goes inside.
 	const FClimbCrack& Crack = FClimbCrack::NearestAt(Position, ClimbLevel);
-	if (Stream || FMath::Abs(Position.Y - Crack.Point(Position.Z).Y) < 14.) return Crack.MouthX(Position.Z);
+	if (FMath::Abs(Position.Y - Crack.Point(Position.Z).Y) < 14.) return Crack.MouthX(Position.Z);
 	return RimAt(Position.Y).X;
 }
 
