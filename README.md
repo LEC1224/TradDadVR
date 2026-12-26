@@ -254,4 +254,6 @@ Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure CPU work at s
 - `Geometry` counts triangles in enabled sections before view culling and reports memory allocated for mesh arrays.
 - `RopeMesh` times the moving rope surface builder, excluding physics and the upload to the renderer.
 
+Run `.\Test-Climbing.ps1 -Render -Filter TradDadVR.Rendering` for four fixed views on Hallinden. Each view settles for 45 frames, then reports median draw calls and primitives over 31 frames. These are desktop renderer counters across all passes, including shadows. Compare the same camera and graphics settings between builds. Headset frame time needs a separate measurement.
+
 The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of all three levels, hands-free rests on Hallinden's ledges, the summit restart and menu controls.
