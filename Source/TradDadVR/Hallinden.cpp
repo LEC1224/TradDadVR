@@ -101,16 +101,16 @@ void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 	const FLinearColor Moss(.63f, .73f, .47f);
 	if (Seam.Y == Prismaster)
 	{
-		// Looking up, a pink slab meets a much steeper shaded return.
-		// The overlap at the headwall leaves the exit clear on the left.
+		// A shallow right-facing book dissolves into the slab within
+		// a forearm's reach. Keep the final roof on the right.
 		const float Side = FMath::SmoothStep(-5.f, 15.f, Across);
-		const float Depth = FMath::Min(164.f, FMath::Abs(D));
+		const float Depth = FMath::Min(49.f, FMath::Abs(D)) * Span(D, -52, 48, 108);
 		const float CornerWall = Span(Z, 388, 4920, 265);
 		const float Lap = Span(Dip, 440, 1170, 31) * Span(Across, -194, -16, 29);
 		const float Shelf = Span(Dip, 1210, 1510, 16);
 		const float Roof = Span(Dip, 4730, 5060, 18) * Span(Across, 23, 280, 34);
-		Relief -= Cover * (Depth * (.105f + .47f * Side) * CornerWall + 23.f * Lap + 33.f * Shelf + 55.f * Roof);
-		Shade *= 1.f - Cover * (.23f * Side * CornerWall + .3f * Roof);
+		Relief -= Cover * (Depth * (.06f + .32f * Side) * CornerWall + 12.f * Lap + 22.f * Shelf + 42.f * Roof);
+		Shade *= 1.f - Cover * (.13f * Side * CornerWall + .3f * Roof);
 		Tint = FMath::Lerp(Tint, Moss, .49f * Shelf * Span(Across, -158, -67, 55));
 	}
 	else if (Seam.Y == Ettan || Seam.Y == Twin)
@@ -141,11 +141,12 @@ void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 		const float Lip = Span(Break, 1830, 1988, 12) * Span(Across, 24, 288, 33);
 		const float Niche = Span(Break, 2008, 2130, 26) * Span(Across, -210, 135, 45);
 		const float Groove = Span(Z, 2160, 4190, 254);
-		const float Return = FMath::Min(197.f, FMath::Abs(D)) * (D < 0.f ? .18f : .45f) * Groove;
+		const float Return = FMath::Min(48.f, FMath::Abs(D)) * (D < 0.f ? .07f : .26f) * Groove
+			* Span(D, -50, 58, 117);
 		const float Block = Span(Across, 16, 238, 29) * (Span(Dip, 4050, 4450, 21)
 			+ Span(Dip, 4660, 4920, 23) + Span(Dip, 5025, 5390, 19));
-		Relief -= Cover * (28.f * Stop + 52.f * Shelf + 21.f * Lip - 22.f * Niche + Return + 43.f * Block);
-		Shade *= 1.f - Cover * (.27f * Groove + .29f * Niche);
+		Relief -= Cover * (21.f * Stop + 18.f * Shelf + 9.f * Lip - 10.f * Niche + Return + 24.f * Block);
+		Shade *= 1.f - Cover * (.13f * Groove + .21f * Niche);
 		Tint = FMath::Lerp(Tint, Moss, .46f * Block + .26f * Lip);
 	}
 }

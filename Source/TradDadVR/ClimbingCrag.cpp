@@ -278,6 +278,16 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 		if (Level == EClimbLevel::Hallinden)
 		{
 			FJoint Joint = HighJoint(Y, Z, Exposed, Dip, Bank);
+			// A crack that already takes jams only has occasional broken
+			// edges at its sides. Feather them into the sheet before adding
+			// the bearing edges needed to cross a closed or widened seam.
+			if (Column.Crack->Y == Hallinden::Prismaster || Column.Crack->Y == Hallinden::Corner)
+			{
+				const float Patch = FMath::SmoothStep(-.09f, .29f, Noise(Y * .006f, Z * .0067f));
+				Joint.Shelf *= .08f + .62f * Patch;
+				Joint.Roof *= .44f * Patch;
+				Joint.Split *= .35f * Patch;
+			}
 			TransferEdges(Joint, Column, Z, Exposed, Layer);
 			// I andra hand's first pitch ends on the broad break at
 			// 19.9 m. The meeting edges share the same horizontal bed,
@@ -755,7 +765,30 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		FMath::SmoothStep(.06f, .85f, Upper.Shelf) * FMath::SmoothStep(.6f, 1.f, Fraction));
 	const float Flaking = Cleavage(Y, Z + 317.f * int32(Level), Grain, Weather, Shade)
 		* FMath::SmoothStep(4.f, 21.f, Distance) * (1.f - Starter) * (1.f - Sidepull) * (1.f - Bearing);
-	float X = Column.X + float(Shift.X) + (Free * Relief + (1.f - Slab) * Flaking) * (1.f - Landing) - Projection;
+	float Plane = Column.X + float(Shift.X);
+	if (bHallinden && (Crack.Y == Hallinden::Prismaster || Crack.Y == Hallinden::Corner))
+	{
+		// The far skyline includes entire spurs. Carry the plane through
+		// the local corner instead of stacking its return on the spur.
+		const bool bInward = FMath::Abs(BaseY) < FMath::Abs(Crack.Y);
+		const float SpanCm = bInward ? (Crack.Y == Hallinden::Corner ? 1350.f : 955.f) : 535.f;
+		const float Weight = 1.f - FMath::SmoothStep(132.f, SpanCm, Distance);
+		const float Slant = .024f * (BaseY - Crack.Y) * Noise(.0024f * Z, 2.71f);
+		Plane = FMath::Lerp(Plane, float(Crack.MouthX(WorldZ)) + Slant, Weight);
+	}
+	if (bHallinden && BaseY > Hallinden::Flake && BaseY < Hallinden::Prismaster)
+	{
+		// These two seams converge to within a metre near the exit.
+		// Interpolate the actual banks so the spur between their toes
+		// cannot turn into a vertical fin as the gap narrows.
+		const auto SeamsHere = FClimbCrack::All(Level);
+		const auto A = SeamsHere[1].Point(WorldZ);
+		const auto B = SeamsHere[2].Point(WorldZ);
+		const double T = FMath::SmoothStep(A.Y, B.Y, double(Y));
+		const float Worn = FMath::SmoothStep(675.f, 2190.f, WorldZ);
+		Plane = FMath::Lerp(Plane, float(FMath::Lerp(A.X, B.X, T)), Worn);
+	}
+	float X = Plane + (Free * Relief + (1.f - Slab) * Flaking) * (1.f - Landing) - Projection;
 	if (bHallinden && Wing > 0.f)
 	{
 		const float Setback = FMath::Clamp((260.f - Hallinden::Margin(Y)) * .2f, -40.f, 100.f);

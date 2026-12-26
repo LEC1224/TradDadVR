@@ -395,7 +395,15 @@ double FClimbCrack::MouthX(double Z) const
 	if (Profile == EProfile::Yosemite) return ElCap::Read(*this, Z).Relief;
 	if (IsCross()) return Interpolate(Path, float(Z)).Relief;
 	const double H = FMath::Clamp(Z, 0., double(Height));
-	if (bSurveyRelief) return X + Interpolate(Path, float(H) - BaseZ).Relief;
+	if (bSurveyRelief)
+	{
+		const float Local = float(H) - BaseZ;
+		// The two open corners are on the outside of the buttresses.
+		// Ease forward over the first twenty metres so a climber can
+		// look back along the wall past the intervening spurs.
+		const float Bow = Y == Hallinden::Prismaster ? 119.f : Y == Hallinden::Corner ? 94.f : 0.f;
+		return X + Interpolate(Path, Local).Relief - Bow * FMath::SmoothStep(230.f, 2210.f, Local);
+	}
 	// Shallow changes of angle leave the wall upright for the first
 	// placements from each landing and for the final pull over the rim.
 	auto Bend = [H](double Start, double Apex, double End)
@@ -435,6 +443,13 @@ double FClimbCrack::MouthX(double Z) const
 	case EProfile::Flare: return Base + .089 * Lower - 12. * FMath::SmoothStep(620., 762., H)
 		+ 15. * Bend(2300., 2590., 2920.) - 18. * Bend(4110., 4480., 4840.);
 	case EProfile::Branch:
+		if (Y == Hallinden::Flake && H > 675.)
+		{
+			// The flake joins the same sheet as the left-leaning corner.
+			const double Original = Base + .027 * Lower + Interpolate(Path, float(H)).Relief;
+			const double Panel = All(EClimbLevel::Hallinden)[2].MouthX(H) - 13. + 5. * FMath::Sin(H / 91.);
+			return FMath::Lerp(Original, Panel, FMath::SmoothStep(675., 2550., H));
+		}
 		if (!Openings.IsEmpty() && H > ClimbLedges::Heights[0])
 			return Base + .027 * Lower + Interpolate(Path, float(H)).Relief;
 		return Base + .027 * Lower - 12. * Exposure(H);

@@ -163,9 +163,12 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Confirm(L::Hallinden, 1);
 	Shot(TEXT("Prismaster"));
 	Detail(TEXT("PrismasterCorner"), L::Hallinden, 1, 3470., {-155., 50., -84.}, {0., -32., 90.});
+	Detail(TEXT("FromPrismaster"), L::Hallinden, 1, 3470., {-54., 0., 0.}, {-119., 408., -94.});
 	Detail(TEXT("EttanBlocks"), L::Hallinden, 3, 2140., {-166., 4., -38.}, {0., 34., 64.});
 	Detail(TEXT("EttanCrux"), L::Hallinden, 3, 3180., {-118., 45., -65.}, {0., 21., 40.});
 	Detail(TEXT("IAndraHand"), L::Hallinden, 4, 2010., {-302., -77., -118.}, {0., -21., 108.});
+	Detail(TEXT("FromIAndraHand"), L::Hallinden, 4, 3220., {-54., 0., 0.}, {-130., -391., -106.});
+	Detail(TEXT("HallindenShelf"), L::Hallinden, 4, 0., {-235., 12., 163.}, {-496., -778., -29.});
 	Press(Player->ToggleMenu);
 	Shot(TEXT("RoutePause"));
 	Press(Player->NavigateMenu, -1.f);
