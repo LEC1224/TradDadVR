@@ -1,4 +1,5 @@
 #include "ClimbingCrag.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
@@ -899,6 +900,7 @@ struct FWallSides
 
 FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, float Summit)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Wall);
 	const int32 Beds = Joints.Num() - 1;
 	const int32 Rows = Beds * RowsPerBed;
 	const bool bStartOnLedge = IsLedge(Level, Joints[0]);

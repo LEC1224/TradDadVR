@@ -250,6 +250,8 @@ Each cycle visits Climbing 101, Birch Slab, Raven's Edge and Hallinden, returnin
 
 Add `-ProfileMemory` for Unreal's low-level memory tracker. The runner prints the directory containing both allocation and platform CSV files. Compare samples from the same crag. Tracking itself uses memory and affects timings, so leave it off for speed comparisons.
 
+To find a stall, start with a short recording such as `.\Test-Climbing.ps1 -Isolated -SoakCycles 2 -ProfileCPU`. Open the printed `.utrace` in Unreal Insights and filter the Timers list by `Climb_`. Expand `Climb_PlacePlayer` for scene changes and `Climb_Tick` for gameplay. `Climb_Rope` includes both span simulation and drawing. CPU traces grow throughout the run.
+
 Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure CPU work at startup. Compare medians on the same machine and build target. Use the checksums to spot changes in the results.
 
 - `Contacts` times face grips and gear placements on Hallinden.

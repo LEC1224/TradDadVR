@@ -1,4 +1,5 @@
 #include "ClimbRope.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbMesh.h"
 
@@ -223,6 +224,7 @@ void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Hardware, UMateri
 
 void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_RopeMesh);
 	if (!Line.Mesh.IsValid()) return;
 	const FVector Eye = Belt.GetLocation();
 	Knot.Mesh->SetWorldTransform(Belt);

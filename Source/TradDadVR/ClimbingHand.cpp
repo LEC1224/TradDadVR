@@ -1,4 +1,5 @@
 #include "ClimbingHand.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbCrack.h"
 #include "ClimbingCrag.h"
@@ -770,6 +771,7 @@ void FClimbingHand::SetVisible(bool bVisible)
 bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Contact,
 	EClimbGrip Grip, float DeltaSeconds, float GripStrength, float Stamina, EClimbLevel Level)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Hand);
 	using namespace ClimbingHands;
 	if (!Mesh.IsValid()) return false;
 

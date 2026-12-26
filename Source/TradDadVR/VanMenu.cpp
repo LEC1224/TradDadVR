@@ -1,4 +1,5 @@
 #include "VanMenu.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "CampMesh.h"
 #include "HAL/PlatformMemory.h"
@@ -199,6 +200,7 @@ void FVanMenu::DrawBooks(float Dt)
 TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
 	const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Van);
 	const bool bCabin = Scene == EPlayScene::Cabin;
 
 	const bool bAccept = bSelect && !bSelecting;

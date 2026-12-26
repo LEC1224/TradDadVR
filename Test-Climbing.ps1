@@ -6,6 +6,7 @@ param(
     [switch] $Isolated,
     [switch] $Render,
     [switch] $ProfileMemory,
+    [switch] $ProfileCPU,
     [Parameter(ParameterSetName='Scenes')]
     [ValidateRange(1, 300)]
     [int] $SoakCycles,
@@ -45,6 +46,11 @@ if ($Render -or $VanShots) {
     $commands = "t.MaxFPS 60, $commands"
 }
 if ($SoakCycles) { $options += "-ClimbSoakCycles=$SoakCycles" }
+if ($ProfileCPU) {
+    $trace = "$run.utrace"
+    $options += @('-trace=cpu,frame,bookmark', "-tracefile=$trace")
+    Write-Host "Unreal Insights CPU trace at $trace"
+}
 if ($ProfileMemory -or $VanShots -or $Isolated) {
     # Redirect profiling and screenshots so parallel runs keep their own data.
     $options += "-UserDir=$run"
@@ -100,6 +106,9 @@ if ($exitCode -or !$complete -or $errors -or $passed -eq 0 -or $passed -ne $expe
     $messages -match 'Error:|Fatal error:|Ensure condition failed:|Result=\{Fail|No automation tests matched' |
         Select-Object -Last 25 | Write-Host
     throw "Incomplete or failed test run ($passed of $expected passed, process exit $exitCode). See $log"
+}
+if ($ProfileCPU -and !(Get-Item -LiteralPath $trace -ErrorAction SilentlyContinue).Length) {
+    throw "Missing or empty CPU trace at $trace. See $log"
 }
 if ($ProfileMemory) {
     foreach ($pattern in 'LLM_*.csv', 'LLMPlatform_*.csv') {

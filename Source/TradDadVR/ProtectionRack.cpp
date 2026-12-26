@@ -1,4 +1,5 @@
 #include "ProtectionRack.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ProceduralMeshComponent.h"
 
@@ -294,6 +295,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 
 void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], const AClimbingCrag& Wall, float Dt)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Gear);
 	Sounds.Reset();
 	if (Belt.Mesh.IsValid()) Belt.Mesh->SetWorldLocationAndRotation(Motion.Origin + Head, Motion.BodyRotation);
 	if (Mat.bVisible) RackAtMat(Motion, Motion.Origin + Head, Input, Dt);

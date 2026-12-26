@@ -1,4 +1,5 @@
 #include "CragSurface.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ClimbForest.h"
 
 namespace Crag
@@ -679,6 +680,7 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponent* Foliage,
 	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level, FCragWalk& WalkMap)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Landscape);
 	FSurface Terrain, Hills;
 	Valley(Terrain, Level);
 	Ridge(Hills, Spine(Level));

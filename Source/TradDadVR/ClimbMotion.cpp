@@ -1,4 +1,5 @@
 #include "ClimbMotion.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
 #include "ClimbRope.h"
@@ -512,6 +513,7 @@ EClimbTransition FClimbMotion::Fall(const AClimbingCrag& Wall, const FClimbInput
 EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, float Dt,
 	FClimbRope* Rope)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Motion);
 	if (IsMantling())
 	{
 		UpdateFear(Rope, Head, Dt);

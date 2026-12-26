@@ -1,4 +1,5 @@
 #include "ClimbRope.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbCrack.h"
 #include "ProceduralMeshComponent.h"
@@ -191,6 +192,7 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const AClimbingCrag& Wall,
 	const FVector& Head, const FClimbInput (&Input)[2], float Dt)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Rope);
 	const FVector Eye = Motion.Origin + Head;
 	const FTransform Belt(Motion.BodyRotation, Eye);
 	int32 Ledge = INDEX_NONE;

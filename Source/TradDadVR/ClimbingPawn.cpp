@@ -1,4 +1,5 @@
 #include "ClimbingPawn.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbAudio.h"
 #include "Camera/CameraComponent.h"
@@ -266,6 +267,7 @@ static void ShadePalms(UMaterialParameterCollectionInstance& Effects, const FCli
 
 void AClimbingPawn::MoveRig(const FClimbInput* Input)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Rig);
 	Wall->UpdateDetail(Motion.Origin.Z + 163.);
 	// The same world-space effect reaches both eyes without changing the
 	// OpenXR projection, controller transforms or the contact mesh.
@@ -284,6 +286,7 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 
 void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_PlacePlayer);
 	if (Destination == EClimbTransition::Stand) Motion.Stand();
 	else Motion.Place(Destination == EClimbTransition::TopOut);
 	DesktopPalm[0] = FVector(44., -31., 132.);
@@ -475,6 +478,7 @@ static bool HasHandPose(const UMotionControllerComponent& Source)
 
 void AClimbingPawn::Tick(float Dt)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Tick);
 	Super::Tick(Dt);
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController() || !Wall)

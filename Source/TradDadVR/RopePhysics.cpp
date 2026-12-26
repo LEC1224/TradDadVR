@@ -1,4 +1,5 @@
 #include "ClimbRope.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "RopeTime.h"
 
@@ -22,6 +23,7 @@ struct FRun
 void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const AClimbingCrag& Wall, double Dt,
 	TConstArrayView<int32> Palms)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_RopeSpan);
 	// A hand is a guide, not a particular particle. Split the paid-out
 	// length in proportion to the current path through both palms.
 	double Path = 0.;
