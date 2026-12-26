@@ -1691,7 +1691,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	}
 
 	if (!bKeepLandscape)
-		BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, CragOf(ClimbLevel), WalkMap);
+		BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, CragOf(ClimbLevel), WalkMap, Bands);
 }
 
 void AClimbingCrag::UpdateDetail(double EyeZ)
@@ -2339,7 +2339,8 @@ static bool TestDistantBand(FAutomationTestBase& Test, const FClimbBand& Band, E
 	return true;
 }
 
-static bool TestHallinden(FAutomationTestBase& Test, const AClimbingCrag& Wall, const FProcMeshSection& Ridge)
+static bool TestHallinden(FAutomationTestBase& Test, const AClimbingCrag& Wall, const FProcMeshSection& Ridge,
+	const FProcMeshSection& Woods)
 {
 	const auto Joints = FClimbCrack::All(EClimbLevel::Hallinden);
 	for (int32 I : {0, 2, 4, 5, 7})
@@ -2365,6 +2366,16 @@ static bool TestHallinden(FAutomationTestBase& Test, const AClimbingCrag& Wall, 
 		if (!Wall.WalkHeight({X, 0., 0.}, false, Floor) || FMath::Abs(Floor) > 250.)
 			return Test.TestTrue(TEXT("The approach across the field stays clear"), false);
 	}
+	const FVector Step = Joints[7].Point(1980.);
+	bool bGrowth = false;
+	for (const auto& Vertex : Woods.ProcVertexBuffer)
+	{
+		const FVector P = Vertex.Position - Step;
+		if (!FMath::IsWithin(P.Z, -40., 70.) || !FMath::IsWithin(P.X, -300., 50.) || FMath::Abs(P.Y) > 300.) continue;
+		if (FMath::Abs(P.Y) < 50.) return Test.TestTrue(TEXT("Plants leave the restart clear"), false);
+		bGrowth = true;
+	}
+	if (!Test.TestTrue(TEXT("Soil pockets on the I andra hand ledge carry plants"), bGrowth)) return false;
 	double West = 0., East = 0., Foot = 0., Terrace = -10000.;
 	for (const auto& Vertex : Ridge.ProcVertexBuffer)
 	{
@@ -2440,7 +2451,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 			Stone && Rock->GetMaterial(0) == Stone && Cliff->Landscape->GetMaterial(1) == Stone &&
 			Cliff->Bands.Last().Tile->GetMaterial(0) == Stone && Cliff->Bands.Last().Tile->GetMaterial(1) == Stone))
 			return false;
-		if (Level == EClimbLevel::Hallinden && !TestHallinden(*this, **Cliff, *Ridge)) return false;
+		if (Level == EClimbLevel::Hallinden && !TestHallinden(*this, **Cliff, *Ridge, *Woods)) return false;
 		const double Summit = FClimbCrack::Nearest(0., Level).Height;
 		TestTrue(TEXT("Rock continues behind the summit and across both shoulders"),
 			Ridge->SectionLocalBox.Max.X > 2400. && Ridge->SectionLocalBox.Min.Y < -4000. &&

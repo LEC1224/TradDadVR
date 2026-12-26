@@ -4,6 +4,7 @@
 
 struct FProcMeshSection;
 struct FClimbCrack;
+struct FClimbBand;
 namespace Crag { struct FSurface; }
 
 // Local coordinates in cm. +Y follows Stora väggen to climber's right.
@@ -38,5 +39,6 @@ void Plates(float Y, float Z, float Weather, float& Relief, float& Shade);
 void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 	float& Relief, float& Shade, FLinearColor& Tint);
 float Meadow(float X, float Y);
+void LedgePlants(FProcMeshSection& Woods, TConstArrayView<FClimbBand> Bands);
 void Terrace(Crag::FSurface& Mesh, FProcMeshSection& Woods);
 }

@@ -2,7 +2,8 @@
 
 #include "ClimbCrack.h"
 #include "ClimbForest.h"
-#include "CragSurface.h"
+#include "ClimbingCrag.h"
+#include "CragWall.h"
 
 namespace Hallinden
 {
@@ -221,6 +222,50 @@ float Meadow(float X, float Y)
 	const float Wobble = 370.f * Noise(.00067f * X, .00049f * Y);
 	return FMath::SmoothStep(1120.f, 2410.f, -X + Wobble) *
 		Span(Y + Wobble, -3560.f + .16f * X, 2090.f - .29f * X, 780.f);
+}
+
+// Fissures retain small pockets of soil on the lap of Prismaster,
+// the broken right wall of Ettan and the high steps of I andra hand.
+// Place the roots on the rendered edges. Both detail levels sample
+// row 0 and row 3 of each bed. Reserve shrubs for the shared columns.
+void LedgePlants(FProcMeshSection& Woods, TConstArrayView<FClimbBand> Bands)
+{
+	using namespace ClimbForest;
+	FRandomStream Growth(1751);
+	for (int32 U = 0; U < Crag::Stride; ++U)
+	{
+		const auto Column = Crag::ColumnAt(U - Crag::HalfColumns, EClimbLevel::Hallinden);
+		const auto& Slot = *Column.Crack;
+		if (Slot.Y != Prismaster && Slot.Y != Twin && Slot.Y != Corner) continue;
+		if (!FMath::IsWithinInclusive(FMath::Abs(Column.Y - Slot.Y), 68.f, 311.f)) continue;
+		for (const auto& Band : Bands)
+		{
+			const auto& V = Band.Surface().ProcVertexBuffer;
+			for (int32 Row = 0; Row < Band.Rows; Row += Crag::RowsPerBed)
+			{
+				const FVector& A = V[Row * Crag::Stride + U].Position;
+				const FVector& B = V[(Row + 3) * Crag::Stride + U].Position;
+				const double Depth = B.X - A.X;
+				if (Depth < 6. || FMath::Abs(B.Z - A.Z) > .41 * Depth) continue;
+				const bool bTerrace = Slot.Y == Corner && A.Z > 1940. && A.Z < 2010.;
+				const bool bBlock = Slot.Y == Corner && A.Z > 4110. && A.Z < 5350.;
+				const bool bLap = Slot.Y == Prismaster && A.Z > 1100. && A.Z < 1560.;
+				const bool bStack = Slot.Y == Twin && A.Z > 2200. && A.Z < 2470.;
+				if (!bTerrace && !bBlock && !bLap && !bStack) continue;
+				const double Across = (A.Y - Slot.Point(A.Z).Y) * (bLap ? -1. : 1.);
+				if (Across < 78. || Across > 275.) continue;
+				const int32 Count = bTerrace ? 4 : 2;
+				for (int32 I = 0; I < Count; ++I)
+				{
+					const FVector Root = FMath::Lerp(A, B, Growth.FRandRange(.16f, .73f));
+					const EPlant Plant = bTerrace && U % 3 == 0 && I == 0 ? EPlant::Juniper :
+						Growth.FRand() < .28f ? EPlant::Fern : EPlant::Grass;
+					const float Height = Plant == EPlant::Juniper ? 34.f : Growth.FRandRange(10.f, 24.f);
+					Add(Woods, Growth, Plant, Root, Height, 1);
+				}
+			}
+		}
+	}
 }
 
 // A lower cliff and a sloping shelf of woodland obscure the foot of

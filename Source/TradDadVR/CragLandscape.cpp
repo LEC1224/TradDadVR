@@ -843,7 +843,8 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 }
 
 void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponent* Foliage,
-	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level, FCragWalk& WalkMap)
+	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level, FCragWalk& WalkMap,
+	TConstArrayView<FClimbBand> Cliff)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Landscape);
 	if (IsElCap(Level))
@@ -857,6 +858,7 @@ void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponen
 	FProcMeshSection NearTrees, Woods;
 	Foothills(Hills, Woods, Level);
 	Woodland(NearTrees, Woods, Terrain, Hills, Level, WalkMap);
+	if (Level == EClimbLevel::Hallinden) Hallinden::LedgePlants(Woods, Cliff);
 	WalkMap.Index(Terrain.Section, FCragWalk::Valley);
 	WalkMap.Index(Hills.Section, FCragWalk::Hills);
 	Countryside(Terrain, Woods, Level);

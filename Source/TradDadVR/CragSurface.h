@@ -6,6 +6,8 @@
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 
+struct FClimbBand;
+
 namespace Crag
 {
 inline float Noise(float A, float B)
@@ -100,5 +102,6 @@ void RackBoulder(FSurface& Mesh);
 float Ground(float X, float Y, EClimbLevel Level);
 double MeetRidge(const FVector& P, float Along, EClimbLevel Level);
 void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponent* Foliage,
-	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level, FCragWalk& WalkMap);
+	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level, FCragWalk& WalkMap,
+	TConstArrayView<FClimbBand> Cliff = {});
 }
