@@ -150,6 +150,14 @@ bool FClimbHandMeshUpdateTest::RunTest(const FString& Parameters)
 		Hand.Update(Palm, Contact, EClimbGrip::Free, .1f);
 		Palm.AddToTranslation(FVector::ForwardVector);
 		TestTrue(TEXT("Movement against rock still deforms the skin"), Hand.Update(Palm, Contact, EClimbGrip::Free, Dt));
+		// A planted palm can stay on the same patch while the controller
+		// pivots. The cuff must follow the new wrist direction.
+		const FVector Forearm = Section->ProcVertexBuffer[0].Position;
+		Contact.WristAxis = Palm.GetUnitAxis(EAxis::Y);
+		TestTrue(TEXT("A wrist turn can change the skin without moving the palm"),
+			Hand.Update(Palm, Contact, EClimbGrip::Free, Dt) &&
+			!Section->ProcVertexBuffer[0].Position.Equals(Forearm, .01));
+		TestFalse(TEXT("Holding the new angle reuses the skin"), Hand.Update(Palm, Contact, EClimbGrip::Free, Dt));
 	}
 	return true;
 }

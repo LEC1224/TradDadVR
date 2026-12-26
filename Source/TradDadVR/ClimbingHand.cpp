@@ -761,7 +761,9 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 	// close. Only rock contact needs skin deformation as the controller moves.
 	const bool bContact = Grip == EClimbGrip::Free ? !Contact.Normal.IsNearlyZero()
 		: Grip != EClimbGrip::Gear && Grip != EClimbGrip::Rope;
-	const bool bMoved = bContact != bTouching || (bContact && !LastPose.Equals(PalmWorld, .001));
+	// A seated palm can remain fixed while the wrist pivots against it.
+	const bool bMoved = bContact != bTouching || (bContact && (!LastPose.Equals(PalmWorld, .001) ||
+		!LastWristAxis.Equals(Contact.WristAxis, .0001) || LastFingerLock != Contact.FingerLock));
 	const bool bReshape = !bPlaced || bChanged || bMoved || BlendTime > 0.f || Bars != GripBars || Percent != StaminaPercent;
 	if (bReshape)
 	{
@@ -790,6 +792,8 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 		GripBars = Bars;
 		StaminaPercent = Percent;
 		LastPose = PalmWorld;
+		LastWristAxis = Contact.WristAxis;
+		LastFingerLock = Contact.FingerLock;
 		bTouching = bContact;
 	}
 	bPlaced = true;

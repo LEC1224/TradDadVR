@@ -72,6 +72,8 @@ private:
 		const FClimbCrack& Crack);
 	TWeakObjectPtr<UProceduralMeshComponent> Mesh;
 	FTransform LastPose = FTransform::Identity;
+	FVector LastWristAxis = FVector::ZeroVector;
+	float LastFingerLock = 0.f;
 	FClimbDigit Digits[5];
 	EClimbGrip ActiveGrip = EClimbGrip::Free;
 	EClimbLevel ActiveLevel = EClimbLevel::Hallinden;
