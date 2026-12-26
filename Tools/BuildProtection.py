@@ -109,9 +109,12 @@ sky = node("Custom", -550, 510, description="Reflected sky", inputs=inputs,
 float3 r = reflect(-V, N);
 float up = saturate(0.5 + 0.5 * r.z);
 float rim = 1.0 - saturate(dot(V, N));
-float sun = smoothstep(0.86, 0.99, dot(r, float3(-0.49, 0.33, 0.805)));
+float sun = smoothstep(.91, .997, dot(r, float3(-.471, -.578, .666)));
 float3 fill = Tint.rgb * (0.04 + 0.08 * up + 0.06 * Metal);
-return fill + Metal * (0.47 * sun + 0.21 * rim*rim*rim + 0.15 * smoothstep(0.82, 0.99, up));
+// Anodized lobes reflect their dye as well as a little white light.
+float3 metalTint = lerp(float3(.28,.29,.31),float3(1.,1.,1.),saturate(Tint.rgb*1.6));
+float spec = .31 * sun + .15 * rim*rim*rim + .14 * smoothstep(.82,.99,up);
+return fill + Metal * metalTint * spec;
 """)
 connect(colour, sky, "Tint")
 connect(colour, sky, "Metal", "A")
@@ -125,7 +128,7 @@ connect(fill, emission, "A")
 connect(flash, emission, "B")
 assert edit.connect_material_property(emission, "", p.MP_EMISSIVE_COLOR)
 # Vertex alpha distinguishes webbing from metal without another draw call.
-roughness = node("LinearInterpolate", -210, 0, const_a=0.86, const_b=0.31)
+roughness = node("LinearInterpolate", -210, 0, const_a=0.86, const_b=0.55)
 connect(colour, roughness, "Alpha", "A")
 assert edit.connect_material_property(roughness, "", p.MP_ROUGHNESS)
 assert edit.connect_material_property(colour, "A", p.MP_METALLIC)
