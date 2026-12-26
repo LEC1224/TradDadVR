@@ -22,6 +22,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "Tests/AutomationCommon.h"
 #include <limits>
 
@@ -2096,6 +2097,22 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
 	{
 		TestTrue(TEXT("Climbing effects loaded"), Pawn->LedgeEffects && Pawn->FearMaterial);
+		if (auto* Effects = Pawn->GetWorld()->GetParameterCollectionInstance(Pawn->LedgeEffects))
+		{
+			FClimbInput Palms[2]{};
+			Palms[0].bTracked = true;
+			Palms[1].bTracked = false;
+			Pawn->MoveRig(Palms);
+			FLinearColor Left, Right;
+			const FVector P = Pawn->Motion.Hands[0].PalmWorld.GetLocation();
+			TestTrue(TEXT("Only a visible palm shades the crag"),
+				Effects->GetVectorParameterValue(TEXT("LeftPalm"), Left) &&
+				Left.Equals(FLinearColor(P.X, P.Y, P.Z, 1.f)) &&
+				Effects->GetVectorParameterValue(TEXT("RightPalm"), Right) && Right == FLinearColor::Transparent);
+			Pawn->MoveRig();
+			TestTrue(TEXT("A rig reset clears the contact"),
+				Effects->GetVectorParameterValue(TEXT("LeftPalm"), Left) && Left == FLinearColor::Transparent);
+		}
 		{
 			TGuardValue<float> Fear(Pawn->Motion.Fear, 1.f);
 			Pawn->MoveRig();

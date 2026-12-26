@@ -241,7 +241,26 @@ void FClimbTracking::Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, doub
 	}
 }
 
-void AClimbingPawn::MoveRig()
+// Position only. The shader measures distance to each receiver, so a
+// palm that leaves the rock casts no dark patch across the gap.
+static void ShadePalms(UMaterialParameterCollectionInstance& Effects, const FClimbMotion& Motion,
+	const FClimbInput* Input)
+{
+	static const FName Palms[] = {TEXT("LeftPalm"), TEXT("RightPalm")};
+	for (int32 I : {0, 1})
+	{
+		const auto& Anchor = Motion.Hands[I];
+		FLinearColor Pose = FLinearColor::Transparent;
+		if (Input && (Input[I].bTracked || Anchor.IsHolding()))
+		{
+			const FVector P = Motion.bOnTop ? Motion.Origin + Input[I].Palm : Anchor.PalmWorld.GetLocation();
+			Pose = FLinearColor(P.X, P.Y, P.Z, 1.f);
+		}
+		Effects.SetVectorParameterValue(Palms[I], Pose);
+	}
+}
+
+void AClimbingPawn::MoveRig(const FClimbInput* Input)
 {
 	Wall->UpdateDetail(Motion.Origin.Z + 163.);
 	// The same world-space effect reaches both eyes without changing the
@@ -250,6 +269,7 @@ void AClimbingPawn::MoveRig()
 	{
 		Effects->SetScalarParameterValue(TEXT("LedgeHeight"), Motion.Landing.Z);
 		Effects->SetScalarParameterValue(TEXT("EdgeWarning"), Motion.EdgeWarning);
+		ShadePalms(*Effects, Motion, Camp.Scene == EPlayScene::Crag ? Input : nullptr);
 	}
 	const bool bDim = Motion.Fear > .02f && Camp.Scene == EPlayScene::Crag && !Menu.bOpen && FearMaterial;
 	PeripheralMask->SetVisibility(bDim);
@@ -413,6 +433,8 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 			PeripheralMask->SetVisibility(false);
 			Tutorial.Hide();
 			Gear.HideHeld();
+			if (auto* Effects = GetWorld()->GetParameterCollectionInstance(LedgeEffects))
+				ShadePalms(*Effects, Motion, nullptr);
 			FVector Eye;
 			FRotator View;
 			PC.GetPlayerViewPoint(Eye, View);
@@ -614,7 +636,7 @@ void AClimbingPawn::Tick(float Dt)
 	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt,
 		Next != EClimbTransition::None, Camp.Scene == EPlayScene::Cabin);
 	if (Next != EClimbTransition::None) StartTransition(*PC, Next);
-	MoveRig();
+	MoveRig(Input);
 	for (int32 I = 0; I < 2; ++I)
 	{
 		const FClimbAnchor& Anchor = Motion.Hands[I];

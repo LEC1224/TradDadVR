@@ -128,5 +128,5 @@ private:
 	bool HandleMenu(APlayerController& PC);
 	void StartTransition(APlayerController& PC, EClimbTransition Next);
 	int32 ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt);
-	void MoveRig();
+	void MoveRig(const FClimbInput* Input = nullptr);
 };

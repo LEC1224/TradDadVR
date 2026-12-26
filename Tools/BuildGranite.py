@@ -83,6 +83,12 @@ float silica = .56*smoothstep(.57,.84,Crystal) + .36*seam;
 float3 stone = lerp(base,dot(base,float3(.33,.54,.13)).xxx*1.14,silica);
 float moss = smoothstep(.789,.88,vein.a + .51*(patch.a-.5) + .21*(Crystal-.5));
 stone *= lerp(1., float3(.69,.85,.58),moss);
+// Contact darkens only the rock within a palm width. Disabled palms
+// carry zero in alpha. Both eyes see the same point in world space.
+float3 l = Place - LeftPalm.xyz;
+float3 r = Place - RightPalm.xyz;
+float contact = saturate(max(LeftPalm.w - dot(l,l)/225., RightPalm.w - dot(r,r)/225.));
+stone *= 1. - .62 * contact * contact;
 return stone * clamp(1. + 1.73*(Crystal-.5) + .18*seam, .096, 1.78);
 """
 
@@ -139,5 +145,23 @@ if not any(str(pin.get_editor_property("input_name")) == "Crag" for pin in pins)
     phase = node("ScalarParameter", -805, -355, parameter_name="WeatheringPhase",
                  use_custom_primitive_data=True, primitive_data_index=0)
     connect(phase, color, "Crag")
+# Reuse the game's world-space collection, including its existing
+# warning parameters. Avoid extra draws or per-hand shadow maps.
+collection = ASSETS.load_asset(FOLDER + "/MPC_Ledge")
+params = list(collection.get_editor_property("vector_parameters"))
+names = ("LeftPalm", "RightPalm")
+for name in names:
+    if not any(str(v.get_editor_property("parameter_name")) == name for v in params):
+        params.append(configure(ue.CollectionVectorParameter(), parameter_name=name,
+                                default_value=ue.LinearColor(0, 0, 0, 0)))
+configure(collection, vector_parameters=params)
+assert ASSETS.save_loaded_asset(collection, False)
+pins = list(color.get_editor_property("inputs"))
+if not any(str(pin.get_editor_property("input_name")) == names[0] for pin in pins):
+    pins.extend(configure(ue.CustomInput(), input_name=key) for key in names)
+    configure(color, inputs=pins)
+    for i, name in enumerate(names):
+        palm = node("CollectionParameter", -805, -490 - 130*i, collection=collection, parameter_name=name)
+        connect(palm, color, name)
 assert ASSETS.save_loaded_asset(material, False)
 ue.log("Granite material and packed crystal field saved")
