@@ -254,7 +254,11 @@ static void ShadePalms(UMaterialParameterCollectionInstance& Effects, const FCli
 		if (Input && (Input[I].bTracked || Anchor.IsHolding()))
 		{
 			const FVector P = Motion.bOnTop ? Motion.Origin + Input[I].Palm : Anchor.PalmWorld.GetLocation();
-			Pose = FLinearColor(P.X, P.Y, P.Z, 1.f);
+			// A half-float steps by 4 cm near Hallinden's summit. Split Z
+			// into a multiple of 8 and a remainder in [1,9) so zero in
+			// alpha still disables a palm, even below ground level.
+			const double High = FMath::FloorToDouble((P.Z - 1.) / 8.) * 8.;
+			Pose = FLinearColor(P.X, P.Y, High, P.Z - High);
 		}
 		Effects.SetVectorParameterValue(Palms[I], Pose);
 	}

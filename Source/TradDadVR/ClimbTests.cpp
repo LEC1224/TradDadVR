@@ -14,6 +14,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
+#include "Math/Float16.h"
 #include "UnrealClient.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
@@ -2102,12 +2103,14 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			FClimbInput Palms[2]{};
 			Palms[0].bTracked = true;
 			Palms[1].bTracked = false;
+			const FVector P(-4., 25., 5998.73);
+			TGuardValue<FTransform> Raised(Pawn->Motion.Hands[0].PalmWorld, FTransform(P));
 			Pawn->MoveRig(Palms);
 			FLinearColor Left, Right;
-			const FVector P = Pawn->Motion.Hands[0].PalmWorld.GetLocation();
 			TestTrue(TEXT("Only a visible palm shades the crag"),
 				Effects->GetVectorParameterValue(TEXT("LeftPalm"), Left) &&
-				Left.Equals(FLinearColor(P.X, P.Y, P.Z, 1.f)) &&
+				Left.R == P.X && Left.G == P.Y && Left.A >= 1.f &&
+				FMath::Abs(P.Z - float(FFloat16(Left.B)) - float(FFloat16(Left.A))) < .01 &&
 				Effects->GetVectorParameterValue(TEXT("RightPalm"), Right) && Right == FLinearColor::Transparent);
 			Pawn->MoveRig();
 			TestTrue(TEXT("A rig reset clears the contact"),

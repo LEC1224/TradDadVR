@@ -83,11 +83,14 @@ float silica = .56*smoothstep(.57,.84,Crystal) + .36*seam;
 float3 stone = lerp(base,dot(base,float3(.33,.54,.13)).xxx*1.14,silica);
 float moss = smoothstep(.789,.88,vein.a + .51*(patch.a-.5) + .21*(Crystal-.5));
 stone *= lerp(1., float3(.69,.85,.58),moss);
-// Contact darkens only the rock within a palm width. Disabled palms
-// carry zero in alpha. Both eyes see the same point in world space.
+// Subtract the coarse height first, then its small remainder. Adding
+// the two half-precision inputs before subtracting would lose the detail.
 float3 l = Place - LeftPalm.xyz;
 float3 r = Place - RightPalm.xyz;
-float contact = saturate(max(LeftPalm.w - dot(l,l)/225., RightPalm.w - dot(r,r)/225.));
+l.z -= LeftPalm.w;
+r.z -= RightPalm.w;
+// Enabled palms carry at least 1 in alpha. Zero disables contact.
+float contact = saturate(max(saturate(LeftPalm.w) - dot(l,l)/225., saturate(RightPalm.w) - dot(r,r)/225.));
 stone *= 1. - .62 * contact * contact;
 return stone * clamp(1. + 1.73*(Crystal-.5) + .18*seam, .096, 1.78);
 """
