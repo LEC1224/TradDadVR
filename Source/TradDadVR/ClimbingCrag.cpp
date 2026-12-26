@@ -1464,10 +1464,19 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	}
 	else WalkMap.Cells.Reset();
 	Stream.Reset();
-	for (auto& Tile : Tiles) Tile->DestroyComponent();
-	Tiles.Reset();
-	for (auto& Face : PitchFaces) Face->DestroyComponent();
-	PitchFaces.Reset();
+	// DestroyComponent defers freeing CPU geometry until GC. Release the
+	// retiring wall before allocating the next one, even on quick returns.
+	auto RemoveTiles = [](TArray<TObjectPtr<UProceduralMeshComponent>>& Pieces)
+	{
+		for (auto& Piece : Pieces)
+		{
+			Piece->ClearAllMeshSections();
+			Piece->DestroyComponent();
+		}
+		Pieces.Reset();
+	};
+	RemoveTiles(Tiles);
+	RemoveTiles(PitchFaces);
 	LocalGranite = Material;
 	const bool bYosemite = ClimbLevel == EClimbLevel::ElCapitan;
 	// The eastern buttress recedes well behind the back of the summit

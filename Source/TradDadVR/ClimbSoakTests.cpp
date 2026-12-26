@@ -50,6 +50,9 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Level]()
 			{
 				if (!TestTrue(TEXT("Pawn and crag survive travel"), Player.IsValid() && IsValid(Player->Wall))) return;
+				TArray<TWeakObjectPtr<UProceduralMeshComponent>, TInlineAllocator<40>> Before;
+				for (auto* Mesh : TInlineComponentArray<UProceduralMeshComponent*>(Player->Wall.Get()))
+					Before.Add(Mesh);
 				const double Start = FPlatformTime::Seconds();
 				Player->Camp.Destination = Level;
 				// Replace the initial low tiles with the last belay's window
@@ -58,6 +61,14 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 				Player->PendingScene = EPlayScene::Crag;
 				Player->PlacePlayer(EClimbTransition::ReturnToBase);
 				Results->BuildMs += 1000. * (FPlatformTime::Seconds() - Start);
+				// Look before GC. A retired component can still own large
+				// arrays even though its normal weak reference is invalid.
+				for (const auto& Ref : Before)
+				{
+					const auto* Old = Ref.Get(/*bEvenIfPendingKill=*/true);
+					if (Old && !Old->IsRegistered())
+						TestEqual(TEXT("Retired rock released its sections before collection"), Old->GetNumSections(), 0);
+				}
 			}, 0.f));
 			ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(5));
 			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Level]()
