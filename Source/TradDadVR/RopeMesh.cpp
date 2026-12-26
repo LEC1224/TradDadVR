@@ -10,7 +10,7 @@
 
 namespace
 {
-constexpr int32 Sides = 8;
+constexpr int32 RopeSides = 8;
 constexpr double RopeRadius = .53;
 // A 256 x 512 braid tile wraps the circumference once and follows the
 // length of the rope. Its mip chain filters out the yarns at a distance.
@@ -151,14 +151,14 @@ FTailPath FreeTail(const FTransform& Belt, double Clearance)
 void BuildKnot(FClimbMesh& Mesh)
 {
 	const TArray<FVector> Path = TiePath();
-	Mesh.Tube(Path, RopeRadius, FLinearColor::White, Sides, FVector::RightVector, 0., -RepeatCm,
+	Mesh.Tube(Path, RopeRadius, FLinearColor::White, RopeSides, FVector::RightVector, 0., -RepeatCm,
 		FClimbMesh::ECaps::None);
 	// Shade contact between wraps once at creation. The mobile renderer
 	// uses no self-shadow passes for the player's gear.
 	for (int32 I = 0; I < Mesh.P.Num(); ++I)
 	{
 		Mesh.UV[I].X = 1. - Mesh.UV[I].X;
-		const int32 Ring = I / (Sides + 1);
+		const int32 Ring = I / (RopeSides + 1);
 		double Occlusion = 0.;
 		for (int32 J = 0; J < Path.Num(); J += 2)
 		{
@@ -180,9 +180,9 @@ void JoinStrand(FClimbMesh& Mesh, TConstArrayView<FVector> Path, const FTransfor
 	const FProcMeshSection& Knot, bool bTail)
 {
 	const auto& Rings = Knot.ProcVertexBuffer;
-	const int32 Root = bTail ? Rings.Num() - Sides - 1 : 0;
+	const int32 Root = bTail ? Rings.Num() - RopeSides - 1 : 0;
 	const int32 First = Mesh.P.Num();
-	Mesh.Tube(Path, RopeRadius, FLinearColor::White, Sides, Belt.TransformVector(Rings[Root].Normal),
+	Mesh.Tube(Path, RopeRadius, FLinearColor::White, RopeSides, Belt.TransformVector(Rings[Root].Normal),
 		0., RepeatCm, FClimbMesh::ECaps::EndOnly);
 	if (bTail)
 	{
@@ -193,9 +193,9 @@ void JoinStrand(FClimbMesh& Mesh, TConstArrayView<FVector> Path, const FTransfor
 			Mesh.UV[J].Y += Rings[Root].UV0.Y;
 		}
 	}
-	for (int32 J = 0; J <= Sides; ++J)
+	for (int32 J = 0; J <= RopeSides; ++J)
 	{
-		const auto& Seam = Rings[Root + (bTail ? J : Sides - J)];
+		const auto& Seam = Rings[Root + (bTail ? J : RopeSides - J)];
 		Mesh.P[First + J] = Belt.TransformPosition(Seam.Position);
 		Mesh.N[First + J] = Belt.TransformVector(Seam.Normal);
 		Mesh.Colors[First + J] = Seam.Color;
@@ -328,7 +328,7 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	const FProcMeshSection& TieIn = *Knot.Mesh->GetProcMeshSection(0);
 	JoinStrand(Mesh, Path, Belt, TieIn, false);
 	JoinStrand(Mesh, Tail, Belt, TieIn, true);
-	for (int32 I = Mesh.P.Num() - 2 * (Sides + 1); I < Mesh.P.Num(); ++I)
+	for (int32 I = Mesh.P.Num() - 2 * (RopeSides + 1); I < Mesh.P.Num(); ++I)
 		Mesh.Colors[I] = FColor(26, 34, 45);
 	Mesh.Upload(*Line.Mesh.Get());
 	Line.Mesh->SetVisibility(true);
