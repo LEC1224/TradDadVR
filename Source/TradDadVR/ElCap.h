@@ -1,8 +1,8 @@
 #pragma once
 
-#include "CoreMinimal.h"
+#include "ClimbCrack.h"
 
-// The simulated line runs up the prow. One coordinate system all the way
+// The lines share a 20-pitch vertical scale. One coordinate system all the way
 // from El Cap Meadow to the rim, in cm like the hands, gear and rope.
 namespace ElCap
 {
@@ -38,7 +38,7 @@ inline int32 PitchAt(double Z)
 	return Lo;
 }
 
-inline const TCHAR* PitchName(int32 Index)
+inline const TCHAR* PitchName(int32 Index, EClimbLevel Level = EClimbLevel::ElCapitan)
 {
 	static constexpr const TCHAR* Names[] = {
 		TEXT("Lower slabs"), TEXT("Right corner"), TEXT("Sickle ledge"), TEXT("The traverse"),
@@ -47,7 +47,15 @@ inline const TCHAR* PitchName(int32 Index)
 		TEXT("The dihedral"), TEXT("Quartz seam"), TEXT("The headwall"), TEXT("Great Roof"),
 		TEXT("Pancake Flake"), TEXT("Changing Corners"), TEXT("Final overhang"), TEXT("Summit slabs")
 	};
-	static_assert(UE_ARRAY_COUNT(Names) == PitchCount);
-	return Names[FMath::Clamp(Index, 0, PitchCount - 1)];
+	static constexpr const TCHAR* FreeRiderNames[] = {
+		TEXT("Freeblast"), TEXT("Triangle Ledge"), TEXT("Freeblast slabs"), TEXT("Half Dollar"),
+		TEXT("Mammoth Terraces"), TEXT("Heart Ledges"), TEXT("Lung Ledge"), TEXT("Hollow Flake"),
+		TEXT("The Ear"), TEXT("Monster Offwidth"), TEXT("El Cap Spire"), TEXT("Boulder Problem"),
+		TEXT("The Block"), TEXT("Enduro Corner"), TEXT("Upper Enduro"), TEXT("Round Table traverse"),
+		TEXT("Round Table Ledge"), TEXT("Scotty Burk"), TEXT("Final chimney"), TEXT("Summit cracks")
+	};
+	static_assert(UE_ARRAY_COUNT(Names) == PitchCount && UE_ARRAY_COUNT(FreeRiderNames) == PitchCount);
+	const int32 Pitch = FMath::Clamp(Index, 0, PitchCount - 1);
+	return Level == EClimbLevel::Freerider ? FreeRiderNames[Pitch] : Names[Pitch];
 }
 }

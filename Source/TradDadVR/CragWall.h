@@ -60,10 +60,10 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap);
 namespace ElCap
 {
 Crag::FJoint Joint(float Y, float Z, float Exposed, float Low, float High);
-void Point(Crag::FSurface& Mesh, const Crag::FColumn& Column, float Z, float Projection, float Recess, bool bAboveLip);
-void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::FColumn& Column,
+void Point(Crag::FSurface& Mesh, EClimbLevel Level, const Crag::FColumn& Column, float Z, float Projection, float Recess, bool bAboveLip);
+void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel Level, const Crag::FColumn& Column,
 	float Z, float Projection, float Recess, bool bAboveLip);
-FVector Edge(int32 Side, float Z);
+FVector Edge(int32 Side, float Z, EClimbLevel Level);
 FLinearColor GraniteColor(float Y, float Z);
-void Massif(Crag::FSurface& Rock, FProcMeshSection& Plants, FCragWalk& WalkMap);
+void Massif(Crag::FSurface& Rock, FProcMeshSection& Plants, FCragWalk& WalkMap, EClimbLevel Level);
 }

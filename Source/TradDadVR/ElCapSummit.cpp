@@ -157,12 +157,12 @@ struct FPine
 };
 }
 
-void Summit(Crag::FSurface& Rock, FProcMeshSection& Plants, FCragWalk& WalkMap)
+void Summit(Crag::FSurface& Rock, FProcMeshSection& Plants, FCragWalk& WalkMap, EClimbLevel Level)
 {
 	// Match the back of the playable slab and both wings exactly. Rows
 	// spread out rapidly once the rim and the big pine are behind us.
-	const float West = ElCap::Edge(-1, ElCap::Height).Y;
-	const float East = ElCap::Edge(1, ElCap::Height).Y;
+	const float West = ElCap::Edge(-1, ElCap::Height, Level).Y;
+	const float East = ElCap::Edge(1, ElCap::Height, Level).Y;
 	constexpr int32 Strips = 60, Rows = 48;
 	const int32 Start = Rock.Section.ProcVertexBuffer.Num();
 	constexpr int32 RootRow = 3, RootColumn = 35;

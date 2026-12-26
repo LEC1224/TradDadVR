@@ -109,7 +109,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 			const double FloorZ = Wall.GroundHeight(Eye);
 			const double ToGround = Anchor.Z - FloorZ - (KnotEnd.Z - Motion.Origin.Z);
 			double Reserve = 200.;
-			if (Level == EClimbLevel::ElCapitan)
+			if (IsElCap(Level))
 			{
 				// A full P2 runout can reach 42 m/s. At the long-rope
 				// damping ratio (.73), peak stretch is ~.45 * speed / omega.

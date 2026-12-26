@@ -1,6 +1,7 @@
 #include "ClimbRope.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ElCapTestRoutes.h"
 #include "RackTestKit.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -8,11 +9,17 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapBelayTest, "TradDadVR.Climbing.ElCapitan.Belays",
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FElCapBelayTest, "TradDadVR.Climbing.ElCapitan.Belays",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+void FElCapBelayTest::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
+{
+	ElCap::TestRoutes(Names, Commands);
+}
 
 bool FElCapBelayTest::RunTest(const FString& Parameters)
 {
+	const EClimbLevel Route = ElCap::TestRoute(Parameters);
 	AClimbingCrag* Wall = nullptr;
 	for (const auto& Context : GEngine->GetWorldContexts())
 	{
@@ -23,7 +30,7 @@ bool FElCapBelayTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
 	const EClimbLevel Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
-	Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+	Wall->SetClimbLevel(Route);
 
 	FClimbMotion Motion;
 	FClimbRope Rope;
@@ -232,6 +239,18 @@ bool FElCapBelayTest::RunTest(const FString& Parameters)
 	// clearance. The shorter one crosses several detail slices on P7.
 	if (!Drop(0, 4900.) || !Drop(5, 950.)) return false;
 
+	if (Route == EClimbLevel::Freerider)
+	{
+		// Sharing elevations must not let Free Rider reuse a Nose anchor.
+		Wall->UpdateDetail(ElCap::Belays[0] + Head.Z);
+		if (!TestTrue(TEXT("Rig Free Rider after the runout"), Rope.StartPitch(*Wall, 0))) return false;
+		const FVector PreviousAnchor = Rope.Anchor;
+		Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+		Wall->UpdateDetail(ElCap::Belays[0] + Head.Z);
+		TestTrue(TEXT("Switching lines recomputes anchors at the same elevation"),
+			Rope.StartPitch(*Wall, 0) && FVector::Dist(Rope.Anchor, PreviousAnchor) > 100. &&
+			FVector::Dist2D(Rope.Anchor, Wall->StandingBase(0)) < 80.);
+	}
 	Wall->SetClimbLevel(EClimbLevel::Hallinden);
 	TestTrue(TEXT("Returning to Hallinden invalidates El Capitan's station coordinates"),
 		Rope.StartPitch(*Wall, 0) && Rope.Stations[High].Bolts[0].IsZero() &&

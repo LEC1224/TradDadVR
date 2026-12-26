@@ -16,7 +16,7 @@ bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 	};
 	static constexpr double ElCapSites[][2] = {{-21., 152.}, {28., 156.}};
 	static_assert(UE_ARRAY_COUNT(Sites) == UE_ARRAY_COUNT(ClimbLedges::Heights));
-	const bool bElCap = Wall.GetClimbLevel() == EClimbLevel::ElCapitan;
+	const bool bElCap = IsElCap(Wall.GetClimbLevel());
 	const FVector Base = Wall.StandingBase(Ledge);
 	FVector Survey[2];
 	for (int32 Side : {0, 1})

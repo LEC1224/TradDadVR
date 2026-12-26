@@ -1,13 +1,14 @@
 #include "ProtectionRack.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ElCapTestRoutes.h"
 #include "ElCapRoute.h"
 #include "Misc/AutomationTest.h"
 
 // Opt in with Automation RunTests TradDadVR.Endurance.ElCapitanGear.
 // Exercise the rock contact and placement solvers without a renderer or
 // a player's saved rack. Quickdraw access is a separate rope interaction.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapGearTest, "TradDadVR.Endurance.ElCapitanGear",
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FElCapGearTest, "TradDadVR.Endurance.ElCapitanGear",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
 namespace ElCapGear
@@ -145,8 +146,14 @@ struct FResults
 };
 }
 
+void FElCapGearTest::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
+{
+	ElCap::TestRoutes(Names, Commands);
+}
+
 bool FElCapGearTest::RunTest(const FString& Parameters)
 {
+	const EClimbLevel Route = ElCap::TestRoute(Parameters);
 	using namespace ElCapGear;
 	const double Begin = FPlatformTime::Seconds();
 	const auto Sizes = Catalogue();
@@ -156,7 +163,7 @@ bool FElCapGearTest::RunTest(const FString& Parameters)
 		if (Loadout[I].Size != INDEX_NONE) Kit.AddUnique(Loadout[I].Size);
 
 	AddInfo(TEXT("Main seam sites and largest gaps (including both pitch ends) show starter/all. Widths in mm, * on starter rack. Counts show good or perfect/okay. Flanks are separate adjacent seams."));
-	const auto Cracks = ElCap::Survey();
+	const auto Cracks = ElCap::Survey(Route);
 	int32 Protected = 0, Sparse = 0, Trials = 0;
 	for (int32 P = 0; P < ElCap::PitchCount; ++P)
 	{
@@ -201,7 +208,7 @@ bool FElCapGearTest::RunTest(const FString& Parameters)
 		const FString NutReport = Nuts.Report(Kit, Base, Top);
 		const bool bSparse = Nuts.Starter.Sites < 3 || Nuts.Starter.Largest > .5 * (Top - Base);
 		if (bSparse) ++Sparse;
-		AddInfo(FString::Printf(TEXT("P%02d %s | cams %s | nuts %s%s"), P + 1, ElCap::PitchName(P),
+		AddInfo(FString::Printf(TEXT("P%02d %s | cams %s | nuts %s%s"), P + 1, ElCap::PitchName(P, Route),
 			*CamReport, *NutReport, bSparse ? TEXT(" (sparse on starter rack)") : TEXT("")));
 		if (TestTrue(FString::Printf(TEXT("P%02d has an insertable starter cam graded okay or better on the main seam"), P + 1),
 			Cams.Starter.Sites > 0)) ++Protected;

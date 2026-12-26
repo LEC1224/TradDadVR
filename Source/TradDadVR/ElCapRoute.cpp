@@ -14,7 +14,7 @@ struct FPitch
 	float West, East; // depth of each bank at the neighbouring fracture
 };
 
-static constexpr FPitch Pitches[] = {
+static constexpr FPitch Nose[] = {
 	{ 140, 190,  -76,  34, 4.65f, 1.12f,   48,  -32}, // lower slabs
 	{ 420, 204,  122,  46, 4.28f, 1.33f,   26, -137},
 	{ 814, 235,  156, -42, 3.65f, 1.55f,  -32,  -83}, // Sickle
@@ -36,7 +36,34 @@ static constexpr FPitch Pitches[] = {
 	{-157,  94,  -98, -84, 5.12f, 1.71f,  -51,   14},
 	{  36, 297,   63,  65, 4.74f, 1.04f,   22,   46}
 };
-static_assert(UE_ARRAY_COUNT(Pitches) == PitchCount);
+
+// Southwest face. Follow the Freeblast, turn left onto the Hollow Flake,
+// stay left of the Ear and leave the headwall for the Round Table. The
+// game has one mouth per elevation, so the two descents become rising
+// traverses. Scale the chimneys to the fist and thumb-stack solver.
+static constexpr FPitch FreeRider[] = {
+	{-176, 236,  -46,  18, 4.18f, 1.37f,   21,   44}, // Freeblast
+	{-318, 353,  -73,  33, 4.36f, 1.62f,   58,  -24},
+	{ -58, 474,   96,  21, 3.64f, 1.37f,    5,   -9}, // slabs
+	{ 271, 391,  113, -52, 5.84f, 1.67f, -109, -136}, // Half Dollar
+	{ 382, 416,  -91,  46, 4.74f, 1.19f,  -18,  -90},
+	{-164, 301,   42, -39, 4.21f, 1.42f,   44,   73}, // Heart Ledges
+	{-397, 264,   96,  17, 3.95f, 1.51f,  -29,   25},
+	{-832, 177,  -61, -30, 6.15f, 1.77f,  -31, -157}, // Hollow Flake
+	{-285, 114,   74,  38, 4.77f, 1.35f,  -71, -126}, // The Ear
+	{-526, -76,  -73,  49, 7.03f, 1.81f, -144,  -52}, // Monster Offwidth
+	{-182,-202,   89, -29, 5.29f, 1.63f,   14,   66}, // El Cap Spire
+	{  68,  12,  -44,  21, 4.29f, 1.38f,  -91,   46}, // Boulder Problem
+	{ 276,  43,  -72, -67, 4.58f, 1.51f,  -36,  -55},
+	{ 539, -64,   84, -25, 3.88f, 1.28f,   16, -162}, // Enduro Corner
+	{ 628,-138,  -34, -42, 4.13f, 1.19f,   23, -153},
+	{-202,-191,  -64,  22, 4.82f, 1.47f,  -38, -115}, // Round Table
+	{-336,-126,  -96,  57, 5.03f, 1.23f,   56,  -86},
+	{-308,  43,   51,  -9, 6.31f, 1.65f, -134,  -73}, // Scotty Burk
+	{-413, 157,   82, -93, 5.89f, 1.90f, -122, -118}, // chimney
+	{-226, 308,  -57,  43, 4.98f, 1.17f,   14,   -7}
+};
+static_assert(UE_ARRAY_COUNT(Nose) == PitchCount && UE_ARRAY_COUNT(FreeRider) == PitchCount);
 
 static float Grain(float Z, float Phase)
 {
@@ -54,13 +81,32 @@ static float Roof(float Y, float Z)
 		* (1.f - FMath::SmoothStep(69650.f, 71800.f, Z));
 }
 
+// Concentrate the lateral motion within a pitch, retaining positive
+// height gain through the hand-sized turns on the traverses.
+static float Bearing(bool bFreeRider, int32 P, float T)
+{
+	if (!bFreeRider)
+	{
+		if (P == 10) return .58f * T + .42f * FMath::SmoothStep(.29f, .74f, T);
+		if (P == 15) return .35f * T + .65f * FMath::SmoothStep(.4f, .56f, T);
+	}
+	else
+	{
+		if (P == 5) return .48f * T + .52f * FMath::SmoothStep(.29f, .64f, T);
+		if (P == 7) return .45f * T + .55f * FMath::SmoothStep(.11f, .54f, T);
+		if (P == 15) return .46f * T + .54f * FMath::SmoothStep(.32f, .69f, T);
+	}
+	return T;
+}
+
 struct FSurvey
 {
 	TArray<FClimbCrack::FStation> Paths[UE_ARRAY_COUNT(Seams)];
 	FClimbCrack Slots[UE_ARRAY_COUNT(Seams)]{};
 
-	FSurvey()
+	explicit FSurvey(bool bFreeRider)
 	{
+		const auto& Pitches = bFreeRider ? FreeRider : Nose;
 		for (auto& Path : Paths) Path.Reserve(Samples);
 		for (int32 Row = 0; Row < Samples; ++Row)
 		{
@@ -72,18 +118,21 @@ struct FSurvey
 			const float T = FMath::Clamp((Start - 192.f) / (Start + End - 270.f), 0.f, 1.f);
 			const float Mid = 4.f * T * (1.f - T);
 			const float Free = FMath::SmoothStep(160.f, 360.f, Start) * FMath::SmoothStep(37.f, 211.f, End);
-			const float Traverse = P == 10 ? .58f * T + .42f * FMath::SmoothStep(.29f, .74f, T) :
-				P == 15 ? .35f * T + .65f * FMath::SmoothStep(.4f, .56f, T) : T;
+			const float Traverse = Bearing(bFreeRider, P, T);
+			// A small sequence of thin locks and a sideways reach above the
+			// Spire. Ease back to hands on both sides of the crux.
+			const float Boulder = bFreeRider && P == 11 ?
+				FMath::SmoothStep(51800.f, 51930.f, Z) * (1.f - FMath::SmoothStep(52110.f, 52270.f, Z)) : 0.f;
 			const float X = FMath::Lerp(P ? Pitches[P - 1].X : 0.f, Route.X, T)
 				+ Route.Bulge * Mid + Free * 25.f * Grain(Z / 525.f, 3.7f);
 			const float Y = FMath::Lerp(P ? Pitches[P - 1].Y : 0.f, Route.Y, Traverse)
-				+ Route.Bend * Mid + Free * (45.f * Grain(Z / 320.f, 5.3f) + 10.f * Grain(Z / 98.f, 12.8f));
+				+ Route.Bend * Mid - 42.f * Boulder + Free * (45.f * Grain(Z / 320.f, 5.3f) + 10.f * Grain(Z / 98.f, 12.8f));
 			const float Step = (P > 0) ? float(ClimbLedges::Depth) * (1.f - FMath::SmoothStep(0.f, .68f, T)) : 0.f;
 
 			for (int32 I = 0; I < UE_ARRAY_COUNT(Seams); ++I)
 			{
 				const bool bLine = I == Main;
-				const float Phase = I * 16.7f + 2.45f;
+				const float Phase = I * 16.7f + (bFreeRider ? 37.25f : 2.45f);
 				const float Dist = FMath::Abs(Seams[I]);
 				const float Wander = FMath::Min(132.f, .25f * Dist);
 				const float Lateral = Wander * (Grain(Z / 837.f, Phase) + .32f * Grain(Z / 209.f, Phase));
@@ -95,7 +144,7 @@ struct FSurvey
 				else if (FMath::Abs(I - Main) == 1)
 				{
 					float Plane = I < Main ? Route.West : Route.East;
-					if (P == 17) Plane = FMath::Lerp(Plane, I < Main ? 31.f : -139.f,
+					if (!bFreeRider && P == 17) Plane = FMath::Lerp(Plane, I < Main ? 31.f : -139.f,
 						FMath::SmoothStep(.42f, .59f, T));
 					Bank = Free * Plane + 35.f * Grain(Z / 544.f, Phase + 3.f);
 				}
@@ -104,7 +153,12 @@ struct FSurvey
 					Bank = Dist * (I < Main ? .078f : .148f) + 154.f * Grain(Z / 2019.f, Phase)
 						+ 54.f * Grain(Z / 462.f, Phase) - 78.f * Free;
 				}
-				const float Face = X + Bank + Roof(Seams[I], Z) +
+				// A projecting blade to the right of the Ear drops away
+				// as the line turns into the wide slot under El Cap Spire.
+				const float Blade = bFreeRider && Seams[I] > 0.f ?
+					-193.f * FMath::SmoothStep(0.f, 350.f, Seams[I]) *
+					FMath::SmoothStep(37100.f, 39600.f, Z) * (1.f - FMath::SmoothStep(40050.f, 40500.f, Z)) : 0.f;
+				const float Face = X + Bank + (bFreeRider ? Blade : Roof(Seams[I], Z)) +
 					(bLine ? Free : 1.f) * (3.f * Grain(Z / 37.f, Phase + 2.f) + .66f * Grain(Z / 11.f, Phase + 8.f));
 
 				// Pinches, pods and shallow flares at the scale of a hand or
@@ -113,7 +167,9 @@ struct FSurvey
 				const float Pocket = Grain(Z / 68.f, Phase + 1.f);
 				const float Swell = Grain(Z / 285.f, Phase + 6.f);
 				const float Aspect = .92f * Neck + 1.46f * Pocket + 1.63f * Swell;
-				const float Width = bLine ? FMath::Clamp(Route.Aperture + Route.Swing * Aspect, 1.86f, 7.72f)
+				const float Aperture = FMath::Lerp(Route.Aperture + Route.Swing * Aspect, 2.38f + .35f * Neck, Boulder);
+				const float MaxGap = bFreeRider && (P == 7 || P == 9 || P == 17 || P == 18) ? 9.16f : 7.72f;
+				const float Width = bLine ? FMath::Clamp(Aperture, 1.86f, MaxGap)
 					: FMath::Clamp(4.14f + 2.13f * Aspect + 2.f * Grain(Z / 714.f, Phase), .82f, 10.83f);
 				const float Taper = 1.26f * Grain(Z / 22.f, Phase + 5.7f) - .31f * Neck;
 				const float Vein = Grain(Z / 623.f, Phase + 4.f) + .32f * Grain(Z / 156.f, Phase + 3.f);
@@ -129,9 +185,16 @@ struct FSurvey
 	}
 };
 
-TConstArrayView<FClimbCrack> Survey()
+TConstArrayView<FClimbCrack> Survey(EClimbLevel Level)
 {
-	static const FSurvey SurveyData;
-	return SurveyData.Slots;
+	// Lazy immutable paths keep fingers, streamed rock, and protection
+	// on the same station data even if the player changes routes.
+	if (Level == EClimbLevel::Freerider)
+	{
+		static const FSurvey WestFace(true);
+		return WestFace.Slots;
+	}
+	static const FSurvey Prow(false);
+	return Prow.Slots;
 }
 }

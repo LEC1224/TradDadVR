@@ -17,7 +17,9 @@ param(
     [int] $ElCapReplayHz,
     [Parameter(ParameterSetName='Ascent')]
     [ValidateRange(1, 20)]
-    [int] $ElCapPitch
+    [int] $ElCapPitch,
+    [Parameter(ParameterSetName='Ascent')]
+    [switch] $FreeRider
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,7 +28,9 @@ if (!$root) { $root = Join-Path $env:ProgramFiles 'Epic Games\UE_5.9' }
 $editor = Join-Path $root 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $project = Join-Path $PSScriptRoot 'TradDadVR.uproject'
 $specific = if ($SoakCycles) { 'TradDadVR.Soak.SceneChanges' } elseif ($VanShots) { 'TradDadVR.Climbing.Menu' }
-    elseif ($ElCapReplayHz) { 'TradDadVR.Endurance.ElCapitan' }
+    elseif ($ElCapReplayHz) {
+        if ($FreeRider) { 'TradDadVR.Endurance.ElCapitan.FreeRider' } else { 'TradDadVR.Endurance.ElCapitan.Nose' }
+    }
 if ($specific) {
     if ($PSBoundParameters.ContainsKey('Filter') -and $Filter -ne $specific) {
         throw "This option runs $specific. Omit -Filter."

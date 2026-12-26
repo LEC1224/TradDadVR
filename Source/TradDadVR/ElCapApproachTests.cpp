@@ -1,6 +1,7 @@
 #include "ClimbMotion.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ElCapTestRoutes.h"
 #include "ElCap.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -9,11 +10,17 @@
 #include "Misc/ScopeExit.h"
 #include "ProceduralMeshComponent.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapApproachTest, "TradDadVR.Climbing.ElCapitan.Approach",
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FElCapApproachTest, "TradDadVR.Climbing.ElCapitan.Approach",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+void FElCapApproachTest::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
+{
+	ElCap::TestRoutes(Names, Commands);
+}
 
 bool FElCapApproachTest::RunTest(const FString& Parameters)
 {
+	const EClimbLevel Route = ElCap::TestRoute(Parameters);
 	AClimbingCrag* Wall = nullptr;
 	for (const auto& Context : GEngine->GetWorldContexts())
 	{
@@ -24,7 +31,7 @@ bool FElCapApproachTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
 	const auto Previous = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Previous); };
-	Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+	Wall->SetClimbLevel(Route);
 
 	// Use centres of the actual rendered triangles on both buttresses.
 	// These are well outside the detailed climbing surface and clear of

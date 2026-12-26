@@ -2,7 +2,14 @@
 
 #include "CoreMinimal.h"
 
-enum class EClimbLevel : uint8 { Hallinden, BirchSlab, RavensEdge, BirchTutorial, ElCapitan };
+enum class EClimbLevel : uint8 { Hallinden, BirchSlab, RavensEdge, BirchTutorial, ElCapitan, Freerider };
+
+// The route selects an entire streamed face. Carry it on each job instead
+// of swapping a shared survey while earlier tiles are still being carved.
+constexpr bool IsElCap(EClimbLevel Level)
+{
+	return Level == EClimbLevel::ElCapitan || Level == EClimbLevel::Freerider;
+}
 
 // The practice line has its own central seam, but shares Birch's rock,
 // approach, skyline and scenery seeds.

@@ -50,11 +50,11 @@ FLinearColor GraniteColor(float Y, float Z)
 	return FMath::Lerp(Feldspar, FLinearColor(.129f, .134f, .142f), Water) * (1.f + .18f * Film + .16f * Cloud);
 }
 
-FVector Edge(int32 Side, float Z)
+FVector Edge(int32 Side, float Z, EClimbLevel Level)
 {
 	// A smooth outside boundary is shared with the two huge flanks.
 	// Keep the centimetre-scale kinks confined to the actual climb.
-	const auto& Shaft = Survey()[Main];
+	const auto& Shaft = Survey(Level)[Main];
 	const int32 P = PitchAt(Z);
 	const float A = Bottom(P), B = Top(P);
 	// The larger flanks and the climbing bands subdivide these same
@@ -71,9 +71,9 @@ FVector Edge(int32 Side, float Z)
 	return Boundary;
 }
 
-static FVector Panel(const Crag::FColumn& C, float Z, bool bAboveLip)
+static FVector Panel(EClimbLevel Level, const Crag::FColumn& C, float Z, bool bAboveLip)
 {
-	const auto Cracks = Survey();
+	const auto Cracks = Survey(Level);
 	const auto& Slot = *C.Crack;
 	const int32 I = int32(&Slot - Cracks.GetData());
 	const int32 Side = C.Y < Slot.Y ? -1 : 1;
@@ -86,7 +86,7 @@ static FVector Panel(const Crag::FColumn& C, float Z, bool bAboveLip)
 		return FVector(S.Relief, Other.Y + S.Offset, Z);
 	};
 	const FVector A = Centre(I);
-	const FVector B = bEnd ? Edge(Side, Z) : Centre(J);
+	const FVector B = bEnd ? Edge(Side, Z, Level) : Centre(J);
 	const double Span = (bEnd ? Side * Crag::ExtentY : Cracks[J].Y) - Slot.Y;
 	const double T = (C.Y - Slot.Y) / Span;
 	FVector P = FMath::Lerp(A, B, T);
@@ -106,14 +106,14 @@ static FVector Panel(const Crag::FColumn& C, float Z, bool bAboveLip)
 	return P;
 }
 
-void Point(Crag::FSurface& Mesh, const Crag::FColumn& Column, float Z, float Projection, float Recess, bool bAboveLip)
+void Point(Crag::FSurface& Mesh, EClimbLevel Level, const Crag::FColumn& Column, float Z, float Projection, float Recess, bool bAboveLip)
 {
 	FProcMeshVertex& Vertex = Mesh.Section.ProcVertexBuffer.Emplace_GetRef();
-	SetPoint(Mesh, Vertex, Column, Z, Projection, Recess, bAboveLip);
+	SetPoint(Mesh, Vertex, Level, Column, Z, Projection, Recess, bAboveLip);
 	Mesh.Section.SectionLocalBox += Vertex.Position;
 }
 
-void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::FColumn& Column,
+void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel Level, const Crag::FColumn& Column,
 	float Z, float Projection, float Recess, bool bAboveLip)
 {
 	const FClimbCrack& Crack = *Column.Crack;
@@ -131,7 +131,7 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 		return;
 	}
 
-	FVector P = Panel(Column, Z, bAboveLip);
+	FVector P = Panel(Level, Column, Z, bAboveLip);
 	if (K < Crag::FirstColumn)
 	{
 		const auto S = Read(Crack, Z);

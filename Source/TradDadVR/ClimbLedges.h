@@ -18,7 +18,7 @@ static_assert(MaxStations >= UE_ARRAY_COUNT(Heights));
 inline TConstArrayView<float> For(EClimbLevel Level)
 {
 	if (Level == EClimbLevel::Hallinden) return Heights;
-	if (Level == EClimbLevel::ElCapitan) return ElCap::Belays;
+	if (IsElCap(Level)) return ElCap::Belays;
 	return {};
 }
 

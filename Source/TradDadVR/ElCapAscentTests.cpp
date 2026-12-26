@@ -1,6 +1,7 @@
 #include "ClimbMotion.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ElCapTestRoutes.h"
 #include "ClimbingPawn.h"
 #include "ElCapRoute.h"
 #include "Camera/CameraComponent.h"
@@ -14,7 +15,7 @@
 
 // Explicit opt-in via Automation RunTests TradDadVR.Endurance.ElCapitan.
 // Optional launch arguments -ElCapPitch=16 and -ElCapRate=90.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapAscentTest, "TradDadVR.Endurance.ElCapitan",
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FElCapAscentTest, "TradDadVR.Endurance.ElCapitan",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
 namespace ElCapEndurance
@@ -54,7 +55,7 @@ struct FAscent
 	TArray<FSample> Capture;
 
 	FAscent(AClimbingCrag& InWall, int32 Rate)
-		: Wall(InWall), Seam(ElCap::Survey()[ElCap::Main]), Dt(1.f / Rate) {}
+		: Wall(InWall), Seam(ElCap::Survey(InWall.GetClimbLevel())[ElCap::Main]), Dt(1.f / Rate) {}
 
 	EClimbTransition Tick(FRig& State)
 	{
@@ -336,6 +337,7 @@ class FPlayback final : public IAutomationLatentCommand
 	TWeakObjectPtr<AClimbingCrag> Wall;
 	TWeakObjectPtr<AClimbingPawn> Player;
 	const EClimbLevel Original;
+	const EClimbLevel Route;
 	const float Dt;
 	TArray<FSample> Samples;
 	int32 Frame = 0;
@@ -386,8 +388,8 @@ class FPlayback final : public IAutomationLatentCommand
 
 public:
 	FPlayback(FAutomationTestBase& InTest, AClimbingPawn& Pawn, EClimbLevel Level, FAscent& Run, int32 First)
-		: Test(InTest), Wall(&Run.Wall), Player(&Pawn), Original(Level), Dt(Run.Dt), Samples(MoveTemp(Run.Capture)),
-		  Pitch(First), Motion(Pawn.Motion), Rope(Pawn.Rope), Rack(Pawn.Gear) {}
+		: Test(InTest), Wall(&Run.Wall), Player(&Pawn), Original(Level), Route(Run.Wall.GetClimbLevel()),
+		  Dt(Run.Dt), Samples(MoveTemp(Run.Capture)), Pitch(First), Motion(Pawn.Motion), Rope(Pawn.Rope), Rack(Pawn.Gear) {}
 
 	virtual bool Update() override
 	{
@@ -402,7 +404,7 @@ public:
 			// polling and save writes while the recorded samples drive it.
 			bWasTicking = Player->IsActorTickEnabled();
 			Player->SetActorTickEnabled(false);
-			Player->Camp.Destination = EClimbLevel::ElCapitan;
+			Player->Camp.Destination = Route;
 			Player->Camp.ResumeBelay = Pitch - 1;
 			Player->PendingScene = EPlayScene::Crag;
 			Player->PlacePlayer(EClimbTransition::ReturnToBase);
@@ -453,8 +455,14 @@ public:
 };
 }
 
+void FElCapAscentTest::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
+{
+	ElCap::TestRoutes(Names, Commands);
+}
+
 bool FElCapAscentTest::RunTest(const FString& Parameters)
 {
+	const EClimbLevel Route = ElCap::TestRoute(Parameters);
 	int32 Rate = 45, Selected = 0;
 	FParse::Value(FCommandLine::Get(), TEXT("ElCapRate="), Rate);
 	const bool bOne = FParse::Value(FCommandLine::Get(), TEXT("ElCapPitch="), Selected);
@@ -470,7 +478,7 @@ bool FElCapAscentTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
 	const EClimbLevel Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
-	Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+	Wall->SetClimbLevel(Route);
 
 	ElCapEndurance::FAscent Run(*Wall, Rate);
 	const int32 First = bOne ? Selected - 1 : 0;
@@ -487,7 +495,7 @@ bool FElCapAscentTest::RunTest(const FString& Parameters)
 		const double Time = double(Rig.Frames) / Rate;
 		Seconds += Time;
 		const FString Report = FString::Printf(TEXT("P%02d %s (%.0f-%.0f m) %.2f s including %.1f s shake-out pauses, %d pulls, %d hand, %d fist, %d finger, %d face, %.1f m lateral"),
-			P + 1, ElCap::PitchName(P), ElCap::Bottom(P) * .01, ElCap::Top(P) * .01, Time, Run.ExtraRest, Run.Moves,
+			P + 1, ElCap::PitchName(P, Route), ElCap::Bottom(P) * .01, ElCap::Top(P) * .01, Time, Run.ExtraRest, Run.Moves,
 			Run.Hands, Run.Fists, Run.Locks, Run.Face, Run.Traverse * .01);
 		if (bPassed)
 		{

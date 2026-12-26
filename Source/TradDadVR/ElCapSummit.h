@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ClimbCrack.h"
+
 struct FCragWalk;
 struct FProcMeshSection;
 namespace Crag { struct FSurface; }
@@ -13,5 +15,5 @@ inline constexpr float SummitEdge(float X)
 	return 90000.f + (X - 735.f) * (3000.f / 39265.f);
 }
 
-void Summit(Crag::FSurface& Rock, FProcMeshSection& Plants, FCragWalk& WalkMap);
+void Summit(Crag::FSurface& Rock, FProcMeshSection& Plants, FCragWalk& WalkMap, EClimbLevel Level);
 }

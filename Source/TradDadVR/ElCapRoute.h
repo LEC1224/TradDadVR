@@ -11,7 +11,7 @@ inline constexpr float Seams[] = {-1190, -690, -385, -177, 0, 187, 502, 1020};
 inline constexpr int32 Main = 4;
 inline constexpr int32 Interval = 4;
 inline constexpr int32 Samples = int32(Height) / Interval + 1;
-TConstArrayView<FClimbCrack> Survey();
+TConstArrayView<FClimbCrack> Survey(EClimbLevel Level = EClimbLevel::ElCapitan);
 
 // Uniform stations keep a cam trial or rope contact independent of pitch
 // number. A stance has two mouths at the same Z. Recess holds the step from

@@ -239,7 +239,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	{
 		// Survey only in the detailed part of the wall. Keep the exact
 		// position when the climber leaves and the rock is simplified.
-		if (Level == EClimbLevel::ElCapitan && FMath::Abs(Eye.Z - Ledges[J] - 150.) > SurveyRange) continue;
+		if (IsElCap(Level) && FMath::Abs(Eye.Z - Ledges[J] - 150.) > SurveyRange) continue;
 		if (!Stations[J].Place(Wall, J)) continue;
 		if (Motion.bOnLedge && J > Belay && Motion.Landing.Z == Ledges[J]) Ledge = J;
 	}
@@ -313,7 +313,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		auto* Mesh = Station.Model.Mesh.Get();
 		const bool bBuilt = Mesh && Mesh->GetNumSections() > 0;
 		const double Range = bBuilt ? 1000. : SurveyRange;
-		const bool bVisible = Level != EClimbLevel::ElCapitan || FMath::Abs(Eye.Z - Ledges[J] - 150.) <= Range ||
+		const bool bVisible = !IsElCap(Level) || FMath::Abs(Eye.Z - Ledges[J] - 150.) <= Range ||
 			Clips.Contains(FixedDraw(J, 0)) || Clips.Contains(FixedDraw(J, 1));
 		if (bVisible)
 		{

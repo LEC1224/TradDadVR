@@ -73,7 +73,7 @@ static float Approach(float X, float Y, float R)
 
 float Ground(float X, float Y, EClimbLevel Level)
 {
-	if (Level == EClimbLevel::ElCapitan) return Yosemite::Ground(X, Y);
+	if (IsElCap(Level)) return Yosemite::Ground(X, Y);
 	const float Rise = CragOf(Level) == EClimbLevel::BirchSlab ? .64f : Level == EClimbLevel::RavensEdge ? 1.21f : 1.f;
 	const float R = FMath::Sqrt(X * X + Y * Y);
 	const float Near = Rise * Approach(X, Y, R);
@@ -683,7 +683,7 @@ void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponen
 	UMaterialInterface* TerrainMaterial, UMaterialInterface* Material, EClimbLevel Level, FCragWalk& WalkMap)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Landscape);
-	if (Level == EClimbLevel::ElCapitan)
+	if (IsElCap(Level))
 	{
 		Yosemite::BuildValley(Landscape, Foliage, TerrainMaterial, Material, WalkMap);
 		return;

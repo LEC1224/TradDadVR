@@ -14,13 +14,13 @@ constexpr int32 Count = Radius * 2 + 1;
 constexpr int32 Cap = Count;
 constexpr int32 Below = Cap + 1;
 constexpr int32 Above = Below + 1;
-constexpr auto Level = EClimbLevel::ElCapitan;
 
 struct FSlice
 {
 	float Low, High;
 	int32 Number;
 	int32 Pitch;
+	EClimbLevel Level;
 	int32 FirstIndex = 0, LastIndex = 0;
 };
 
@@ -38,7 +38,8 @@ static TUniquePtr<FDetail> Carve(FSlice Cut)
 	auto Result = MakeUnique<FDetail>();
 	auto& Mesh = Result->Rock;
 	auto& Band = Result->Band;
-	FRandomStream Random(1327 + 5197 * Cut.Number);
+	const EClimbLevel Level = Cut.Level;
+	FRandomStream Random((Level == EClimbLevel::Freerider ? 7043 : 1327) + 5197 * Cut.Number);
 	TArray<float> Joints;
 	Crag::UpperJoints(Joints, Level, Cut.Low, Cut.High, Random);
 	Crag::Wall(Mesh, Level, Joints, Height);
@@ -60,7 +61,7 @@ struct FProfile
 	Crag::FColumn Columns[Crag::Stride];
 	TArray<int32> Full, Coarse;
 
-	FProfile()
+	explicit FProfile(EClimbLevel Level)
 	{
 		for (int32 U = 0; U < Crag::Stride; ++U)
 		{
@@ -94,6 +95,7 @@ struct FProfile
 
 	void Append(Crag::FSurface& Mesh, FSlice& Slice) const
 	{
+		const EClimbLevel Level = Slice.Level;
 		auto& Section = Mesh.Section;
 		Slice.FirstIndex = Section.ProcIndexBuffer.Num();
 		const int32 Intervals = FMath::RoundToInt((Slice.High - Slice.Low) / 58.f);
@@ -103,13 +105,13 @@ struct FProfile
 			const float Z = FMath::Lerp(Slice.Low, Slice.High, float(I) / Intervals);
 			const bool bAboveLip = I == 0 && Crag::IsLedge(Level, Slice.Low);
 			const auto& Row = I == 0 || I == Intervals ? Full : Coarse;
-			for (int32 U : Row) Point(Mesh, Columns[U], Z, 0.f, 0.f, bAboveLip);
+			for (int32 U : Row) Point(Mesh, Level, Columns[U], Z, 0.f, 0.f, bAboveLip);
 			if (I > 0) Join(Mesh, I == 1 ? Full : Coarse, Row);
 		}
 		if (Crag::IsLedge(Level, Slice.High))
 		{
 			// A single strip closes the small tread at viewing distance.
-			for (int32 U : Full) Point(Mesh, Columns[U], Slice.High, 0.f, 0.f, true);
+			for (int32 U : Full) Point(Mesh, Level, Columns[U], Slice.High, 0.f, 0.f, true);
 			Join(Mesh, Full, Full);
 		}
 		Slice.LastIndex = Section.ProcIndexBuffer.Num();
@@ -240,7 +242,7 @@ void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 		for (int32 J = 1; J <= Steps; ++J)
 		{
 			const float High = FMath::RoundToFloat(FMath::Lerp(Base, Top, float(J) / Steps));
-			Slices.Add({Low, High, Slices.Num(), I});
+			Slices.Add({Low, High, Slices.Num(), I, ClimbLevel});
 			Low = High;
 		}
 	}
@@ -259,7 +261,7 @@ void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 	};
 	for (int32 I = 0; I <= ElCap::Above; ++I) Tiles.Add(NewPiece(I <= ElCap::Cap));
 	Bands.SetNum(ElCap::Cap + 1);
-	ElCap::FProfile Profile;
+	ElCap::FProfile Profile(ClimbLevel);
 	int32 Next = 0;
 	Stream->DistantRuns.SetNum(Slices.Num());
 	for (int32 I = 0; I < ElCap::PitchCount; ++I)
@@ -298,7 +300,7 @@ void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 
 	Crag::FSurface Flanks;
 	FProcMeshSection Pines;
-	ElCap::Massif(Flanks, Pines, WalkMap);
+	ElCap::Massif(Flanks, Pines, WalkMap, ClimbLevel);
 	Stream->IndexApproach(Flanks.Section);
 	Crag::GroundCover(Flanks, ClimbLevel, &WalkMap);
 	Flanks.Upload(Rock, ElCapGranite, 0);

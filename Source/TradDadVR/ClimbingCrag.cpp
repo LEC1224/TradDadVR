@@ -39,7 +39,7 @@ constexpr int32 CentreRadius = 36;
 // a recessed corner on the left and a projecting pillar on the right.
 FVector SlabAt(float Y, EClimbLevel Level)
 {
-	if (Level == EClimbLevel::ElCapitan) return {0.f, Y, Height};
+	if (IsElCap(Level)) return {0.f, Y, Height};
 	if (Level != EClimbLevel::Hallinden)
 	{
 		// Each seam pins the plan and crest at the same station. Extend the
@@ -223,7 +223,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	const float Z = Joints[Layer];
 	if (Layer == 0 || Layer == Joints.Num() - 1) return {Z, 0, 0, 0};
 	const float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
-	if (Level == EClimbLevel::ElCapitan) return ElCap::Joint(Y, Z, Exposed, Joints[0], Joints.Last());
+	if (IsElCap(Level)) return ElCap::Joint(Y, Z, Exposed, Joints[0], Joints.Last());
 	if (Z > Height)
 	{
 		// Fractures run diagonally across several beds. The offsets are
@@ -541,9 +541,9 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		}
 	}
 
-	if (Level == EClimbLevel::ElCapitan)
+	if (IsElCap(Level))
 	{
-		ElCap::SetPoint(Mesh, Vertex, Column, Z, Projection, Recess, bAboveLip);
+		ElCap::SetPoint(Mesh, Vertex, Level, Column, Z, Projection, Recess, bAboveLip);
 		return;
 	}
 
@@ -834,7 +834,7 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 		if (bSummit)
 		{
 			P.Z += 12.f * Noise(.022f * X, .032f * Y) * FMath::SmoothStep(150.f, 330.f, Along);
-			if (Level == EClimbLevel::ElCapitan)
+			if (IsElCap(Level))
 				P.Z = FMath::Lerp(P.Z, double(Summit), FMath::SmoothStep(640.f, 735.f, X));
 			else P.Z = MeetRidge(P, Along, Level);
 		}
@@ -844,7 +844,7 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 		const FLinearColor Oxide = FMath::Lerp(FLinearColor::White, FLinearColor(1.09f, .8f, .66f), Stain);
 		const float Light = (1.f + .31f * Weather + .2f * Grain) * (1.f - .43f * Cut + .1f * Plate);
 		const FLinearColor Boundary = FMath::Lerp(A.Color.ReinterpretAsLinear(), B.Color.ReinterpretAsLinear(), T);
-		const FLinearColor Stone = (Level == EClimbLevel::ElCapitan ? ElCap::GraniteColor(Y, Z) : Mesh.Tint * Rock * Oxide) * Exposure * Light * (1.f - .52f * Rear);
+		const FLinearColor Stone = (IsElCap(Level) ? ElCap::GraniteColor(Y, Z) : Mesh.Tint * Rock * Oxide) * Exposure * Light * (1.f - .52f * Rear);
 		const float Mix = Fade * FMath::SmoothStep(0.f, 6.f, Along) * (bSummit ? 1.f : FMath::SmoothStep(0.f, 5.f, ToBack));
 		Mesh.Point(P, Granite);
 		Vertices.Last().Color = FMath::Lerp(Boundary, Stone, Mix).CopyWithNewOpacity(1.f).QuantizeRound();
@@ -914,7 +914,7 @@ FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints
 
 	if (CapSize)
 		Shelf(Mesh, Columns, Rows, Joints.Last(), Level, Summit);
-	if (Level == EClimbLevel::ElCapitan) return {};
+	if (IsElCap(Level)) return {};
 
 	const FWallSides Sides{Mesh.Section.ProcVertexBuffer.Num(), Mesh.Section.ProcIndexBuffer.Num(), SideRows};
 	for (int32 Side : {-1, 1})
@@ -1497,7 +1497,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	RemoveTiles(Tiles);
 	RemoveTiles(PitchFaces);
 	LocalGranite = Material;
-	const bool bYosemite = ClimbLevel == EClimbLevel::ElCapitan;
+	const bool bYosemite = IsElCap(ClimbLevel);
 	// The eastern buttress recedes well behind the back of the summit
 	// slab. Keep the whole 24 m of ground behind the base of the Nose.
 	WalkMap.MaxX = bYosemite ? 2400. : 800.;
@@ -1599,7 +1599,7 @@ FVector AClimbingCrag::CrackPoint(float Z) const
 // two more high-detail walls in the headset.
 double AClimbingCrag::Skyline(double Y, EClimbLevel Level)
 {
-	if (Level == EClimbLevel::ElCapitan) return ElCap::Height;
+	if (IsElCap(Level)) return ElCap::Height;
 	const double Z = Crag::SlabAt(Y, Level).Z;
 	const double Extension = FClimbCrack::Nearest(0., Level).Height - Crag::SlabAt(0.f, Level).Z;
 	const double Shoulder = (Level == EClimbLevel::Hallinden ? .24 : 1.) *

@@ -1,6 +1,7 @@
 #include "ClimbingCrag.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ElCapTestRoutes.h"
 #include "CragWall.h"
 #include "ElCapRoute.h"
 #include "Engine/Engine.h"
@@ -10,15 +11,36 @@
 #include "Misc/ScopeExit.h"
 #include "ProtectionRack.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapRouteTest, "TradDadVR.Climbing.ElCapitan.Survey",
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FElCapRouteTest, "TradDadVR.Climbing.ElCapitan.Survey",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+void FElCapRouteTest::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
+{
+	ElCap::TestRoutes(Names, Commands);
+}
 
 bool FElCapRouteTest::RunTest(const FString& Parameters)
 {
-	constexpr auto Level = EClimbLevel::ElCapitan;
+	const EClimbLevel Level = ElCap::TestRoute(Parameters);
 	const auto Cracks = FClimbCrack::All(Level);
 	const auto& Line = Cracks[ElCap::Main];
 	TestEqual(TEXT("900 m of real altitude"), Line.Height, 90000.f);
+	if (Level == EClimbLevel::Freerider)
+	{
+		const auto& NoseLine = ElCap::Survey()[ElCap::Main];
+		for (float Lip : ElCap::Belays)
+			TestTrue(TEXT("Free Rider has its own rock and anchors"), FVector::Dist(Line.Point(Lip), NoseLine.Point(Lip)) > 100.);
+		int32 FistMoves = 0, Stacks = 0;
+		for (float Z = ElCap::Bottom(9); Z < ElCap::Top(9); Z += 20.f)
+		{
+			const float Width = ElCap::Read(Line, Z).Width;
+			if (Width >= FClimbContact::FistWidthCm) ++FistMoves;
+			if (Width >= 8.55f) ++Stacks;
+		}
+		TestTrue(TEXT("The Monster takes sustained fists and thumb stacks"), FistMoves > 100 && Stacks > 0);
+		TestTrue(TEXT("Boulder Problem takes finger locks"), ElCap::Read(Line, 52000.).Width < 3.4f);
+		TestTrue(TEXT("Cross left below Round Table"), Line.Point(66500.).Y - Line.Point(71900.).Y > 800.);
+	}
 	float Sum = 0.f;
 	double Shortest = DBL_MAX, Longest = 0.;
 	int32 Finger = 0, Hand = 0, Fist = 0;
@@ -81,11 +103,17 @@ bool FElCapRouteTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapRockTest, "TradDadVR.Climbing.ElCapitan.Wall",
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FElCapRockTest, "TradDadVR.Climbing.ElCapitan.Wall",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+void FElCapRockTest::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
+{
+	ElCap::TestRoutes(Names, Commands);
+}
 
 bool FElCapRockTest::RunTest(const FString& Parameters)
 {
+	const EClimbLevel Route = ElCap::TestRoute(Parameters);
 	AClimbingCrag* Wall = nullptr;
 	for (const FWorldContext& Context : GEngine->GetWorldContexts())
 	{
@@ -97,7 +125,7 @@ bool FElCapRockTest::RunTest(const FString& Parameters)
 	const auto Previous = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Previous); };
 	const double Begin = FPlatformTime::Seconds();
-	Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+	Wall->SetClimbLevel(Route);
 	const double Ready = FPlatformTime::Seconds();
 	if (!TestEqual(TEXT("One independently bounded face per pitch"), Wall->PitchFaces.Num(), ElCap::PitchCount)) return false;
 	for (const auto& Face : Wall->PitchFaces)
@@ -108,7 +136,7 @@ bool FElCapRockTest::RunTest(const FString& Parameters)
 	}
 	const int32 Pool = Wall->Tiles.Num();
 	TestTrue(TEXT("A bounded group of tiles covers the entire climb"), Pool > 0 && Pool < 12);
-	const auto& Line = ElCap::Survey()[ElCap::Main];
+	const auto& Line = ElCap::Survey(Route)[ElCap::Main];
 	int32 MaxVertices = 0;
 	bool bNut = false, bCam = false;
 	for (float Eye : {163.f, 863.f, 1252.f, 1703.f, 1170.f, 35590.f, 69524.f, 77742.f, 89950.f, 90163.f, 163.f})

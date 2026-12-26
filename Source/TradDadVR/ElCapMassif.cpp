@@ -64,7 +64,21 @@ static FLinearColor RockTone(float Y, float Z, float Form, float Fracture)
 	return Dark * ((1.f - .61f * Varnish) * (1.f + .22f * Form + .17f * Fracture + .23f * Wash));
 }
 
-static void Wing(Crag::FSurface& Rock, FProcMeshSection& Plants, int32 Side)
+// Looking right from the Salathe line, the wall continues to the prow
+// before turning towards the southeast face. A pair of rounded roofs
+// shelter the broad Heart recess above its narrowing lower corner.
+static float Heart(float Y, float Z, float Block)
+{
+	const float H = Z - 273.f;
+	const float Width = FMath::Max(0.f, 4.f + .52f * H);
+	const float Mid = 72.f - .11f * H;
+	const float Roof = FMath::Max(478.f - .032f * FMath::Square(Y - 37.f),
+		452.f - .023f * FMath::Square(Y - 97.f));
+	const float Inside = FMath::Min(Width - FMath::Abs(Y - Mid), Roof - Z);
+	return FMath::SmoothStep(-6.f, 8.f, Inside + 9.f * Block);
+}
+
+static void Wing(Crag::FSurface& Rock, FProcMeshSection& Plants, int32 Side, EClimbLevel Level)
 {
 	FRandomStream Random(Side < 0 ? 1751 : 2417);
 	constexpr int32 Columns = 121, Rows = 1 + 9 * PitchCount;
@@ -80,7 +94,7 @@ static void Wing(Crag::FSurface& Rock, FProcMeshSection& Plants, int32 Side)
 		const float Broad = FMath::SmoothStep(3.f, 126.f, Along);
 		const float Y = Side * Along;
 		const auto Profile = Outline(Along, Side);
-		const FVector EdgePoint = Edge(Side, FMath::Clamp(Z * 100.f, 0.f, Height));
+		const FVector EdgePoint = Edge(Side, FMath::Clamp(Z * 100.f, 0.f, Height), Level);
 		const float Form = Noise(.0065f * Y + .0013f * Z, .0031f * Z);
 		const float Block = Noise(.023f * Y - .0028f * Z, .0082f * Z);
 		const float Joints = Noise(.093f * Y + .019f * Z, .049f * Z);
@@ -89,11 +103,20 @@ static void Wing(Crag::FSurface& Rock, FProcMeshSection& Plants, int32 Side)
 		const float Corner = 35.f * Form * Broad + 16.f * Block * Broad;
 		const float Crown = FMath::SmoothStep(.92f, 1.f, V);
 		const float Shoulder = FMath::SmoothStep(0.f, 137.f, Along) * (33.f * Crown - 73.f * FMath::Square(1.f - V));
-		const float X = FMath::Lerp(Profile.Base, Profile.Brow, V) + Fold + Corner + Shoulder;
+		float X = FMath::Lerp(Profile.Base, Profile.Brow, V) + Fold + Corner + Shoulder;
+		const bool bSouthwest = Level == EClimbLevel::Freerider && Side > 0;
+		const float Alcove = bSouthwest ? Fill * Heart(Y, Z, Block) : 0.f;
+		if (bSouthwest)
+		{
+			const float Prow = FMath::SmoothStep(54.f, 197.f, Y) * (1.f - FMath::SmoothStep(220.f, 480.f, Y));
+			X += Alcove * 19.f - Prow * (87.f + 23.f * V);
+		}
 		FVector P(EdgePoint.X + X * 100., EdgePoint.Y + Y * 100.,
 			100. * (FMath::Lerp(-40.f, Profile.Crest, V) + (9.f * Form + 3.f * Joints) * Broad));
 		if (J == Rows) Lip[I] = P;
-		auto Color = FMath::Lerp(GraniteColor(EdgePoint.Y, EdgePoint.Z), RockTone(Y, Z, Form, Joints), Fill);
+		const float Easting = bSouthwest ? Y - 204.f : Y;
+		auto Color = FMath::Lerp(GraniteColor(EdgePoint.Y, EdgePoint.Z), RockTone(Easting, Z, Form, Joints), Fill);
+		Color *= 1.f - .32f * Alcove;
 		if (Split < .065f) Color *= 1.f - .34f * Fill;
 		Rock.Point(P, Color);
 	}, Side < 0);
@@ -123,14 +146,14 @@ static void Wing(Crag::FSurface& Rock, FProcMeshSection& Plants, int32 Side)
 }
 }
 
-void Massif(Crag::FSurface& Rock, FProcMeshSection& Plants, FCragWalk& WalkMap)
+void Massif(Crag::FSurface& Rock, FProcMeshSection& Plants, FCragWalk& WalkMap, EClimbLevel Level)
 {
-	for (int32 Side : {-1,1}) Flank::Wing(Rock, Plants, Side);
-	Yosemite::Summit(Rock, Plants, WalkMap);
+	for (int32 Side : {-1,1}) Flank::Wing(Rock, Plants, Side, Level);
+	Yosemite::Summit(Rock, Plants, WalkMap, Level);
 	// The talus drops below the level start before the end of the face.
 	Rock.Grid(Crag::Stride - 1, 1, [&](int32 U, int32 J)
 	{
-		Point(Rock, Crag::ColumnAt(U - Crag::HalfColumns, EClimbLevel::ElCapitan), 0.f, 0.f, 0.f, false);
+		Point(Rock, Level, Crag::ColumnAt(U - Crag::HalfColumns, Level), 0.f, 0.f, 0.f, false);
 		if (J == 0)
 		{
 			auto& P = Rock.Section.ProcVertexBuffer.Last().Position;
