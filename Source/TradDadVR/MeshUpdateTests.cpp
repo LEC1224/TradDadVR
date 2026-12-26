@@ -47,6 +47,37 @@ bool FClimbFoldTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbMeshTopologyTest, "TradDadVR.Climbing.Mesh.Topology",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbMeshTopologyTest::RunTest(const FString& Parameters)
+{
+	AActor* Probe = SpawnMeshProbe();
+	if (!TestNotNull(TEXT("Run in game world"), Probe)) return false;
+	ON_SCOPE_EXIT { Probe->Destroy(); };
+	auto* Mesh = NewObject<UProceduralMeshComponent>(Probe);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->RegisterComponent();
+	FClimbMesh Shape(4);
+	Shape.Face({}, {0., 1., 0.}, {1., 1., 0.}, {1., 0., 0.}, FVector::UpVector, FLinearColor::White);
+	Shape.Upload(*Mesh);
+	// Flip the diagonal. Counts alone cannot distinguish the two layouts.
+	Shape.Indices = {0, 1, 3, 1, 2, 3};
+	Shape.Upload(*Mesh);
+	const auto* Section = Mesh->GetProcMeshSection(0);
+	if (!TestNotNull(TEXT("Updated section"), Section)) return false;
+	TestTrue(TEXT("Equal counts can have different triangles"),
+		Section->ProcIndexBuffer.Num() == 6 && Section->ProcIndexBuffer[2] == 3 && Section->ProcIndexBuffer[3] == 1);
+	Shape.P[0].Z = 1.;
+	Shape.Upload(*Mesh);
+	TestEqual(TEXT("Same layout updates positions"), Mesh->GetProcMeshSection(0)->ProcVertexBuffer[0].Position.Z, 1.);
+	Shape.Rod({0., 0., 1.}, {0., 0., 2.}, .1, FLinearColor::White);
+	Shape.Upload(*Mesh);
+	TestEqual(TEXT("A longer strand replaces the active section"), Mesh->GetProcMeshSection(0)->ProcVertexBuffer.Num(), Shape.P.Num());
+	TestEqual(TEXT("All updates keep one draw section"), Mesh->GetNumSections(), 1);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbHandMeshUpdateTest, "TradDadVR.Climbing.Mesh.HeldGrip",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

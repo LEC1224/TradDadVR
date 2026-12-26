@@ -121,9 +121,16 @@ struct FClimbMesh
 		Sweep({A, B}, Radius, Color, Sides);
 	}
 
-	void Upload(UProceduralMeshComponent& Mesh)
+	void Upload(UProceduralMeshComponent& Mesh) const
 	{
-		if (Mesh.GetNumSections()) Mesh.UpdateMeshSection(0, P, N, UV, Colors, {});
-		else Mesh.CreateMeshSection(0, P, Indices, N, UV, Colors, {}, false);
+		// UpdateMeshSection cannot change connectivity. Two different shapes
+		// can have the same vertex count. Replace the section directly when
+		// the topology changes, without first submitting an empty section.
+		const FProcMeshSection* Old = Mesh.GetProcMeshSection(0);
+		if (Old && Old->ProcVertexBuffer.Num() == P.Num() && Old->ProcIndexBuffer.Num() == Indices.Num() &&
+			(Indices.IsEmpty() || !FMemory::Memcmp(Old->ProcIndexBuffer.GetData(), Indices.GetData(), Indices.Num() * sizeof(int32))))
+			Mesh.UpdateMeshSection(0, P, N, UV, Colors, {});
+		else
+			Mesh.CreateMeshSection(0, P, Indices, N, UV, Colors, {}, false);
 	}
 };

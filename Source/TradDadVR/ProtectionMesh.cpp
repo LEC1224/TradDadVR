@@ -266,7 +266,6 @@ void FBelayStation::Render(bool bVisible, bool bRigged)
 		Hardware.Draw(Draw(Side), FLinearColor(.025f, .52f, .66f, .32f), bRigged && Side == 1);
 	// Only the permanent bolt hardware has weathering coordinates.
 	Hardware.UV.SetNumZeroed(Hardware.P.Num());
-	Model.Mesh->ClearAllMeshSections();
 	Hardware.Upload(*Model.Mesh.Get());
 	bShowingSling = bRigged;
 }
@@ -327,9 +326,6 @@ void FModel::Preview(int32 Index, const FTransform& Pose, float Opacity)
 	{
 		const FSize& Size = Catalogue()[Index];
 		// Only the distinctive head and stem are shown in the picker.
-		// Size changes within a family keep the same vertex topology.
-		if (PreviewIndex != INDEX_NONE && Catalogue()[PreviewIndex].bCam != Size.bCam)
-			Mesh->ClearAllMeshSections();
 		FHardware Model;
 		FLinearColor Paint(Size.Color);
 		const double Stops[4] = {.22, .22, .22, .22};
@@ -364,7 +360,6 @@ bool FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 	const FLinearColor Color = Piece.FlashTime > 0.f ? Flash(Piece.Fit.Grade(), Piece.FlashTime)
 		: bHighlight ? FLinearColor(.29f, .19f, .065f, .12f) : FLinearColor::Transparent;
 	Highlight(Color);
-	if (bWasCam != Size.bCam) Mesh->ClearAllMeshSections();
 	// Racked pieces turn with the belt, which only rotates around vertical.
 	// In hand and on the wall the draw must match the world-space clip gate.
 	FQuickdraw Local(FQuickdraw::Eye);
@@ -377,7 +372,8 @@ bool FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 		Local.Sling = Inverse * World.Sling;
 		Local.Rotation = Inverse * World.Rotation;
 	}
-	bool bChanged = !Mesh->GetNumSections() || LastWidth != Size.Width || !Local.Top.Equals(LastDraw.Top, .01)
+	bool bChanged = !Mesh->GetNumSections() || bWasCam != Size.bCam ||
+		LastWidth != Size.Width || !Local.Top.Equals(LastDraw.Top, .01)
 		|| !Local.Upper.Equals(LastDraw.Upper, .003) || !Local.Sling.Equals(LastDraw.Sling, .003)
 		|| !Local.Rotation.Equals(LastDraw.Rotation, .003);
 	LastWidth = Size.Width;

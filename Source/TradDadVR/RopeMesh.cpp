@@ -315,13 +315,8 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	JoinStrand(Mesh, Tail, Belt, TieIn, true);
 	for (int32 I = Mesh.P.Num() - 2 * (Sides + 1); I < Mesh.P.Num(); ++I)
 		Mesh.Colors[I] = FColor(26, 34, 45);
-	auto& Component = *Line.Mesh.Get();
-	if (const auto* Section = Component.GetProcMeshSection(0))
-	{
-		if (Section->ProcVertexBuffer.Num() != Mesh.P.Num()) Component.ClearAllMeshSections();
-	}
-	Mesh.Upload(Component);
-	Component.SetVisibility(true);
+	Mesh.Upload(*Line.Mesh.Get());
+	Line.Mesh->SetVisibility(true);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
