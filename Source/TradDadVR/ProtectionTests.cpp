@@ -191,6 +191,28 @@ bool FProtectionFitTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A tipped-out cam can touch but rates bad"), Tipped.bSeated && Tipped.Grade() == EGrade::Bad);
 	FFit Closed;
 	for (double& Pull : Closed.Pull) Pull = 1.;
+	// Deep green and red placements can turn partway, then bind. A
+	// retracted cam should be able to leave by the same path it entered.
+	for (int32 Id : {PurpleCam + 1, RedCam})
+	for (FVector Axis : {FVector::UpVector, FVector::ForwardVector})
+	{
+		const FSize& Type = Catalogue()[Id];
+		const double Z = Id == RedCam ? 158. : 142.;
+		const FTransform Inside = At(Z, 9.);
+		FTransform Withdraw = At(Z, -12.);
+		if (!TestTrue(TEXT("Deep placement is reachable and seated"),
+			Slide(Crack, Type, Closed, Withdraw, Inside) && Evaluate(Crack, Type, Inside, 0.).bSeated)) return false;
+		FTransform Out = At(Z, -12.);
+		Out.SetRotation(FQuat(Axis, 1.3) * Out.GetRotation());
+		for (int32 K = 1; K <= 12; ++K)
+		{
+			FTransform Target;
+			Target.Blend(Inside, Out, K / 12.);
+			MoveHeld(Crack, Type, Closed, Withdraw, Target, false);
+			TestTrue(TEXT("Every withdrawal step respects the rock"), FitsInHand(Crack, Type, Withdraw, 1.));
+		}
+		TestTrue(TEXT("The head clears the lip and catches up to the wrist"), Withdraw.Equals(Out, .01));
+	}
 	FTransform Small = At(165., -5., .4);
 	const FTransform Loose = At(165., 5., .4);
 	TestTrue(TEXT("Loose gear preserves the hand pose"), Slide(Crack, Catalogue()[SmallCam], Closed, Small, Loose) && Small.Equals(Loose));

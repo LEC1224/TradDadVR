@@ -427,7 +427,17 @@ bool MoveHeld(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTra
 	if (BackOff > 0. && (bFromRack || !Clearance(Crack, Size, Local, Fit).Fits()))
 		Local.AddToTranslation(FVector(-BackOff, 0., 0.));
 
-	const bool bClear = SlideLocal(Crack, Size, Fit, Local, Aim);
+	bool bClear = SlideLocal(Crack, Size, Fit, Local, Aim);
+	if (!bClear && Size.bCam && Aim.GetLocation().X < Local.GetLocation().X - .001)
+	{
+		// The wrist can turn faster than the axle can leave a narrow slot.
+		// Slide outward at the last legal angle, then finish the turn once
+		// there is room. Both legs still sweep all four plates against rock.
+		FTransform Out = Local;
+		Out.AddToTranslation(FVector(Aim.GetLocation().X - Local.GetLocation().X, 0., 0.));
+		if (SlideLocal(Crack, Size, Fit, Local, Out))
+			bClear = SlideLocal(Crack, Size, Fit, Local, Aim);
+	}
 	const double Stop = Crack.Inset(Local.GetLocation());
 	if (!bClear && Stop < 0.)
 	{
