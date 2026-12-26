@@ -33,8 +33,8 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 		{TEXT("Needlepoint"), TEXT("Thin seam and edges"), L::RavensEdge, 7, 14}
 	};
 	static constexpr FRoute Yosemite[] = {
-		{TEXT("The Nose"), TEXT("Stovelegs and Great Roof"), L::ElCapitan, 4, 15},
-		{TEXT("Free Rider"), TEXT("Freeblast and Monster"), L::Freerider, 4, 16}
+		{TEXT("The Nose"), TEXT("Splitters, traverses and roofs"), L::ElCapitan, 4, 15},
+		{TEXT("Free Rider"), TEXT("Slabs, wide cracks and corners"), L::Freerider, 4, 16}
 	};
 	switch (Level)
 	{

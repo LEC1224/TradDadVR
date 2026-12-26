@@ -1,6 +1,7 @@
 #include "VanMenu.h"
 #include "CampMesh.h"
 #include "ClimbLedges.h"
+#include "ClimbRoutes.h"
 #include "ElCap.h"
 
 #include "Components/WidgetComponent.h"
@@ -157,6 +158,7 @@ public:
 			}
 			return Layer;
 		}
+		const auto Routes = ClimbRoutes::For(Crag.Level);
 		if (bElCap && PrintSide == EPrint::Cliff && SavedBelay != INDEX_NONE)
 		{
 			Print(Crag.Name, 250, 64, 46, Ink, .5f);
@@ -170,7 +172,7 @@ public:
 				++Layer;
 				if (bContinue)
 				{
-					Print(TEXT("Continue"), 250, Y - 30.f, 42, Label, .5f);
+					Print(TEXT("Continue The Nose"), 250, Y - 30.f, 34, Label, .5f, 350.f);
 					Print(FString::Printf(TEXT("Pitch %d   /   %.0f m"), SavedBelay + 2,
 						ElCap::Top(SavedBelay) / 100.f), 250, Y + 38.f, 28, Label, .5f, 350.f);
 				}
@@ -182,7 +184,7 @@ public:
 		}
 		if (bElCap && PrintSide == EPrint::Notes)
 		{
-			Print(Crag.Style, 41, 58, 34, Binding, 0.f);
+			Print(Routes[0].Name, 41, 58, 34, Binding, 0.f);
 			Print(TEXT("900 m"), 459, 58, 27, Ink, 1.f);
 			Box(41, 99, 418, 4, Binding);
 			const auto& Seam = FClimbCrack::Nearest(0., Crag.Level);
@@ -212,6 +214,7 @@ public:
 				Print(ElCap::PitchName(Pitch), 199, CaptionY + 15, 22, Ink, 0.f, 265.f);
 				CaptionY += 66.f;
 			}
+			Print(TEXT("Choose Free Rider at the base"), 250, 669, 22, Binding, .5f);
 			if (SavedBelay != INDEX_NONE)
 			{
 				const auto P = Map(ElCap::Top(SavedBelay));
@@ -226,7 +229,7 @@ public:
 		{
 			// A magnified line of the main crack with actual stance and
 			// landmark heights on the reverse of the front cover.
-			Print(Crag.Style, 41, 66, 35, Binding, 0.f);
+			Print(Routes[Routes.Num() / 2].Name, 276, 66, 35, Binding, .5f, 355.f);
 			Box(41, 111, 418, 4, Binding);
 			const auto& Seam = FClimbCrack::Nearest(0., Crag.Level);
 			TArray<FVector2f> Trace;
@@ -257,7 +260,8 @@ public:
 			37, 42, 23, TextColor, 0.f);
 		Print(FString::Printf(TEXT("%.0f m"), Height / 100.), 470, 42, 24, TextColor, 1.f);
 		Print(Crag.Name, 254, 133, 56, TextColor, .5f);
-		Print(bPage ? TEXT("Pull trigger to climb") : Crag.Style, 254, 641, 27, TextColor, .5f);
+		Print(bPage ? FString(TEXT("Pull trigger to visit")) :
+			FString::Printf(TEXT("%d routes   /   %s"), Routes.Num(), Crag.Style), 254, 641, 27, TextColor, .5f);
 		constexpr float Start = 37.f, Width = 434.f, Base = 586.f;
 		Box(Start, 190, Width, Base - 190, bElCap ? Dye(0xb9d3dc) : bPage ? Dye(0x9cc3c2) : Paper);
 		++Layer;
