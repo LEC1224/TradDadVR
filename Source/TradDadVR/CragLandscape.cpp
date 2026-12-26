@@ -347,24 +347,31 @@ struct FRidge
 
 		// Subhorizontal sheeting breaks the west wall into shallow stairs.
 		// The larger eastern sheets are cut by long, near-vertical clefts.
-		const float Dip = H + .206f * Y + 10.f * Rough;
+		const float Dip = H + .206f * Y + 15.f * Rough + 72.f * Noise(.00097f * Y, .00086f * H);
 		const auto Break = [Dip](float Height, float Width)
 		{
 			return 1.f - FMath::SmoothStep(8.f, Width, FMath::Abs(Dip - Height));
 		};
-		const float Left = Span(Y, -7520, -1700, 265) * FMath::Max(Break(1750, 46), Break(2800, 38));
-		const float Right = Span(Y, 1850, 8500, 390) * FMath::Max(Break(3980, 54), Break(5690, 47));
+		const float Left = Span(Y, -6750, -2360, 490) * Break(1750, 46)
+			+ Span(Y, -5060, -1410, 275) * Break(2800, 38);
+		const float Right = Span(Y, 1640, 4620, 270) * Break(3980, 48)
+			+ Span(Y, 3880, 7040, 390) * Break(5210, 37);
 		const float Fracture = Left + Right;
-		const float Step = Span(Dip, 1750, 2800, 41) * Span(Y, -7350, -1890, 315)
-			+ Span(Dip, 3980, 5690, 42) * Span(Y, 2080, 7370, 210);
+		const float Step = Span(Dip, 1750, 2800, 41) * Span(Y, -5760, -1890, 315)
+			+ Span(Dip, 3980, 5210, 42) * Span(Y, 2080, 5250, 210);
+		// The ledges taper out before the climbers' exits. Junipers and
+		// young pines take root on the wider treads of these shelves.
+		const float Bench = Span(Dip, 1190, 1750, 58) * Span(Y, -6610, -5420, 230)
+			+ Span(Dip, 1990, 2800, 64) * Span(Y, -4500, -3410, 310)
+			+ Span(Dip, 3640, 4240, 73) * Span(Y, -2870, -1780, 305);
 		const float Recess = FMath::Lerp(1.f, .2f, Span(Y, -6700, 8050, 2200));
 		const float Face = Front.Front * Recess + (Y > 0.f ? -.021f : -.035f) * Y
-			+ .038f * H - 113.f + 126.f * West * Rise + 13.f * Rough + 35.f * Fracture - 52.f * Step;
+			+ .038f * H - 113.f + 126.f * West * Rise + 21.f * Rough + 35.f * Fracture - 52.f * Step - 161.f * Bench;
 		const float Join = FMath::Lerp(540.f, Hallinden::Shoulder(Y, H), FMath::SmoothStep(1060.f, 1480.f, Across));
 		const float Roll = FMath::SmoothStep(.94f, 1.f, Rise);
 		float X = FMath::Lerp(Join, Face, FMath::SmoothStep(1600.f, 2200.f, Across)) + CrestSetback * Roll + Back * Depth;
 		float Z = H + Flank * 8.f * Rough;
-		Shade = (.87f + .22f * Rough) * (1.f - .57f * Fracture);
+		Shade = (.89f + .36f * Rough) * (1.f - .48f * Fracture);
 		Hallinden::Fault((Path.Last().Y - Path[0].Y) / Columns(), H, X, Y, Shade);
 		if (Back > 0.f)
 		{
@@ -661,11 +668,20 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 		// Young birches border the nearer field. The short grass leaves
 		// a clear view of the skyline from the approach and the summit.
 		FRandomStream Field(6131);
+		FRandomStream Grove(273);
 		for (int32 Row = 46; Row < 80; ++Row)
 		for (int32 Col = 0; Col < Sectors; ++Col)
 		{
 			const int32 I = Row * (Sectors + 1) + Col;
 			const FVector A = GroundV[I].Position;
+			if (A.X < -810. && A.X > -2030. && A.Y < -2190. && A.Y > -6630. && Grove.FRand() < .37f)
+			{
+				const float H = Grove.FRandRange(580.f, 1470.f);
+				const EPlant Kind = Grove.FRand() < .23f ? EPlant::Birch : EPlant::Pine;
+				Add(Woods, Grove, Kind, A, H, 0);
+				WalkMap.Block(A, 22.f + .018f * H);
+				ShadeSoil(GroundV[I], .69f);
+			}
 			if (A.X > -1320. || Field.FRand() > .34f) continue;
 			const FVector B = GroundV[I + 1].Position;
 			const FVector C = GroundV[I + Sectors + 2].Position;
@@ -746,6 +762,23 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 			if (P.Z < 1710. || FMath::Abs(P.Y) > 9030.) continue;
 			const float H = Crown.FRandRange(95.f, 365.f);
 			Add(Woods, Crown, Crown.FRand() < .32f ? EPlant::Juniper : EPlant::Pine, P, H, 0);
+		}
+		// Locate actual upward-facing treads on the stepped west wall.
+		// Limit each planting to a single root per sampled column.
+		for (int32 Col = 0; Col < HillStride; Col += Crown.RandRange(1, 3))
+		{
+			const double Y = Outcrop[Col].Position.Y;
+			if (Y < -6770. || Y > -1700.) continue;
+			for (int32 Row = Hill.FaceRows() - 9; Row > 0; --Row)
+			{
+				auto& V = Outcrop[Row * HillStride + Col];
+				if (V.Normal.GetSafeNormal().Z < .61 || V.Position.Z < 2100.) continue;
+				const bool bPine = Crown.FRand() < .24f;
+				const float H = bPine ? Crown.FRandRange(190.f, 412.f) : Crown.FRandRange(66.f, 176.f);
+				Add(Woods, Crown, bPine ? EPlant::Pine : EPlant::Juniper, V.Position, H, 0);
+				ShadeSoil(V, .78f);
+				break;
+			}
 		}
 	}
 	for (int32 I = FirstKnoll; I < Outcrop.Num(); I += Sites.RandRange(20, 45))

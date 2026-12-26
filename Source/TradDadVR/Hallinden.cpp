@@ -56,30 +56,33 @@ void Fault(float Spacing, float Z, float& X, float& Y, float& Light)
 {
 	struct FCleft { float Y, Low, High, Drift, Offset, Depth; };
 	constexpr FCleft Joints[] = {
-		{-7200, 170, 3210, 171, -74, 49}, {-5850, 1100, 3770, -169, 60, 31},
-		{-4760, 240, 4210, 137, 71, 72}, {-3920, 1870, 4570, -27, -98, 36},
-		{-3060, 575, 4760, 156, 74, 53}, {-2150, 1180, 5180, -182, 59, 59},
-		{2080, 430, 6080, 243, -55, 57}, {2960, 1940, 5510, -122, -69, 38},
-		{3750, 3420, 6210, 34, 123, 61}, {4730, 1230, 6370, 236, 62, 89},
-		{5860, 2690, 7020, -81, -61, 43}, {6890, 3630, 6810, 176, -93, 65},
-		{8170, 1620, 5810, -66, -132, 28}
+		{-8030, 1270, 2480, 54, 59, 25}, {-7130, 310, 2380, 90, -84, 49},
+		{-5820, 1690, 3070, -61, 47, 24}, {-4925, 1460, 4120, 265, 50, 65},
+		{-4100, 2190, 4230, -107, -91, 45}, {-3210, 175, 3575, 185, 172, 80},
+		{-2530, 1530, 3450, -39, 36, 26}, {-1870, 2590, 5735, -184, 59, 65},
+		{2130, 430, 5230, 249, -61, 53}, {3050, 2920, 5390, -109, -72, 32},
+		{3870, 4560, 6250, 82, 133, 57}, {4810, 1260, 6840, 259, 84, 88},
+		{5480, 4100, 5750, -30, -94, 24}, {6140, 2690, 5670, -121, -68, 42},
+		{7040, 3750, 7010, 176, -163, 63}, {8170, 1620, 5810, -66, -78, 28}
 	};
 	for (const FCleft& Cut : Joints)
 	{
 		const float D = Y - Cut.Y;
-		if (FMath::Abs(D) > Spacing * 7.5f) continue;
+		const int32 Banks = Cut.Depth < 38.f ? 4 : 7;
+		if (FMath::Abs(D) > Spacing * (Banks + .5f)) continue;
 		const int32 Bank = FMath::RoundToInt(D / Spacing);
 		const float T = FMath::Clamp((Z - Cut.Low) / (Cut.High - Cut.Low), 0.f, 1.f);
-		const float Bend = FMath::Clamp((T - .52f) * 13.f, 0.f, 1.f);
+		const float Turn = .43f + .29f * Noise(.002f * Cut.Y, 4.f);
+		const float Bend = FMath::Clamp((T - Turn) * 9.f, 0.f, 1.f);
 		const float Lean = Cut.Drift * (T - .5f) + Cut.Offset * (Bend - .5f)
-			+ 12.f * Noise(.01f * Cut.Y, .004f * Z);
+			+ 18.f * Noise(.01f * Cut.Y, .004f * Z);
 		const int32 Distance = FMath::Abs(Bank);
-		const float Weight = FMath::Min(1.f, (8 - Distance) / 7.f);
+		const float Weight = FMath::Min(1.f, float(Banks + 1 - Distance) / Banks);
 		Y += Weight * Lean;
-		const float Open = Span(Z, Cut.Low, Cut.High, 250.f);
-		if (Distance == 1) Y -= Bank * Spacing * .68f * Open;
+		const float Open = Span(Z, Cut.Low, Cut.High, 290.f);
+		if (Distance == 1) Y -= Bank * Spacing * (.93f - .003f * Cut.Depth) * Open;
 		X += Open * (Distance ? -.35f * Cut.Depth * Weight * FMath::Sign(Bank) : Cut.Depth);
-		Light *= 1.f - Open * (Distance == 0 ? .94f : Distance == 1 ? .42f : .07f * Weight);
+		Light *= 1.f - Open * (Distance == 0 ? .89f : Distance == 1 ? .004f * Cut.Depth : .04f * Weight);
 		break;
 	}
 }
@@ -93,14 +96,16 @@ FLinearColor Granite(float Y, float Z, float Mineral)
 	const float Vein = Noise(.0017f * Y, .0028f * Dip);
 	const float Bed = Dip + 41.f * Vein;
 	const float Rain = Noise(.006f * Y + .0002f * Z, .00052f * Z);
-	const float Wet = FMath::SmoothStep(.26f, .51f, Rain + .19f * Vein);
+	const float Wet = FMath::SmoothStep(.21f, .49f, Rain + .19f * Vein);
+	const float Stain = Noise(.0031f * Y - .0003f * Z, .00073f * Z);
+	const float Streak = FMath::SmoothStep(.24f, .59f, .74f * Stain + .4f * Rain + .2f * Vein);
 	const float Pale = Span(Bed, 2610, 2660, 42) + Span(Bed, 3740, 3754, 18)
 		+ Span(Bed, 5030, 5075, 65);
 	const float Roof = Span(Bed, 3890, 3990, 41) * Span(Y, -330, 895, 380);
 	const float Oxide = FMath::SmoothStep(-.2f, .37f, Vein + .25f - .51f * Mineral);
 	const FLinearColor Rock = FMath::Lerp(FLinearColor(.212f, .206f, .213f),
 		FLinearColor(.275f, .223f, .227f), Oxide);
-	return Rock * (1.f + .29f * Pale - .24f * Wet) * (1.f - .58f * Roof);
+	return Rock * (1.f + .29f * Pale - .24f * Wet - .28f * Streak) * (1.f - .58f * Roof);
 }
 
 // Shallow sheeting joints dip rightwards across the taller, near

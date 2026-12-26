@@ -704,9 +704,12 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const float Cool = FMath::SmoothStep(-.14f, .51f, Wash + .32f * Weather);
 	const FLinearColor Stone = bHallinden ? Hallinden::Granite(Y, WorldZ, Cool)
 		: FMath::Lerp(Granite, FLinearColor(.166f, .161f, .16f), Cool);
-	const float SideBlend = bHallinden ? FMath::SmoothStep(860.f, 1320.f, FMath::Abs(BaseY)) : 0.f;
-	Shade = FMath::Lerp(Shade, .87f, .85f * SideBlend);
-	const float Light = 1.f + (1.f - .81f * SideBlend) * (.24f * Weather + .19f * Grain - .34f * Streak - .20f * Block);
+	// The Hallinden material carries the fine mineral grain. Keep the
+	// larger wet streaks continuous onto the coarser shoulders.
+	const float SideBlend = bHallinden ? FMath::SmoothStep(715.f, 1240.f, FMath::Abs(BaseY)) : 0.f;
+	Shade = FMath::Lerp(Shade, .89f, .85f * SideBlend);
+	const float Contrast = bHallinden ? .69f - .51f * SideBlend : 1.f;
+	const float Light = 1.f + Contrast * (.24f * Weather + .19f * Grain - .34f * Streak - .20f * Block);
 	const float Ground = .44f + .56f * FMath::SmoothStep(0.f, 33.f, WorldZ);
 	Mesh.SetPoint(Vertex, {X, Y, WorldZ}, Stone * Tint * Light * Shade * Ground * (1.f - Recess));
 }
