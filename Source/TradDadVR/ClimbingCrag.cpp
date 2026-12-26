@@ -147,12 +147,14 @@ struct FEdge
 	float Z, Left, Right, Depth;
 };
 
+// Grid height before scaling the east panel to its 55 m local rim.
+constexpr float CornerBed = 2098.f;
 constexpr FEdge Crossings[] = {
 	// Traverse left under a long, pale diagonal flake.
 	{1371,-54,28,8}, {1402,-22,64,7}, {1437,-104,-11,11}, {1466,-47,33,6},
 	{1502,-71,62,10}, {1534,-55,74,9}, {1560,9,47,7}, {1597,-36,38,10}, {1631,-30,63,6},
 	// A corner opens onto a pair of overlapping shelves.
-	{1995,-72,40,7}, {2032,12,93,9}, {2061,-41,62,7}, {2098,10,57,11},
+	{1995,-72,40,7}, {2032,12,93,9}, {2061,-41,62,7}, {CornerBed,10,57,11},
 	{2129,-39,37,8}, {2166,-48,107,6}, {2194,-68,-9,10}, {2226,-47,32,8},
 	{2260,9,72,9}, {2288,-85,41,7}, {2322,-34,36,6},
 	// Broken staircase across the central shield.
@@ -227,8 +229,12 @@ float HallindenHeight(const FColumn& Column, float Z)
 		FMath::Lerp(Column.Top, Column.Rim - Foot, (Z - Height) / (Hallinden::HighPoint - Height)));
 	// Bring the existing joint up to the twenty metre break. Distribute
 	// the small correction over several beds on either side of the lip.
-	if (Column.Crack->Y == Hallinden::Corner)
-		H += 11.8f * Span(Z, 2098.f, 2098.f, 154.f) * Span(Column.Y - Hallinden::Corner, -110.f, 110.f, 141.f);
+	if (Column.Crack->Y == Hallinden::Corner && FMath::Abs(Z - CornerBed) < 154.f)
+	{
+		const float Break = Foot + FMath::Lerp(Column.Top, Column.Rim - Foot, (CornerBed - Height) / (Hallinden::HighPoint - Height));
+		H += (ClimbLedges::CornerZ - Break) * Span(Z, CornerBed, CornerBed, 154.f)
+			* Span(Column.Y - Hallinden::Corner, -230.f, 230.f, 114.f);
+	}
 	return H;
 }
 
@@ -294,14 +300,25 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 				Joint.Split *= .35f * Patch;
 			}
 			TransferEdges(Joint, Column, Z, Exposed, Layer);
+			// Ease the whole joint out behind the anchor. Cutting the
+			// shelf depth alone would leave overlapping rows in the panel.
+			if (Column.Crack->Y == Hallinden::Corner && Z > CornerBed)
+			{
+				const float Panel = Span(Y - Hallinden::Corner, -92.f, 92.f, 63.f) * Span(Z, 2100.f, 2291.f, 55.f);
+				Joint.Shelf *= 1.f - Panel;
+				Joint.Split *= 1.f - Panel;
+				Joint.Roof *= 1.f - Panel;
+			}
 			// Use the tread itself for the bearing surface, then break
 			// its outer ends into the irregular joints on either side.
-			if (Column.Crack->Y == Hallinden::Corner && Z == 2098.f)
+			if (Column.Crack->Y == Hallinden::Corner && Z == CornerBed)
 			{
 				const float D = Y - Column.Crack->Y;
-				const float Ledge = Span(D, -209.f, 284.f, 86.f);
+				const float Ledge = Span(D, -230.f, 284.f, 86.f);
 				const float Wing = FMath::SmoothStep(94.f, 230.f, FMath::Abs(D));
-				Joint.Z = FMath::Lerp(Joint.Z, Z + Wing * (-.047f * D + 1.7f * Bank), Ledge);
+				// Keep the tread rows in order through the taper. Dipping a
+				// single row across the setback folds it back through its neighbour.
+				Joint.Z = FMath::Lerp(Joint.Z, Z, Ledge);
 				Joint.Shelf = FMath::Lerp(Joint.Shelf, 1.f + Wing * (D < 0.f ? 30.f : 44.f), Ledge);
 				Joint.Split *= 1.f - Ledge;
 				Joint.Roof *= 1.f - Ledge;
@@ -639,7 +656,9 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		{
 			const float Cut = FMath::SmoothStep(.3f, 3.f, Upper.Roof);
 			const bool bBack = Step == RowsPerBed - 2;
-			const float Thickness = FMath::Min(3.8f, .2f * (Upper.Z - Lower.Z));
+			const float Thickness = Level == EClimbLevel::Hallinden && Crack.bSurveyRelief ?
+				FMath::Min(4.f + .22f * Upper.Roof, .27f * (Upper.Z - Lower.Z)) :
+				FMath::Min(3.8f, .2f * (Upper.Z - Lower.Z));
 			Z = FMath::Lerp(Z, Upper.Z - Thickness - (bBack ? 0.f : .24f), Cut);
 			Projection = FMath::Lerp(Projection, (bBack ? -.42f : .58f) * Upper.Roof, Cut);
 			Recess = bBack ? .67f * Cut : 0.f;
@@ -671,7 +690,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	if (bHallinden)
 	{
 		WorldZ = HallindenHeight(Column, Z);
-		if (Crack.Y == Hallinden::Corner && Lower.Z == 2098.f && Step <= 3)
+		if (Crack.Y == Hallinden::Corner && Lower.Z == CornerBed && Step <= 3)
 		{
 			constexpr float Rise[] = {0.f, .28f, 1.16f, 2.f};
 			WorldZ = ClimbLedges::CornerZ + Rise[Step];
@@ -802,7 +821,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		const float Worn = FMath::SmoothStep(675.f, 2190.f, WorldZ);
 		Plane = FMath::Lerp(Plane, float(FMath::Lerp(A.X, B.X, T)), Worn);
 	}
-	float X = Plane + (Free * Relief + (1.f - Slab) * Flaking) * (1.f - Landing) - Projection;
+	float X = Plane + (Free * Relief + (1.f - Slab) * Flaking * (bHallinden && Crack.bSurveyRelief ? .52f : 1.f)) * (1.f - Landing) - Projection;
 	if (bHallinden && Wing > 0.f)
 	{
 		const float Setback = FMath::Clamp((260.f - Hallinden::Margin(Y)) * .2f, -40.f, 100.f);
@@ -838,6 +857,9 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		const float Worn = Span(Distance, 0.f, 92.f, 63.f) *
 			Span(WorldZ, ClimbLedges::CornerZ - 19.f, ClimbLedges::CornerZ + 173.f, 57.f);
 		X = FMath::Lerp(X, float(Crack.MouthX(WorldZ)) + Free * (1.3f * Block + .65f * Weather), Worn);
+		const float Shoulder = FMath::SmoothStep(92.f, 220.f, Distance) * (1.f - FMath::SmoothStep(222.f, 345.f, Distance));
+		WorldZ += Shoulder * Span(Z, 2085.f, 2112.f, 69.f) * (5.f * Block - .034f * (BaseY - Crack.Y));
+		Recess *= 1.f - Worn;
 	}
 	const float Streak = Noise(Y * .029f + .001f * Z, Z * .0028f);
 	const float Wash = Noise(.006f * Y, .007f * Z + 3.6f);
@@ -1077,6 +1099,47 @@ static void JoinClosedPanel(FSurface& Mesh, int32 First, int32 Last)
 	}
 }
 
+// Weather knife edges where two procedural cuts meet. An isolated
+// point can stick far out of the plane of both adjacent faces. Keep
+// the tread and the underside of an actual ledge whenever either
+// continues into the surrounding block.
+double Fin(const FVector& A, const FVector& P, const FVector& B, double Steepness)
+{
+	const double Left = A.X - P.X, Right = B.X - P.X;
+	if (Left * Right <= 0. || FMath::Min(FMath::Abs(Left), FMath::Abs(Right)) <= 1.65) return 0.;
+	auto Limit = [&](const FVector& Q)
+	{
+		return FMath::Max(1.65, Steepness * FMath::Sqrt(FMath::Square(Q.Y - P.Y) + FMath::Square(Q.Z - P.Z)));
+	};
+	const double Over = FMath::Min(FMath::Abs(Left) - Limit(A), FMath::Abs(Right) - Limit(B));
+	return FMath::Sign(Left) * FMath::Max(0., Over);
+}
+
+void WeatherRock(TArray<FProcMeshVertex>& V, int32 Rows, const FColumn* Columns)
+{
+	// Two passes over immutable neighbours. The first dulls exposed
+	// spines, the second catches the adjoining point of a narrow fold.
+	TArray<float> Offsets;
+	Offsets.SetNumUninitialized(Stride * (Rows + 1));
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		for (int32 Row = 1; Row < Rows; ++Row)
+		for (int32 U = 1; U + 1 < Stride; ++U)
+		{
+			const int32 D = Row * Stride + U;
+			Offsets[D] = 0.f;
+			if (FMath::Abs(Columns[U].Offset) <= MouthColumn) continue;
+			const FVector& P = V[D].Position;
+			const double Across = Fin(V[D - 1].Position, P, V[D + 1].Position, 1.45);
+			const double Up = Fin(V[D - Stride].Position, P, V[D + Stride].Position, 1.65);
+			Offsets[D] = .86f * float(FMath::Abs(Across) > FMath::Abs(Up) ? Across : Up);
+		}
+		for (int32 Row = 1; Row < Rows; ++Row)
+		for (int32 U = 1; U + 1 < Stride; ++U)
+			V[Row * Stride + U].Position.X += Offsets[Row * Stride + U];
+	}
+}
+
 // The two returns follow the face and optional cap, before the ground cover.
 FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, float Summit)
 {
@@ -1113,6 +1176,8 @@ FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints
 				V - Layer * RowsPerBed, Level, Summit, bStartOnLedge && V == 0);
 		}
 	}, IsInGameThread() ? EParallelForFlags::None : EParallelForFlags::ForceSingleThread);
+
+	if (Level == EClimbLevel::Hallinden) WeatherRock(Vertices, Rows, Columns);
 
 	// Accumulate shared normals in the original order, after every
 	// neighbour is present. Only this thread changes the bounds and indices.
@@ -2704,6 +2769,49 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 			if (!TestNotNull(TEXT("Rock mesh has been built"), Surface)) return false;
 			const auto& V = Surface->ProcVertexBuffer;
 			const auto Cracks = FClimbCrack::All(Level);
+			if (Level == EClimbLevel::Hallinden)
+			{
+				// The shelf is part of a face band, so its tread uses
+				// rock rows instead of the central ledges' separate caps.
+				if (Band.Bottom < CornerBed && Band.Top > CornerBed)
+				{
+					const int32 Centre = HalfColumns + MainWallSeams[7];
+					int32 Row = 0;
+					while (Row < Rows && V[Row * Stride + Centre].Position.Z < ClimbLedges::CornerZ) Row += RowsPerBed;
+					if (!TestTrue(TEXT("Changeover sits at the twenty metre break"), Row + 3 < Rows &&
+						V[Row * Stride + Centre].Position.Z == ClimbLedges::CornerZ)) return false;
+					for (int32 U = 0; U < Stride; ++U)
+					{
+						const double D = FMath::Abs(ColumnAt(U - HalfColumns, Level).Y - Hallinden::Corner);
+						if (D > 194.) continue;
+						const int32 I = Row * Stride + U;
+						if (D <= ClimbLedges::HalfWidth)
+							TestTrue(TEXT("The belay stance has a full tread"), V[I + 3 * Stride].Position.X - V[I].Position.X > 86.);
+						for (int32 J = I; J < I + 3 * Stride; J += Stride)
+							TestTrue(TEXT("The rolled ledge never folds through the adjoining row"),
+								V[J + Stride].Position.X > V[J].Position.X && V[J + Stride].Position.Z > V[J].Position.Z);
+					}
+				}
+				int32 Fins = 0;
+				double Worst = 0.;
+				for (int32 U = 1; U + 1 < Stride; ++U)
+				{
+					if (FMath::Abs(ColumnAt(U - HalfColumns, Level).Offset) <= MouthColumn) continue;
+					for (int32 R = 1; R < Rows; ++R)
+					{
+						const int32 D = R * Stride + U;
+						for (int32 Step : {1, Stride})
+						{
+							const auto& P = V[D].Position;
+							const double Spike = FMath::Abs(Fin(V[D - Step].Position, P, V[D + Step].Position, 3.));
+							Worst = FMath::Max(Worst, Spike);
+							if (Spike > 3.) ++Fins;
+						}
+					}
+				}
+				AddInfo(FString::Printf(TEXT("Narrow fins in band %d: %d, largest %.2f cm"), Part, Fins, Worst));
+				TestTrue(TEXT("No long unsupported blade of rock"), Worst < 4.);
+			}
 			// Check the bearing edge across all mouths, excluding buried
 			// vertices which can lean sideways below the surface.
 			const bool bSummit = Part == Cliff->Bands.Num() - 1;
