@@ -2,22 +2,27 @@
 
 #include "ClimbCrack.h"
 #include "ElCap.h"
+#include "Hallinden.h"
 
 // Hallinden's three breaks in the central crack, in centimetres.
 namespace ClimbLedges
 {
 inline constexpr float Heights[] = {1000.f, 2500.f, 4500.f};
+// The fourth station belongs to I Andra Hand on the raised terrace.
+inline constexpr int32 CornerStation = UE_ARRAY_COUNT(Heights);
+inline constexpr float CornerZ = Hallinden::CornerBase + Hallinden::CornerPitch;
+inline constexpr float MainWall[] = {Heights[0], Heights[1], Heights[2], CornerZ};
 inline constexpr double HalfWidth = 80.;
 inline constexpr double Depth = 90.;
 inline constexpr double Inset = 40.;
 inline constexpr double MaxLean = 40.;
 
 inline constexpr int32 MaxStations = UE_ARRAY_COUNT(ElCap::Belays);
-static_assert(MaxStations >= UE_ARRAY_COUNT(Heights));
+static_assert(MaxStations >= UE_ARRAY_COUNT(MainWall));
 
 inline TConstArrayView<float> For(EClimbLevel Level)
 {
-	if (Level == EClimbLevel::Hallinden) return Heights;
+	if (Level == EClimbLevel::Hallinden) return MainWall;
 	if (IsElCap(Level)) return ElCap::Belays;
 	return {};
 }

@@ -1,6 +1,7 @@
 #include "ClimbRoutes.h"
 
 #include "ClimbBolts.h"
+#include "ClimbLedges.h"
 #include "ElCap.h"
 #include "Kismet/GameplayStatics.h"
 #include "VanMenu.h"
@@ -17,7 +18,7 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 		{TEXT("Prismaster"), TEXT("6a+   •   Left-leaning corner"), L::Hallinden, 2, 1},
 		{TEXT("Highway to Hell"), TEXT("6b   •   Roof and ledges"), L::Hallinden, 4, 2},
 		{TEXT("Ettan"), TEXT("6b   •   Twin fist cracks"), L::Hallinden, 5, 3, 6},
-		{TEXT("I Andra Hand"), TEXT("5+   •   Step left to the crack"), L::Hallinden, 7, 4}
+		{TEXT("I Andra Hand"), TEXT("5+   •   2 pitches, 20 + 35 m"), L::Hallinden, 7, 4}
 	};
 	static constexpr FRoute Birch[] = {
 		{TEXT("First Step"), TEXT("Short, wide pods"), L::BirchSlab, 0, 5},
@@ -98,6 +99,11 @@ void FAttempt::Start(EClimbLevel Level, int32 Choice, int32 Station)
 	Index = Choice;
 	Sections = Line->SectionCount();
 	if (IsElCap(Line->Level) && Station >= 0 && Station < ElCap::PitchCount - 1) Belay = Station;
+	if (Line->HasMiddleBelay() && Station == ClimbLedges::CornerStation)
+	{
+		Belay = Station;
+		while (Passed < Sections && NextHeight() <= ClimbLedges::CornerZ) ++Passed;
+	}
 }
 
 double FAttempt::NextHeight() const
@@ -116,8 +122,12 @@ void FAttempt::Catch(const FVector& Hold)
 
 bool FAttempt::Clip(int32 Station)
 {
-	if (bFinished || !Line || !IsElCap(Line->Level) ||
-		Station != Belay + 1 || Station >= ElCap::PitchCount - 1) return false;
+	if (bFinished || !Line) return false;
+	if (Line->HasMiddleBelay())
+	{
+		if (Station != ClimbLedges::CornerStation || Belay != INDEX_NONE || NextHeight() <= ClimbLedges::CornerZ) return false;
+	}
+	else if (!IsElCap(Line->Level) || Station != Belay + 1 || Station >= ElCap::PitchCount - 1) return false;
 	Belay = Station;
 	return true;
 }
@@ -132,7 +142,7 @@ bool FAttempt::Finish(const FVector& Landing)
 	// shoulder can be close in plan while still missing the route's exit.
 	bComplete = FMath::Abs(Landing.Z - Line->Crack().Height) <= 100. &&
 		(IsElCap(Line->Level) ? Belay == ElCap::PitchCount - 2 :
-			Passed == Sections && Line->OnLine(Landing));
+			Passed == Sections && (!Line->HasMiddleBelay() || Belay == ClimbLedges::CornerStation) && Line->OnLine(Landing));
 	return bComplete;
 }
 

@@ -263,7 +263,7 @@ void LedgePlants(FProcMeshSection& Woods, TConstArrayView<FClimbBand> Bands)
 				const double Depth = B.X - A.X;
 				if (Depth < 6. || FMath::Abs(B.Z - A.Z) > .41 * Depth) continue;
 				const double H = A.Z - Slot.BaseZ;
-				const bool bTerrace = Slot.Y == Corner && H > 1940. && H < 2010.;
+				const bool bTerrace = Slot.Y == Corner && H > 1940. && H < 2010. && FMath::Abs(Column.Y - Slot.Y) > 118.f;
 				const bool bBlock = Slot.Y == Corner && H > 4110. && H < 5350.;
 				const bool bLap = Slot.Y == Prismaster && A.Z > 1100. && A.Z < 1560.;
 				const bool bStack = Slot.Y == Twin && H > 2200. && H < 2470.;

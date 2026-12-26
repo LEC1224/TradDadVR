@@ -57,7 +57,7 @@ Pull onto each ledge and **clip both fixed draws** to save the belay and get you
 
 - **Left stick** walks forward, backward or sideways relative to where you're looking. Push lightly to make small adjustments. Full speed is 1.5 m/s.
 - **Right stick** turns you smoothly left or right around the headset, up to 90° per second. Looking up or down keeps movement level with the ground.
-- Explore the approach and woodland up to 60 m from the base. The ground follows the terrain. You can also walk on the summit and take slower steps on standing ledges. Stick movement stops at the lip, where you can lean out to look down.
+- Explore the approach and woodland up to 60 m from the base. The ground follows the terrain. You can also walk on the summit and take slower steps on standing ledges. On the summit and the raised terrace you can walk over the edge. A short lean gives a warning. Stepping out or leaning more than 23 cm past the lip starts a fall.
 - Grabbing the rock or losing your footing stops both sticks. While carrying gear, that hand's stick changes size and the other stick still works. Center the sticks after a pause or handoff before moving again.
 
 ## Pause, respawn or change level
@@ -65,7 +65,7 @@ Pull onto each ledge and **clip both fixed draws** to save the belay and get you
 Press **B** on the right controller to pause. Move the **right stick** up or down and press **A** to select. On desktop, press **M** or **Esc**, use **Up/Down** or **W/S**, then press **Enter**.
 
 - **Resume** continues the climb. Keep squeezing your holds as you resume. Pressing the menu button again also resumes.
-- **Respawn** restores full stamina at the last belay you completed on this El Capitan attempt, or at the base otherwise.
+- **Respawn** restores full stamina at the last completed belay of your current El Capitan or I Andra Hand attempt, or at the base otherwise.
 - **Return to van** ends your attempt. Select another topo book there to change crags.
 
 On Vive and Windows Mixed Reality controllers, use the left menu button and move and click the right trackpad or stick.
@@ -84,8 +84,8 @@ The outer starts are about 94 m apart. Choose a line in the guide to move straig
 
 - **Tangoläraren** starts 45 m left of centre on a stepped rib.
 - **Prismaster** starts 24.4 m left of centre. Follow the flake into a shallow corner. The line bends another 10 m left and passes the small roof on its left side.
-- **Ettan** starts 12.4 m right of centre. Both cracks beside the blocks count. Expect mostly fist jams with hand-sized constrictions and short offwidths. From about 30 to 34 m, move onto small edges where the cracks close.
-- **I Andra Hand** starts 49.2 m right of centre. Step left to the crack and climb past the chockstone. Continue in the left crack above the broad break at 20 m. This shelf has no belay station.
+- **Ettan** starts 12.4 m right of centre on the lower part of the sloping shelf. Both cracks beside the blocks count. Expect mostly fist jams with hand-sized constrictions and short offwidths. From about 30 to 34 m, move onto small edges where the cracks close.
+- **I Andra Hand** starts 49.2 m right of centre on the upper part of the shelf. Step left to the crack and climb past the chockstone. At **20 m**, pull onto the broad ledge and **clip both draws**. Follow the left crack for the final **35 m**. The belay is required for the check mark and gives you a respawn point until you leave the climb.
 
 ## Rack at a climb
 
@@ -114,7 +114,7 @@ Look down at your hips. Nuts and cams hang in order of head width, with the larg
 - **Horizontal cracks** — Turn the axle along the seam so the cam opens against the floor and roof. Aim the stem out over the lower lip. Slide a nut in from a wider pocket, pull outward into the narrowing and push back in to free it.
 - **Thin seams** — Look for short cracks that taper to a hairline at both ends. Try the smallest nuts just above the middle. At Hallinden there's one around chest height about 1.6 m left of the starting crack.
 
-The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. Respawning or changing levels clears your placements. At an El Capitan checkpoint, the rope starts on the belay.
+The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. Respawning or changing levels clears your placements. When you respawn at a belay, the rope starts on the outgoing draw.
 
 ## Clip the rope
 
@@ -130,7 +130,7 @@ Once caught, **grip the rope and pull down**. Slide your hand up or regrip highe
 
 ## Start the next pitch
 
-On the three standing ledges of Highway to Hell and El Capitan’s 19 intermediate ledges, look for two quickdraws hanging from bolts on the back wall. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
+On the three standing ledges of Highway to Hell, the changeover on I Andra Hand and El Capitan’s 19 intermediate ledges, look for two quickdraws hanging from bolts on the back wall. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
 
 The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. All your nuts and cams return to the harness, and you have a full rope for the next pitch. You can also rest on the ledge without changing pitches.
 

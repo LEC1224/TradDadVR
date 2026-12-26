@@ -217,7 +217,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 	static constexpr FOpening TwinRuns[] = {
 		{48, 638}, {695, 1320}, {1360, 2360}, {2450, 2980}, {3440, 3940}, {4020, 5030}, {5150, 5460}
 	};
-	static constexpr FOpening EastRuns[] = {{-100, 230}, {310, 1910}, {2000, 5620}};
+	static constexpr FOpening EastRuns[] = {{-100, 230}, {310, 1910}, {2010, 5620}};
 	// Small, isolated seams in the solid stretches between larger flakes.
 	static constexpr FOpening LeftThin[] = {{805, 890}, {2225, 2310}, {4740, 4814}};
 	static constexpr FOpening NearThin[] = {{114, 206}, {896, 972}, {2510, 2590}, {4180, 4260}};
@@ -402,7 +402,8 @@ double FClimbCrack::MouthX(double Z) const
 		// Ease forward over the first twenty metres so a climber can
 		// look back along the wall past the intervening spurs.
 		const float Bow = Y == Hallinden::Prismaster ? 119.f : Y == Hallinden::Corner ? 94.f : 0.f;
-		return X + Interpolate(Path, Local).Relief - Bow * FMath::SmoothStep(230.f, 2210.f, Local);
+		return X + Interpolate(Path, Local).Relief - Bow * FMath::SmoothStep(230.f, 2210.f, Local)
+			+ (Y == Hallinden::Corner ? Hallinden::Apron(float(H)) : 0.f);
 	}
 	// Shallow changes of angle leave the wall upright for the first
 	// placements from each landing and for the final pull over the rim.

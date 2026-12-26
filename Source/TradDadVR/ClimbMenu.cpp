@@ -1,5 +1,6 @@
 #include "ClimbMenu.h"
 #include "ElCap.h"
+#include "ClimbLedges.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/WidgetComponent.h"
@@ -47,9 +48,9 @@ public:
 			Height = Route->Height();
 			Sections = Route->SectionCount();
 			Climbed = FMath::Clamp(float(AltitudeCm - Route->Crack().BaseZ), 0.f, Height);
-			if (Attempt.Belay >= 0) RespawnZ = ElCap::Top(Attempt.Belay);
+			if (Attempt.Belay >= 0) RespawnZ = Route->HasMiddleBelay() ? Hallinden::CornerPitch : ElCap::Top(Attempt.Belay);
 			if (Attempt.bComplete) Status = TEXT("Route complete");
-			else if (Attempt.bFinished) Status = IsElCap(Current) ? TEXT("Missed belay") : TEXT("Off-route finish");
+			else if (Attempt.bFinished) Status = IsElCap(Current) || (Route->HasMiddleBelay() && Attempt.Belay < 0) ? TEXT("Missed belay") : TEXT("Off-route finish");
 			else if (IsElCap(Current))
 			{
 				const int32 Pitch = ElCap::PitchAt(Climbed);
@@ -59,12 +60,15 @@ public:
 			}
 			else if (Attempt.MissedSection(Args._Eye.Z))
 				Status = FString::Printf(TEXT("Catch a hold below %.1f m"), (Attempt.NextHeight() - Route->Crack().BaseZ) / 100.);
+			else if (Route->HasMiddleBelay() && Attempt.Belay < 0 && Climbed >= Hallinden::CornerPitch - 5.f)
+				Status = TEXT("Clip both draws at 20 m");
 			else if (Climbed <= 5.) Status = Route->Style;
 			else
 			{
 				const double Delta = Route->OffsetFrom(Args._Eye);
 				if (FMath::Abs(Delta) < 55.)
-					Status = FString::Printf(TEXT("%d / %d sections"), Attempt.SectionsClimbed(), Sections);
+					Status = (Route->HasMiddleBelay() ? FString(Attempt.Belay < 0 ? TEXT("P1   ") : TEXT("P2   ")) : FString()) +
+						FString::Printf(TEXT("%d / %d sections"), Attempt.SectionsClimbed(), Sections);
 				else Status = FString::Printf(TEXT("Line %.1f m %s"), FMath::Abs(Delta) / 100.,
 					Delta < 0. ? TEXT("left") : TEXT("right"));
 			}

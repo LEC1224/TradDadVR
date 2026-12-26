@@ -23,6 +23,7 @@ struct FRoute
 	double OffsetFrom(const FVector& P) const;
 	bool OnLine(const FVector& Hold) const;
 	int32 FixedDraws(int32 Pitch = 0) const;
+	bool HasMiddleBelay() const { return Level == EClimbLevel::Hallinden && Seam == 7; }
 };
 
 TConstArrayView<FRoute> For(EClimbLevel Level);

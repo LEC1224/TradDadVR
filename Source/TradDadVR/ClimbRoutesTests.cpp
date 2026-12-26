@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ElCap.h"
+#include "ClimbLedges.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
@@ -83,6 +84,16 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 				TestFalse(TEXT("Walking along the rim does not change the result"), Attempt.Finish(Top));
 				Attempt.Start(Crag.Level, I);
 				Follow(Route, 150.);
+				if (Route.HasMiddleBelay())
+				{
+					auto Skip = Attempt;
+					TestFalse(TEXT("The changeover is required"), Skip.Finish(Top));
+					TestFalse(TEXT("A neighbouring station cannot start pitch two"), Attempt.Clip(0));
+					TestTrue(TEXT("Both draws start pitch two"), Attempt.Clip(ClimbLedges::CornerStation));
+					Attempt.Start(Crag.Level, I, Attempt.Belay);
+					TestEqual(TEXT("Respawn keeps only the first twenty metres"), Attempt.SectionsClimbed(), 4);
+					Follow(Route, Hallinden::CornerPitch + 150.);
+				}
 				TestTrue(TEXT("The guide and the actual catches agree on the section count"),
 					Attempt.SectionsClimbed() == Route.SectionCount() && !Attempt.MissedSection(Top.Z + 10.));
 			}

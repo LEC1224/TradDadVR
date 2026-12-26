@@ -151,6 +151,11 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Open();
 	Press(Player->NavigateMenu, 1.f);
 	Shot(TEXT("GuideHallinden"));
+	if (bShots)
+	{
+		for (int32 I = 1; I < 4; ++I) Press(Player->NavigateMenu, 1.f);
+		Shot(TEXT("GuideIAndraHand"));
+	}
 	Press(Player->ToggleMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
 	{
@@ -203,6 +208,18 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 				TestTrue(FString::Printf(TEXT("Feed rope beside %s"), Line.Name),
 					FVector::Dist2D(Player->Rope.GroundFeed, Feet) < 80. &&
 					!Player->Gear.Mat.Blocks(Player->Rope.GroundFeed));
+				if (Line.HasMiddleBelay())
+				{
+					for (double H = 150.; H < Hallinden::CornerPitch; H += 100.) Player->Attempt.Catch(Line.Point(H));
+					const int32 Station = ClimbLedges::CornerStation;
+					TestTrue(TEXT("Rig the second pitch"), Player->Rope.StartPitch(*Player->Wall, Station));
+					Player->TrackRoute(INDEX_NONE, FVector(0., 0., 163.), .01f);
+					Player->PlacePlayer(EClimbTransition::ReturnToBase);
+					TestTrue(TEXT("Respawn at the active I Andra Hand changeover"),
+						Player->Attempt.Line == &Line && Player->Attempt.SectionsClimbed() == 4 &&
+						Player->Rope.OnBelayDraw() && Player->Motion.bOnLedge &&
+						Player->Motion.Origin.Equals(Player->Wall->StandingBase(Station), .01));
+				}
 			}
 		}, 0.f));
 	}

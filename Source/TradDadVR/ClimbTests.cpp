@@ -1695,7 +1695,7 @@ bool FClimbLeanTest::RunTest(const FString& Parameters)
 	TActorIterator<AClimbingCrag> Wall(World);
 	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
 	const FClimbInput Free[2] = {{{-10., -20., 100.}, 0.f, true}, {{-10., 20., 100.}, 0.f, true}};
-	for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
+	for (int32 I = 0; I < ClimbLedges::For(Wall->GetClimbLevel()).Num(); ++I)
 	{
 		FClimbMotion Motion;
 		const FVector Stance = Wall->StandingBase(I);

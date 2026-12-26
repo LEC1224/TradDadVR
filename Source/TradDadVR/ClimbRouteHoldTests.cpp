@@ -224,9 +224,13 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 		{
 			RouteHolds::FRun Run(*Wall, I);
 			bool bPassed = true;
-			if (Run.Line.Crack().Y == 0.f)
-				for (float Top : ClimbLedges::For(Level))
+			if (Level == EClimbLevel::Hallinden && Run.Line.Crack().Y == 0.f)
+			{
+				for (float Top : ClimbLedges::Heights)
 					if (!Run.Pitch(Top)) { bPassed = false; break; }
+			}
+			else if (Run.Line.HasMiddleBelay())
+				bPassed = Run.Pitch(ClimbLedges::CornerZ) && Run.Attempt.Clip(ClimbLedges::CornerStation);
 			if (bPassed && Run.Pitch(Run.Line.Crack().Height))
 			{
 				++Ticks;

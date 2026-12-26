@@ -223,8 +223,13 @@ FJoint HighJoint(float Y, float Z, float Exposed, float Dip, float Bank)
 float HallindenHeight(const FColumn& Column, float Z)
 {
 	const float Foot = Hallinden::Foot(Column.Y);
-	return Foot + (Z < Height ? Z * Column.Top / Height :
+	float H = Foot + (Z < Height ? Z * Column.Top / Height :
 		FMath::Lerp(Column.Top, Column.Rim - Foot, (Z - Height) / (Hallinden::HighPoint - Height)));
+	// Bring the existing joint up to the twenty metre break. Distribute
+	// the small correction over several beds on either side of the lip.
+	if (Column.Crack->Y == Hallinden::Corner)
+		H += 11.8f * Span(Z, 2098.f, 2098.f, 154.f) * Span(Column.Y - Hallinden::Corner, -110.f, 110.f, 141.f);
+	return H;
 }
 
 // On the open slabs the sampling strips spread metres apart. Do not
@@ -289,16 +294,15 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 				Joint.Split *= .35f * Patch;
 			}
 			TransferEdges(Joint, Column, Z, Exposed, Layer);
-			// I andra hand's first pitch ends on the broad break at
-			// 19.9 m. The meeting edges share the same horizontal bed,
-			// with a shallow notch through the centre for the restart.
+			// Use the tread itself for the bearing surface, then break
+			// its outer ends into the irregular joints on either side.
 			if (Column.Crack->Y == Hallinden::Corner && Z == 2098.f)
 			{
 				const float D = Y - Column.Crack->Y;
 				const float Ledge = Span(D, -209.f, 284.f, 86.f);
-				const float DepthCm = FMath::Lerp(10.f, D < 0.f ? 57.f : 82.f, FMath::SmoothStep(23.f, 89.f, FMath::Abs(D)));
-				Joint.Z = FMath::Lerp(Joint.Z, Z - .047f * D + 1.7f * Bank, Ledge);
-				Joint.Shelf = FMath::Lerp(Joint.Shelf, DepthCm * FMath::SmoothStep(3.f, 17.f, FMath::Abs(D)), Ledge);
+				const float Wing = FMath::SmoothStep(94.f, 230.f, FMath::Abs(D));
+				Joint.Z = FMath::Lerp(Joint.Z, Z + Wing * (-.047f * D + 1.7f * Bank), Ledge);
+				Joint.Shelf = FMath::Lerp(Joint.Shelf, 1.f + Wing * (D < 0.f ? 30.f : 44.f), Ledge);
 				Joint.Split *= 1.f - Ledge;
 				Joint.Roof *= 1.f - Ledge;
 			}
@@ -428,7 +432,8 @@ FVector2D Shear(float Y, float Z, EClimbLevel Level)
 	auto Displacement = [Z](const FClimbCrack& Joint)
 	{
 		const FVector Mouth = Joint.Point(Z);
-		return FVector2D(Mouth.X - Joint.X, Mouth.Y - Joint.Y);
+		const float Local = Joint.Y == Hallinden::Corner ? Hallinden::Apron(Z) : 0.f;
+		return FVector2D(Mouth.X - Joint.X - Local, Mouth.Y - Joint.Y);
 	};
 	const auto Joints = FClimbCrack::All(Level);
 	for (int32 I = 1; I < Joints.Num(); ++I)
@@ -664,7 +669,14 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const bool bHallinden = Level == EClimbLevel::Hallinden;
 	float WorldZ;
 	if (bHallinden)
+	{
 		WorldZ = HallindenHeight(Column, Z);
+		if (Crack.Y == Hallinden::Corner && Lower.Z == 2098.f && Step <= 3)
+		{
+			constexpr float Rise[] = {0.f, .28f, 1.16f, 2.f};
+			WorldZ = ClimbLedges::CornerZ + Rise[Step];
+		}
+	}
 	else if (Z < Height)
 		WorldZ = Z <= Foot ? Z : Foot + (Z - Foot) * (Column.Top - Foot) / (Height - Foot);
 	else
@@ -774,7 +786,9 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		const float SpanCm = bInward ? (Crack.Y == Hallinden::Corner ? 1350.f : 955.f) : 535.f;
 		const float Weight = 1.f - FMath::SmoothStep(132.f, SpanCm, Distance);
 		const float Slant = .024f * (BaseY - Crack.Y) * Noise(.0024f * Z, 2.71f);
-		Plane = FMath::Lerp(Plane, float(Crack.MouthX(WorldZ)) + Slant, Weight);
+		const float Local = Crack.Y == Hallinden::Corner ?
+			Hallinden::Apron(WorldZ) * FMath::SmoothStep(94.f, 230.f, Distance) : 0.f;
+		Plane = FMath::Lerp(Plane, float(Crack.MouthX(WorldZ)) - Local + Slant, Weight);
 	}
 	if (bHallinden && BaseY > Hallinden::Flake && BaseY < Hallinden::Prismaster)
 	{
@@ -819,6 +833,12 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 			(bRear ? 1.f + Radius * .6f : -Radius * .71f * Outside));
 		if (bRear) Shade *= 1.f - .6f * Wear * Curve;
 	}
+	if (bHallinden && Crack.Y == Hallinden::Corner)
+	{
+		const float Worn = Span(Distance, 0.f, 92.f, 63.f) *
+			Span(WorldZ, ClimbLedges::CornerZ - 19.f, ClimbLedges::CornerZ + 173.f, 57.f);
+		X = FMath::Lerp(X, float(Crack.MouthX(WorldZ)) + Free * (1.3f * Block + .65f * Weather), Worn);
+	}
 	const float Streak = Noise(Y * .029f + .001f * Z, Z * .0028f);
 	const float Wash = Noise(.006f * Y, .007f * Z + 3.6f);
 	const float Cool = FMath::SmoothStep(-.14f, .51f, Wash + .32f * Weather);
@@ -836,6 +856,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 
 bool IsLedge(EClimbLevel Level, float Z)
 {
+	if (Level == EClimbLevel::Hallinden) return MakeConstArrayView(ClimbLedges::Heights).Contains(Z);
 	return ClimbLedges::For(Level).Contains(Z);
 }
 
@@ -1793,7 +1814,9 @@ void AClimbingCrag::UpdateDetail(double EyeZ)
 
 FVector AClimbingCrag::StandingBase(int32 Index) const
 {
-	return CrackPoint(ClimbLedges::For(ClimbLevel)[Index]) + FVector(ClimbLedges::Inset, 0., 0.);
+	const float Y = ClimbLevel == EClimbLevel::Hallinden && Index == ClimbLedges::CornerStation ? Hallinden::Corner : 0.f;
+	const FVector Lip = FClimbCrack::Nearest(Y, ClimbLevel).Point(ClimbLedges::For(ClimbLevel)[Index]);
+	return GetActorTransform().TransformPosition(Lip) + FVector(ClimbLedges::Inset, 0., 0.);
 }
 
 void AClimbingCrag::SetClimbLevel(EClimbLevel NewLevel)
@@ -1863,13 +1886,14 @@ FVector AClimbingCrag::RimAt(double Y, int32 BandIndex) const
 // measure diagonally around an end so corners don't grant two allowances.
 double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Position) const
 {
+	const bool bCorner = ClimbLevel == EClimbLevel::Hallinden && Landing.Z == ClimbLedges::CornerZ;
 	const int32 Index = Bands.IndexOfByPredicate([&](const FClimbBand& Band)
 	{
 		return Band.LipStride && Band.Top == Landing.Z;
 	});
-	if (Index == INDEX_NONE) return TNumericLimits<double>::Max();
+	if (!bCorner && Index == INDEX_NONE) return TNumericLimits<double>::Max();
 	const double Y = FMath::Clamp(Position.Y, Landing.Y - ClimbLedges::HalfWidth, Landing.Y + ClimbLedges::HalfWidth);
-	const double Front = RimAt(Y, Index).X - Position.X;
+	const double Front = (bCorner ? Landing.X - ClimbLedges::Inset : RimAt(Y, Index).X) - Position.X;
 	const double Side = FMath::Abs(Position.Y - Landing.Y) - ClimbLedges::HalfWidth;
 	return Front > 0. && Side > 0. ? FVector2D(Front, Side).Size() : FMath::Max(Front, Side);
 }

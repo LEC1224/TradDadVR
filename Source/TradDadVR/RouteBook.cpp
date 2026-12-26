@@ -229,7 +229,14 @@ struct FPrint
 		{
 			const double Z = Route.Height() * I / Sections;
 			const double Y = Route.Point(Z).Y;
-			Box(Along(Y) - 8.f, Up(Y, Z + Route.Crack().BaseZ) - 2.f, 16.f, 4.f, Paper);
+			const float H = Up(Y, Z + Route.Crack().BaseZ);
+			if (Route.HasMiddleBelay() && Z == Hallinden::CornerPitch)
+			{
+				Box(Along(Y) - 12, H - 12, 24, 24, Paper, true);
+				Box(Along(Y) - 7, H - 7, 14, 14, Red, true);
+				Text(Along(Y) - 18, H, TEXT("20 m"), 21, Ink, 81, 1.f);
+			}
+			else Box(Along(Y) - 8.f, H - 2.f, 16.f, 4.f, Paper);
 		}
 		for (int32 I = 0; I < Routes.Num(); ++I)
 		{
@@ -319,6 +326,7 @@ struct FPrint
 		else SmallCrag(Routes, Row.Route);
 		Box(24, End, 452, 2, Border);
 		const FString Rule = bYosemite ? FString(TEXT("Clip both draws at each belay")) :
+			Route.HasMiddleBelay() ? FString(TEXT("Clip both draws on the ledge at 20 m")) :
 			FString::Printf(TEXT("Climb all %d sections to the rim"), Route.SectionCount());
 		Text(250, 660, Rule, 22, Ink, 454, .5f);
 	}
