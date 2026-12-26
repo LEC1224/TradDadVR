@@ -218,9 +218,16 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	const FVector Eye = Belt.GetLocation();
 	Knot.Mesh->SetWorldTransform(Belt);
 	const FVector Exit = Belt.TransformPosition(Tie(FVector::ZeroVector) + TailOffset);
-	const double Clearance = FMath::Clamp((Wall.FaceDepth(Exit) - Exit.X - RopeRadius - .1)
+	const double Clearance = FMath::Clamp((Wall.RockFront(Exit) - Exit.X - RopeRadius - .1)
 		/ FMath::Max(.1, Belt.GetUnitAxis(EAxis::X).X), 0., 10.);
 	TArray<FVector> Path;
+	// Only the extra rings introduced by smoothing need a second check.
+	// The solver has already cleared the links and owns all the pins.
+	auto ClearRing = [&](FVector P)
+	{
+		P.X = FMath::Min(P.X, Wall.RockFront(P) - .55);
+		Path.Add(P);
+	};
 	if (Device.bMounted)
 	{
 		Path.Add(Tie(Eye, Belt.GetRotation()));
@@ -267,11 +274,13 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 				TA = Belt.GetUnitAxis(EAxis::X) * FMath::Min(Run, 2. * (B - A).Size());
 			}
 			const FVector TB = bInPalm ? B - A : Detail == 1 ? FVector::ZeroVector : RopeTangent(Nodes, J);
-			for (int32 L = 1; L <= Detail; ++L)
+			for (int32 L = 1; L < Detail; ++L)
 			{
 				const double T = double(L) / Detail;
-				Path.Add(Detail == 1 ? B : FMath::CubicInterp(A, TA, B, TB, T));
+				if (bInPalm) Path.Add(FMath::Lerp(A, B, T));
+				else ClearRing(FMath::CubicInterp(A, TA, B, TB, T));
 			}
+			Path.Add(B);
 		}
 	}
 	if (Belay != INDEX_NONE)
@@ -285,18 +294,20 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 		const FVector Foot = Wall.StandingBase(Belay) + FVector(17., 25., 4.8);
 		const FVector Start = Path.Last();
 		for (int32 J = 1; J <= 10; ++J)
-			Path.Add(FMath::CubicInterp(Start, FVector(-6., 14., -105.), Foot, FVector(-6., 36., -4.), J * .1));
+			ClearRing(FMath::CubicInterp(Start, FVector(-6., 14., -105.), Foot, FVector(-6., 36., -4.), J * .1));
 		for (int32 J = 1; J <= 72; ++J)
 		{
 			const double A = J * UE_DOUBLE_PI / 12.;
 			const double T = J / 72.;
-			Path.Add(Foot + FVector((10. + 2. * T) * (FMath::Cos(A) - 1.) - 3. * T,
+			ClearRing(Foot + FVector((10. + 2. * T) * (FMath::Cos(A) - 1.) - 3. * T,
 				(15. + 2. * T) * FMath::Sin(A) + 2. * T, -3.4 * T));
 		}
 	}
 	// The textured seam adds one vertex per ring. Six near samples
 	// replace nine since tracer detail no longer needs extra geometry.
-	const TArray<FVector> Tail = FreeTail(Belt, Clearance);
+	TArray<FVector> Tail = FreeTail(Belt, Clearance);
+	for (int32 I = 1; I < Tail.Num(); ++I)
+		Tail[I].X = FMath::Min(Tail[I].X, Wall.RockFront(Tail[I]) - .55);
 	FClimbMesh Mesh((Path.Num() + Tail.Num()) * (Sides + 1));
 	// Keep both exposed ends in the same dynamic mesh and draw call.
 	const FProcMeshSection& TieIn = *Knot.Mesh->GetProcMeshSection(0);

@@ -1,6 +1,5 @@
 #include "ClimbRope.h"
 
-#include "ClimbCrack.h"
 #include "RopeTime.h"
 
 namespace
@@ -39,7 +38,14 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 		const bool bInPalm = Palms.Contains(I - 1);
 		if (bInPalm) PalmLinks.Add(Last);
 		const double Paid = bInPalm ? D : D + D * (Rest - Path) / FMath::Max(.01, Free);
-		const int32 N = bInPalm ? 1 : FMath::Clamp(FMath::RoundToInt(Paid / 7.), 1, 84);
+		int32 N = bInPalm ? 1 : FMath::Clamp(FMath::RoundToInt(Paid / 7.), 1, 84);
+		// Even a very short chord can straddle a sharp lip. Give it a
+		// movable particle only if a bend is needed, never inside a fist.
+		if (!bInPalm && N == 1)
+		{
+			double T;
+			if (Wall.RopeIntrusion(Guides[I - 1], Guides[I], T) > .05 && T > .01 && T < .99) N = 2;
+		}
 		Runs.Add({Last, Last + N, Paid / N});
 		Last += N;
 	}
@@ -79,7 +85,6 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 	const double H = Time / Steps;
 	const double Damping = FMath::Exp(-1.85 * H);
 	const double Compliance = 1.e-7 / (H * H);
-	const EClimbLevel Level = Wall.GetClimbLevel();
 	for (int32 R = 0; R < Runs.Num(); ++R)
 	{
 		const FRun& Run = Runs[R];
@@ -132,13 +137,32 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 			for (int32 J = 1; J < N; ++J)
 			{
 				FVector& Point = P[J].P;
-				// Use the panel profile rather than hundreds of mesh traces
-				// per frame. The draw itself can sit just inside the mouth.
-				const FClimbCrack& Panel = FClimbCrack::Nearest(Point.Y, Level);
-				if (Point.Z < Panel.Height) Point.X = FMath::Min(Point.X, Panel.MouthX(Point.Z) - .55);
 				if (Point.Z < 450.) Point.Z = FMath::Max(Point.Z, Wall.GroundHeight(Point) + .55);
-				P[J].Velocity = ((Point - Previous[J]) / H).GetClampedToMaxSize(2500.);
+				Point.X = FMath::Min(Point.X, Wall.RockFront(Point) - .55);
 			}
+			// A ridge can pass between particles. Check links once after
+			// relaxation, never within the six distance iterations. Moving
+			// both ends out by the same amount clears the whole chord.
+			for (int32 J = 0; S == Steps && J < N; ++J)
+			{
+				double T;
+				const double Push = Wall.RopeIntrusion(P[J].P, P[J + 1].P, T);
+				if (Push <= .001) continue;
+				if (J && J + 1 < N)
+				{
+					P[J].P.X -= Push;
+					P[J + 1].P.X -= Push;
+				}
+				else
+				{
+					// Never move a hand, knot or carabiner, or amplify an
+					// obstruction right at a pin into a large impulse.
+					const double Weight = J ? 1. - T : T;
+					P[J ? J : 1].P.X -= Push / FMath::Max(.5, Weight);
+				}
+			}
+			for (int32 J = 1; J < N; ++J)
+				P[J].Velocity = ((P[J].P - Previous[J]) / H).GetClampedToMaxSize(2500.);
 		}
 	}
 }

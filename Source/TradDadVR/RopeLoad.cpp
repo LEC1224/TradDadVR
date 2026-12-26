@@ -8,31 +8,28 @@ namespace
 // Shortest loaded path round projecting rock. When the line is straight
 // the constraint acts toward the basket. Behind a lip it acts toward the
 // first bend, with the remaining rope committed to the other side.
-FVector LoadDirection(const FVector& Tie, const FVector& Basket, EClimbLevel Level, double& Distance)
+FVector LoadDirection(const FVector& Tie, const FVector& Basket, const AClimbingCrag& Wall, double& Distance)
 {
-	const int32 N = FMath::Clamp(FMath::CeilToInt(FVector::Dist(Tie, Basket) / 18.), 1, 128);
-	FVector First = Basket;
-	FVector Previous = Tie;
-	Distance = 0.;
-	double Slope = 0.;
-	for (int32 J = 1; J <= N; ++J)
+	// A taut line bridges hollows. Split only at a projecting edge, then
+	// check each new leg. Bound the work even on a long irregular pitch.
+	FVector Bends[10] = {Tie, Basket};
+	int32 Last = 1;
+	for (int32 I = 0; I < Last && Last + 1 < UE_ARRAY_COUNT(Bends);)
 	{
-		const double T = double(J) / N;
-		FVector P = FMath::Lerp(Tie, Basket, T);
-		if (J < N)
+		double T;
+		const double Push = Wall.RopeIntrusion(Bends[I], Bends[I + 1], T);
+		if (Push < .05 || T <= .001 || T >= .999)
 		{
-			const auto& Panel = FClimbCrack::Nearest(P.Y, Level);
-			if (P.Z < Panel.Height) P.X = FMath::Min(P.X, Panel.MouthX(P.Z) - .55);
-			if ((P.X - Tie.X) / T < Slope)
-			{
-				Slope = (P.X - Tie.X) / T;
-				First = P;
-			}
+			++I;
+			continue;
 		}
-		Distance += FVector::Distance(P, Previous);
-		Previous = P;
+		const FVector Point = FMath::Lerp(Bends[I], Bends[I + 1], T) - FVector(Push, 0., 0.);
+		for (int32 J = ++Last; J > I + 1; --J) Bends[J] = Bends[J - 1];
+		Bends[I + 1] = Point;
 	}
-	return (First - Tie).GetSafeNormal();
+	Distance = 0.;
+	for (int32 J = 1; J <= Last; ++J) Distance += FVector::Dist(Bends[J - 1], Bends[J]);
+	return (Bends[1] - Tie).GetSafeNormal();
 }
 }
 
@@ -117,7 +114,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 			Distance = FVector::Dist(KnotEnd, Pivot) + FVector::Dist(Pivot, Anchor);
 			Inward = (Pivot - KnotEnd).GetSafeNormal();
 		}
-		else Inward = LoadDirection(KnotEnd, Anchor, Level, Distance);
+		else Inward = LoadDirection(KnotEnd, Anchor, Wall, Distance);
 		// Treat the climber as the massive end of the chain. Solve its
 		// series compliance once for the whole loaded length so retessellating
 		// a long run doesn't change arrest distance. Never push on slack.

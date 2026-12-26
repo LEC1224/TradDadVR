@@ -9,6 +9,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "Materials/MaterialInterface.h"
 
 namespace
 {
@@ -456,6 +458,16 @@ bool FClimbPitchTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("The old lead is gone and the brake end starts at the master point"),
 			Rope.LeadLength < 65. && Rope.Spans[16].Nodes.IsEmpty() &&
 			Rope.Spans[Rope.Clips[0] + 1].Nodes.Last().P.Equals(Station.Master(), .01));
+		const auto& Run = Rope.Spans[Rope.Clips[0] + 1].Nodes;
+		for (int32 J = 1; J < Run.Num(); ++J)
+		for (int32 L = 1; L <= 10; ++L)
+		{
+			const FVector P = FMath::Lerp(Run[J - 1].P, Run[J].P, L / 10.);
+			FClimbContact Surface;
+			if (Wall->FindSloper(P, Surface, true) && P.X + .53 > Surface.Point.X)
+				return TestTrue(FString::Printf(TEXT("Station %d link %d must clear %.2f at %s"),
+					I, J, Surface.Point.X, *P.ToString()), false);
+		}
 		TestTrue(TEXT("Second clip gives feedback and needs a fresh grip"),
 			Rig.Rack.Sounds.Num() == 1 && Rig.Rack.Sounds[0].Type == Protection::EGearSound::RopeClip &&
 			Rig.Rack.Hands[Second].Pulse > .5f && Rig.Rack.Hands[Second].bWaitForRelease);
@@ -795,6 +807,53 @@ bool FClimbRopeTimeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A catch integrates just the airborne part, including its fractional last step"),
 		FMath::IsNearlyEqual(Rig.Motion.FallSpeed, 981. * Time, .0001) &&
 		FMath::IsNearlyEqual(Start - Rig.Motion.Origin.Z, 981. * (H * H + Time * (Time - H)), .000001));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRopeDrapeMeshTest, "TradDadVR.Climbing.Rope.DrapeMesh",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FRopeDrapeMeshTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	AActor* Probe = Wall->GetWorld()->SpawnActor<AActor>();
+	if (!TestNotNull(TEXT("Rope mesh owner"), Probe)) return false;
+	ON_SCOPE_EXIT { Probe->Destroy(); };
+	auto* Root = NewObject<USceneComponent>(Probe);
+	Probe->SetRootComponent(Root);
+	Root->RegisterComponent();
+	auto* Metal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection"));
+	auto* Sheath = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Rope.M_Rope"));
+	auto* Bolt = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Belay.M_Belay"));
+	FRopeRig Rig(*Wall);
+	auto& Rope = Rig.Rope;
+	Rope.Initialize(Probe, Metal, Sheath, Bolt);
+	for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
+	{
+		Rope.Reset(false);
+		Rope.Belay = I;
+		Rope.Clips.Add(FClimbRope::FixedDraw(I, 0));
+		Rig.StandAt(I);
+		const auto& Station = Rope.Stations[I];
+		const auto* Line = Rope.Line.Mesh->GetProcMeshSection(0);
+		if (!TestNotNull(TEXT("Rope is rendered"), Line)) return false;
+		// Check the finished tube itself from the left draw down to the
+		// master point. This includes the cubic rings between particles.
+		int32 Checked = 0;
+		for (const auto& Vertex : Line->ProcVertexBuffer)
+		{
+			const FVector& P = Vertex.Position;
+			if (P.Z < Station.Master().Z - 1. || P.Z > Station.Draw(0).Basket().Z + 1.) continue;
+			FClimbContact Surface;
+			if (!Wall->FindSloper(P, Surface, true)) continue;
+			++Checked;
+			if (P.X > Surface.Point.X + .01)
+				return TestTrue(FString::Printf(TEXT("Rope sheath on pitch %d buried by %.2f cm at %s"),
+					I + 1, P.X - Surface.Point.X, *P.ToString()), false);
+		}
+		TestTrue(TEXT("Checked the exposed span against granite"), Checked > 40);
+	}
 	return true;
 }
 
