@@ -398,9 +398,10 @@ bool FCrossPlacementTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Purple cam seats across the central cross joint"), Seats >= 8);
 	// An unmarked groove below the low roof on the right, away from
 	// any of the authored crack lines. Its two faces meet at the back.
-	const FClimbCrack* Groove = Wall->CrossCrack({-62.64, 235.075, 98.925});
+	const FVector GreenSeat(-44.34, 242., 98.4);
+	const FClimbCrack* Groove = Wall->CrossCrack(GreenSeat);
 	if (!TestNotNull(TEXT("The relief itself forms a slot"), Groove)) return false;
-	const double Along = 235.075 - Groove->Y;
+	const double Along = GreenSeat.Y - Groove->Y;
 	FVector Center = Groove->Point(Along);
 	Center.X += 1.5;
 	const FVector2D Space = Groove->Section(Center.X, Along);
