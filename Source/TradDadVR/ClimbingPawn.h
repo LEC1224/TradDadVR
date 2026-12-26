@@ -100,6 +100,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UWidgetComponent> MenuPanel;
 	UPROPERTY()
+	TObjectPtr<UWidgetComponent> RoutePanel;
+	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Skin;
 	UPROPERTY()
 	TObjectPtr<UMaterialParameterCollection> LedgeEffects;
@@ -120,7 +122,9 @@ private:
 	TOptional<int32> PendingRoute;
 	int32 FreeBelay = INDEX_NONE;
 	bool bBelaySavePending[2] = {};
-	float Announcement = 0.f;
+	float FinishTime = 0.f;
+	const ClimbRoutes::FRoute* TitledRoute = nullptr;
+	float TitleTime = 0.f;
 	FClimbTutorial Tutorial;
 	TOptional<EPlayScene> PendingScene;
 	FClimbingHand Hands[2];
@@ -144,6 +148,8 @@ private:
 	bool HandleGuide(APlayerController& PC, const FClimbInput (&Input)[2], const FQuat& Look,
 		bool bToggle, bool bAccept, float Axis, float Dt);
 	void StartRoute(int32 Choice, int32 Restart, bool bApproach);
+	void UpdateRouteTitle(bool bWasAtBase, float Dt);
+	void HideRouteTitle();
 	void TrackRoute(int32 PreviousBelay, const FVector& Head, float Dt);
 	void SaveProgress();
 	void StartTransition(APlayerController& PC, EClimbTransition Next);

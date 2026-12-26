@@ -9,12 +9,14 @@ namespace ClimbRoutes
 struct FRoute
 {
 	const TCHAR* Name;
+	const TCHAR* Grade;
 	const TCHAR* Style;
 	EClimbLevel Level;
 	int32 Seam;
 	uint8 Id;
 	int32 Partner = INDEX_NONE;
 
+	FString Description() const { return FString::Printf(TEXT("%s   •   %s"), Grade, Style); }
 	const FClimbCrack& Crack() const { return FClimbCrack::All(Level)[Seam]; }
 	double Height() const { return Crack().Height - Crack().BaseZ; }
 	FVector Point(double Z) const { return Crack().Point(Crack().BaseZ + Z); }

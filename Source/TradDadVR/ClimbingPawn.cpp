@@ -152,14 +152,23 @@ AClimbingPawn::AClimbingPawn()
 	SelectMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Select")).Object;
 	MenuPanel = CreateDefaultSubobject<UWidgetComponent>(TEXT("ClimbMenu"));
 	MenuPanel->SetupAttachment(RootComponent);
-	MenuPanel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	MenuPanel->SetCastShadow(false);
-	MenuPanel->SetVisibility(false);
-	MenuPanel->SetManuallyRedraw(true);
-	MenuPanel->SetTickMode(ETickMode::Disabled);
-	// The eyes can be only 21 cm from the wall. Draw over it so the panel
+	RoutePanel = CreateDefaultSubobject<UWidgetComponent>(TEXT("RouteTitle"));
+	RoutePanel->SetupAttachment(Eyes);
+	const FVector AboveCentre(120., 0., 46.);
+	RoutePanel->SetRelativeLocationAndRotation(AboveCentre, (-AboveCentre).Rotation());
+	RoutePanel->SetRelativeScale3D(FVector(.125));
+	// The eyes can be only 21 cm from the wall. Draw over it so both panels
 	// can stay at a comfortable stereo distance, even inside a corner.
-	MenuPanel->SetMaterial(0, ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_ClimbMenu")).Object);
+	const auto Overlay = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_ClimbMenu")).Object;
+	for (auto* Panel : {MenuPanel.Get(), RoutePanel.Get()})
+	{
+		Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Panel->SetCastShadow(false);
+		Panel->SetVisibility(false);
+		Panel->SetManuallyRedraw(true);
+		Panel->SetTickMode(ETickMode::Disabled);
+		Panel->SetMaterial(0, Overlay);
+	}
 }
 
 void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
@@ -417,7 +426,6 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach)
 		Gear.Mat.PlaceAtStart(*Wall, Feet);
 		break;
 	}
-	Announcement = 2.5f;
 }
 
 void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
@@ -431,8 +439,9 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 		SaveProgress();
 		Guide.Hide();
 		Attempt = {};
-		Announcement = 0.f;
+		FinishTime = 0.f;
 	}
+	HideRouteTitle();
 	Camp.Prompt.Hide();
 	if (Destination == EClimbTransition::Stand) Motion.Stand();
 	else Motion.Place(Destination == EClimbTransition::TopOut);
@@ -596,6 +605,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 		{
 			// A held Resume or a grip begun while paused cannot pick up the guide.
 			Guide.WaitForRelease();
+			HideRouteTitle();
 			PeripheralMask->SetVisibility(false);
 			Tutorial.Hide();
 			if (Camp.Scene == EPlayScene::Crag) Camp.Prompt.Hide();
@@ -647,6 +657,7 @@ bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input
 		CanChooseRoute(), bAccept, bToggle, Axis, Dt, PC.WasInputKeyJustPressed(EKeys::G));
 	if (!bWasOpen && !Guide.IsOpen()) return false;
 
+	HideRouteTitle();
 	Camp.Prompt.Hide();
 	Tracking.Suspend();
 	for (int32 I : {0, 1})
@@ -699,11 +710,11 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 				Logbook.Record(*Attempt.Line);
 				UE_LOG(LogTemp, Display, TEXT("Route complete: %s / %s"), ClimbRoutes::CragName(Level), Attempt.Line->Name);
 			}
-			Announcement = 6.f;
+			FinishTime = 6.f;
 		}
 	}
-	Announcement = FMath::Max(0.f, Announcement - Dt);
-	if (Attempt.bFinished && Announcement > 0.f)
+	FinishTime = FMath::Max(0.f, FinishTime - Dt);
+	if (Attempt.bFinished && FinishTime > 0.f)
 	{
 		const FString Status = Attempt.bComplete ?
 			(Logbook.Pending() ? TEXT("Complete. Save failed") : TEXT("Route complete")) :
@@ -736,20 +747,11 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 			return;
 		}
 	}
-	if (CanChooseRoute())
+	if (CanChooseRoute() && FVector::DistSquared2D(Eye, FVanMenu::Approach) < FMath::Square(132.))
 	{
-		if (Attempt.Line && Announcement > 0.f)
-		{
-			const FVector Label = Attempt.Line->Point(144.) + FVector(-17., 21., 0.);
-			Camp.Prompt.Show(Attempt.Line->Name, Label, Eye, 2.5);
-			return;
-		}
-		if (FVector::DistSquared2D(Eye, FVanMenu::Approach) < FMath::Square(132.))
-		{
-			Camp.Prompt.Show(Guide.ApproachHint(),
-				FRouteBook::OnStand().GetLocation() + FVector(0., 0., 25.), Eye, 8.);
-			return;
-		}
+		Camp.Prompt.Show(Guide.ApproachHint(),
+			FRouteBook::OnStand().GetLocation() + FVector(0., 0., 25.), Eye, 8.);
+		return;
 	}
 	Camp.Prompt.Hide();
 }
@@ -912,6 +914,7 @@ void AClimbingPawn::Tick(float Dt)
 		if (bClimbing) Rope.Read(Motion, Gear, Head, Input);
 	}
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
+	const bool bWasAtBase = Motion.CanWalk() && !Motion.bOnLedge && !Motion.bOnTop && !Motion.IsMantling();
 	const bool bWasResting = Motion.IsRestingOnFeet();
 	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
@@ -935,7 +938,11 @@ void AClimbingPawn::Tick(float Dt)
 	if (Camp.Scene != EPlayScene::Cabin) Gear.Update(Motion, Head, Input, *Wall, Dt);
 	const int32 PreviousBelay = Rope.Belay;
 	if (bClimbing) Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
-	if (bClimbing) TrackRoute(PreviousBelay, Head, Dt);
+	if (bClimbing)
+	{
+		UpdateRouteTitle(bWasAtBase, Dt);
+		TrackRoute(PreviousBelay, Head, Dt);
+	}
 	if (Tutorial.Step != FClimbTutorial::EStep::Off) Tutorial.Update(Motion, Gear, Rope, *Wall, Head, Dt, bVR);
 	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt,
 		Next != EClimbTransition::None, Camp.Scene == EPlayScene::Cabin);

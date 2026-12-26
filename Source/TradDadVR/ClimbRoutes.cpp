@@ -14,29 +14,30 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 	// not estimates of difficulty with the game's hand model.
 	using L = EClimbLevel;
 	static constexpr FRoute MainWall[] = {
-		{TEXT("Tangoläraren"), TEXT("7a   •   Stepped crack"), L::Hallinden, 0, 0},
-		{TEXT("Prismaster"), TEXT("6a+   •   Left-leaning corner"), L::Hallinden, 2, 1},
-		{TEXT("Highway to Hell"), TEXT("6b   •   Roof and ledges"), L::Hallinden, 4, 2},
-		{TEXT("Ettan"), TEXT("6b   •   Twin fist cracks"), L::Hallinden, 5, 3, 6},
-		{TEXT("I Andra Hand"), TEXT("5+   •   2 pitches, 20 + 35 m"), L::Hallinden, 7, 4}
+		{TEXT("Tangoläraren"), TEXT("7a"), TEXT("Stepped crack"), L::Hallinden, 0, 0},
+		{TEXT("Prismaster"), TEXT("6a+"), TEXT("Left-leaning corner"), L::Hallinden, 2, 1},
+		{TEXT("Highway to Hell"), TEXT("6b"), TEXT("Roof and ledges"), L::Hallinden, 4, 2},
+		{TEXT("Ettan"), TEXT("6b"), TEXT("Twin fist cracks"), L::Hallinden, 5, 3, 6},
+		{TEXT("I Andra Hand"), TEXT("5+"), TEXT("2 pitches, 20 + 35 m"), L::Hallinden, 7, 4}
 	};
+	// Game grades for the two fictional crags.
 	static constexpr FRoute Birch[] = {
-		{TEXT("First Step"), TEXT("Short, wide pods"), L::BirchSlab, 0, 5},
-		{TEXT("Switchback"), TEXT("Narrow zigzag"), L::BirchSlab, 2, 6},
-		{TEXT("Silver Birch"), TEXT("Rightward hand crack"), L::BirchSlab, 4, 7},
-		{TEXT("Double Take"), TEXT("Stepped hand jams"), L::BirchSlab, 5, 8},
-		{TEXT("Bell Mouth"), TEXT("Flared fist jams"), L::BirchSlab, 7, 9}
+		{TEXT("First Step"), TEXT("4a"), TEXT("Short, wide pods"), L::BirchSlab, 0, 5},
+		{TEXT("Switchback"), TEXT("5b"), TEXT("Narrow zigzag"), L::BirchSlab, 2, 6},
+		{TEXT("Silver Birch"), TEXT("4b"), TEXT("Rightward hand crack"), L::BirchSlab, 4, 7},
+		{TEXT("Double Take"), TEXT("4c"), TEXT("Stepped hand jams"), L::BirchSlab, 5, 8},
+		{TEXT("Bell Mouth"), TEXT("5a"), TEXT("Flared fist jams"), L::BirchSlab, 7, 9}
 	};
 	static constexpr FRoute Raven[] = {
-		{TEXT("Split Feather"), TEXT("Wide, winding crack"), L::RavensEdge, 0, 10},
-		{TEXT("Updraft"), TEXT("Face start to hands"), L::RavensEdge, 2, 11},
-		{TEXT("Black Wing"), TEXT("Overhang and fist jams"), L::RavensEdge, 4, 12},
-		{TEXT("Pinion"), TEXT("Stepped constrictions"), L::RavensEdge, 5, 13},
-		{TEXT("Needlepoint"), TEXT("Thin seam and edges"), L::RavensEdge, 7, 14}
+		{TEXT("Split Feather"), TEXT("5b"), TEXT("Wide, winding crack"), L::RavensEdge, 0, 10},
+		{TEXT("Updraft"), TEXT("5c"), TEXT("Face start to hands"), L::RavensEdge, 2, 11},
+		{TEXT("Black Wing"), TEXT("6a+"), TEXT("Overhang and fist jams"), L::RavensEdge, 4, 12},
+		{TEXT("Pinion"), TEXT("6a"), TEXT("Stepped constrictions"), L::RavensEdge, 5, 13},
+		{TEXT("Needlepoint"), TEXT("6b"), TEXT("Thin seam and edges"), L::RavensEdge, 7, 14}
 	};
 	static constexpr FRoute Yosemite[] = {
-		{TEXT("The Nose"), TEXT("Traverse right under the Great Roof"), L::ElCapitan, 4, 15},
-		{TEXT("Free Rider"), TEXT("Bolted slabs, offwidths and corners"), L::Freerider, 4, 16}
+		{TEXT("The Nose"), TEXT("5.14a"), TEXT("Traverse right under the Great Roof"), L::ElCapitan, 4, 15},
+		{TEXT("Free Rider"), TEXT("5.13a"), TEXT("Bolted slabs, offwidths and corners"), L::Freerider, 4, 16}
 	};
 	switch (Level)
 	{

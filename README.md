@@ -28,6 +28,8 @@ The **route guide** is on the stand beside the gear mat. Reach for the cover wit
 
 Hold your hand just above a row or move the **right stick** up and down. The left page highlights the corresponding crack and shows its height. Pull the trigger over a row or press **A** to start with your current rack. **B** puts the guide back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 
+Your first grab at a named start briefly shows the route and grade, even if you walked there. You can climb anywhere else without a title. The guide still controls which route you’re tracking for a check mark.
+
 | Crag | Height in game | Routes in guide order |
 | --- | ---: | --- |
 | Hallinden | 55–60 m | Tangoläraren, Prismaster, Highway to Hell, Ettan, I Andra Hand |
@@ -39,7 +41,7 @@ On the three smaller crags, the breaks in the red line divide the route into **s
 
 Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. A successful top-out adds a permanent check mark in the guide. You can also skip the guide and explore these walls freely.
 
-Hallinden's stepped granite, wooded terrace and five lines draw on [TheTopo's Main Wall](https://thetopo.com/topos/hallinden-bohuslan/spots/sector-1-4275) and [Sverigeföraren's Hallinden guide](https://nicemd.github.io/Sverigeforaren/html/Hallinden.html). The grades refer to the real climbs. The cracks, hand placements, ledges and graphics are designed for the game. Birch Slab and Raven's Edge are original crags.
+Hallinden's stepped granite, wooded terrace and five lines draw on [TheTopo's Main Wall](https://thetopo.com/topos/hallinden-bohuslan/spots/sector-1-4275) and [Sverigeföraren's Hallinden guide](https://nicemd.github.io/Sverigeforaren/html/Hallinden.html). Hallinden and [El Capitan](https://publications.americanalpineclub.org/articles/13201217429) use the grades of the real free climbs. The cracks, hand placements, ledges and graphics are designed for the game. Birch Slab and Raven's Edge are original crags with estimated game grades.
 
 ### El Capitan
 

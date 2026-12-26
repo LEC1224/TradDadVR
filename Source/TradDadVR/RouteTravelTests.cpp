@@ -2,13 +2,16 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Camera/CameraComponent.h"
+#include "Components/WidgetComponent.h"
 #include "ElCapRoute.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "EnhancedInputSubsystems.h"
+#include "GameFramework/PlayerController.h"
 #include "InputAction.h"
+#include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
@@ -63,6 +66,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
 		{
 			TestTrue(TEXT("Select at the base opens the guide"), Player->Guide.IsOpen() && !Player->Menu.bOpen);
+			TestFalse(TEXT("Reading the guide clears the title"), Player->RoutePanel->IsVisible());
 		}, .58f));
 	};
 	auto Confirm = [&](L Expected, int32 Choice, int32 Station = INDEX_NONE)
@@ -163,6 +167,33 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 			!Player->Guide.IsOpen() && !Player->Menu.bOpen && !Player->Attempt.Line &&
 			Player->Motion.Origin.Equals(FVanMenu::Approach));
 	}, .45f));
+	// Walk to the centre without choosing a route. Use the same input and
+	// solver as the desktop player so a preview alone cannot show a title.
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+	{
+		Player->Motion.Walk(*Player->Wall, Player->Tracking.Head, FClimbMotion::Base - Player->Motion.Origin);
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+	{
+		TestFalse(TEXT("Arriving at the holds is silent"), Player->RoutePanel->IsVisible());
+		Player->GetWorld()->GetFirstPlayerController()->InputKey(
+			FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Pressed, 1.f));
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+	{
+		TestTrue(TEXT("First rock grab identifies the walk-up without selecting it"),
+			Player->Motion.Hands[0].IsHolding() && !Player->Attempt.Line && Player->RoutePanel->IsVisible() &&
+			Player->TitledRoute == &ClimbRoutes::For(L::Hallinden)[2]);
+	}, 0.f));
+	Shot(TEXT("RouteTitle"));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+	{
+		Player->GetWorld()->GetFirstPlayerController()->InputKey(
+			FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	Open();
 	Press(Player->NavigateMenu, 1.f);
 	Confirm(L::Hallinden, 1);

@@ -133,11 +133,12 @@ struct FPrint
 			}
 			else Number(58, Mid, Row.Route, bSelected);
 			const FString Title = bContinue ? FString::Printf(TEXT("Continue %s"), Route.Name) : FString(Route.Name);
-			FString Detail = Route.Style;
+			FString Detail;
 			if (bContinue)
 				Detail = FString::Printf(TEXT("Pitch %d   /   %.0f m"), Row.Belay + 2, ElCap::Top(Row.Belay) / 100.f);
 			else if (IsElCap(Route.Level))
-				Detail = FString::Printf(TEXT("From base   /   %d pitches"), ElCap::PitchCount);
+				Detail = FString::Printf(TEXT("%s   •   %d pitches from base"), Route.Grade, ElCap::PitchCount);
+			else Detail = Route.Description();
 			Text(97, Mid - Offset, Title, H >= 130.f ? 34 : 28, Ink, bTicked ? 312 : 365);
 			Text(97, Mid + Offset, Detail, H >= 130.f ? 26 : 22, Green, bTicked ? 312 : 365);
 			if (bTicked) Line({{422, Mid}, {435, Mid + 13}, {460, Mid - 16}}, Tick, 7);
