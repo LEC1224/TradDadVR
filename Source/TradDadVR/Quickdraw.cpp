@@ -100,21 +100,45 @@ void FPiece::ResolveDraw(const AClimbingCrag& Wall)
 {
 	if (Location != ELocation::Placed || Hanging.IsSet()) return;
 	const FClimbCrack& Crack = Wall.CrackAt(Head.GetLocation());
-	Hanging.Emplace(CableEye(Wall, Head, Crack)).Hang(Wall, &Crack);
-}
-
-void FQuickdraw::Hang(const AClimbingCrag& Wall, const FClimbCrack* Recess)
-{
+	FQuickdraw& Pose = Hanging.Emplace(CableEye(Wall, Head, Crack));
 	// When even a straight cable cannot clear the slot, feed the upper
 	// carabiner out edge-on, with its narrow dimension across the crack.
-	if (Recess && !ClearsRock(Wall, Top, 1.1, 2))
+	if (!ClearsRock(Wall, Pose.Top, 1.1, 2))
 	{
-		const FVector Across = Recess->IsCross() ? FVector::RightVector : FVector::UpVector;
-		Upper = FRotationMatrix::MakeFromZY(FVector::ForwardVector, Across).ToQuat()
-			* FQuat(FVector::UpVector, FMath::Atan2(Side.X, Side.Y));
+		const FVector Across = Crack.IsCross() ? FVector::RightVector : FVector::UpVector;
+		Pose.Upper = FRotationMatrix::MakeFromZY(FVector::ForwardVector, Across).ToQuat()
+			* FQuat(FVector::UpVector, FMath::Atan2(FQuickdraw::Side.X, FQuickdraw::Side.Y));
 	}
-	else Upper = HangLink(Wall, Top, Bar, false, false);
-	Sling = HangLink(Wall, UpperEye(), Web, true, false);
-	Rotation = HangLink(Wall, LowerEye(), Bar, false, true);
+	else Pose.Upper = HangLink(Wall, Pose.Top, FQuickdraw::Bar, false, false);
+	Pose.Sling = HangLink(Wall, Pose.UpperEye(), FQuickdraw::Web, true, false);
+	Pose.Rotation = HangLink(Wall, Pose.LowerEye(), FQuickdraw::Bar, false, true);
+}
+
+bool FQuickdraw::HangFromBolt(const AClimbingCrag& Wall)
+{
+	// A stiff sewn draw rests against a slab as a unit. Pivot at the
+	// hanger so a crimp under the lower eye cannot fold the gate flat.
+	// If there isn't room for a hanging draw, try another stud position.
+	for (int32 Degrees = 0; Degrees <= 30; Degrees += 3)
+	{
+		const FQuat Tilt(FVector::RightVector, FMath::DegreesToRadians(double(Degrees)));
+		const FVector Up = Tilt.GetAxisZ();
+		// Seven one-centimetre rails cover the forged spines, gate hinge,
+		// sewn eyes and both rope pins. RopeIntrusion adds .55 cm radius.
+		bool bClear = true;
+		for (int32 Y = -3; Y <= 3; ++Y)
+		{
+			double T;
+			const FVector Rail = Top + FVector(.85, Y, 0.);
+			if (Wall.RopeIntrusion(Rail + .8 * Up, Rail - (Length + .8) * Up, T) <= 0.) continue;
+			bClear = false;
+			break;
+		}
+		if (!bClear) continue;
+		Upper = Sling = Rotation = Tilt;
+		double T;
+		if (Wall.RopeIntrusion(Pin(-1.), Pin(1.), T) <= 0.) return true;
+	}
+	return false;
 }
 }

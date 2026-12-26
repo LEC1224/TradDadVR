@@ -65,20 +65,16 @@ bool FBolt::Place(const AClimbingCrag& Wall, const FSite& Site)
 {
 	if (Stud.Z > 0.) return true;
 	const FVector Line = FClimbCrack::All(Wall.GetClimbLevel())[Site.Seam].Point(Site.Z);
-	// Keep the hanger on solid granite, off a crimp or an open slot. A
-	// positive slab needs the links to angle outward as they hang down.
-	for (double Shift : {0., 4., -4., 8., -8.})
+	// Keep the hanger on solid granite, off a crimp or an open slot.
+	for (double Rise : {0., 4., -4., 8., -8.})
+	for (double Shift : {0., 4., -4., 8., -8., 12., -12.})
 	{
+		// Preserve the slight height gain across the Great Roof traverse.
+		if (Rise != 0. && FMath::Abs(Site.Offset) > 100.) continue;
 		FClimbContact Surface;
-		if (!Wall.FindSloper(Line + FVector(0., Site.Offset + Shift, 0.), Surface, true)) continue;
+		if (!Wall.FindSloper(Line + FVector(0., Site.Offset + Shift, Rise), Surface, true)) continue;
 		Protection::FQuickdraw Pose(Protection::HangerEye(Surface.Point));
-		if (Pose.Top.X + 1.15 > Wall.RockFront(Pose.Top)) continue;
-		Pose.Hang(Wall);
-		double T;
-		if (Wall.RopeIntrusion(Pose.Top, Pose.UpperEye(), T) > 0. ||
-			Wall.RopeIntrusion(Pose.UpperEye(), Pose.LowerEye(), T) > 0. ||
-			Wall.RopeIntrusion(Pose.LowerEye(), Pose.Basket(), T) > 0. ||
-			Wall.RopeIntrusion(Pose.Pin(-1.), Pose.Pin(1.), T) > 0.) continue;
+		if (!Pose.HangFromBolt(Wall)) continue;
 		Stud = Surface.Point;
 		Draw = Pose;
 		return true;

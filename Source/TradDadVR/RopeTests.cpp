@@ -163,8 +163,20 @@ bool FClimbBoltTest::RunTest(const FString& Parameters)
 			const double Reach = FVector::Dist(Draw.Gate(), Eye + FVector(0., Hand ? 18. : -18., -20.));
 			FClimbContact Surface;
 			const auto* Mesh = Visible->Model.Mesh->GetProcMeshSection(0);
-			TestTrue(Label + TEXT(" renders a stud and lower basket"), Visible->Model.Mesh->IsVisible() && Mesh &&
-				Mesh->SectionLocalBox.IsInsideOrOn(Bolt.Stud) && Mesh->SectionLocalBox.IsInsideOrOn(Draw.Basket()));
+			if (!TestTrue(Label + TEXT(" renders a stud and lower basket"), Visible->Model.Mesh->IsVisible() && Mesh &&
+				Mesh->SectionLocalBox.IsInsideOrOn(Bolt.Stud) && Mesh->SectionLocalBox.IsInsideOrOn(Draw.Basket()))) continue;
+			// Check the uploaded gate, spines and webbing. Only the textured
+			// steel hanger and stud are meant to enter the wall.
+			int32 Checked = 0;
+			double Clearance = UE_DOUBLE_BIG_NUMBER;
+			for (const auto& Vertex : Mesh->ProcVertexBuffer)
+			{
+				if (!Vertex.UV0.IsNearlyZero()) continue;
+				++Checked;
+				Clearance = FMath::Min(Clearance, Wall->RockFront(Vertex.Position) - Vertex.Position.X);
+			}
+			TestTrue(Label + FString::Printf(TEXT(" exposed hardware (%.2f cm clearance)"), Clearance),
+				Checked > 100 && Clearance > .05 && Draw.Rotation.GetAxisZ().Z > .86);
 			TestTrue(Label + FString::Printf(TEXT(" reachable from the route (%.1f cm)"), Reach), Reach < 70. &&
 				Wall->FindSloper(Bolt.Stud, Surface, true) && Surface.Point.Equals(Bolt.Stud, .01) &&
 				Rope.Accessible(Draw, *Wall) && Draw.Pin(-1.).X + .53 <= Wall->RockFront(Draw.Pin(-1.)) &&

@@ -51,7 +51,7 @@ struct FQuickdraw
 
 	explicit FQuickdraw(const FTransform& Head) : Top(Head.TransformPosition(Eye)) {}
 	explicit FQuickdraw(const FVector& Hanger) : Top(Hanger) {}
-	void Hang(const AClimbingCrag& Wall, const FClimbCrack* Recess = nullptr);
+	bool HangFromBolt(const AClimbingCrag& Wall);
 	// Each carabiner pivots in its own sewn eye. All three links stay
 	// rigid, including when only the top one rests on a shelf.
 	static constexpr double Bar = 7.45;
