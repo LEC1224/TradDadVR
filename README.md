@@ -190,6 +190,8 @@ After the first successful launch, run one or both tests through Steam. This end
 
 `-SoakCycles` repeats the trip from the van to each test crag and back, then collects garbage and reports component counts and resident memory. Allow about 30 seconds per cycle on a resting Frame. The installer checks the test results and exit status in the Unreal log, since Android can ignore the process exit code. Keep the headset connected and leave the game's Android command-line file unset.
 
+To check the installer's game selection, command-line recovery and test verification without a headset, run `python -B -m unittest discover -s Tools -p test_frame_session.py` from the project directory.
+
 ### Collect a crash report
 
 Run `.\Get-FrameReport.ps1 -DevkitHost $frame` before rebuilding or relaunching. It leaves the game and shortcut alone. The local report in `Saved/FrameReports` compares the installed and local packages, lists recent map loads, handled ensures and exits, and checks the SteamOS journal for native signals from this game. When the game is running, it also records process IDs and memory use.

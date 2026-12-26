@@ -133,14 +133,15 @@ def check_automation(trace, cycles):
     found = re.search(r"LogAutomationCommandLine: .*Found (\d+) automation tests", trace)
     expected = int(found[1]) if found else 0
     passed = re.findall(r"LogAutomationController: .*Test Completed\. Result=\{Success\} .*Path=\{([^}]+)\}", trace)
-    suite = "TradDadVR.Soak.SceneChanges" if cycles else "TradDadVR.Performance."
+    matches = (passed == ["TradDadVR.Soak.SceneChanges"] if cycles else
+               all(path.startswith("TradDadVR.Performance.") for path in passed))
     completed = [int(i) for i in re.findall(r"LogAutomationController: Benchmark Scene cycle (\d+)\b", trace)]
     errors = [line for line in trace.splitlines() if any(marker in line for marker in
               ("LogAutomationController: Error:", "Fatal error:", "Ensure condition failed:", "No automation tests matched"))]
     for measurement in re.findall(r"LogAutomationController: Benchmark (.*)", trace):
         print(measurement)
     if (not expected or len(passed) != expected or len(set(passed)) != expected
-            or not all(path.startswith(suite) for path in passed) or errors
+            or not matches or errors
             or completed != list(range(1, cycles + 1))
             or not re.search(r"LogAutomationCommandLine: .*TEST COMPLETE\. EXIT CODE: 0 ", trace)):
         for line in errors[:8]:
@@ -175,7 +176,8 @@ def launch(app_id, probe=None, cycles=0):
     def loaded():
         try:
             return (log.stat().st_mtime_ns >= started
-                    and "Load map complete /Game/Maps/L_Main" in log.read_text(errors="replace"))
+                    and re.search(r"Load map complete /Game/Maps/L_Main\s*$",
+                                  log.read_text(errors="replace"), re.MULTILINE) is not None)
         except FileNotFoundError:
             return False
 
