@@ -65,6 +65,7 @@ void FClimbRope::Reset(bool bKeepPlaced)
 		GroundFeed = BaseFeed;
 		Clips.Reset();
 		Belay = INDEX_NONE;
+		FixedGear.Hide();
 	}
 	Anchor = FVector::ZeroVector;
 	AnchorClip = INDEX_NONE;
@@ -90,6 +91,7 @@ void FClimbRope::UseStations(EClimbLevel Level)
 		}
 	}
 	StationLevel = Level;
+	FixedGear.Use(Level);
 }
 
 bool FClimbRope::StartPitch(const AClimbingCrag& Wall, int32 Ledge)
@@ -147,8 +149,11 @@ int32 FClimbRope::Find(const FVector& Grip, double& Along) const
 {
 	int32 Found = INDEX_NONE;
 	double Best = 6.5;
-	for (int32 J = 0; J < Spans.Num(); ++J)
+	// Most clip IDs are empty. Only search the threaded strands.
+	if (Spans.IsEmpty()) return INDEX_NONE;
+	for (int32 K = 0; K <= Clips.Num(); ++K)
 	{
+		const int32 J = K ? Clips[K - 1] + 1 : 0;
 		const double Last = Best;
 		const double U = Spans[J].Nearest(Grip, Best);
 		if (Best < Last)
@@ -234,6 +239,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	int32 Ledge = INDEX_NONE;
 	const EClimbLevel Level = Wall.GetClimbLevel();
 	UseStations(Level);
+	FixedGear.Update(Wall, Eye.Z, Dt);
 	const auto Ledges = ClimbLedges::For(Level);
 	constexpr double SurveyRange = 475.;
 	for (int32 J = 0; J < Ledges.Num(); ++J)
@@ -247,6 +253,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	const FVector KnotEnd = Tie(Eye, Motion.BodyRotation);
 	auto DrawAt = [&](int32 J)
 	{
+		if (J >= BoltDraw(0)) return FixedGear.Bolts[J - BoltDraw(0)].Draw;
 		const int32 Fixed = J - Rack.Pieces.Num();
 		return Fixed < 0 ? Rack.Pieces[J].Draw() : Stations[Fixed / 2].Draw(Fixed % 2);
 	};
@@ -278,6 +285,12 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 			if (Piece.Location == Protection::ELocation::Placed && Piece.Hand == INDEX_NONE && !Piece.bClipped)
 				CheckGate(J);
 		}
+		for (const auto& Slot : FixedGear.Slots)
+		{
+			if (Slot.Index == INDEX_NONE) continue;
+			const int32 J = BoltDraw(Slot.Index);
+			if (!Clips.Contains(J)) CheckGate(J);
+		}
 		if (Ledge != INDEX_NONE)
 		{
 			for (int32 Side : {0, 1})
@@ -289,6 +302,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		if (Target != INDEX_NONE)
 		{
 			if (Rack.Pieces.IsValidIndex(Target)) Rack.Pieces[Target].bClipped = true;
+			else if (Target >= BoltDraw(0)) FixedGear.Clip(Target - BoltDraw(0));
 			Clips.Add(Target);
 			const bool bComplete = Ledge != INDEX_NONE && Clips.Contains(FixedDraw(Ledge, 0)) &&
 				Clips.Contains(FixedDraw(Ledge, 1));
@@ -330,7 +344,11 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		Device.bClicked = false;
 	}
 	Device.Render(Belt, Tube);
-	if (Spans.IsEmpty()) Spans.SetNum(Rack.Pieces.Num() + 1 + 2 * Ledges.Num());
+	if (Spans.IsEmpty())
+	{
+		const int32 Draws = FixedGear.Bolts.IsEmpty() ? FixedDraw(Ledges.Num(), 0) : BoltDraw(FixedGear.Bolts.Num());
+		Spans.SetNum(1 + Draws);
+	}
 
 	// A moving draw still guides both strands. Only a seated piece can
 	// catch a fall. Clean up the outgoing strand if a piece is dropped,

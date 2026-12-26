@@ -216,6 +216,7 @@ void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Hardware, UMateri
 	Line.Initialize(Owner, Sheath);
 	Knot.Initialize(Owner, Sheath);
 	Tube.Initialize(Owner, Hardware);
+	FixedGear.Initialize(Owner, Hardware);
 	StationOwner = Owner;
 	StationMaterial = BelaySurface;
 	FRappelDevice::Build(Tube);

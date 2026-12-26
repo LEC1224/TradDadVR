@@ -7,6 +7,10 @@ struct FClimbMesh;
 
 namespace Protection
 {
+// Shared by belay pairs and the single protection bolts between them.
+void BuildHanger(FClimbMesh& Mesh, const FVector& Stud);
+FVector HangerEye(const FVector& Stud);
+
 // The same hanger eyes locate the metalwork, clip targets and rope guides.
 struct FBelayStation
 {

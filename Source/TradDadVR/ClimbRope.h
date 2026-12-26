@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ClimbBelay.h"
+#include "ClimbBolts.h"
 #include "RappelDevice.h"
 #include "Templates/PimplPtr.h"
 
@@ -40,6 +41,7 @@ struct FClimbRope
 	inline static const FVector BaseFeed{-110., 42., 0.};
 	FVector GroundFeed = BaseFeed;
 	Protection::FBelayStation Stations[ClimbLedges::MaxStations];
+	ClimbBolts::FLine FixedGear;
 	int32 Belay = INDEX_NONE; // current pitch's lower station, or the ground
 	TArray<int32> Clips; // threaded pieces and fixed draws, including any being bumped
 	int32 AnchorClip = INDEX_NONE; // highest seated draw
@@ -58,7 +60,10 @@ struct FClimbRope
 		return Eye + Body.RotateVector(FVector(19., 0., -55.));
 	}
 	static bool Accessible(const Protection::FQuickdraw& Draw, const AClimbingCrag& Wall);
+	// Keep rack pieces, paired belays and running protection in separate
+	// ranges. Recycling a visible bolt mesh must never renumber its clip.
 	static int32 FixedDraw(int32 Ledge, int32 Side) { return Protection::FLoadout::Capacity + 2 * Ledge + Side; }
+	static int32 BoltDraw(int32 Index) { return FixedDraw(ClimbLedges::MaxStations, 0) + Index; }
 	bool OnBelayDraw() const { return Belay != INDEX_NONE && AnchorClip == FixedDraw(Belay, 0); }
 
 	void Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath, UMaterialInterface* BelaySurface);

@@ -100,17 +100,21 @@ void FPiece::ResolveDraw(const AClimbingCrag& Wall)
 {
 	if (Location != ELocation::Placed || Hanging.IsSet()) return;
 	const FClimbCrack& Crack = Wall.CrackAt(Head.GetLocation());
-	FQuickdraw& Pose = Hanging.Emplace(CableEye(Wall, Head, Crack));
+	Hanging.Emplace(CableEye(Wall, Head, Crack)).Hang(Wall, &Crack);
+}
+
+void FQuickdraw::Hang(const AClimbingCrag& Wall, const FClimbCrack* Recess)
+{
 	// When even a straight cable cannot clear the slot, feed the upper
 	// carabiner out edge-on, with its narrow dimension across the crack.
-	if (!ClearsRock(Wall, Pose.Top, 1.1, 2))
+	if (Recess && !ClearsRock(Wall, Top, 1.1, 2))
 	{
-		const FVector Across = Crack.IsCross() ? FVector::RightVector : FVector::UpVector;
-		Pose.Upper = FRotationMatrix::MakeFromZY(FVector::ForwardVector, Across).ToQuat()
-			* FQuat(FVector::UpVector, FMath::Atan2(FQuickdraw::Side.X, FQuickdraw::Side.Y));
+		const FVector Across = Recess->IsCross() ? FVector::RightVector : FVector::UpVector;
+		Upper = FRotationMatrix::MakeFromZY(FVector::ForwardVector, Across).ToQuat()
+			* FQuat(FVector::UpVector, FMath::Atan2(Side.X, Side.Y));
 	}
-	else Pose.Upper = HangLink(Wall, Pose.Top, FQuickdraw::Bar, false, false);
-	Pose.Sling = HangLink(Wall, Pose.UpperEye(), FQuickdraw::Web, true, false);
-	Pose.Rotation = HangLink(Wall, Pose.LowerEye(), FQuickdraw::Bar, false, true);
+	else Upper = HangLink(Wall, Top, Bar, false, false);
+	Sling = HangLink(Wall, UpperEye(), Web, true, false);
+	Rotation = HangLink(Wall, LowerEye(), Bar, false, true);
 }
 }

@@ -67,7 +67,9 @@ FVector Plate(double S, double Z, double Thickness = 0.)
 		-FMath::Min(S, Bend) - Sin - Straight * Cos + Thickness * Sin, Z);
 }
 
-void Hanger(FClimbMesh& M, const FVector& Bolt)
+}
+
+void BuildHanger(FClimbMesh& M, const FVector& Bolt)
 {
 	const int32 Start = M.P.Num();
 	// Outline and punched window of a single 3.6 mm stainless plate.
@@ -162,6 +164,8 @@ void Hanger(FClimbMesh& M, const FVector& Bolt)
 	}
 }
 
+namespace
+{
 // Flat, doubled tape with red woven edges. The stripe follows each turn
 // around the metal and through the knot instead of facing the camera.
 void Sling(FClimbMesh& M, std::initializer_list<FVector> Path, FVector Wide, double Width = .72)
@@ -196,11 +200,16 @@ void Locker(FClimbMesh& M, const FVector& Master)
 }
 }
 
-FQuickdraw FBelayStation::Draw(int32 Side) const
+FVector HangerEye(const FVector& Stud)
 {
 	// Rest the upper carabiner in the low point of the punched opening.
 	static const FVector Eye = Plate(4.75, -2.57);
-	return FQuickdraw(Bolts[Side] + Eye);
+	return Stud + Eye;
+}
+
+FQuickdraw FBelayStation::Draw(int32 Side) const
+{
+	return FQuickdraw(HangerEye(Bolts[Side]));
 }
 
 void FBelayStation::BuildAnchor(FClimbMesh& Mesh, bool bRigged) const
@@ -212,7 +221,7 @@ void FBelayStation::BuildAnchor(FClimbMesh& Mesh, bool bRigged) const
 	for (int32 Side : {0, 1})
 	{
 		const FVector Top = Draw(Side).Top;
-		Hanger(Mesh, Bolts[Side]);
+		BuildHanger(Mesh, Bolts[Side]);
 		if (!bRigged) continue;
 		const double Sign = Side ? 1. : -1.;
 		const FVector Loop = Top - Up * 7.36 - Sign * FQuickdraw::Side * (Side ? .2 : .91);

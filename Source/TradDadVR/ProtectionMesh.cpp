@@ -270,6 +270,17 @@ void FBelayStation::Render(bool bVisible, bool bRigged)
 	bShowingSling = bRigged;
 }
 
+void FModel::BuildBolt(const FVector& Stud, const FQuickdraw& Pose)
+{
+	FHardware Hardware;
+	BuildHanger(Hardware, Stud);
+	// White lower basket and stitching distinguish a single protection
+	// bolt from a blue pair that starts a new pitch.
+	Hardware.Draw(Pose, FLinearColor(.94f, .94f, .92f, .32f));
+	Hardware.UV.SetNumZeroed(Hardware.P.Num());
+	Hardware.Upload(*Mesh.Get());
+}
+
 void FModel::Initialize(AActor* Owner, UMaterialInterface* Surface)
 {
 	auto* Component = NewObject<UProceduralMeshComponent>(Owner);

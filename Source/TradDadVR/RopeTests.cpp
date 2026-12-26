@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
 namespace
@@ -84,16 +85,143 @@ struct FRopeRig
 		Update();
 	}
 
-	void ClipAt(int32 Hand, const FVector& Gate)
+	void ClipAt(int32 Hand, const FVector& Gate, bool bStep = true)
 	{
 		Grip(Hand, Tie(), 0.f);
-		Update(true);
+		Update(bStep);
 		Grip(Hand, Tie());
-		Update(true);
+		Update(bStep);
 		Grip(Hand, Gate);
-		Update(true);
+		Update(bStep);
 	}
 };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbBoltTest, "TradDadVR.Climbing.Rope.FixedBolts",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbBoltTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const EClimbLevel Original = Wall->GetClimbLevel();
+	auto* Probe = Wall->GetWorld()->SpawnActor<AActor>();
+	ON_SCOPE_EXIT { Probe->Destroy(); Wall->SetClimbLevel(Original); };
+	auto* Root = NewObject<USceneComponent>(Probe);
+	Probe->SetRootComponent(Root);
+	Root->RegisterComponent();
+	FRopeRig Rig(*Wall);
+	auto& Rope = Rig.Rope;
+	auto& Fixed = Rope.FixedGear;
+	Fixed.Initialize(Probe, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection")));
+	TestTrue(TEXT("The rack lesson stays clear of fixed protection"), ClimbBolts::Survey(EClimbLevel::BirchTutorial).IsEmpty());
+	// Travel from the largest survey directly to a single bolt.
+	for (const EClimbLevel Level : {EClimbLevel::ElCapitan, EClimbLevel::Freerider,
+		EClimbLevel::BirchSlab, EClimbLevel::RavensEdge})
+	{
+		Wall->SetClimbLevel(Level);
+		Rope.UseStations(Level);
+		TestTrue(TEXT("Changing walls clears previous rope routing"), Rope.Clips.IsEmpty() && Rope.Belay == INDEX_NONE);
+		for (const auto& Slot : Fixed.Slots)
+			TestTrue(TEXT("No hardware from the last wall"), Slot.Index == INDEX_NONE && !Slot.Model.Mesh->IsVisible());
+		const auto Sites = ClimbBolts::Survey(Level);
+		if (!TestTrue(TEXT("Protection sites for this wall"), !Sites.IsEmpty() && Fixed.Bolts.Num() == Sites.Num()))
+			return false;
+		int32 Last = INDEX_NONE;
+		for (int32 J = 0; J < Sites.Num(); ++J)
+		{
+			const auto& Site = Sites[J];
+			const FString Label = FString::Printf(TEXT("Wall %d, bolt %d at %.0f cm"), int32(Level), J, Site.Z);
+			// Follow each lead in order, preserving earlier clips when their
+			// meshes cycle out of the window. Start a fresh rope at each stance.
+			const int32 Pitch = IsElCap(Level) ? ElCap::PitchAt(Site.Z) : Site.Seam;
+			if (Pitch != Last)
+			{
+				if (IsElCap(Level) && Pitch > 0)
+				{
+					Wall->UpdateDetail(ElCap::Bottom(Pitch) + Rig.Head.Z);
+					if (!TestTrue(Label + TEXT(" starts on just the belay"), Rope.StartPitch(*Wall, Pitch - 1) &&
+						Rope.OnBelayDraw() && Rope.Clips.Num() == 1)) return false;
+				}
+				else Rope.Reset(false);
+				Last = Pitch;
+			}
+			Wall->UpdateDetail(Site.Z);
+			FVector Eye = FClimbCrack::All(Level)[Site.Seam].Point(Site.Z);
+			// On the Great Roof traverse the player is underneath the rail.
+			if (FMath::Abs(Site.Offset) > 100.) Eye.Y += Site.Offset;
+			Eye.X = Wall->FaceDepth(Eye) - 44.;
+			Rig.Motion.Origin = Eye - Rig.Head;
+			for (int32 Hand : {0, 1}) Rig.Grip(Hand, Rig.Tie(), 0.f);
+			Rig.Update();
+			const ClimbBolts::FLine::FSlot* Visible = nullptr;
+			for (const auto& Slot : Fixed.Slots) if (Slot.Index == J) Visible = &Slot;
+			if (!TestNotNull(Label + TEXT(" placed in detailed rock"), Visible)) continue;
+			const auto& Bolt = Fixed.Bolts[J];
+			const auto& Draw = Bolt.Draw;
+			const int32 Hand = Draw.Gate().Y > Eye.Y ? 1 : 0;
+			const double Reach = FVector::Dist(Draw.Gate(), Eye + FVector(0., Hand ? 18. : -18., -20.));
+			FClimbContact Surface;
+			const auto* Mesh = Visible->Model.Mesh->GetProcMeshSection(0);
+			TestTrue(Label + TEXT(" renders a stud and lower basket"), Visible->Model.Mesh->IsVisible() && Mesh &&
+				Mesh->SectionLocalBox.IsInsideOrOn(Bolt.Stud) && Mesh->SectionLocalBox.IsInsideOrOn(Draw.Basket()));
+			TestTrue(Label + FString::Printf(TEXT(" reachable from the route (%.1f cm)"), Reach), Reach < 70. &&
+				Wall->FindSloper(Bolt.Stud, Surface, true) && Surface.Point.Equals(Bolt.Stud, .01) &&
+				Rope.Accessible(Draw, *Wall) && Draw.Pin(-1.).X + .53 <= Wall->RockFront(Draw.Pin(-1.)) &&
+				Draw.Pin(1.).X + .53 <= Wall->RockFront(Draw.Pin(1.)));
+
+			// Drive the pawn's grip and rope calls with the body at a fixed
+			// stance. Only the lower gate accepts a lifted bight.
+			const int32 Belay = Rope.Belay, Before = Rope.Clips.Num(), Id = Rope.BoltDraw(J);
+			Rig.ClipAt(Hand, Draw.Top, false);
+			TestTrue(Label + TEXT(" upper carabiner leaves the bight in hand"),
+				Rope.Hands[Hand].IsHolding() && Rope.Clips.Num() == Before);
+			Rig.Grip(Hand, Draw.Gate());
+			Rig.Update();
+			if (!TestTrue(Label + TEXT(" takes the lead without changing belay or rack"),
+				Rope.Clips.Num() == Before + 1 && Rope.AnchorClip == Id && Rope.Belay == Belay && !Rope.OnBelayDraw() &&
+				Rope.Anchor.Equals(Draw.Pin(1.), .01) && Rope.Spans[Id + 1].Nodes[0].P.Equals(Draw.Pin(-1.), .01) &&
+				!Rig.Rack.Pieces.ContainsByPredicate([](const auto& P)
+				{
+					return P.bClipped || P.Location != Protection::ELocation::Rack;
+				})))
+				continue;
+			FLinearColor Glow;
+			TestTrue(Label + TEXT(" white flash with fixed-anchor confidence"), Rope.Confidence == 1.f &&
+				Visible->Model.Material->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Flash")), Glow) &&
+				Glow == FLinearColor::White && Rig.Rack.Hands[Hand].Pulse > .5f);
+			Rig.ClipAt(Hand, Draw.Gate(), false);
+			TestTrue(Label + TEXT(" already threaded"), Rope.Clips.Num() == Before + 1 && Rope.Hands[Hand].IsHolding());
+			Rig.Grip(Hand, Rig.Tie(), 0.f);
+			Rig.Update();
+			Fixed.Update(*Wall, Eye.Z, Protection::FlashSeconds);
+			TestTrue(Label + TEXT(" flash fades"), Visible->Model.Glow == FLinearColor::Transparent);
+
+			if (Level == EClimbLevel::Freerider && Pitch == 2 && Before == 1)
+			{
+				Rig.Motion.Origin.Z += 130.;
+				Rig.Update();
+				FClimbMotion Slip = Rig.Motion;
+				for (int32 K = 0; K < 270 && !Rope.bHanging; ++K)
+					if (Rope.Advance(Slip, *Wall, Rig.Input, Rig.Head, Rig.Dt) != EClimbTransition::None) break;
+				TestTrue(TEXT("Slab bolt catches a lead fall above the stance"), Rope.bHanging &&
+					Rope.AnchorClip == Id && Slip.Origin.Z > ElCap::Bottom(Pitch) && Slip.Origin.Z < Draw.Basket().Z - Rig.Head.Z);
+				Rope.Reset(true);
+				Rig.Update();
+				TestTrue(TEXT("Landing preserves a threaded bolt"), Rope.AnchorClip == Id && Rope.Belay == Belay);
+			}
+		}
+	}
+	Rope.Reset(false);
+	TestTrue(TEXT("Fresh lead clears all threads and anchors"), Rope.Clips.IsEmpty() && Rope.AnchorClip == INDEX_NONE);
+	for (const auto& Slot : Fixed.Slots) TestFalse(TEXT("No hardware visible at the van"), Slot.Model.Mesh->IsVisible());
+	Rig.Update();
+	bool bRestored = false;
+	for (const auto& Slot : Fixed.Slots)
+		if (Slot.Index == Fixed.Bolts.Num() - 1) bRestored = Slot.Model.Mesh->IsVisible();
+	TestTrue(TEXT("Restart shows the same permanent draw unthreaded"),
+		bRestored && Rope.Clips.IsEmpty() && Rope.AnchorClip == INDEX_NONE);
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDrawClearanceTest, "TradDadVR.Climbing.Rope.DrawClearance",

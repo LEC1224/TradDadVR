@@ -51,6 +51,7 @@ struct FQuickdraw
 
 	explicit FQuickdraw(const FTransform& Head) : Top(Head.TransformPosition(Eye)) {}
 	explicit FQuickdraw(const FVector& Hanger) : Top(Hanger) {}
+	void Hang(const AClimbingCrag& Wall, const FClimbCrack* Recess = nullptr);
 	// Each carabiner pivots in its own sewn eye. All three links stay
 	// rigid, including when only the top one rests on a shelf.
 	static constexpr double Bar = 7.45;
@@ -105,6 +106,7 @@ struct FModel
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
 	void BuildBelt(int32 Left, int32 Right);
+	void BuildBolt(const FVector& Stud, const FQuickdraw& Pose);
 	// Returns true when the local hardware required a vertex upload.
 	bool Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible);
 	void Preview(int32 Index, const FTransform& Pose, float Opacity);
