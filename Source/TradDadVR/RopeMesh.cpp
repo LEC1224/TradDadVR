@@ -123,20 +123,21 @@ TArray<FVector> TiePath()
 
 // The untied end leaves the knot alongside the lead. Give it a little
 // stiffness at the exit and let gravity turn it down earlier at a wall.
-TArray<FVector> FreeTail(const FTransform& Belt, double Clearance)
+constexpr int32 TailLinks = 14;
+using FTailPath = TArray<FVector, TInlineAllocator<TailLinks + 1>>;
+
+FTailPath FreeTail(const FTransform& Belt, double Clearance)
 {
 	const FVector Forward = Belt.GetUnitAxis(EAxis::X);
 	const FVector Drop = Belt.TransformVector(FVector(0., -.22, -.9755));
 	const FVector Root = Belt.TransformPosition(FClimbRope::Tie(FVector::ZeroVector) + TailOffset);
-	constexpr int32 Links = 14;
 	constexpr double Step = .55;
-	TArray<FVector> Path;
-	Path.Reserve(Links + 1);
+	FTailPath Path;
 	Path.Add(Root);
 	double Out = 0.;
-	for (int32 I = 1; I <= Links; ++I)
+	for (int32 I = 1; I <= TailLinks; ++I)
 	{
-		const double T = double(I) / Links;
+		const double T = double(I) / TailLinks;
 		const double Feed = FMath::Clamp((Clearance - Out) / 1.65, 0., 1.);
 		const double X = FMath::Min(1. - .82 * FMath::Square(T), Feed);
 		Out += Step * X;
@@ -173,7 +174,7 @@ void BuildKnot(FClimbMesh& Mesh)
 
 // Keep the expensive knot geometry static. Start each moving strand on
 // its exact exit ring, carrying the braid across the join without a cap.
-void JoinStrand(FClimbMesh& Mesh, const TArray<FVector>& Path, const FTransform& Belt,
+void JoinStrand(FClimbMesh& Mesh, TConstArrayView<FVector> Path, const FTransform& Belt,
 	const FProcMeshSection& Knot, bool bTail)
 {
 	const auto& Rings = Knot.ProcVertexBuffer;
@@ -200,6 +201,14 @@ void JoinStrand(FClimbMesh& Mesh, const TArray<FVector>& Path, const FTransform&
 }
 }
 
+// Upload copies the arrays into the component. Refill the same storage on
+// the next frame, keeping it private to the rendered rope.
+struct FClimbRope::FDrawBuffers
+{
+	TArray<FVector> Path;
+	FClimbMesh Mesh;
+};
+
 void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath, UMaterialInterface* BelaySurface)
 {
 	Line.Initialize(Owner, Sheath);
@@ -207,9 +216,9 @@ void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Hardware, UMateri
 	Tube.Initialize(Owner, Hardware);
 	for (auto& Station : Stations) Station.Model.Initialize(Owner, BelaySurface);
 	FRappelDevice::Build(Tube);
-	FClimbMesh Mesh;
-	BuildKnot(Mesh);
-	Mesh.Upload(*Knot.Mesh.Get());
+	DrawBuffers = MakePimpl<FDrawBuffers>();
+	BuildKnot(DrawBuffers->Mesh);
+	DrawBuffers->Mesh.Upload(*Knot.Mesh.Get());
 }
 
 void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
@@ -220,7 +229,8 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	const FVector Exit = Belt.TransformPosition(Tie(FVector::ZeroVector) + TailOffset);
 	const double Clearance = FMath::Clamp((Wall.RockFront(Exit) - Exit.X - RopeRadius - .1)
 		/ FMath::Max(.1, Belt.GetUnitAxis(EAxis::X).X), 0., 10.);
-	TArray<FVector> Path;
+	auto& Path = DrawBuffers->Path;
+	Path.Reset();
 	// Only the extra rings introduced by smoothing need a second check.
 	// The solver has already cleared the links and owns all the pins.
 	auto ClearRing = [&](FVector P)
@@ -305,10 +315,11 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	}
 	// The textured seam adds one vertex per ring. Six near samples
 	// replace nine since tracer detail no longer needs extra geometry.
-	TArray<FVector> Tail = FreeTail(Belt, Clearance);
+	auto Tail = FreeTail(Belt, Clearance);
 	for (int32 I = 1; I < Tail.Num(); ++I)
 		Tail[I].X = FMath::Min(Tail[I].X, Wall.RockFront(Tail[I]) - .55);
-	FClimbMesh Mesh((Path.Num() + Tail.Num()) * (Sides + 1));
+	auto& Mesh = DrawBuffers->Mesh;
+	Mesh.Reset();
 	// Keep both exposed ends in the same dynamic mesh and draw call.
 	const FProcMeshSection& TieIn = *Knot.Mesh->GetProcMeshSection(0);
 	JoinStrand(Mesh, Path, Belt, TieIn, false);
@@ -364,7 +375,7 @@ bool FClimbTieInTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Tail retraces all four crossings"), HasFigureEightCrossings(Path, true));
 	for (double Room : {1.25, 4., 10.})
 	{
-		const TArray<FVector> Tail = FreeTail(FTransform::Identity, Room);
+		const auto Tail = FreeTail(FTransform::Identity, Room);
 		TestTrue(TEXT("Tail is continuous with the knot"), Tail[0].Equals(Path.Last()));
 		for (int32 J = 1; J < Tail.Num(); ++J)
 		{

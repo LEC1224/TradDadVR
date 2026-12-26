@@ -135,10 +135,11 @@ bool FClimbRopeMeshBenchmark::RunTest(const FString& Parameters)
 	TArray<FVector> Path;
 	for (int32 I = 0; I < Rings; ++I)
 		Path.Emplace(-34. + 2. * FMath::Cos(.12 * I), 11. * FMath::Sin(.06 * I), 2900. - 9. * I);
+	FClimbMesh Mesh;
 	const auto Build = [&](int32 Frame)
 	{
 		Path[0].Y = .05 * (Frame % 40);
-		FClimbMesh Mesh((Rings + Tail) * (Sides + 1));
+		Mesh.Reset();
 		Mesh.Tube(Path, .53, FLinearColor::White, Sides, FVector::RightVector, 0., 6.66, FClimbMesh::ECaps::EndOnly);
 		Mesh.Tube(MakeConstArrayView(Path.GetData(), Tail), .53, FLinearColor::White, Sides,
 			FVector::UpVector, 0., 6.66, FClimbMesh::ECaps::EndOnly);

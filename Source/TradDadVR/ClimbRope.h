@@ -2,6 +2,7 @@
 
 #include "ClimbBelay.h"
 #include "RappelDevice.h"
+#include "Templates/PimplPtr.h"
 
 // A span runs from the tie-in or one basket to the next basket or belayer.
 // Each sliding contact guides one straight link across the gripping hand.
@@ -70,4 +71,6 @@ private:
 	int32 Find(const FVector& Grip, double& Along) const;
 	static TOptional<FVector> BelayBend(const FVector& From, const FVector& Basket, const FVector& Shelf);
 	void Draw(const FTransform& Belt, const AClimbingCrag& Wall);
+	struct FDrawBuffers;
+	TPimplPtr<FDrawBuffers> DrawBuffers;
 };

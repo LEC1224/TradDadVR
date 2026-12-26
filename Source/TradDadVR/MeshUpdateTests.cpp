@@ -47,6 +47,33 @@ bool FClimbFoldTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbMeshReuseTest, "TradDadVR.Climbing.Mesh.StrandReuse",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbMeshReuseTest::RunTest(const FString& Parameters)
+{
+	const FVector Points[] = {{0., 0., 0.}, {1., 1., 0.}, {1., 2., 3.}, {3., 1., 4.}};
+	FClimbMesh Mesh(0);
+	Mesh.Tube(Points, .53, FLinearColor::White, 8, FVector::UpVector, 0., 6.66);
+	// A shorter lead uses the same allocations, with no trailing rings from
+	// the previous frame. Reusing the knot must not leave the old paint or UVs.
+	const auto Allocated = [&]()
+	{
+		return Mesh.P.GetAllocatedSize() + Mesh.N.GetAllocatedSize() + Mesh.UV.GetAllocatedSize() +
+			Mesh.Colors.GetAllocatedSize() + Mesh.Indices.GetAllocatedSize();
+	};
+	const auto Bytes = Allocated();
+	Mesh.Reset();
+	TestEqual(TEXT("Clearing the arrays retains storage"), Allocated(), Bytes);
+	FClimbMesh Fresh(0);
+	for (auto* Shape : {&Mesh, &Fresh})
+		Shape->Tube(MakeConstArrayView(Points + 1, 3), .53, FLinearColor::Blue, 8, FVector::RightVector,
+			0., 6.66, FClimbMesh::ECaps::EndOnly);
+	TestEqual(TEXT("A shorter strand fits the warmed buffers"), Allocated(), Bytes);
+	return TestTrue(TEXT("All channels match a fresh build"), Mesh.P == Fresh.P && Mesh.N == Fresh.N &&
+		Mesh.UV == Fresh.UV && Mesh.Colors == Fresh.Colors && Mesh.Indices == Fresh.Indices);
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbMeshTopologyTest, "TradDadVR.Climbing.Mesh.Topology",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

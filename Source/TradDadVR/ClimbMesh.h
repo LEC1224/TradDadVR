@@ -18,6 +18,15 @@ struct FClimbMesh
 		Indices.Reserve(3 * Capacity);
 	}
 
+	void Reset()
+	{
+		P.Reset();
+		N.Reset();
+		UV.Reset();
+		Colors.Reset();
+		Indices.Reset();
+	}
+
 	void Vertex(const FVector& Point, const FVector& Normal, FLinearColor Color)
 	{
 		P.Add(Point);
