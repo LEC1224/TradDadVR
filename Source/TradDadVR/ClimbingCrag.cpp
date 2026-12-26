@@ -1058,11 +1058,15 @@ void IndexFace(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel Le
 	const int32 Beds = Rows / RowsPerBed;
 	Band.Bounds = Surface.SectionLocalBox;
 	const auto& V = Surface.ProcVertexBuffer;
+	Band.Face.Reserve(FMath::DivideAndRoundUp(Stride - 1, FClimbStripGroup::Capacity));
 	for (int32 U = 0; U < Stride - 1; ++U)
 	{
 		const int32 Offset = ColumnAt(U - HalfColumns, Level).Offset;
 		if (Offset >= -MouthColumn && Offset < MouthColumn) continue;
-		FClimbStrip& Strip = Band.Face.AddDefaulted_GetRef();
+		if (Band.Face.IsEmpty() || Band.Face.Last().Strips.Num() == FClimbStripGroup::Capacity)
+			Band.Face.AddDefaulted();
+		FClimbStripGroup& Group = Band.Face.Last();
+		FClimbStrip& Strip = Group.Strips.AddDefaulted_GetRef();
 		Strip.Column = U;
 		Strip.Beds.Reserve(Beds + 1);
 		const int32 First = (Stride - Band.LipStride) / 2;
@@ -1081,6 +1085,7 @@ void IndexFace(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel Le
 			}
 			Strip.Bounds += Box;
 		}
+		Group.Bounds += Strip.Bounds;
 	}
 }
 
@@ -1095,15 +1100,19 @@ void VisitFace(const TArray<FClimbBand>& Bands, UProceduralMeshComponent* Rock, 
 		if (!Band.Bounds.Intersect(Search)) continue;
 		const int32 Beds = Band.Rows / RowsPerBed;
 		const auto& V = Rock->GetProcMeshSection(2 * I)->ProcVertexBuffer;
-		for (const FClimbStrip& Strip : Band.Face)
+		for (const FClimbStripGroup& Group : Band.Face)
 		{
-			if (!Strip.Bounds.Intersect(Search)) continue;
-			const int32 Count = bIncludeRim ? Strip.Beds.Num() : Beds;
-			for (int32 Bed = 0; Bed < Count; ++Bed)
+			if (!Group.Bounds.Intersect(Search)) continue;
+			for (const FClimbStrip& Strip : Group.Strips)
 			{
-				if (!Strip.Beds[Bed].Intersect(Search)) continue;
-				if (Bed == Beds) Visit(V, LipStart(Band, Strip.Column), 3, Band.LipStride);
-				else Visit(V, Bed * RowsPerBed * Stride + Strip.Column, RowsPerBed, Stride);
+				if (!Strip.Bounds.Intersect(Search)) continue;
+				const int32 Count = bIncludeRim ? Strip.Beds.Num() : Beds;
+				for (int32 Bed = 0; Bed < Count; ++Bed)
+				{
+					if (!Strip.Beds[Bed].Intersect(Search)) continue;
+					if (Bed == Beds) Visit(V, LipStart(Band, Strip.Column), 3, Band.LipStride);
+					else Visit(V, Bed * RowsPerBed * Stride + Strip.Column, RowsPerBed, Stride);
+				}
 			}
 		}
 	}
@@ -1522,6 +1531,11 @@ double AClimbingCrag::FaceDepth(const FVector& Position) const
 
 EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const
 {
+	return ProbeFace(Palm, bLeft, Out, true);
+}
+
+EClimbGrip AClimbingCrag::ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper) const
+{
 	using namespace Crag;
 	Out = {};
 	const FTransform Frame = GetActorTransform();
@@ -1564,7 +1578,7 @@ EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClim
 	const EClimbGrip Grip = Probe.Finish(Frame, bLeft, Out);
 	if (Grip != EClimbGrip::Free) return Grip;
 
-	return FindPalmSupport(Palm, Out) ? EClimbGrip::Sloper : EClimbGrip::Free;
+	return bAllowSloper && FindPalmSupport(Palm, Out) ? EClimbGrip::Sloper : EClimbGrip::Free;
 }
 
 // A palm needs a broad patch which can push upward. The vertex normal
@@ -1617,8 +1631,11 @@ EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbConta
 	const FBox Reach = FBox::BuildAABB(GetActorTransform().InverseTransformPosition(Palm.GetLocation()), FVector(16.));
 	if (!Bands.ContainsByPredicate([&](const FClimbBand& Band)
 	{
-		return Band.Bounds.Intersect(Reach) && Band.Face.ContainsByPredicate(
-			[&](const FClimbStrip& Strip) { return Strip.Bounds.Intersect(Reach); });
+		return Band.Bounds.Intersect(Reach) && Band.Face.ContainsByPredicate([&](const FClimbStripGroup& Group)
+		{
+			return Group.Bounds.Intersect(Reach) && Group.Strips.ContainsByPredicate(
+				[&](const FClimbStrip& Strip) { return Strip.Bounds.Intersect(Reach); });
+		});
 	}))
 	{
 		Out = {};
@@ -1638,8 +1655,10 @@ EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbConta
 		const FTransform Candidate(Q, Wrist + Q.GetAxisX() * FClimbingHand::WristToPalmCm);
 		if (Crag::FFaceProbe(Candidate, bLeft).Bearing != Bearing) continue;
 		FClimbContact Test;
-		const EClimbGrip Grip = FindFaceGrip(Candidate, bLeft, Test);
-		if (Grip == EClimbGrip::Free || Grip == EClimbGrip::Sloper || Test.FingerCount < 2) continue;
+		// Assistance can curl fingers onto an edge, but only the tracked
+		// palm can bear down on a sloper. Skip the unused palm traces.
+		const EClimbGrip Grip = ProbeFace(Candidate, bLeft, Test, false);
+		if (Grip == EClimbGrip::Free || Test.FingerCount < 2) continue;
 		// Reject another shelf, a different flake, or a palm inside stone.
 		if (bOnEdge && FMath::Abs((Test.Point - Original) | Bearing) > 3.) continue;
 		const float Value = Test.Quality - .006f * float(FMath::Abs(Degrees));

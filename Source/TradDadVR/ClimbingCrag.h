@@ -51,6 +51,15 @@ struct FClimbStrip
 	TArray<FBox> Beds;
 };
 
+// Keep face traversal in column order. A wrist-sized query reaches only a
+// few neighboring groups, even where an overhang folds across columns.
+struct FClimbStripGroup
+{
+	static constexpr int32 Capacity = 16;
+	FBox Bounds{ForceInit};
+	TArray<FClimbStrip, TInlineAllocator<Capacity>> Strips;
+};
+
 struct FCrossJoint
 {
 	FBox Bounds{ForceInit};
@@ -62,7 +71,7 @@ struct FCrossJoint
 struct FClimbBand
 {
 	FBox Bounds{ForceInit};
-	TArray<FClimbStrip> Face;
+	TArray<FClimbStripGroup> Face;
 	TArray<FCrossJoint> Splits;
 	int32 Rows = 0;
 	int32 LipStride = 0;
@@ -99,6 +108,7 @@ public:
 private:
 	EClimbLevel ClimbLevel = EClimbLevel::Hallinden;
 	FVector RimAt(double Y, int32 BandIndex) const;
+	EClimbGrip ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper) const;
 	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
 	TArray<FClimbBand> Bands;
 	FCragWalk WalkMap;
