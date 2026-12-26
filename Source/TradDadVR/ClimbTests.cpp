@@ -319,18 +319,27 @@ bool FClimbWalkTest::RunTest(const FString& Parameters)
 		const FVector Eye = Motion.Origin + Tracking.Head;
 		const FVector Palm = Lean + FVector(40., 0., -30.);
 		const FVector Before = Tracking.Calibration.TransformPosition(Palm) - Tracking.Head;
+		Tracking.Drive(Motion, **Wall, -37., {}, .45, false, false, 1.f / Hz);
+		TestTrue(TEXT("A small nudge does not turn"), Motion.BodyRotation.IsIdentity());
 		for (int32 I = 0; I < Hz; ++I)
 		{
 			Tracking.Drive(Motion, **Wall, -37., {}, 1., false, false, 1.f / Hz);
 			Tracking.Update(Motion, true, Lean, -37.);
 		}
 		const FVector After = Tracking.Calibration.TransformPosition(Palm) - Tracking.Head;
-		TestTrue(TEXT("Smooth turn pivots the hands and belt about the tracked eyes"),
+		const FQuat Snap = FRotator(0., 15., 0.).Quaternion();
+		TestTrue(TEXT("Holding the stick pivots the hands and belt just once about the tracked eyes"),
 			(Motion.Origin + Tracking.Head).Equals(Eye, .001) &&
-			After.Equals(FVector(-Before.Y, Before.X, Before.Z), .001) &&
-			Motion.BodyRotation.GetAxisX().Equals(FVector::RightVector, .001));
-		Tracking.Drive(Motion, **Wall, -37., {0., 1.}, 0., false, false, .1f);
-		TestTrue(TEXT("Forward follows the new heading"), (Motion.Origin + Tracking.Head).Equals(Eye + FVector(0., 15., 0.), .001));
+			After.Equals(Snap.RotateVector(Before), .001) && Motion.BodyRotation.Equals(Snap, .001));
+		Tracking.Drive(Motion, **Wall, -37., {}, .3, false, false, Dt);
+		Tracking.Drive(Motion, **Wall, -37., {}, .8, false, false, Dt);
+		Tracking.Drive(Motion, **Wall, -37., {}, .1, false, false, Dt);
+		Tracking.Drive(Motion, **Wall, -37., {}, -.8, false, false, Dt);
+		TestTrue(TEXT("Only a return to center arms the next snap"), Motion.BodyRotation.IsIdentity(.001));
+		Tracking.Drive(Motion, **Wall, -37., {}, 0., false, false, Dt);
+		Tracking.Drive(Motion, **Wall, -37., {0., 1.}, 1., false, false, .1f);
+		TestTrue(TEXT("Walking on the snap follows the new heading"),
+			(Motion.Origin + Tracking.Head).Equals(Eye + Snap.GetAxisX() * 15., .001));
 	}
 
 	FClimbMotion Motion;
@@ -359,6 +368,10 @@ bool FClimbWalkTest::RunTest(const FString& Parameters)
 	Tracking.Drive(Motion, **Wall, 0., {0., -1.}, 1., false, false, Dt);
 	TestTrue(TEXT("A planted hand blocks walking and turning even at the base"),
 		Motion.Hands[0].IsHolding() && Motion.Origin.Equals(FClimbMotion::Base) && Motion.BodyRotation.IsIdentity());
+	Motion.Step(**Wall, Open, Head, Dt);
+	Tracking.Drive(Motion, **Wall, 0., {0., -1.}, 1., false, false, Dt);
+	TestTrue(TEXT("A stick held through release cannot queue a turn"),
+		Motion.CanWalk() && Motion.Origin.Equals(FClimbMotion::Base) && Motion.BodyRotation.IsIdentity());
 	Motion.Place(false);
 	Motion.Origin.Z = 270.;
 	Tracking.Drive(Motion, **Wall, 0., {}, 0., false, false, Dt);

@@ -33,6 +33,7 @@ struct FClimbTracking
 	void Suspend() { bCenterMove = bCenterTurn = true; }
 
 private:
+	FQuat Pivot(double Degrees);
 	bool bCenterMove = false, bCenterTurn = false;
 	enum class EState { AwaitSpace, Calibrate, Tracking };
 	EState State = EState::Calibrate;

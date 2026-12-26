@@ -58,7 +58,7 @@ Pull onto each ledge and **clip both fixed draws** to save the belay and get you
 ## Walk around the crag
 
 - **Left stick** walks forward, backward or sideways relative to where you're looking. Push lightly to make small adjustments. Full speed is 1.5 m/s.
-- **Right stick** turns you smoothly left or right around the headset, up to 90° per second. Looking up or down keeps movement level with the ground.
+- Flick the **right stick** left or right to turn 15° around your headset. Let the stick return to center before turning again.
 - Explore the approach and woodland up to 60 m from the base. The ground follows the terrain. You can also walk on the summit and take slower steps on standing ledges. On the summit and the raised terrace you can walk over the edge. A short lean gives a warning. Stepping out or leaning more than 23 cm past the lip starts a fall.
 - Grabbing the rock or losing your footing stops both sticks. While carrying gear, that hand's stick changes size and the other stick still works. Center the sticks after a pause or handoff before moving again.
 
@@ -264,7 +264,7 @@ The launcher looks for the standard Epic installation. For a custom location, se
 
 ## Desktop testing
 
-Use the numeric keypad with Num Lock on to walk with **8/2**, strafe with **4/6** and turn with **7/9**. In the van, move a hand to the shelf, book, harness or sliding door and press that hand’s mouse button or **Enter**. Press **M** or **Esc** to close the books. At a rope mat, hold the mouse button to pick up a piece, move that hand to a hip, then release. With empty hands at the base, press **G** to open the route guide, **Up/Down** to browse and **Enter** to start.
+Use the numeric keypad with Num Lock on to walk with **8/2** and strafe with **4/6**. Tap **7/9** to turn 15° left or right. In the van, move a hand to the shelf, book, harness or sliding door and press that hand’s mouse button or **Enter**. Press **M** or **Esc** to close the books. At a rope mat, hold the mouse button to pick up a piece, move that hand to a hip, then release. With empty hands at the base, press **G** to open the route guide, **Up/Down** to browse and **Enter** to start.
 
 Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
 

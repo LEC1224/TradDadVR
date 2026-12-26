@@ -281,8 +281,8 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 	{
 		HideAnimatedParts();
 		if (FVector::Dist2D(Eye, Mat.GetLocation()) < 112.)
-			Label(Direction, bVR ? TEXT("Turn to the wall with the right stick.\nWalk with the left stick.") :
-				TEXT("Turn right with Num 9.\nWalk with Num 8."), Sign, Eye);
+			Label(Direction, bVR ? TEXT("Flick the right stick to face the wall.\nWalk with the left stick.") :
+				TEXT("Tap Num 9 to turn right.\nWalk with Num 8."), Sign, Eye);
 		else Direction.Hide();
 		Label(Prompt, TEXT("Walk up to the crack"), Mouth + FVector(-12., 0., 43.), Eye);
 		ShowTarget(Mouth - FVector(4., 0., 0.), Eye, 9.);

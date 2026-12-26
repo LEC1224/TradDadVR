@@ -285,13 +285,22 @@ void FClimbTracking::CenterStance(FClimbMotion& Motion)
 	Motion.Origin += Offset;
 }
 
+FQuat FClimbTracking::Pivot(double Degrees)
+{
+	// Pivot around the eyes, including after a room-scale sidestep.
+	const FQuat Rotation(FVector::UpVector, FMath::DegreesToRadians(Degrees));
+	Calibration.SetLocation(Head + Rotation.RotateVector(Calibration.GetLocation() - Head));
+	Calibration.SetRotation((Rotation * Calibration.GetRotation()).GetNormalized());
+	return Rotation;
+}
+
 void FClimbTracking::Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, double ViewYaw,
 	FVector2D Stick, double Turn, bool bLeftBusy, bool bRightBusy, float Dt, const FVanMenu* Camp)
 {
 	// A paused menu, a held piece or a released climbing grip must not
 	// turn a deflected stick into a sudden step or turn.
 	constexpr double DeadZone = .18;
-	if (!Motion.CanWalk() || Motion.bRebaseGrips || Dt <= 0.)
+	if (!Motion.CanWalk() || Motion.IsMantling() || Motion.bRebaseGrips || Dt <= 0.)
 	{
 		Suspend();
 		return;
@@ -301,27 +310,19 @@ void FClimbTracking::Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, doub
 	else if (Amount <= DeadZone) bCenterMove = false;
 	if (bRightBusy) bCenterTurn = true;
 	else if (FMath::Abs(Turn) <= DeadZone) bCenterTurn = false;
-	auto Response = [](double Value)
+	else if (!bCenterTurn && FMath::Abs(Turn) >= .6)
 	{
-		const double Linear = FMath::Clamp((Value - DeadZone) / (1. - DeadZone), 0., 1.);
-		return Linear * (.55 + .45 * Linear);
-	};
-	const double Time = FMath::Min(double(Dt), .1);
-	const double Degrees = bCenterTurn ? 0. : FMath::Sign(Turn) * Response(FMath::Abs(Turn)) * 90. * Time;
-	const double Heading = Calibration.Rotator().Yaw + ViewYaw + .5 * Degrees;
-	if (Degrees != 0.)
-	{
-		// Pivot around the eyes, including after a room-scale sidestep.
-		const FQuat Rotation(FVector::UpVector, FMath::DegreesToRadians(Degrees));
-		Calibration.SetLocation(Head + Rotation.RotateVector(Calibration.GetLocation() - Head));
-		Calibration.SetRotation((Rotation * Calibration.GetRotation()).GetNormalized());
-		Motion.BodyRotation = (Rotation * Motion.BodyRotation).GetNormalized();
+		bCenterTurn = true;
+		Motion.BodyRotation = (Pivot(15. * FMath::Sign(Turn)) * Motion.BodyRotation).GetNormalized();
 	}
 	if (!bCenterMove && Amount > DeadZone)
 	{
+		const double Heading = Calibration.Rotator().Yaw + ViewYaw;
 		const FVector Direction = FRotator(0., Heading, 0.).RotateVector(FVector(Stick.Y, Stick.X, 0.) / Amount);
 		const double Speed = Motion.bOnLedge ? 45. : 150.;
-		const FVector Travel = Direction * (Speed * Response(Amount) * Time);
+		const double Linear = FMath::Clamp((Amount - DeadZone) / (1. - DeadZone), 0., 1.);
+		const double Response = Linear * (.55 + .45 * Linear);
+		const FVector Travel = Direction * (Speed * Response * FMath::Min(double(Dt), .1));
 		if (Camp) Camp->Walk(Motion, Travel);
 		else Motion.Walk(Wall, Head, Travel);
 	}
