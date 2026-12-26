@@ -942,6 +942,18 @@ static bool FinishMantle(FAutomationTestBase& Test, const AClimbingCrag& Wall, F
 			Steps >= Hz && Trial.Origin.Equals(Motion.Landing) && Trial.CanWalk() &&
 			Trial.bOnTop == bSummit && Trial.bOnLedge != bSummit)) return false;
 		if (Hz == 120) Motion = Trial;
+		if (bSummit)
+		{
+			// Rest on a copy so the ascent still tests holding through the lip.
+			Trial.Fear = .06f;
+			Trial.Stamina = 20.f;
+			Trial.Hands[0].GripStrength = .4f;
+			const FClimbInput Open[2] = {{{}, 0.f, true}, {{}, 0.f, true}};
+			for (int32 I = 0; I < 3 * Hz; ++I) Trial.Step(Wall, Open, Head, 1.f / Hz);
+			if (!Test.TestTrue(TEXT("Resting on the summit clears fear and restores stamina and grip"),
+				Trial.Fear == 0.f && FMath::IsNearlyEqual(Trial.Stamina, 38.f, .01f) &&
+				FMath::IsNearlyEqual(Trial.Hands[0].GripStrength, .7f, .001f))) return false;
+		}
 	}
 	return true;
 }

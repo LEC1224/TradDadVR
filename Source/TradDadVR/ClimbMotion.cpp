@@ -531,6 +531,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	if (bOnTop)
 	{
 		bRebaseGrips = false;
+		UpdateFear(Rope, Head, Dt);
+		UpdateEffort(Input, Head, 0.f, Dt);
 		const bool bTracked = Input[0].bTracked && Input[1].bTracked;
 		if (bTracked && Input[0].Squeeze < .26f && Input[1].Squeeze < .26f)
 		{
