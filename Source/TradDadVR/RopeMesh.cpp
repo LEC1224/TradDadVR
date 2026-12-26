@@ -9,7 +9,7 @@
 namespace
 {
 constexpr int32 Sides = 8;
-constexpr double Radius = .53;
+constexpr double RopeRadius = .53;
 // A 256 x 512 braid tile wraps the circumference once and follows the
 // length of the rope. Its mip chain filters out the yarns at a distance.
 constexpr double RepeatCm = 6.66;
@@ -148,7 +148,7 @@ TArray<FVector> FreeTail(const FTransform& Belt, double Clearance)
 void BuildKnot(FClimbMesh& Mesh)
 {
 	const TArray<FVector> Path = TiePath();
-	Mesh.Tube(Path, Radius, FLinearColor::White, Sides, FVector::RightVector, 0., -RepeatCm,
+	Mesh.Tube(Path, RopeRadius, FLinearColor::White, Sides, FVector::RightVector, 0., -RepeatCm,
 		FClimbMesh::ECaps::None);
 	// Shade contact between wraps once at creation. The mobile renderer
 	// uses no self-shadow passes for the player's gear.
@@ -179,7 +179,7 @@ void JoinStrand(FClimbMesh& Mesh, const TArray<FVector>& Path, const FTransform&
 	const auto& Rings = Knot.ProcVertexBuffer;
 	const int32 Root = bTail ? Rings.Num() - Sides - 1 : 0;
 	const int32 First = Mesh.P.Num();
-	Mesh.Tube(Path, Radius, FLinearColor::White, Sides, Belt.TransformVector(Rings[Root].Normal),
+	Mesh.Tube(Path, RopeRadius, FLinearColor::White, Sides, Belt.TransformVector(Rings[Root].Normal),
 		0., RepeatCm, FClimbMesh::ECaps::EndOnly);
 	if (bTail)
 	{
@@ -218,7 +218,7 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	const FVector Eye = Belt.GetLocation();
 	Knot.Mesh->SetWorldTransform(Belt);
 	const FVector Exit = Belt.TransformPosition(Tie(FVector::ZeroVector) + TailOffset);
-	const double Clearance = FMath::Clamp((Wall.FaceDepth(Exit) - Exit.X - Radius - .1)
+	const double Clearance = FMath::Clamp((Wall.FaceDepth(Exit) - Exit.X - RopeRadius - .1)
 		/ FMath::Max(.1, Belt.GetUnitAxis(EAxis::X).X), 0., 10.);
 	TArray<FVector> Path;
 	if (Device.bMounted)
@@ -382,15 +382,15 @@ bool FClimbTieInTest::RunTest(const FString& Parameters)
 		for (int32 J = I - 1; J >= 0; --J)
 		{
 			Arc += FVector::Distance(Path[J], Path[J + 1]);
-			if (Arc > 2.8 * Radius) Closest = FMath::Min(Closest, FVector::DistSquared(P, Path[J]));
+			if (Arc > 2.8 * RopeRadius) Closest = FMath::Min(Closest, FVector::DistSquared(P, Path[J]));
 		}
 	}
 	// Allow a little compression where two loaded strands meet.
-	TestTrue(TEXT("Wraps cannot cut through one another"), Closest > FMath::Square(1.9 * Radius));
+	TestTrue(TEXT("Wraps cannot cut through one another"), Closest > FMath::Square(1.9 * RopeRadius));
 	if (!TestTrue(TEXT("Single eye between paired strands"), Eye > 0 && 2 * Eye == Path.Num() - 1)) return false;
 	for (int32 I = 0; I < Eye && Path[I].X > 11.5; ++I)
 	{
-		if (FVector::Distance(Path[I], Path[2 * Eye - I]) > 3. * Radius)
+		if (FVector::Distance(Path[I], Path[2 * Eye - I]) > 3. * RopeRadius)
 			return TestTrue(TEXT("Return strand stays beside the original turns"), false);
 	}
 	return true;
