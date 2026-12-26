@@ -20,6 +20,9 @@ n = normalize(lerp(n,face,lerp(.41,.085,remote)));
 float prow = remote * (1.-smoothstep(600.,2700.,abs(Place.x)))
            * (1.-smoothstep(2360.,5300.,abs(Place.y))) * (1.-smoothstep(89750.,90100.,Place.z));
 n = normalize(lerp(n,float3(-1.,0.,0.), .92*prow));
+// The last grain mip averages to a flat surface. Skip the six fine
+// texture reads once both the relief and the close colour have faded.
+[branch] if (range > 7100.) return float4(n,.5);
 float3 w = n*n;
 w *= w;
 w /= dot(w,float3(1.,1.,1.));
@@ -42,7 +45,7 @@ float4 t = Texture2DSample(Rock,RockSampler,q.xy);
 float3 chip = w.x*float3(0.,u.gb-.5) + w.y*float3(v.g-.5,0.,v.b-.5) + w.z*float3(t.gb-.5,0.);
 float3 density = float3(a.a,b.a,c.a) + float3(u.a,v.a,t.a) - 1.;
 float mineral = dot(w,float3(a.r,b.r,c.r) + .43*(float3(u.r,v.r,t.r)-.5) + .18*density);
-return float4(normalize(n + 1.22*fine + .87*chip),mineral);
+return float4(normalize(n + (1.-smoothstep(3100.,6500.,range)) * (1.22*fine + .87*chip)),mineral);
 """
 
 COLOR = """
@@ -63,17 +66,22 @@ float mica = 1. - smoothstep(.16,.29,Crystal);
 float quartz = smoothstep(.61,.84,Crystal);
 float3 light = lerp(tint,float3(1.04,1.04,1.03),quartz);
 float value = (1. + 1.23*(Crystal-.5) + .17*quartz) * (1. - .76*mica);
-// The opposite wall needs a much broader scale of weathering. Use the
-// alpha channel at two scales and align the runoff with gravity. A
-// sheared projection keeps the stains continuous on large buttresses.
-float2 cliff = float2(Place.y - .71*Place.x, Place.z + .017*Place.x);
-float deposits = Texture2DSample(Rock,RockSampler,cliff / float2(12473.,24951.)).a - .5;
-float2 runoff = float2(Place.x*.59 + Place.y + 203.*deposits, Place.z);
-float rails = Texture2DSample(Rock,RockSampler,runoff / float2(3017.,12823.)).a - .5;
-float remote = smoothstep(615.,6500.,length(Eye - Place));
-float water = smoothstep(.1,.45, .87*deposits + .65*rails);
-float distant = .83 - water*.40 + deposits*.46 - rails*.6;
 float3 stone = light * weather * max(.045,value);
+float range = length(Eye - Place);
+[branch] if (range < 525.) return saturate(Color.rgb * (.89*stone));
+// Use a broad, oblique mineral layer to vary the width and spacing of
+// the streaks. Keep the horizontal drift small so water still runs down
+// the face, but vary its travel enough to hide repeated rows of stains.
+float2 fault = float2(Place.y - .31*Place.x + .21*Place.z, Place.z + .47*Place.x - .43*Place.y);
+float bed = Texture2DSample(Rock,RockSampler,fault / float2(68473.,89237.)).a - .5;
+float2 cliff = float2(Place.y - .71*Place.x, Place.z + .17*Place.x + .38*Place.y);
+float deposits = Texture2DSample(Rock,RockSampler,(cliff + bed*float2(4377.,10173.)) / float2(14927.,26551.)).a - .5;
+float2 runoff = float2(Place.x*.59 + Place.y, Place.z - .48*Place.x + 1.19*Place.y);
+runoff += float2(273.,1897.)*deposits + float2(983.,11351.)*bed;
+float rails = Texture2DSample(Rock,RockSampler,runoff / float2(2947.,18523.)).a - .5;
+float remote = smoothstep(615.,6500.,range);
+float water = smoothstep(.08,.47, .76*bed + .46*deposits + .83*rails);
+float distant = .83 - water*.43 + deposits*.39 - rails*.56 - .23*bed;
 float prow = smoothstep(4100.,31700.,length(Eye - Place))
            * (1.-smoothstep(520.,1950.,abs(Place.x))) * (1.-smoothstep(1950.,3700.,abs(Place.y)));
 float3 rock = lerp(Color.rgb, float3(.374,.368,.349), prow*.98);
