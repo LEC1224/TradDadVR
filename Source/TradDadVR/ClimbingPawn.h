@@ -108,6 +108,7 @@ private:
 	ClimbAudio::FFall FallAudio;
 	FClimbMenu Menu;
 	FVanMenu Camp;
+	bool bBelaySavePending = false;
 	FClimbTutorial Tutorial;
 	TOptional<EPlayScene> PendingScene;
 	FClimbingHand Hands[2];

@@ -32,19 +32,30 @@ namespace ElCap
 // are independent, so replaying the approach cannot erase a high point.
 static const FString ProgressSlot(TEXT("ElCapitan"));
 
-static int32 Load(const FString& Slot)
+static int32 ReadStation(const FString& Slot)
 {
 	TArray<uint8> Data;
-	if (!UGameplayStatics::LoadDataFromSlot(Data, Slot, 0) || Data.Num() != 2 || Data[0] != 1
-		|| Data[1] >= UE_ARRAY_COUNT(Belays)) return INDEX_NONE;
+	if (!UGameplayStatics::LoadDataFromSlot(Data, Slot, 0) || Data.Num() != 3 || Data[0] != 1
+		|| Data[1] >= UE_ARRAY_COUNT(Belays) || Data[2] != uint8(~Data[1])) return INDEX_NONE;
 	return Data[1];
+}
+
+static int32 Load(const FString& Slot)
+{
+	return FMath::Max(ReadStation(Slot), ReadStation(Slot + TEXT("_B")));
 }
 
 static bool Save(const FString& Slot, int32 Belay)
 {
 	if (Belay < 0 || Belay >= UE_ARRAY_COUNT(Belays)) return false;
-	const TArray<uint8> Data{1, uint8(Belay)};
-	return UGameplayStatics::SaveDataToSlot(Data, Slot, 0);
+	// Progress only moves up. Preserve the higher of two copies until the
+	// new station has been written to the other slot and read back.
+	const FString Other = Slot + TEXT("_B");
+	const int32 A = ReadStation(Slot), B = ReadStation(Other);
+	if (FMath::Max(A, B) >= Belay) return true;
+	const FString& Target = A <= B ? Slot : Other;
+	const TArray<uint8> Data{1, uint8(Belay), uint8(~Belay)};
+	return UGameplayStatics::SaveDataToSlot(Data, Target, 0) && ReadStation(Target) == Belay;
 }
 }
 
@@ -58,11 +69,24 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapSaveTest, "TradDadVR.Climbing.ElCapitan.C
 bool FElCapSaveTest::RunTest(const FString& Parameters)
 {
 	const FString Slot = TEXT("ElCapTest_") + FGuid::NewGuid().ToString();
-	ON_SCOPE_EXIT { UGameplayStatics::DeleteGameInSlot(Slot, 0); };
+	const FString Other = Slot + TEXT("_B");
+	ON_SCOPE_EXIT
+	{
+		UGameplayStatics::DeleteGameInSlot(Slot, 0);
+		UGameplayStatics::DeleteGameInSlot(Other, 0);
+	};
 	TestEqual(TEXT("An empty slot starts from the approach"), ElCap::Load(Slot), INDEX_NONE);
+	TestTrue(TEXT("The first belay is recoverable"), ElCap::Save(Slot, 0) && ElCap::Load(Slot) == 0);
 	TestTrue(TEXT("The highest belay survives a reload"),
 		ElCap::Save(Slot, ElCap::PitchCount - 2) && ElCap::Load(Slot) == ElCap::PitchCount - 2);
 	TestFalse(TEXT("The summit has no outgoing pitch"), ElCap::Save(Slot, ElCap::PitchCount - 1));
+	TestTrue(TEXT("Reclimbing a lower pitch preserves the high point"),
+		ElCap::Save(Slot, 5) && ElCap::Load(Slot) == ElCap::PitchCount - 2);
+	TestTrue(TEXT("A partial write leaves the previous station usable"),
+		UGameplayStatics::SaveDataToSlot(TArray<uint8>{1}, Other, 0) && ElCap::Load(Slot) == 0);
+	TestTrue(TEXT("Recovered saves can advance again"), ElCap::Save(Slot, 6) && ElCap::Load(Slot) == 6);
+	TestTrue(TEXT("A changed station number fails verification"),
+		UGameplayStatics::SaveDataToSlot(TArray<uint8>{1, 7, uint8(~6)}, Other, 0) && ElCap::Load(Slot) == 0);
 	TestTrue(TEXT("Invalid data cannot move the player onto a ledge"),
 		UGameplayStatics::SaveDataToSlot(TArray<uint8>{1, 200}, Slot, 0) && ElCap::Load(Slot) == INDEX_NONE);
 	return true;
@@ -333,6 +357,8 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_PlacePlayer);
 	const int32 Restart = PendingScene ? Camp.ResumeBelay : Rope.Belay;
+	if (bBelaySavePending && PendingScene)
+		bBelaySavePending = !ElCap::Save(ElCap::ProgressSlot, Camp.ElCapBelay());
 	Camp.Prompt.Hide();
 	if (Destination == EClimbTransition::Stand) Motion.Stand();
 	else Motion.Place(Destination == EClimbTransition::TopOut);
@@ -707,16 +733,22 @@ void AClimbingPawn::Tick(float Dt)
 	{
 		if (Rope.Belay > PreviousBelay && Rope.Belay > Camp.ElCapBelay())
 		{
-			if (ElCap::Save(ElCap::ProgressSlot, Rope.Belay)) Camp.SetElCapBelay(Rope.Belay);
-			else UE_LOG(LogTemp, Warning, TEXT("Could not save El Capitan belay %d"), Rope.Belay + 1);
+			Camp.SetElCapBelay(Rope.Belay);
+			bBelaySavePending = !ElCap::Save(ElCap::ProgressSlot, Rope.Belay);
+			if (bBelaySavePending) UE_LOG(LogTemp, Warning, TEXT("Could not save El Capitan belay %d"), Rope.Belay + 1);
 		}
 		const int32 Stance = ElCap::PitchAt(Motion.Landing.Z) - 1;
+		const FVector Label = Motion.Landing + FVector(34., 0., bVR ? 184. : 169.);
 		if (Motion.bOnLedge && Stance > Rope.Belay && !Motion.IsMantling())
 		{
 			const bool bOne = Rope.Clips.Contains(FClimbRope::FixedDraw(Stance, 0)) ||
 				Rope.Clips.Contains(FClimbRope::FixedDraw(Stance, 1));
 			Camp.Prompt.Show(bOne ? TEXT("Clip the other draw") : TEXT("Clip both draws to start the next pitch"),
-				Motion.Landing + FVector(34., 0., bVR ? 184. : 169.), Motion.Origin + Head, 2.45);
+				Label, Motion.Origin + Head, 2.45);
+		}
+		else if (bBelaySavePending && Motion.bOnLedge && !Motion.IsMantling())
+		{
+			Camp.Prompt.Show(TEXT("Save failed. Belay kept for this session."), Label, Motion.Origin + Head, 2.45);
 		}
 		else Camp.Prompt.Hide();
 	}
