@@ -113,6 +113,7 @@ bool ChipAt(FSurface& Mesh, FClimbBand& Band, const FVector2D& Centre, const FBe
 	const double Proud[] = {-1.3, bSlope ? Depth : Depth * .8, bSlope ? .56 : Depth, bSlope ? -1.5 : -.68};
 	constexpr int32 W = FClimbChip::Width;
 	FVector P[FClimbChip::Rows + 1][W];
+	FColor Stone[FClimbChip::Rows + 1][W];
 	for (int32 Row = 0; Row <= FClimbChip::Rows; ++Row)
 	for (int32 J = 0; J < W; ++J)
 	{
@@ -125,6 +126,11 @@ bool ChipAt(FSurface& Mesh, FClimbBand& Band, const FVector2D& Centre, const FBe
 		const double Bend = J == 1 ? Camber : -Camber;
 		const double X = Sample.X - (bEnd ? -1.4 : Proud[Row] + (Row == 1 || Row == 2 ? Bend : 0.));
 		P[Row][J] = FVector(X, UV.X, UV.Y);
+		// Inherit the actual granite and its mineral mask at each corner.
+		// Only the worn centre of a sloper is a little paler.
+		FLinearColor Color = Sample.Color;
+		if (bSlope && !bEnd && (Row == 1 || Row == 2)) Color *= FLinearColor(1.035f, 1.035f, 1.035f, 1.f);
+		Stone[Row][J] = Color.QuantizeRound();
 	}
 	// Reject broken attachment sites across a deep old fracture. A
 	// sloper needs a broad, rising pad and a crimp needs a real lip.
@@ -165,19 +171,20 @@ bool ChipAt(FSurface& Mesh, FClimbBand& Band, const FVector2D& Centre, const FBe
 	FClimbChip& Chip = Band.Chips.AddDefaulted_GetRef();
 	Chip.Start = Mesh.Section.ProcVertexBuffer.Num();
 	Chip.bSloper = bSlope;
-	const FLinearColor Rock = Bed.Color;
-	const FLinearColor Quartz = FMath::Lerp(Rock, FLinearColor(.57f,.55f,.52f), bSlope ? .35f : .028f);
+	// All vertices of this flake recede to one point just inside the bed.
+	// Store small relative offsets to preserve precision high on El Cap.
+	// The actual positions and normals still drive hand and rope contact.
+	const FVector Buried(Bed.X + 1.6, Centre.X, Centre.Y);
 	for (int32 Row = 0; Row <= FClimbChip::Rows; ++Row)
 	for (int32 J = 0; J < W; ++J)
 	{
-		const bool bEnd = J == 0 || J == W - 1;
-		const FLinearColor Color = bEnd || Row == 3 ? Rock : Row == 0 ? Rock * .57f :
-			Quartz * (Row == 2 ? 1.14f : bSlope ? 1.f : .77f);
 		auto& V = Mesh.Section.ProcVertexBuffer.AddDefaulted_GetRef();
 		V.Position = P[Row][J];
 		V.Normal = FVector::ZeroVector;
-		V.Color = Color.QuantizeRound();
-		V.Color.A = 255;
+		V.Color = Stone[Row][J];
+		const FVector Offset = Buried - V.Position;
+		V.UV0 = FVector2D(Offset.X, Offset.Y);
+		V.UV1 = FVector2D(Offset.Z, 1.);
 		Chip.Bounds += V.Position;
 		if (Row && J) Mesh.GridCell(Chip.Start + Row * W + J, W - 1, false);
 	}

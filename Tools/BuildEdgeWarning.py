@@ -1,4 +1,6 @@
 """Run with the Unreal Python commandlet after building the scenery materials."""
+from pathlib import Path
+import runpy
 import unreal as ue
 
 assets = ue.EditorAssetLibrary
@@ -9,11 +11,8 @@ prop = ue.MaterialProperty
 # Viewed down the drop, depth d becomes (1 + k) * d - k * ledge_depth.
 # This gives the perspective of a forward dolly and compensating zoom out,
 # with the ledge fixed. Ease into the displacement below the nearest holds.
-DOLLY = """
-float drop = max(0., LedgeHeight - Position.z);
-float k = 0.16 * Strength * smoothstep(25., 160., drop);
-return float3(0., 0., -k * drop);
-"""
+wall = runpy.run_path(str(Path(__file__).with_name("WallMaterials.py")))
+DOLLY = wall["DOLLY"]
 
 
 def configure(obj, **fields):
@@ -70,6 +69,8 @@ for name in ("M_Granite", "M_Stone", "M_Foliage", "M_Daylight"):
         else:
             assert offset.get_editor_property("description") == "Ledge perspective"
             configure(offset, code=DOLLY)
+        if name == "M_Granite":
+            wall["connect_hold_detail"](material)
         # Sample world-aligned grains at their original coordinates as the valley recedes.
         for expr in ue.ObjectIterator(ue.MaterialExpressionWorldPosition):
             if expr.get_outer() == material:

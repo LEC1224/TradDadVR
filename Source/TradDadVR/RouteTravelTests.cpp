@@ -209,6 +209,8 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("IAndraHandStart"), L::Hallinden, 4, 253., {-92., 66., -35.}, {0., 4., 7.});
 	Detail(TEXT("IAndraHandLip"), L::Hallinden, 4, 260., {-42., 67., 23.}, {0., 4., -12.});
 	Detail(TEXT("HallindenOffRoute"), L::Hallinden, 4, 3370., {-224., -461., -18.}, {0., -474., 46.});
+	Detail(TEXT("HallindenReach"), L::Hallinden, 4, 3370., {-64., -461., 74.}, {0., -461., 74.});
+	Detail(TEXT("HallindenSloper"), L::Hallinden, 4, 3370., {-66., -591., 33.}, {0., -591., 33.});
 	Detail(TEXT("HallindenShelf"), L::Hallinden, 4, 0., {-235., 12., 163.}, {-496., -778., -29.});
 	Press(Player->ToggleMenu);
 	Shot(TEXT("RoutePause"));
