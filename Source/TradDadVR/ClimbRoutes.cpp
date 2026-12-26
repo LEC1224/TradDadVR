@@ -112,8 +112,11 @@ bool FAttempt::Finish(const FVector& Landing)
 	bFinished = true;
 	// Only called once the mantle lands. Walking along the summit
 	// afterwards cannot turn a neighbouring top-out into a tick.
-	bComplete = IsElCap(Line->Level) ? Belay == ElCap::PitchCount - 2 :
-		Passed == Sections && Line->OnLine(Landing);
+	// Allow for a sloping lip and the width of the final reach. A lower
+	// shoulder can be close in plan while still missing the route's exit.
+	bComplete = FMath::Abs(Landing.Z - Line->Height()) <= 100. &&
+		(IsElCap(Line->Level) ? Belay == ElCap::PitchCount - 2 :
+			Passed == Sections && Line->OnLine(Landing));
 	return bComplete;
 }
 

@@ -61,6 +61,8 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 				Attempt.Start(Crag.Level, I);
 				Follow(Route, 150.);
 			}
+			auto Lower = Attempt;
+			TestFalse(TEXT("A low shoulder is not the selected rim"), Lower.Finish(Top - FVector(0., 0., 150.)));
 			TestTrue(FString::Printf(TEXT("Finish %s"), Route.Name), Attempt.Finish(Top));
 			TestFalse(TEXT("One tick per mantle"), Attempt.Finish(Top));
 		}
