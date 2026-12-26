@@ -78,7 +78,7 @@ struct FClimbBand
 {
 	UProceduralMeshComponent* Tile = nullptr;
 	const FProcMeshSection& Surface() const;
-	bool IsNear(double EyeZ) const { return EyeZ >= Bottom - 250. && EyeZ <= Top + 250.; }
+	bool IsNear(double EyeZ) const { return EyeZ >= Bounds.Min.Z - 250. && EyeZ <= Bounds.Max.Z + 250.; }
 	FBox Bounds{ForceInit};
 	TArray<FClimbStripGroup> Face;
 	TSharedRef<TArray<FCrossJoint>> Splits = MakeShared<TArray<FCrossJoint>>();

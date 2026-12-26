@@ -1,4 +1,5 @@
 #include "RouteBook.h"
+#include "Hallinden.h"
 
 #include "CampMesh.h"
 #include "ClimbRoutes.h"
@@ -157,7 +158,7 @@ struct FPrint
 		double Min = UE_DOUBLE_BIG_NUMBER, Max = -Min, Height = 0.;
 		for (const auto& LineRoute : Routes)
 		{
-			Height = FMath::Max(Height, LineRoute.Height());
+			Height = FMath::Max(Height, double(LineRoute.Crack().Height));
 			for (int32 J = 0; J <= Steps; ++J)
 			{
 				const double Y = LineRoute.Point(LineRoute.Height() * J / Steps).Y;
@@ -172,8 +173,8 @@ struct FPrint
 		const bool bMainWall = Route.Level == EClimbLevel::Hallinden;
 		auto Up = [&](double Y, double Z)
 		{
-			const float Perspective = bMainWall ? .21f * (Along(Y) - 24.f) : 0.f;
-			return 490.f - Perspective - float((bMainWall ? 267. : 337.) * Z / Height);
+			const float Perspective = bMainWall ? .083f * (Along(Y) - 24.f) : 0.f;
+			return 490.f - Perspective - float(337. * Z / Height);
 		};
 		Box(24, 98, 452, 392, FCampMesh::Paint(0x91c8cf, 1.f));
 		++Layer;
@@ -190,7 +191,7 @@ struct FPrint
 			Box(X, Top, 2.3f, 490.f - Top, FLinearColor(Granite.R * Light, Granite.G * Light, Granite.B * Light));
 			if (bMainWall)
 			{
-				const float Toe = FMath::Min(490.f, Up(Y, 0.) + 6.f + 16.f * Facet + 9.f * Grain);
+				const float Toe = FMath::Min(490.f, Up(Y, Hallinden::Foot(Y)) + 6.f + 16.f * Facet + 9.f * Grain);
 				const auto Meadow = FCampMesh::Paint(0x779369, 1.f);
 				Box(X, Toe, 2.3f, 490.f - Toe, Meadow * (.95f + .27f * Facet + .17f * Grain));
 			}
@@ -205,7 +206,7 @@ struct FPrint
 			{
 				const double Z = R.Height() * J / Steps;
 				const double Y = R.Point(Z).Y;
-				Points.Emplace(Along(Y), Up(Y, Z));
+				Points.Emplace(Along(Y), Up(Y, Z + R.Crack().BaseZ));
 			}
 			const auto Lip = Points.Last();
 			if (bSelected)
@@ -228,14 +229,14 @@ struct FPrint
 		{
 			const double Z = Route.Height() * I / Sections;
 			const double Y = Route.Point(Z).Y;
-			Box(Along(Y) - 8.f, Up(Y, Z) - 2.f, 16.f, 4.f, Paper);
+			Box(Along(Y) - 8.f, Up(Y, Z + Route.Crack().BaseZ) - 2.f, 16.f, 4.f, Paper);
 		}
 		for (int32 I = 0; I < Routes.Num(); ++I)
 		{
 			const float Start = Along(Routes[I].Point(0.).Y);
 			// Spread out the badges where adjacent starts are close together.
 			const float Badge = FMath::Lerp(Start, 72.f + I * 89.f, .5f);
-			const float Base = Up(Routes[I].Point(0.).Y, 0.);
+			const float Base = Up(Routes[I].Point(0.).Y, Routes[I].Crack().BaseZ);
 			Line({{Start, Base - 1.f}, {Badge, 520.f}}, I == Selected ? Red : Ink, 4);
 			if (bMainWall) Box(Start - 7, Base - 7, 14, 14, I == Selected ? Red : Ink, true);
 			Number(Badge, 525.f, I, I == Selected);

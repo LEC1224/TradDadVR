@@ -46,7 +46,7 @@ public:
 			LineName = Route->Name;
 			Height = Route->Height();
 			Sections = Route->SectionCount();
-			Climbed = FMath::Clamp(float(AltitudeCm), 0.f, Height);
+			Climbed = FMath::Clamp(float(AltitudeCm - Route->Crack().BaseZ), 0.f, Height);
 			if (Attempt.Belay >= 0) RespawnZ = ElCap::Top(Attempt.Belay);
 			if (Attempt.bComplete) Status = TEXT("Route complete");
 			else if (Attempt.bFinished) Status = IsElCap(Current) ? TEXT("Missed belay") : TEXT("Off-route finish");
@@ -58,8 +58,8 @@ public:
 					Status += FString::Printf(TEXT("   /   %d fixed draw%s"), Draws, Draws > 1 ? TEXT("s") : TEXT(""));
 			}
 			else if (Attempt.MissedSection(Args._Eye.Z))
-				Status = FString::Printf(TEXT("Catch a hold below %.1f m"), Attempt.NextHeight() / 100.);
-			else if (AltitudeCm <= 5.) Status = Route->Style;
+				Status = FString::Printf(TEXT("Catch a hold below %.1f m"), (Attempt.NextHeight() - Route->Crack().BaseZ) / 100.);
+			else if (Climbed <= 5.) Status = Route->Style;
 			else
 			{
 				const double Delta = Route->OffsetFrom(Args._Eye);

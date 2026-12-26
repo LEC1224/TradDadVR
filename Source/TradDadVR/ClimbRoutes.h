@@ -16,8 +16,8 @@ struct FRoute
 	int32 Partner = INDEX_NONE;
 
 	const FClimbCrack& Crack() const { return FClimbCrack::All(Level)[Seam]; }
-	double Height() const { return Crack().Height; }
-	FVector Point(double Z) const { return Crack().Point(Z); }
+	double Height() const { return Crack().Height - Crack().BaseZ; }
+	FVector Point(double Z) const { return Crack().Point(Crack().BaseZ + Z); }
 	// Big walls use fixed belays. A small route has at least two sections.
 	int32 SectionCount() const { return IsElCap(Level) ? 0 : FMath::Max(2, FMath::CeilToInt(Height() / 500.)); }
 	double OffsetFrom(const FVector& P) const;

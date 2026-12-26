@@ -10,6 +10,20 @@ namespace Hallinden
 using Crag::Noise;
 using Crag::Span;
 
+float Foot(float Y)
+{
+	// An inclined apron, a short bench under the double crack, then
+	// the rising traverse to the eastern trees and the last corner.
+	if (Y < 1140.f) return EttanBase * FMath::Clamp((Y - 480.f) / 660.f, 0.f, 1.f);
+	if (Y < 1560.f) return EttanBase;
+	if (Y < 4530.f)
+	{
+		const float T = (Y - 1560.f) / 2970.f;
+		return FMath::Lerp(EttanBase, CornerBase, T) + 35.f * FMath::Sin(T * 2.f * UE_PI);
+	}
+	return CornerBase * (1.f - FMath::SmoothStep(5930.f, 7900.f, Y));
+}
+
 float HighwayShift(float Z)
 {
 	// Most of the leftward travel occurs between belays. Keep a plumb
@@ -64,7 +78,7 @@ FSection SectionAt(float Y)
 	const auto& B = Front[I];
 	const float T = FMath::Clamp((Y - A.Y) / (B.Y - A.Y), 0.f, 1.f);
 	return {FMath::Lerp(A.X, B.X, T), FMath::Lerp(A.FirstBreak, B.FirstBreak, T),
-		FMath::Lerp(A.Rim, B.Rim, T)};
+		FMath::Lerp(A.Rim, B.Rim, T) + Foot(Y)};
 }
 
 // The two grids approach one common plane before the fine face turns
@@ -247,10 +261,11 @@ void LedgePlants(FProcMeshSection& Woods, TConstArrayView<FClimbBand> Bands)
 				const FVector& B = V[(Row + 3) * Crag::Stride + U].Position;
 				const double Depth = B.X - A.X;
 				if (Depth < 6. || FMath::Abs(B.Z - A.Z) > .41 * Depth) continue;
-				const bool bTerrace = Slot.Y == Corner && A.Z > 1940. && A.Z < 2010.;
-				const bool bBlock = Slot.Y == Corner && A.Z > 4110. && A.Z < 5350.;
+				const double H = A.Z - Slot.BaseZ;
+				const bool bTerrace = Slot.Y == Corner && H > 1940. && H < 2010.;
+				const bool bBlock = Slot.Y == Corner && H > 4110. && H < 5350.;
 				const bool bLap = Slot.Y == Prismaster && A.Z > 1100. && A.Z < 1560.;
-				const bool bStack = Slot.Y == Twin && A.Z > 2200. && A.Z < 2470.;
+				const bool bStack = Slot.Y == Twin && H > 2200. && H < 2470.;
 				if (!bTerrace && !bBlock && !bLap && !bStack) continue;
 				const double Across = (A.Y - Slot.Point(A.Z).Y) * (bLap ? -1. : 1.);
 				if (Across < 78. || Across > 275.) continue;
@@ -268,37 +283,44 @@ void LedgePlants(FProcMeshSection& Woods, TConstArrayView<FClimbBand> Bands)
 	}
 }
 
-// A lower cliff and a sloping shelf of woodland obscure the foot of
-// the high right buttress. The crest rolls back into the main ridge.
-void Terrace(Crag::FSurface& Mesh, FProcMeshSection& Woods)
+// One continuous apron from the meadow to the eastern woods. The
+// approach, climber and rope all stand on the same triangles. Only
+// index the sloping tread, leaving the steep edge open to the field.
+void Terrace(Crag::FSurface& Mesh, FProcMeshSection& Woods, FCragWalk& Walk)
 {
-	constexpr int32 Rows = 19;
+	constexpr int32 Rows = 27, Columns = 395;
+	const int32 Start = Mesh.Section.ProcIndexBuffer.Num();
 	FRandomStream Pines(1381);
-	Mesh.Grid(157, Rows + 11, [&](int32 I, int32 J)
+	Mesh.Grid(Columns, Rows + 24, [&](int32 I, int32 J)
 	{
-		const float Y = 380.f + I * 56.f;
+		const float Y = 100.f + I * 20.f;
 		const float T = FMath::Min(1.f, float(J) / Rows);
-		const float Back = FMath::Max(0.f, (J - Rows) / 11.f);
-		const float TerraceWidth = Span(Y, 2560, 6740, 2180);
+		const float Back = FMath::Max(0.f, (J - Rows) / 24.f);
+		const float Rise = Foot(Y);
+		const float TerraceWidth = FMath::SmoothStep(330.f, 4030.f, Y);
 		const float Flank = Noise(.00089f * Y, 2.8f);
 		const float Shelf = Noise(.0029f * Y + T * .26f, .99f);
 		const float Block = Noise(Y * .006f, T * 4.7f + .0021f * Y);
-		const float Face = TerraceWidth * (930.f + 295.f * Flank + 110.f * Shelf + 33.f * Block);
-		const float X = FMath::Lerp(-960.f - Face + 146.f * T, -641.f, Back);
+		const float Face = TerraceWidth * (539.f + 214.f * Flank + 95.f * Shelf + 42.f * Block);
+		const float X = FMath::Lerp(-861.f - Face + 132.f * T, 160.f, Back);
 		const float Soil = Crag::Ground(X, Y, EClimbLevel::Hallinden);
-		const float Rock = -247.f + 130.f * Flank + 108.f * Shelf + 35.f * Block;
-		const float Z = FMath::Lerp(Soil - 340.f, FMath::Lerp(Rock, -45.f, Back), T * TerraceWidth);
+		const float Edge = FMath::SmoothStep(352.f, 835.f, -X) * FMath::SmoothStep(0.f, 910.f, Rise);
+		const float Tread = Rise + Edge * (-61.f + 41.f * Flank + 26.f * Shelf + 19.f * Block)
+			- 250.f * FMath::SmoothStep(7270.f, 7890.f, Y) - 25.f * (1.f - FMath::SmoothStep(441.f, 480.f, Y));
+		const float Z = FMath::Lerp(Soil - 280.f, Tread, T);
 		const FLinearColor Stone = Granite(Y, Z, .5f + Block);
-		const float Turf = FMath::SmoothStep(.02f, .34f, Back + .17f * Block);
+		const float Turf = FMath::SmoothStep(-.043f, .22f, Back + .13f * Block) * (.44f + .56f * Edge);
 		Mesh.Point({X, Y, Z}, FMath::Lerp(Stone, FLinearColor(.051f, .077f, .033f), Turf)
 			* (.8f + .29f * Block + .34f * Shelf));
-		if (J < Rows || (J - Rows) % 3 || TerraceWidth < .46f || Pines.FRand() > .25f) return;
+		if (J < Rows || (J - Rows) % 5 || X > -650.f || TerraceWidth < .08f || Pines.FRand() > .052f) return;
 		// Root the pines on the drawn shelf. Thicker stands fill the
 		// hollows, with smaller trees on the exposed outer lip.
 		const FVector Root(X, Y, Z);
-		const float H = Pines.FRandRange(590.f, 1320.f) * (.66f + Back * .48f - .15f * Shelf);
+		const float H = Pines.FRandRange(335.f, 820.f) * (.81f + Back * .48f - .15f * Shelf);
+		Walk.Block(Root, 26.f);
 		ClimbForest::Add(Woods, Pines, ClimbForest::EPlant::Pine, Root, H, J == Rows ? 1 : 0);
 		ClimbForest::Add(Woods, Pines, ClimbForest::EPlant::Juniper, Root, .22f * H, 0);
 	});
+	Walk.Index(Mesh.Section, FCragWalk::Terrace, Start + Rows * Columns * 6);
 }
 }

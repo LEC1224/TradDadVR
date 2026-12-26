@@ -398,13 +398,13 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach)
 	for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
 	if (!Attempt.Line || bApproach || Motion.bOnLedge) return;
 
-	Wall->UpdateDetail(163.);
 	const FVector Start = Attempt.Line->Point(145.);
+	Wall->UpdateDetail(Start.Z + 18.);
 	// Test the feet and the space in front of the eyes. A higher start
 	// on sloping terrain must survive the next playspace calibration.
 	for (double Back = 53.; Back <= 253.; Back += 10.)
 	{
-		FVector Feet(Start.X - Back, Start.Y, 0.);
+		FVector Feet(Start.X - Back, Start.Y, Attempt.Line->Crack().BaseZ);
 		if (!Wall->WalkHeight(Feet, false, Feet.Z) || Gear.Mat.Blocks(Feet)) continue;
 		if (Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 163.)) - 25. ||
 			Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 85.)) - 20.) continue;
@@ -620,7 +620,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 	{
 		const auto Level = Wall->GetClimbLevel();
 		// The summit is uneven. Walking across a dip still counts as a top-out.
-		const double Height = Attempt.bComplete ? Attempt.Line->Height() : Motion.Origin.Z;
+		const double Height = Attempt.bComplete ? Attempt.Line->Crack().Height : Motion.Origin.Z;
 		Menu.Draw(*MenuPanel, Level, bVR, Height, Attempt, Motion.Origin + Tracking.Head);
 	}
 	if (Action == FClimbMenu::EAction::Van) PendingScene = EPlayScene::Cabin;

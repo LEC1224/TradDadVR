@@ -287,7 +287,7 @@ public:
 		const double RightY = Crag.Level == EClimbLevel::Hallinden ? Hallinden::EastEnd : 1740.;
 		auto Map = [&](double Y, double Z)
 		{
-			return FVector2f(Start + Width * float((Y - LeftY) / (RightY - LeftY)), Base - Relief * float(Z / Height));
+			return FVector2f(Start + Width * float((Y - LeftY) / (RightY - LeftY)), Base - Relief * float(Z / (Crag.Level == EClimbLevel::Hallinden ? 7850. : Height)));
 		};
 		// Thin vertical strokes follow the change in depth along the rim.
 		// Broad, quiet planes behind the small dark joints keep them legible.
@@ -345,7 +345,7 @@ public:
 			};
 			for (int32 J = 0; J <= 128; ++J)
 			{
-				const double Z = Crack.Height * J / 128.;
+				const double Z = Crack.BaseZ + (Crack.Height - Crack.BaseZ) * J / 128.;
 				if (!bMain && !Crack.IsOpen(Z)) { Stroke(); continue; }
 				Path.Add(Map(Crack.Point(Z).Y, Z));
 			}

@@ -586,7 +586,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 
 	const EClimbLevel Level = Wall.GetClimbLevel();
 	const auto Ledges = ClimbLedges::For(Level);
-	double Limit = FClimbCrack::Nearest(0., Level).Height;
+	double Limit = Level == EClimbLevel::Hallinden ? Wall.RimAt(Origin.Y + Head.Y).Z :
+		FClimbCrack::Nearest(0., Level).Height;
 	for (const FClimbAnchor& Hand : Hands)
 	{
 		if (Hand.IsHolding()) Limit = FMath::Min(Limit, Hand.MaxOriginZ);

@@ -52,6 +52,9 @@ struct FClimbCrack
 	// The fine split and the through-crack on the central rib travel
 	// together as the whole panel inclines across the upper wall.
 	bool bHighwayRib = false;
+	// World Z of the surveyed toe. Height is the world Z of the rim.
+	// Path, openings and hairlines use distances above this toe.
+	float BaseZ = 0.f;
 
 	static TConstArrayView<FClimbCrack> All(EClimbLevel Level = EClimbLevel::Hallinden);
 	static const FClimbCrack& Nearest(double WorldY, EClimbLevel Level = EClimbLevel::Hallinden);

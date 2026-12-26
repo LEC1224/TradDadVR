@@ -21,11 +21,11 @@ bool FMainWallTest::RunTest(const FString& Parameters)
 	{
 		const auto& Slot = Slots[Line.Seam];
 		TestTrue(FString::Printf(TEXT("Course at %.1f m reaches the mapped exit"), .01 * Line.Start),
-			FMath::Abs(Slot.Point(0.).Y - Line.Start) < 20. &&
+			FMath::Abs(Slot.Point(Slot.BaseZ).Y - Line.Start) < 20. &&
 			FMath::Abs(Slot.Point(Slot.Height).Y - Line.End) < 10.);
 	}
 	int32 Fists = 0, Hands = 0, Wide = 0, Paired = 0;
-	for (int32 Z = 50; Z < 5500; Z += 10)
+	for (int32 Z = Slots[5].BaseZ + 50; Z < Slots[5].Height; Z += 10)
 	{
 		const auto& Left = Slots[5];
 		const FVector P = Left.Point(Z);
@@ -40,7 +40,7 @@ bool FMainWallTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Ettan has fist jams, hand pinches and short offwidths"),
 		Fists > Hands && Hands > 60 && Wide > 15);
 	TestTrue(TEXT("Twin slots bound blocks over most of Ettan"), Paired > 365);
-	for (int32 Z = Hallinden::CruxBottom + 10; Z < Hallinden::CruxTop; Z += 10)
+	for (int32 Z = Slots[5].BaseZ + Hallinden::CruxBottom + 10; Z < Slots[5].BaseZ + Hallinden::CruxTop; Z += 10)
 	{
 		for (int32 Index : {5, 6})
 		{

@@ -49,6 +49,7 @@ struct FRun
 	// beside the wide bay, then return to the left-hand fist crack.
 	double SideStep(double Z) const
 	{
+		Z -= Line.Crack().BaseZ;
 		return Line.Partner == INDEX_NONE ? 0. :
 			FMath::SmoothStep(1900., 2070., Z) * (1. - FMath::SmoothStep(2210., 2350., Z));
 	}
@@ -56,15 +57,15 @@ struct FRun
 	FVector Stance(double Z) const
 	{
 		const double Alpha = SideStep(Z);
-		if (!Alpha) return Line.Point(Z);
-		return FMath::Lerp(Line.Point(Z), FClimbCrack::All(Line.Level)[Line.Partner].Point(Z), Alpha);
+		if (!Alpha) return Line.Crack().Point(Z);
+		return FMath::Lerp(Line.Crack().Point(Z), FClimbCrack::All(Line.Level)[Line.Partner].Point(Z), Alpha);
 	}
 
 	bool Transfer(double Top, double Rise)
 	{
 		Tried = Attached = 0;
 		const bool bLip = Rise == 0.;
-		const bool bSummit = Top == Line.Height();
+		const bool bSummit = Top == Line.Crack().Height;
 		const int32 I = Moves % 2;
 		const double Side = I ? 1. : -1.;
 		const FVector Start = Rig.Motion.Origin;
@@ -123,7 +124,7 @@ struct FRun
 			{
 				const auto& Twin = FClimbCrack::All(Line.Level)[Line.Partner];
 				if (IsJam(Hold.Grip) && FMath::Abs(Contact.Y - Twin.Point(Contact.Z).Y) < 10.) ++TwinJams;
-				if (Hold.Grip == EClimbGrip::Ledge && Contact.Z > Hallinden::CruxBottom && Contact.Z < Hallinden::CruxTop)
+				if (Hold.Grip == EClimbGrip::Ledge && Contact.Z - Twin.BaseZ > Hallinden::CruxBottom && Contact.Z - Twin.BaseZ < Hallinden::CruxTop)
 					++CruxEdges;
 			}
 			Rig = Trial;
@@ -132,7 +133,7 @@ struct FRun
 
 		if (bLip)
 		{
-			const FVector Centre = Line.Point(Top);
+			const FVector Centre = Line.Crack().Point(Top);
 			for (int32 Offset = 12; Offset <= 40; ++Offset)
 			for (double Sign : {Side, -Side})
 			{
@@ -187,7 +188,7 @@ struct FRun
 			if (!Transfer(Top, Rise) && !Transfer(Top, Rise * .6)) return false;
 		}
 		if (!Transfer(Top, 0.)) return false;
-		const bool bSummit = Top == Line.Height();
+		const bool bSummit = Top == Line.Crack().Height;
 		M.BeginMantle(bSummit);
 		const FClimbInput Open[2] = {{{17., -24., 100.}, 0.f, true}, {{17., 24., 100.}, 0.f, true}};
 		for (int32 J = 0; J < 3. / Dt && M.IsMantling(); ++J) M.Step(Wall, Open, Head, Dt);
@@ -226,7 +227,7 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 			if (Run.Line.Crack().Y == 0.f)
 				for (float Top : ClimbLedges::For(Level))
 					if (!Run.Pitch(Top)) { bPassed = false; break; }
-			if (bPassed && Run.Pitch(Run.Line.Height()))
+			if (bPassed && Run.Pitch(Run.Line.Crack().Height))
 			{
 				++Ticks;
 				if (Run.Line.Partner != INDEX_NONE)

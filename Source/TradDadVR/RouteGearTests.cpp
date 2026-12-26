@@ -76,8 +76,8 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 		TArray<double> Last;
 		Last.Init(-100., Sizes.Num());
 		FString Found;
-		double Below = Width(Crack, 85.);
-		for (double Z = 87.; Z < Crack.Height - 25.; Z += 2.)
+		double Below = Width(Crack, Crack.BaseZ + 85.);
+		for (double Z = Crack.BaseZ + 87.; Z < Crack.Height - 25.; Z += 2.)
 		{
 			const double Here = Width(Crack, Z);
 			for (int32 Id = 0; Id < Sizes.Num(); ++Id)
@@ -107,7 +107,7 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 				if (&Wall->CrackAt(P) != &Crack || !Route.OnLine(P) || !SeatFromRack(*Wall, Id, Insertion)) continue;
 				++Counts[Id];
 				Last[Id] = P.Z;
-				Found += FString::Printf(TEXT(" %d@%.2fm"), Id, P.Z / 100.);
+				Found += FString::Printf(TEXT(" %d@%.2fm"), Id, (P.Z - Crack.BaseZ) / 100.);
 			}
 			Below = Here;
 		}

@@ -222,8 +222,9 @@ FJoint HighJoint(float Y, float Z, float Exposed, float Dip, float Bank)
 
 float HallindenHeight(const FColumn& Column, float Z)
 {
-	return Z < Height ? Z * Column.Top / Height :
-		FMath::Lerp(Column.Top, Column.Rim, (Z - Height) / (Hallinden::HighPoint - Height));
+	const float Foot = Hallinden::Foot(Column.Y);
+	return Foot + (Z < Height ? Z * Column.Top / Height :
+		FMath::Lerp(Column.Top, Column.Rim - Foot, (Z - Height) / (Hallinden::HighPoint - Height)));
 }
 
 // On the open slabs the sampling strips spread metres apart. Do not
@@ -249,7 +250,7 @@ void TransferEdges(FJoint& Joint, const FColumn& Column, float Z, float Exposed,
 	const double Width = Opening.Y - Opening.X;
 	if (!bBridge && Width >= 3.9 && Width < 8.65) return;
 	const bool bCrux = (Slot.Y == Hallinden::Ettan || Slot.Y == Hallinden::Twin) &&
-		H >= Hallinden::CruxBottom - 50.f && H <= Hallinden::CruxTop + 50.f;
+		H - Slot.BaseZ >= Hallinden::CruxBottom - 50.f && H - Slot.BaseZ <= Hallinden::CruxTop + 50.f;
 	const float Reach = ((Layer & 1) != 0) == (Across > 0.f) ? 48.f : 29.f;
 	const float Cover = Span(FMath::Abs(Across), 7.f, Reach, 19.f);
 	Joint.Z = FMath::Lerp(Joint.Z, Z - .047f * Across, Cover);
@@ -722,7 +723,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	{
 		Abrasion *= 1.f - Slab;
 		Hallinden::Plates(RibY, WorldZ, Weather, Abrasion, Shade);
-		Hallinden::CornerBlocks(Crack, BaseY, WorldZ, Weather, Abrasion, Shade, Tint);
+		Hallinden::CornerBlocks(Crack, BaseY, WorldZ - Crack.BaseZ, Weather, Abrasion, Shade, Tint);
 		// The traversing edge left of the central rib cuts into a block
 		// that otherwise projects beyond arm's reach.
 		Abrasion += 23.f * Span(BaseY, -445, -380, 62) * Span(Z, 649, 721, 66);
@@ -1575,7 +1576,7 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap)
 		const float X = Random.FRandRange(-421.f, -62.f);
 		const bool bTalus = FMath::Abs(Y) > (bHallinden ? 5100.f : 684.f);
 		const float Size = 1.4f + (bTalus ? 57.f : bHallinden ? 6.f : 15.f) * FMath::Pow(Random.FRand(), 5.f);
-		const FVector P(X, Y, Ground(X, Y, Level));
+		const FVector P(X, Y, bHallinden && Y > 480.f ? Hallinden::Foot(Y) : Ground(X, Y, Level));
 		Scree(Mesh, P, Size, Random);
 		if (WalkMap && Size > 30.f) WalkMap->Block(P, Size * .8f + 16.f);
 	}
@@ -1587,7 +1588,8 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap)
 			const float Edge = FMath::SmoothStep(675.f, 1390.f, Dist);
 			const float X = Random.FRandRange(-230.f, -52.f) - 93.f * Edge;
 			const float Size = Random.FRandRange(43.f, 105.f) * (.38f + Edge);
-			const FVector P(X, Dist * Side, Ground(X, Dist * Side, Level) - Size * .12f);
+			const float Floor = bHallinden && Side > 0 ? Hallinden::Foot(Dist) : Ground(X, Dist * Side, Level);
+			const FVector P(X, Dist * Side, Floor - Size * .12f);
 			Scree(Mesh, P, Size, Random);
 			if (WalkMap) WalkMap->Block(P, Size * .8f + 16.f);
 		}
@@ -1946,7 +1948,7 @@ const FRockFrontTile& AClimbingCrag::FrontTile(int32 Y, int32 Z) const
 				const FVector P(0., Y0 + I + .5, Z0 + J + .5);
 				const auto& Seam = FClimbCrack::NearestAt(P, ClimbLevel);
 				const FVector Mouth = Seam.Point(P.Z);
-				if (P.Z <= Seam.Height && FMath::Abs(P.Y - Mouth.Y) < N) Bridge = Mouth.X;
+				if (P.Z >= Seam.BaseZ && P.Z <= Seam.Height && FMath::Abs(P.Y - Mouth.Y) < N) Bridge = Mouth.X;
 				bSampled = true;
 			}
 			if (X == MAX_flt) X = Bridge;
@@ -2396,7 +2398,7 @@ static bool TestHallinden(FAutomationTestBase& Test, const AClimbingCrag& Wall, 
 		const bool bWalk = Wall.WalkHeight(Exit + FVector(110., 0., 0.), true, Floor);
 		if (!Test.TestTrue(FString::Printf(TEXT("Course %d reaches %s. Rim %s, skyline %.2f, walkable %d at %.2f"),
 			I, *Exit.ToString(), *Rim.ToString(), Outline, int32(bWalk), Floor),
-			Slot.Height == (I == 4 ? 6000.f : 5500.f) && Slot.IsOpen(Slot.Height) &&
+			Slot.Height - Slot.BaseZ == (I == 4 ? 6000.f : 5500.f) && Slot.IsOpen(Slot.Height) &&
 			Rim.Equals(Exit, .01) && FMath::IsNearlyEqual(Outline, Exit.Z, 1.) &&
 			bWalk && FMath::Abs(Floor - Exit.Z) < 20.))
 			return false;
@@ -2409,7 +2411,16 @@ static bool TestHallinden(FAutomationTestBase& Test, const AClimbingCrag& Wall, 
 		if (!Wall.WalkHeight({X, 0., 0.}, false, Floor) || FMath::Abs(Floor) > 250.)
 			return Test.TestTrue(TEXT("The approach across the field stays clear"), false);
 	}
-	const FVector Step = Joints[7].Point(1980.);
+	for (int32 I : {5, 7})
+	{
+		const auto& Slot = Joints[I];
+		FVector Feet = Slot.Point(Slot.BaseZ + 145.) - FVector(53., 0., 145.);
+		double Ground;
+		if (!Test.TestTrue(TEXT("Eastern routes start on the walkable sloping shelf"),
+			Slot.BaseZ >= 800. && Wall.WalkHeight(Feet, false, Ground) && FMath::Abs(Ground - Slot.BaseZ) < 1. &&
+			Wall.GroundHeight(Feet - FVector(1700., 0., 0.)) < Ground - 600.)) return false;
+	}
+	const FVector Step = Joints[7].Point(Joints[7].BaseZ + 1980.);
 	bool bGrowth = false;
 	for (const auto& Vertex : Woods.ProcVertexBuffer)
 	{
@@ -2426,14 +2437,14 @@ static bool TestHallinden(FAutomationTestBase& Test, const AClimbingCrag& Wall, 
 		if (FMath::Abs(P.Y + 5500.) < 500.) West = FMath::Max(West, P.Z);
 		if (FMath::Abs(P.Y - 5500.) > 500.) continue;
 		East = FMath::Max(East, P.Z);
-		if (P.X < -1300. && P.X > -2450.)
+		if (P.X < -1000. && P.X > -1800.)
 		{
 			Foot = FMath::Min(Foot, P.Z);
 			Terrace = FMath::Max(Terrace, P.Z);
 		}
 	}
 	return Test.TestTrue(TEXT("The high right buttress stands behind a separate wooded cliff"),
-		West > 3950. && East > West + 1500. && Terrace - Foot > 1150. && Terrace < 100.);
+		West > 3950. && East > West + 1500. && Terrace - Foot > 1800. && FMath::Abs(Terrace - Hallinden::CornerBase) < 150.);
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbSloperTest, "TradDadVR.Climbing.SloperSurface",

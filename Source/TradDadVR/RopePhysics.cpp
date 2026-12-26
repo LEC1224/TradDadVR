@@ -2,6 +2,7 @@
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "RopeTime.h"
+#include "Hallinden.h"
 
 namespace
 {
@@ -139,7 +140,9 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 			for (int32 J = 1; J < N; ++J)
 			{
 				FVector& Point = P[J].P;
-				if (Point.Z < 450.) Point.Z = FMath::Max(Point.Z, Wall.GroundHeight(Point) + .55);
+				if (Point.Z < 450. || (Wall.GetClimbLevel() == EClimbLevel::Hallinden &&
+					Point.Y > 0. && Point.Z < Hallinden::CornerBase + 12.))
+					Point.Z = FMath::Max(Point.Z, Wall.GroundHeight(Point) + .55);
 				Point.X = FMath::Min(Point.X, Wall.RockFront(Point) - .55);
 			}
 			// A ridge can pass between particles. Check links once after

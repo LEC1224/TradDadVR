@@ -18,12 +18,12 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("The lesson cannot tick a route"), Attempt.Finish(FVector::ZeroVector));
 	const auto& Ettan = For(EClimbLevel::Hallinden)[3];
 	const auto& Twin = FClimbCrack::All(Ettan.Level)[6];
-	const FVector Right = Twin.Point(2120.) + FVector(0., 52., 0.);
+	const FVector Right = Twin.Point(Twin.BaseZ + 2120.) + FVector(0., 52., 0.);
 	TestTrue(TEXT("A reach to the right of Ettan's blocks still follows the second crack"),
-		Right.Y > Ettan.Point(Right.Z).Y + 100. && Ettan.OnLine(Right) && Ettan.OffsetFrom(Right) == -52.);
+		Right.Y > Ettan.Crack().Point(Right.Z).Y + 100. && Ettan.OnLine(Right) && Ettan.OffsetFrom(Right) == -52.);
 	TestFalse(TEXT("Climbing past the second crack can still go off route"), Ettan.OnLine(Right + FVector(0., 60., 0.)));
 	TestTrue(TEXT("Follow the face between the two cracks at the crux"),
-		Ettan.OnLine(.5 * (Twin.Point(3090.) + Ettan.Point(3090.))));
+		Ettan.OnLine(.5 * (Twin.Point(Twin.BaseZ + 3090.) + Ettan.Point(3090.))));
 	const auto Yosemite = For(EClimbLevel::ElCapitan);
 	TestTrue(TEXT("The guide separates the Great Roof and Round Table traverses"),
 		Yosemite[0].FixedDraws(15) == 2 && Yosemite[1].FixedDraws(15) == 1);
@@ -60,9 +60,9 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 			{
 				const double First = Attempt.NextHeight();
 				TestFalse(TEXT("Still in the first section"), Attempt.MissedSection(First - 1.));
-				Attempt.Catch(Route.Point(First + 10.));
+				Attempt.Catch(Route.Crack().Point(First + 10.));
 				TestTrue(TEXT("A skipped start must be revisited"), Attempt.MissedSection(First));
-				Attempt.Catch(Route.Point(First - 10.));
+				Attempt.Catch(Route.Crack().Point(First - 10.));
 				TestTrue(TEXT("Downclimbing to the gap restores the attempt"),
 					!Attempt.MissedSection(First + 10.) && Attempt.SectionsClimbed() == 1);
 				Attempt.Start(Crag.Level, I);
@@ -84,7 +84,7 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 				Attempt.Start(Crag.Level, I);
 				Follow(Route, 150.);
 				TestTrue(TEXT("The guide and the actual catches agree on the section count"),
-					Attempt.SectionsClimbed() == Route.SectionCount() && !Attempt.MissedSection(Route.Height() + 10.));
+					Attempt.SectionsClimbed() == Route.SectionCount() && !Attempt.MissedSection(Top.Z + 10.));
 			}
 			auto Lower = Attempt;
 			TestFalse(TEXT("A low shoulder is not the selected rim"), Lower.Finish(Top - FVector(0., 0., 150.)));

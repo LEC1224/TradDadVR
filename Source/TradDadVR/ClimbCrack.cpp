@@ -229,9 +229,9 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{  12, Hallinden::Prismaster, 5500, EProfile::Fingers, Prismaster, 0, 0, ThinRuns, PrismNuts, true},
 		{ -11, -158, 5500, EProfile::Branch, HighFlake, 490, 777, HighRuns, NearThin, false, true},
 		{   0,    0, Hallinden::HighPoint, EProfile::Mixed, Centre, 0, 0, CentreRuns, {}, false, true},
-		{ -97, Hallinden::Ettan, 5500, EProfile::Splitter, Ettan, 0, 0, HandRuns, {}, true},
-		{ -99, Hallinden::Twin, 5500, EProfile::Splitter, Twin, 0, 0, TwinRuns, TwinNuts, true},
-		{-128, Hallinden::Corner, 5500, EProfile::Flare, Corner, 0, 0, EastRuns, {}, true}
+		{ -97, Hallinden::Ettan, 5500 + Hallinden::EttanBase, EProfile::Splitter, Ettan, 0, 0, HandRuns, {}, true, false, Hallinden::EttanBase},
+		{ -99, Hallinden::Twin, 5500 + Hallinden::EttanBase, EProfile::Splitter, Twin, 0, 0, TwinRuns, TwinNuts, true, false, Hallinden::EttanBase},
+		{-128, Hallinden::Corner, 5500 + Hallinden::CornerBase, EProfile::Flare, Corner, 0, 0, EastRuns, {}, true, false, Hallinden::CornerBase}
 	};
 
 	// Birch Slab. An open hand crack arcs right past the low steps.
@@ -353,7 +353,8 @@ float FClimbCrack::Exposure(double Z) const
 {
 	if (Profile == EProfile::Yosemite) return Z < 0. || Z > Height ? 0.f : ElCap::Read(*this, Z).Rise;
 	if (IsCross()) return Z >= 0. && Z <= Height ? 1.f : 0.f;
-	if (bSurveyRelief && (Z < 0. || Z > Height)) return 0.f;
+	if (bSurveyRelief && (Z < BaseZ || Z > Height)) return 0.f;
+	Z -= BaseZ;
 	auto Taper = [Z](float Start, float Finish)
 	{
 		return FMath::SmoothStep(Start, Start + 22.f, float(Z)) *
@@ -394,7 +395,7 @@ double FClimbCrack::MouthX(double Z) const
 	if (Profile == EProfile::Yosemite) return ElCap::Read(*this, Z).Relief;
 	if (IsCross()) return Interpolate(Path, float(Z)).Relief;
 	const double H = FMath::Clamp(Z, 0., double(Height));
-	if (bSurveyRelief) return X + Interpolate(Path, float(H)).Relief;
+	if (bSurveyRelief) return X + Interpolate(Path, float(H) - BaseZ).Relief;
 	// Shallow changes of angle leave the wall upright for the first
 	// placements from each landing and for the final pull over the rim.
 	auto Bend = [H](double Start, double Apex, double End)
@@ -448,7 +449,7 @@ FVector FClimbCrack::Point(double Z) const
 		const FStation Station = ElCap::Read(*this, Z);
 		return {Station.Relief, Y + Station.Offset, Z};
 	}
-	const float H = float(Z);
+	const float H = float(Z) - BaseZ;
 	const FStation S = Interpolate(Path, H);
 	if (IsCross()) return {S.Relief, S.Offset, Z};
 	return {MouthX(Z), CenterY(H, S.Offset), Z};
@@ -501,7 +502,7 @@ static float TrainingWidth(float Z)
 FVector2D FClimbCrack::Section(double WorldX, double Z) const
 {
 	if (Profile == EProfile::Yosemite) return ElCap::Opening(*this, ElCap::Read(*this, Z), WorldX);
-	const FStation S = Interpolate(Path, float(Z));
+	const FStation S = Interpolate(Path, float(Z) - BaseZ);
 	if (IsCross())
 	{
 		const double T = FMath::Clamp((WorldX - S.Relief) / S.Recess, 0., 1.);
@@ -511,8 +512,9 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	}
 	const float Recess = float(WorldX - MouthX(Z));
 	const float Bevel = .6f * FMath::Clamp(1.f - Recess / 1.5f, 0.f, 1.f);
-	const double Center = CenterY(float(Z), S.Offset);
+	const double Center = CenterY(float(Z) - BaseZ, S.Offset);
 	const float Exposed = Exposure(Z);
+	Z -= BaseZ;
 	for (const FOpening& Run : Hairlines)
 	{
 		if (Z < Run.Start || Z > Run.Finish) continue;
@@ -528,7 +530,7 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 		Profile == EProfile::Stepped ? -.32f : .2f;
 	// Weather the last few centimetres into an outward taper. Each wall
 	// then meets the summit in a single lip, even above a recessed pocket.
-	const float Lip = FMath::SmoothStep(Height - 22.f, Height, float(Z));
+	const float Lip = FMath::SmoothStep(Height - 22.f, Height, float(Z) + BaseZ);
 	const float Taper = FMath::Lerp(Back, .2f, Lip) * FMath::Clamp((Recess - 1.5f) / (Depth - 1.5f), 0.f, 1.f);
 	// Some joints die out into a hairline or first open above a cross break.
 	const float Open = bSurveyRelief ? 1.f : Profile == EProfile::Fingers ? 1.f - FMath::SmoothStep(694.f, 835.f, float(Z))

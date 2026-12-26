@@ -5,6 +5,7 @@
 struct FProcMeshSection;
 struct FClimbCrack;
 struct FClimbBand;
+struct FCragWalk;
 namespace Crag { struct FSurface; }
 
 // Local coordinates in cm. +Y follows Stora väggen to climber's right.
@@ -21,6 +22,11 @@ inline constexpr float Ettan = 1240.f;
 inline constexpr float Twin = 1308.f;
 inline constexpr float Corner = 4920.f;
 inline constexpr float EastEnd = 5850.f;
+// Elevations of the two benches above the field. Route measurements
+// are relative to the rock at the start, including the upper break.
+inline constexpr float EttanBase = 820.f;
+inline constexpr float CornerBase = 1980.f;
+float Foot(float Y);
 inline constexpr float CruxBottom = 3030.f;
 inline constexpr float CruxTop = 3370.f;
 
@@ -40,5 +46,5 @@ void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 	float& Relief, float& Shade, FLinearColor& Tint);
 float Meadow(float X, float Y);
 void LedgePlants(FProcMeshSection& Woods, TConstArrayView<FClimbBand> Bands);
-void Terrace(Crag::FSurface& Mesh, FProcMeshSection& Woods);
+void Terrace(Crag::FSurface& Mesh, FProcMeshSection& Woods, FCragWalk& Walk);
 }

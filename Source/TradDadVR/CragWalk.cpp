@@ -84,6 +84,12 @@ bool FCragWalk::Height(const FProcMeshSection& Mesh, ESurface Layer, const FVect
 
 double AClimbingCrag::GroundHeight(const FVector& Position) const
 {
+	if (ClimbLevel == EClimbLevel::Hallinden && Position.Y > 480.)
+	{
+		double Shelf;
+		if (WalkMap.Height(*Landscape->GetProcMeshSection(1), FCragWalk::Terrace, Position, Shelf))
+			return Shelf;
+	}
 	// The close approach is level. Farther away, the triangles on the
 	// widening rings can differ significantly from the source noise.
 	if (Position.SizeSquared2D() <= FMath::Square(620.)) return 0.;

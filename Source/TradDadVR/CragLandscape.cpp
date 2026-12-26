@@ -80,17 +80,12 @@ float Ground(float X, float Y, EClimbLevel Level)
 	float Near = Rise * Approach(X, Y, R);
 	if (Level == EClimbLevel::Hallinden)
 	{
-		// A strip under the cliff joins the five starts. The meadow
-		// drops away steeply below the wooded eastern apron, leaving
-		// the high starts looking directly down into the tree crowns.
+		// The eastern apron has its own rock face and walkable tread.
+		// Continue the pasture beneath it, right up to the lower cliff.
 		const float Turf = 31.f * Noise(.00064f * X, .00091f * Y) - 156.f * FMath::SmoothStep(1100.f, 6430.f, R)
 			- 884.f * FMath::SmoothStep(5180.f, 9290.f, R);
 		Near = FMath::Lerp(Turf, Near, .13f * (1.f - Hallinden::Meadow(X, Y))) * FMath::SmoothStep(1160.f, 1920.f, R);
-		const float Strip = Span(Y, -5130, 5410, 690);
-		const float East = FMath::SmoothStep(250.f, 5430.f, Y);
-		const float Shelf = FMath::SmoothStep(560.f, 1020.f, -X);
-		Near *= FMath::Lerp(1.f, Shelf, Strip);
-		Near -= 1590.f * East * FMath::SmoothStep(660.f, 1370.f, -X) * (1.f - FMath::SmoothStep(2930.f, 6400.f, -X));
+		Near *= FMath::Lerp(1.f, FMath::SmoothStep(412.f, 1020.f, -X), Span(Y, -5130, 380, 690));
 	}
 	if (R <= 6600.f) return Near;
 	const FValley Valley(Level);
@@ -541,12 +536,12 @@ static void Bluff(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level, fl
 	});
 }
 
-void Foothills(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level)
+void Foothills(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level, FCragWalk& Walk)
 {
 	FRandomStream Random(222 + int32(Level) * 461);
 	if (Level == EClimbLevel::Hallinden)
 	{
-		Hallinden::Terrace(Mesh, Woods);
+		Hallinden::Terrace(Mesh, Woods, Walk);
 		Knoll(Mesh, Level, {-1100, -3400}, {425, 718}, 437, -.14f, 39, 18);
 		Knoll(Mesh, Level, {-765, -6750}, {1350, 1550}, 1650, .27f, 46, 26);
 	}
@@ -795,6 +790,7 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 	{
 		const FVector P = Outcrop[I].Position;
 		if (P.Size2D() > 7300. || P.Z < 110. || Outcrop[I].Normal.GetSafeNormal().Z < .62) continue;
+		if (Level == EClimbLevel::Hallinden && P.Y > 0.) continue; // planted directly on the terrace
 		if (Sites.FRand() > .35f)
 			Add(Woods, Twigs, EPlant::Juniper, P, Sites.FRandRange(54.f, 141.f), 1);
 		else Stand(P, Sites.FRandRange(228.f, 638.f), 1, .2f);
@@ -856,7 +852,7 @@ void BuildLandscape(UProceduralMeshComponent* Landscape, UProceduralMeshComponen
 	Valley(Terrain, Level);
 	Ridge(Hills, Spine(Level));
 	FProcMeshSection NearTrees, Woods;
-	Foothills(Hills, Woods, Level);
+	Foothills(Hills, Woods, Level, WalkMap);
 	Woodland(NearTrees, Woods, Terrain, Hills, Level, WalkMap);
 	if (Level == EClimbLevel::Hallinden) Hallinden::LedgePlants(Woods, Cliff);
 	WalkMap.Index(Terrain.Section, FCragWalk::Valley);

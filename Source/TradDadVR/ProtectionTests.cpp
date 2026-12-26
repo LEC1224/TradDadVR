@@ -298,7 +298,7 @@ bool FHairlinePlacementTest::RunTest(const FString& Parameters)
 		for (const FClimbCrack& Crack : FClimbCrack::All(Level))
 		for (const auto& Run : Crack.Hairlines)
 		{
-			const double Z = .5 * (Run.Start + Run.Finish) + 6.;
+			const double Z = Crack.BaseZ + .5 * (Run.Start + Run.Finish) + 6.;
 			const FVector P = Crack.Point(Z) + FVector(5., 0., 0.);
 			const FVector2D Gap = Crack.Section(P.X, Z);
 			TestTrue(TEXT("No finger fits behind the bevel"), Gap.Y - Gap.X < 1.3);

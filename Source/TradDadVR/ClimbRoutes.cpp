@@ -68,7 +68,7 @@ double FRoute::OffsetFrom(const FVector& P) const
 {
 	// Either side of a stack of blocks belongs to the same climb.
 	// Keep following the main line where both slots peter out.
-	const double Delta = Point(P.Z).Y - P.Y;
+	const double Delta = Crack().Point(P.Z).Y - P.Y;
 	if (Partner != INDEX_NONE)
 	{
 		const auto& Twin = FClimbCrack::All(Level)[Partner];
@@ -104,13 +104,13 @@ double FAttempt::NextHeight() const
 {
 	if (!Line) return 0.;
 	if (IsElCap(Line->Level)) return ElCap::Top(Belay + 1);
-	return Line->Height() * FMath::Min(Passed + 1, Sections) / Sections;
+	return Line->Crack().BaseZ + Line->Height() * FMath::Min(Passed + 1, Sections) / Sections;
 }
 
 void FAttempt::Catch(const FVector& Hold)
 {
 	if (Passed >= Sections || bFinished) return;
-	const double Bottom = Line->Height() * Passed / Sections;
+	const double Bottom = Line->Crack().BaseZ + Line->Height() * Passed / Sections;
 	if (Hold.Z >= Bottom && Hold.Z < NextHeight() && Line->OnLine(Hold)) ++Passed;
 }
 
@@ -130,7 +130,7 @@ bool FAttempt::Finish(const FVector& Landing)
 	// afterwards cannot turn a neighbouring top-out into a tick.
 	// Allow for a sloping lip and the width of the final reach. A lower
 	// shoulder can be close in plan while still missing the route's exit.
-	bComplete = FMath::Abs(Landing.Z - Line->Height()) <= 100. &&
+	bComplete = FMath::Abs(Landing.Z - Line->Crack().Height) <= 100. &&
 		(IsElCap(Line->Level) ? Belay == ElCap::PitchCount - 2 :
 			Passed == Sections && Line->OnLine(Landing));
 	return bComplete;
