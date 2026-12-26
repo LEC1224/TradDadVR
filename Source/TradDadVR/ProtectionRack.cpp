@@ -202,11 +202,12 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 		const int32 LastSupply = Hand.NearSupply;
 		Hand.NearSupply = INDEX_NONE;
 		if (!Sample.bTracked) continue;
+		// Motion.Step consumes these flags before the final world pose is known.
+		Hand.bRebasePickup = Motion.bRebaseGrips || Motion.Hands[I].MissingTime > 0.f;
 		Hand.bPressed = !Hand.bGripping && Sample.Squeeze >= .56f;
 		Hand.bGripping = Hand.bPressed || (Hand.bGripping && Sample.Squeeze >= .26f);
 		if (Sample.Trigger < .26f && !Hand.bGripping) Hand.bWaitForRelease = false;
 		const FTransform Palm(Sample.Rotation, Motion.Origin + Sample.Palm);
-		const FTransform Aim = Tool(Palm, I);
 		const FVector Grip = Palm.TransformPosition(FVector(2.4, 0., -3.1));
 		int32 Near = INDEX_NONE;
 		bool bOccupied = false;
@@ -262,6 +263,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 			if (Near != INDEX_NONE && Hand.bPressed)
 			{
 				FPiece& Piece = Pieces[Near];
+				const FTransform Aim = Tool(Palm, I);
 				Hand.Held = Near;
 				Piece.Hand = I;
 				Hand.Pulse = .28f;
@@ -278,6 +280,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 					Hand.Offset = Piece.Head.GetRelativeTransform(Aim);
 					if (Size(Near).bCam) Piece.CamGrab = Motion.Origin + Sample.Palm + Sample.GripOffset;
 				}
+				Hand.PalmOnPiece = Palm.GetRelativeTransform(Piece.Head);
 			}
 		}
 		Hand.Near = Near;
@@ -313,7 +316,16 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 		{
 			FHand& Hand = Hands[I];
 			FTransform& Palm = Motion.Hands[I].PalmWorld;
-			const FTransform Goal = Hand.Offset * Tool(Palm, I);
+			const FTransform Aim = Tool(Palm, I);
+			const FVector Controller = Motion.Origin + Input[I].Palm + Input[I].GripOffset;
+			if (Hand.bRebasePickup && Piece.Location == ELocation::Placed)
+			{
+				// A restored pose starts a new stroke. A cam still held from
+				// placement must not gain the grip-only pull of a fresh grab.
+				Hand.Offset = Piece.Head.GetRelativeTransform(Aim);
+				if (Piece.CamGrab.IsSet()) Piece.CamGrab = Controller;
+			}
+			const FTransform Goal = Hand.Offset * Aim;
 			const double Trigger = Size.bCam ? FMath::Clamp(double(Input[I].Trigger), 0., 1.) : 0.;
 			const FClimbCrack& Start = Wall.CrackAt(Piece.Head.GetLocation());
 			// A cross joint can be well proud of the nearest vertical seam.
@@ -327,7 +339,6 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 			{
 				// Measure the controller, not the end of the stem. A wrist roll
 				// or grip jitter alone shouldn't unseat a clipped cam.
-				const FVector Controller = Motion.Origin + Input[I].Palm + Input[I].GripOffset;
 				const bool bDrag = Piece.CamGrab.IsSet() &&
 					FVector::DistSquared(Controller, *Piece.CamGrab) >= FMath::Square(1.5);
 				double Tightest = 0.;
@@ -381,8 +392,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 			else
 			{
 				// The rendered hand stops with the hardware on contact.
-				const FTransform HandToHead = Goal.GetRelativeTransform(Palm);
-				Palm = HandToHead.Inverse() * Piece.Head;
+				Palm = Hand.PalmOnPiece * Piece.Head;
 			}
 		}
 		const bool bPlaced = Piece.Location == ELocation::Placed;

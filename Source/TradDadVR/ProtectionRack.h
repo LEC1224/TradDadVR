@@ -141,10 +141,13 @@ struct FHand
 	bool bGripping = false;
 	bool bPressed = false;
 	bool bWaitForRelease = false;
+	bool bRebasePickup = false;
 	float Pulse = 0.f;
 	FSizePicker Picker;
-	// When taking out a piece use motion relative to the pickup pose.
+	// The controller can change tracking spaces while the fingers stay
+	// planted on a piece. Only the controller offset needs to change.
 	FTransform Offset = FTransform::Identity;
+	FTransform PalmOnPiece = FTransform::Identity;
 };
 
 struct FRack

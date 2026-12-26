@@ -666,10 +666,11 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		const FVector Start = Pickup(RedCam);
 		const FPiece& Piece = Gear.Pieces[RedCam];
 		int32 CamHits = 0, NutHits = 0, Clips = 0, Retracts = 0;
-		auto Step = [&](const FVector& Aim, float Grip, float Trigger, bool Tracked = true)
+		auto Step = [&](const FVector& Aim, float Grip, float Trigger, bool Tracked = true, double Yaw = 0.)
 		{
 			FClimbInput Samples[2] = {};
 			Samples[I] = {Aim - Tip - Motion.Origin, Grip, Tracked, R};
+			if (Yaw != 0.) Samples[I].Rotation = FRotator(0., Yaw, 0.).Quaternion() * R;
 			Samples[I].Trigger = Trigger;
 			Samples[1-I] = {{8., 20., 132.}, 0.f, true};
 			Samples[1-I].Trigger = .84f;
@@ -683,6 +684,34 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 				Clips += Sound.Type == EGearSound::Clip;
 				Retracts += Sound.Type == EGearSound::Retract;
 			}
+		};
+		const FVector Jump(-9., 4., 7.);
+		auto Regrab = [&](int32 Id, const FVector& Aim)
+		{
+			FPiece& Placed = Gear.Pieces[Id];
+			Placed.bClipped = true;
+			const FTransform Head = Placed.Head;
+			Step(Aim, 1.f, 0.f);
+			const FTransform Palm = Motion.Hands[I].PalmWorld;
+			auto StillHeld = [&]()
+			{
+				return Gear.Hands[I].Held == Id && Placed.Hand == I && Placed.bClipped &&
+					Placed.Location == ELocation::Placed && Placed.Head.Equals(Head, .001) &&
+					Motion.Hands[I].PalmWorld.Equals(Palm, .001);
+			};
+			Step(Aim, 0.f, 0.f, false);
+			Step(Aim + Jump, 1.f, 0.f, true, 35.);
+			Step(Aim + Jump, 1.f, 0.f, true, 35.);
+			TestTrue(TEXT("A recovered controller keeps the grip and clip planted"), StillHeld());
+			Step(Aim + Jump, 0.f, 0.f, true, 35.);
+			TestTrue(TEXT("Releasing after recovery leaves the clip in place"), Placed.Hand == INDEX_NONE &&
+				Placed.bClipped && Placed.Location == ELocation::Placed && Placed.Head.Equals(Head, .001));
+
+			Step(Aim, 1.f, 0.f);
+			Motion.bRebaseGrips = true; // menu resume or tracking-space reset
+			Step(Aim + Jump, 1.f, 0.f);
+			Step(Aim + Jump, 1.f, 0.f);
+			TestTrue(TEXT("Resuming in a new space keeps the same pickup pose"), StillHeld());
 		};
 		Step(Start, 1.f, .32f);
 		if (!TestTrue(TEXT("Grip picks a single cam off the waist"), Gear.Hands[I].Held == RedCam)) return false;
@@ -702,6 +731,11 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 			FMath::IsNearlyEqual(Rest.X, Target.X) && FMath::IsNearlyEqual(Rest.Z, Target.Z) &&
 			FMath::Abs(Rest.Y - Target.Y) < .12 && Piece.FlashTime == FlashSeconds);
 		Step(Target + FVector(0., 1., 0.), 1.f, 0.f);
+		Motion.bRebaseGrips = true;
+		Step(Target + Jump, 1.f, 0.f);
+		Step(Target + Jump - 2. * FVector::ForwardVector, 1.f, 0.f);
+		TestTrue(TEXT("Resuming during placement does not arm a grip-only withdrawal"),
+			Piece.Location == ELocation::Placed && !Piece.CamGrab.IsSet());
 		Step(Target, 0.f, 0.f);
 		TestTrue(TEXT("The cam stays fixed through grip release"), Piece.Hand == INDEX_NONE &&
 			Piece.Location == ELocation::Placed && Piece.Head.GetLocation().Equals(Rest, .001));
@@ -711,11 +745,13 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Placement flash fades even if the palm remains near the piece"), Piece.FlashTime == 0.f);
 		Gear.Reset(true);
 		TestTrue(TEXT("A ledge preserves placed gear"), Piece.Location == ELocation::Placed);
-		Step(Target, 1.f, 0.f);
-		Step(Target, 1.f, 1.f);
-		TestTrue(TEXT("Grip and retract to clean"), Piece.Hand == I && Piece.Location == ELocation::InHand);
-		Step(Start, 1.f, 1.f);
-		Step(Start, 0.f, 1.f);
+		Regrab(RedCam, Target);
+		if (I == 0) Step(Target + Jump, 1.f, 1.f);
+		else Step(Target + Jump - 2. * FVector::ForwardVector, 1.f, 0.f);
+		TestTrue(TEXT("A deliberate trigger or pull still retracts the cam after resume"),
+			Piece.Hand == I && Piece.Location == ELocation::InHand && Piece.bClipped);
+		Step(Start + Jump, 1.f, 1.f);
+		Step(Start + Jump, 0.f, 1.f);
 		TestTrue(TEXT("Releasing outside returns the piece"), Piece.Location == ELocation::Rack && !Motion.Hands[I].IsHolding());
 		Gear.Reset(false);
 		TestTrue(TEXT("Respawn resets the rack"), Gear.Hands[I].Held == INDEX_NONE && !Gear.Hands[I].bWaitForRelease);
@@ -735,11 +771,12 @@ bool FProtectionHandsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Nut settles below release and flashes"), Nut.Location == ELocation::Placed &&
 			Seat.Z < NutTarget.Z && Nut.FlashTime > 0.f);
 		TestTrue(TEXT("The nut sounds on stone and clips once when it stops"), NutHits == 1 && Clips == 2);
-		Step(Seat, 1.f, 0.f);
-		Step(NutTarget, 1.f, 0.f);
-		TestTrue(TEXT("Lifting frees the nut"), Nut.Hand == I && Nut.Location == ELocation::InHand);
-		Step(Outside, 1.f, 0.f);
-		Step(Outside, 0.f, 0.f);
+		Regrab(GoldNut, Seat);
+		Step(NutTarget + Jump, 1.f, 0.f);
+		TestTrue(TEXT("Lifting from the new pickup pose frees the nut"),
+			Nut.Hand == I && Nut.Location == ELocation::InHand && Nut.bClipped);
+		Step(Outside + Jump, 1.f, 0.f);
+		Step(Outside + Jump, 0.f, 0.f);
 		TestTrue(TEXT("Cleaned nut returns to its slot"), Nut.Location == ELocation::Rack);
 		TestEqual(TEXT("Cleaning and re-racking never clip"), Clips, 2);
 
