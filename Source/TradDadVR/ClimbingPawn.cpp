@@ -512,7 +512,11 @@ void AClimbingPawn::Tick(float Dt)
 		const bool bBack = PC->IsInputKeyDown(EKeys::M) || PC->IsInputKeyDown(EKeys::Escape)
 			|| Enhanced->GetBoundActionValue(ToggleMenu).Get<bool>();
 		const FQuat Look = Tracking.Calibration.GetRotation() * FRotator(0., Yaw, 0.).Quaternion();
-		PendingScene = Camp.Update(Motion.Origin + Head, Look, Motion, Input, Gear, bSelect, bBack, Dt);
+		// Mouse clicks also select on desktop. Keep the original grips intact for racking.
+		FClimbInput MenuHands[] = {Input[0], Input[1]};
+		if (!bVR)
+			for (auto& Hand : MenuHands) Hand.Trigger = FMath::Max(Hand.Trigger, Hand.Squeeze);
+		PendingScene = Camp.Update(Motion.Origin + Head, Look, Motion, MenuHands, Gear, bSelect, bBack, Dt);
 		if (PendingScene)
 		{
 			StartTransition(*PC, EClimbTransition::ReturnToBase);

@@ -4,7 +4,7 @@ You start in a converted camper van. The van, hands, cliffs, surrounding hills a
 
 ## In the van
 
-Walk with the left stick and turn with the right. Reach towards an object with either hand. Squeeze the grip or trigger, or press **A**, to select it.
+Walk with the left stick and turn with the right. Reach towards an object with either hand and pull that hand’s **index trigger** to select it. You can also press **A**. Use the grips to handle gear.
 
 - **Topo books** on the left let you choose a crag. Select the shelf to bring all three guides in front of you. Hold a hand in front of a book to open it and inspect the cliff. Select the book to start there, or press **B** to put the books back.
 - **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Select the van’s sliding door to save and go inside. The game loads that rack each time you choose a crag, even after restarting.

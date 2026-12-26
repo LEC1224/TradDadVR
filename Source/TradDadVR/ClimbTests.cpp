@@ -1817,9 +1817,11 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	Tracking.Update(Motion, true, {0., 0., 165.}, 35., FVanMenu::Site.Rotator().Yaw);
 	const FVector Eye = Motion.Origin + Tracking.Head;
 	FClimbInput Input[2];
-	auto Reach = [&](FVector P, float Squeeze, bool bBack = false)
+	auto Reach = [&](FVector P, float Trigger, bool bBack = false)
 	{
-		Input[1] = {P - Motion.Origin, Squeeze, true};
+		Input[1].Palm = P - Motion.Origin;
+		Input[1].bTracked = true;
+		Input[1].Trigger = Trigger;
 		return Camp.Update(Eye, Motion.BodyRotation, Motion, Input, Gear, false, bBack, 1.f / 72.f);
 	};
 	const FVector Board = FVanMenu::Site.TransformPosition({9., 85., 191.});
@@ -1827,19 +1829,34 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Fingerboard has no action or prompt"), !Reach(Board, 1.f) && Camp.Hover == FVanMenu::ETarget::None);
 	const FVector Shelf = FVanMenu::Site.TransformPosition(FVanMenu::Shelf);
 	Reach(Shelf, 0.f);
+	Input[1].Squeeze = 1.f;
+	Reach(Shelf, 0.f);
+	TestTrue(TEXT("Gripping over the shelf only hovers"), !Camp.bBrowsing && Camp.Hover == FVanMenu::ETarget::Shelf);
 	Reach(Shelf, 1.f);
+	Input[1].Squeeze = 0.f;
 	for (int32 I = 0; I < 40; ++I) Reach(Shelf, 1.f);
-	TestTrue(TEXT("Grip brings guides into view in calibrated space"), Camp.bBrowsing &&
+	TestTrue(TEXT("The trigger opens the shelf even with the grip held"), Camp.bBrowsing &&
 		(Camp.Books[1].Pose.GetLocation() - Eye | Motion.BodyRotation.GetAxisX()) > 35.);
 	const FVector Title = Camp.Books[1].Pose.TransformPosition({-11., 0., 0.});
-	TestTrue(TEXT("Holding the shelf cannot also start a climb"), !Reach(Title, 1.f) && Camp.BookIndex == 1);
+	TestTrue(TEXT("Holding the trigger cannot also start a climb"), !Reach(Title, 1.f) && Camp.BookIndex == 1);
+	Reach(Title, 0.f);
+	Input[1].Squeeze = 1.f;
+	TestFalse(TEXT("Gripping the open book cannot start a climb"), Reach(Title, 0.f).IsSet());
+	Input[1].Squeeze = 0.f;
+	TestTrue(TEXT("A fresh trigger pull selects the book"), Reach(Title, 1.f) == EPlayScene::Crag &&
+		Camp.Destination == Destinations[1].Level);
 	Reach(Title, 0.f, true);
 	TestFalse(TEXT("Back shelves all guides"), Camp.bBrowsing);
 	for (int32 I = 0; I < 32; ++I) Reach(Eye, 0.f);
 	TestTrue(TEXT("Every book closes and returns to its own shelf position"),
 		Camp.Books[1].Open == 0.f && Camp.Books[1].Pose.Equals(Camp.Books[1].Home));
-	TestTrue(TEXT("A fresh grip on the harness opens racking"),
-		Reach(FVanMenu::Site.TransformPosition(FVanMenu::Seat), 1.f) == EPlayScene::Table);
+	Input[0] = {FVanMenu::Site.TransformPosition(FVanMenu::Seat) - Motion.Origin, 0.f, true};
+	Reach(Eye, 0.f);
+	Input[0].Squeeze = 1.f;
+	TestFalse(TEXT("Gripping the harness does not open racking"), Reach(Eye, 0.f).IsSet());
+	Input[0].Squeeze = 0.f;
+	Input[0].Trigger = 1.f;
+	TestTrue(TEXT("The left trigger on the harness opens racking"), Reach(Eye, 0.f) == EPlayScene::Table);
 	return true;
 }
 

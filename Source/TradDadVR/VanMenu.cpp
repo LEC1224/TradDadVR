@@ -142,15 +142,14 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	const int32 Previous = BookIndex;
 	Hover = ETarget::None;
 	// Keep the last page open so the reader can lower their hand and
-	// see the whole cliff. A new grip still needs to touch a book.
+	// see the whole cliff. Selecting it still requires a hand in reach.
 	bool bActivate = false;
 	for (int32 I : {0, 1})
 	{
 		const auto& Sample = Input[I];
 		if (!Sample.bTracked) continue;
-		const float Pressure = FMath::Max(Sample.Squeeze, Sample.Trigger);
-		const bool bClick = Pressure >= .56f && !bPressed[I];
-		bPressed[I] = Pressure >= (bPressed[I] ? .26f : .56f);
+		const bool bClick = Sample.Trigger >= .56f && !bPressed[I];
+		bPressed[I] = Sample.Trigger >= (bPressed[I] ? .26f : .56f);
 		if (Gear.Hands[I].IsCarrying()) continue;
 		const FVector Palm = Motion.Origin + Sample.Palm;
 		const FVector Local = Site.InverseTransformPosition(Palm);

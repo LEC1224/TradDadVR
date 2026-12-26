@@ -97,7 +97,7 @@ public:
 		Print(FString::Printf(TEXT("TOPO   /   %02d"), Index + 1), 37, 42, 23, TextColor, 0.f);
 		Print(FString::Printf(TEXT("%.0f m"), Height / 100.), 470, 42, 24, TextColor, 1.f);
 		Print(Crag.Name, 254, 133, 56, TextColor, .5f);
-		Print(bPage ? TEXT("Grip to climb") : Crag.Style, 254, 641, 27, TextColor, .5f);
+		Print(bPage ? TEXT("Pull trigger to climb") : Crag.Style, 254, 641, 27, TextColor, .5f);
 		constexpr float Start = 37.f, Width = 434.f, Base = 586.f;
 		Box(Start, 190, Width, Base - 190, bPage ? Dye(0x9cc3c2) : Paper);
 		++Layer;
