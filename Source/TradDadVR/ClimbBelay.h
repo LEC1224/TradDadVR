@@ -25,6 +25,7 @@ struct FBelayStation
 
 private:
 	bool bShowingSling = false;
+	double MasterClearance = 2.;
 	void BuildAnchor(FClimbMesh& Mesh, bool bRigged) const;
 };
 }

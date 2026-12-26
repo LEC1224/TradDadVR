@@ -3,6 +3,37 @@
 
 namespace Protection
 {
+// The upper panels on Highway to Hell lean left. A stud straight above
+// the stance can land in the slot, or leave the lower gate behind a lip.
+// Survey once, favouring the nominal pair and moving away from the seam.
+static bool SurveyHallinden(const AClimbingCrag& Wall, const FVector& Base, int32 Side, FVector& Stud)
+{
+	const double Sign = Side ? 1. : -1.;
+	const FVector Shoulder = Base + FVector(0., Sign * 18., 143.);
+	for (double Rise : {0., 6., 12., -6., 18., -12.})
+	for (double Across : {0., 5., 10., 15., 20., 25., -5., -10., -15.})
+	{
+		const FVector P = Stud + FVector(0., Sign * Across, Rise);
+		if ((P.Y - Base.Y) * Sign < 12.) continue;
+		FClimbContact Surface;
+		if (!Wall.FindSloper(P, Surface, true)) continue;
+		const FQuickdraw Draw(HangerEye(Surface.Point));
+		if (FVector::Distance(Shoulder, Draw.Gate()) >= 60.) continue;
+		double T;
+		if (Wall.RopeIntrusion(Draw.Pin(-1.), Draw.Pin(1.), T) > 0.) continue;
+		bool bClear = true;
+		for (double Offset : {-1.5, 0., 1.5})
+		{
+			const FVector Rail = Draw.Top + Offset * FQuickdraw::Side;
+			if (Wall.RopeIntrusion(Rail, Rail - FQuickdraw::Length * FVector::UpVector, T) > 0.) bClear = false;
+		}
+		if (!bClear) continue;
+		Stud = Surface.Point;
+		return true;
+	}
+	return false;
+}
+
 bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 {
 	if (IsPlaced()) return true;
@@ -24,7 +55,11 @@ bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 		const double* Site = bElCap ? ElCapSites[Side] : Sites[Ledge][Side];
 		FVector& Bolt = Survey[Side];
 		Bolt = Base + FVector(0., Site[0], Site[1]);
-		if (bElCap)
+		if (!bElCap && Ledge > 0)
+		{
+			if (!SurveyHallinden(Wall, Base, Side, Bolt)) return false;
+		}
+		else
 		{
 			// A fast fall may reach a station before its detailed face.
 			// Never cache a coarse estimate or half of a station.
@@ -32,10 +67,22 @@ bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 			if (!Wall.FindSloper(Bolt, Surface, true)) return false;
 			Bolt.X = Surface.Point.X;
 		}
-		else Bolt.X = Wall.FaceDepth(Bolt);
 	}
 	Bolts[0] = Survey[0];
 	Bolts[1] = Survey[1];
+	MasterClearance = 2.;
+	if (!bElCap && Ledge > 0)
+	{
+		// The panel below the slings can project beyond both studs. Leave
+		// room behind the locker for the strand passing around its spine.
+		const FVector Seat = Master();
+		for (int32 Y = -3; Y <= 3; ++Y)
+		{
+			double T;
+			const FVector Back = Seat + FVector(1.6, Y, -1.5);
+			MasterClearance = FMath::Max(MasterClearance, 2. + Wall.RopeIntrusion(Back, Back + FVector(0., 0., 11.), T));
+		}
+	}
 	return true;
 }
 
@@ -43,7 +90,7 @@ FVector FBelayStation::Master() const
 {
 	// Rope centre inside the lower basket of the master carabiner.
 	FVector Point = (Draw(0).Top + Draw(1).Top) * .5;
-	Point.X = FMath::Min(Draw(0).Top.X, Draw(1).Top.X) - 2.;
+	Point.X = FMath::Min(Draw(0).Top.X, Draw(1).Top.X) - MasterClearance;
 	Point.Z -= 52.;
 	return Point;
 }
