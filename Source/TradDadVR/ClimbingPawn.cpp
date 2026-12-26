@@ -314,7 +314,7 @@ void FClimbTracking::Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, doub
 // Position only. The shader measures distance to each receiver, so a
 // palm that leaves the rock casts no dark patch across the gap.
 static void ShadePalms(UMaterialParameterCollectionInstance& Effects, const FClimbMotion& Motion,
-	const FClimbInput* Input)
+	const FClimbInput* Input, bool bElCap)
 {
 	static const FName Palms[] = {TEXT("LeftPalm"), TEXT("RightPalm")};
 	for (int32 I : {0, 1})
@@ -324,11 +324,14 @@ static void ShadePalms(UMaterialParameterCollectionInstance& Effects, const FCli
 		if (Input && (Input[I].bTracked || Anchor.IsHolding()))
 		{
 			const FVector P = Motion.bOnTop ? Motion.Origin + Input[I].Palm : Anchor.PalmWorld.GetLocation();
-			// A half-float steps by 4 cm near Hallinden's summit. Split Z
-			// into a multiple of 8 and a remainder in [1,9) so zero in
-			// alpha still disables a palm, even below ground level.
-			const double High = FMath::FloorToDouble((P.Z - 1.) / 8.) * 8.;
-			Pose = FLinearColor(P.X, P.Y, High, P.Z - High);
+			// The smaller crags encode a multiple of 8 cm. At 900 m,
+			// centimetres overflow a half float. M_ElCap uses the index
+			// of a 64 cm interval (exact through the summit) instead.
+			// Positive remainders keep alpha 0 reserved for hidden hands.
+			const double Step = bElCap ? 64. : 8.;
+			const double Index = FMath::FloorToDouble((P.Z - 1.) / Step);
+			const double High = Index * Step;
+			Pose = FLinearColor(P.X, P.Y, bElCap ? Index : High, P.Z - High);
 		}
 		Effects.SetVectorParameterValue(Palms[I], Pose);
 	}
@@ -344,7 +347,8 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 	{
 		Effects->SetScalarParameterValue(TEXT("LedgeHeight"), Motion.Landing.Z);
 		Effects->SetScalarParameterValue(TEXT("EdgeWarning"), Motion.EdgeWarning);
-		ShadePalms(*Effects, Motion, Camp.Scene == EPlayScene::Crag ? Input : nullptr);
+		ShadePalms(*Effects, Motion, Camp.Scene == EPlayScene::Crag ? Input : nullptr,
+			Wall->GetClimbLevel() == EClimbLevel::ElCapitan);
 	}
 	const bool bDim = Motion.Fear > .02f && Camp.Scene == EPlayScene::Crag && !Menu.bOpen && FearMaterial;
 	PeripheralMask->SetVisibility(bDim);
@@ -526,7 +530,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 			if (Camp.Scene == EPlayScene::Crag) Camp.Prompt.Hide();
 			Gear.HideHeld();
 			if (auto* Effects = GetWorld()->GetParameterCollectionInstance(LedgeEffects))
-				ShadePalms(*Effects, Motion, nullptr);
+				ShadePalms(*Effects, Motion, nullptr, false);
 			FVector Eye;
 			FRotator View;
 			PC.GetPlayerViewPoint(Eye, View);

@@ -71,9 +71,13 @@ float range = length(Eye - Place);
 [branch] if (range < 525.) {
     // Match the projected palms on the smaller crags, including the
     // hands that stay fixed on a hold while the player pulls.
-    float3 l = Place - LeftPalm.xyz;
-    float3 r = Place - RightPalm.xyz;
-    float contact = saturate(max(LeftPalm.w - dot(l,l)/225., RightPalm.w - dot(r,r)/225.));
+    // ShadePalms sends a 64 cm interval number, then a remainder.
+    // Cast the index before multiplying to keep the result above 65504.
+    float3 l = Place - float3(LeftPalm.xy, float(LeftPalm.z)*64.);
+    float3 r = Place - float3(RightPalm.xy, float(RightPalm.z)*64.);
+    l.z -= LeftPalm.w;
+    r.z -= RightPalm.w;
+    float contact = saturate(max(saturate(LeftPalm.w) - dot(l,l)/225., saturate(RightPalm.w) - dot(r,r)/225.));
     return saturate(Color.rgb * ((1. - .62*contact*contact)*.89*stone));
 }
 // Use a broad, oblique mineral layer to vary the width and spacing of

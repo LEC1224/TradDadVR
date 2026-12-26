@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
+#include "ElCap.h"
 #include "ClimbingPawn.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
@@ -2106,6 +2107,21 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			if (Belay != INDEX_NONE)
 			{
 				TestTrue(TEXT("Continue restores the chosen station and the lead rope"), AtBelay(Belay));
+				if (auto* Effects = Pawn->GetWorld()->GetParameterCollectionInstance(Pawn->LedgeEffects))
+				{
+					FClimbInput Palms[2]{};
+					Palms[0].bTracked = true;
+					for (double Z : {ElCap::Top(Belay) + 145.37, 65535.98, 89998.73, 90164.83})
+					{
+						TGuardValue<FTransform> Raised(Pawn->Motion.Hands[0].PalmWorld, FTransform(FVector(0., 0., Z)));
+						Pawn->MoveRig(Palms);
+						FLinearColor Left;
+						TestTrue(TEXT("Palm height survives a half-precision round trip above the valley"),
+							Effects->GetVectorParameterValue(TEXT("LeftPalm"), Left) && Left.A >= 1.f &&
+							FMath::Abs(Z - 64. * float(FFloat16(Left.B)) - float(FFloat16(Left.A))) < .032);
+					}
+					Pawn->MoveRig();
+				}
 				return;
 			}
 			TestTrue(TEXT("Book starts a fresh climb with the saved configuration"), Pawn->Camp.Scene == EPlayScene::Crag &&
