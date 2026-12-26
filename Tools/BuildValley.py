@@ -1,6 +1,6 @@
 """Run via the Unreal Python commandlet after BakeValley.py.
 
-Keep the existing ledge perspective and desaturation on both materials.
+Keep the existing ledge perspective and desaturation on the terrain.
 """
 from pathlib import Path
 import unreal as ue
@@ -26,8 +26,7 @@ def custom(label):
                  if e.get_outer() == material and e.get_editor_property("description") == label), None)
 
 
-# Use the alpha channel for cloud density and for two bands of
-# wind-driven ripples. Only the sea surface samples the second band.
+# Use the alpha channel for two bands of wind-driven ripples.
 LAND = """
 float4 tile = Texture2DSample(Fields,FieldsSampler,MapUV);
 float3 ground = lerp(Soil.rgb, tile.rgb, Zones.x);
@@ -41,21 +40,6 @@ if (Zones.y > .001) {
     ground = lerp(ground,sea,Zones.y);
 }
 return ground;
-"""
-
-SKY = """
-float3 d = -normalize(Eye);
-float e = saturate(d.z);
-float2 uv = d.xy / (e+.14) * .19;
-float3 blue = lerp(float3(.55,.79,1.),float3(.023,.16,.51),1.-exp(-6.9*e));
-float coarse = Texture2DSample(Mist,MistSampler,uv*float2(.72,1.0)).a;
-float tufts = Texture2DSample(Mist,MistSampler,uv*2.7).a;
-float edge = Texture2DSample(Mist,MistSampler,uv*7.1).a;
-float cloud = coarse + .31*(tufts-.5) + .11*(edge-.5);
-float cover = smoothstep(.57,.696,cloud)*smoothstep(.01,.13,e);
-float3 white = lerp(float3(.60,.71,.89),float3(2.,2.,1.98),saturate((tufts-.29)*2.1));
-float light = saturate(dot(d,normalize(float3(-.53,-.65,.75))));
-return lerp(blue,white,cover) + float3(1,.92,.79) * (.17*pow(light,14.)+2.6*pow(light,380.)+5.*smoothstep(.99991,.99997,light));
 """
 
 source = Path(__file__).resolve().parents[1] / "Saved" / "T_Valley.tga"
@@ -85,14 +69,4 @@ if not land:
     assert edit.connect_material_expressions(land, "", fade, "")
 configure(land, code=LAND)
 assert assets.save_loaded_asset(material, False)
-
-material = assets.load_asset(folder + "M_Daylight")
-sky = custom("Bohuslan daylight") or custom("High desert daylight")
-# A separately authored daylight material may already own the sky.
-if sky:
-    mist = next(s for s in edit.get_inputs_for_material_expression(material, sky)
-                if isinstance(s, ue.MaterialExpressionTextureObject))
-    configure(mist, texture=texture, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
-    configure(sky, code=SKY, description="Bohuslan daylight")
-    assert assets.save_loaded_asset(material, False)
-ue.log("Valley materials saved")
+ue.log("Valley material saved")

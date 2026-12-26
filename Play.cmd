@@ -35,7 +35,7 @@ for %%F in (
     "%content%\Materials\M_Foliage.uasset" "%content%\Materials\T_Boughs.uasset"
     "%content%\Materials\M_ClimbMenu.uasset"
     "%content%\Materials\M_Fear.uasset" "%content%\Materials\MPC_Ledge.uasset"
-    "%content%\Materials\M_Daylight.uasset" "%content%\Materials\T_Grit.uasset"
+    "%content%\Materials\M_Daylight.uasset" "%content%\Materials\T_Daylight.uasset" "%content%\Materials\T_Grit.uasset"
 ) do (
     set "asset=%%~fF"
     if not exist "%%~fF" goto assets

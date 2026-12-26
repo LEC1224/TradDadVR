@@ -37,7 +37,7 @@ void AClimbingGameMode::StartPlay()
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetWorldRotation(FVector(.53, .65, -.75).Rotation());
 	Sun->SetIntensity(3.35f);
-	Sun->SetShadowAmount(.9f);
+	Sun->SetShadowAmount(.82f);
 	Sun->SetLightColor(FLinearColor(1.f, .95f, .89f));
 	Sun->DynamicShadowDistanceMovableLight = 1800.f;
 	Sun->DynamicShadowCascades = 3;
@@ -54,8 +54,8 @@ void AClimbingGameMode::StartPlay()
 
 	USkyLightComponent* Fill = NewObject<USkyLightComponent>(Crag);
 	Fill->SetMobility(EComponentMobility::Movable);
-	Fill->SetLowerHemisphereColor(FLinearColor(.33f, .27f, .21f));
-	Fill->SetIntensity(.61f);
+	Fill->SetLowerHemisphereColor(FLinearColor(.36f, .29f, .23f));
+	Fill->SetIntensity(.96f);
 	Fill->SetCastShadows(false);
 	Fill->RegisterComponent();
 	Super::StartPlay();
