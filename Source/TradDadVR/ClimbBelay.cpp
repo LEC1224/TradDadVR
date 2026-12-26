@@ -3,23 +3,40 @@
 
 namespace Protection
 {
-void FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
+bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 {
-	// Surveyed on the solid panels either side of the crack. Leave room
-	// below each hanger for the whole draw, including the rope gate.
+	if (IsPlaced()) return true;
+	// Hallinden has irregular panels. El Cap has a setback with a smooth
+	// panel on each side of the crack. The eye hangs 3.5 cm left of the
+	// stud and the rope gate is a further 25 cm below the stud.
 	static constexpr double Sites[][2][2] = {
 		{{-28., 139.5}, {34., 144.}},
 		{{-27., 153.}, {31., 146.}},
 		{{-14., 158.}, {20., 164.}}
 	};
+	static constexpr double ElCapSites[][2] = {{-21., 152.}, {28., 156.}};
 	static_assert(UE_ARRAY_COUNT(Sites) == UE_ARRAY_COUNT(ClimbLedges::Heights));
+	const bool bElCap = Wall.GetClimbLevel() == EClimbLevel::ElCapitan;
+	const FVector Base = Wall.StandingBase(Ledge);
+	FVector Survey[2];
 	for (int32 Side : {0, 1})
 	{
-		const double* Site = Sites[Ledge][Side];
-		FVector& Bolt = Bolts[Side];
-		Bolt = Wall.StandingBase(Ledge) + FVector(0., Site[0], Site[1]);
-		Bolt.X = Wall.FaceDepth(Bolt);
+		const double* Site = bElCap ? ElCapSites[Side] : Sites[Ledge][Side];
+		FVector& Bolt = Survey[Side];
+		Bolt = Base + FVector(0., Site[0], Site[1]);
+		if (bElCap)
+		{
+			// A fast fall may reach a station before its detailed face.
+			// Never cache a coarse estimate or half of a station.
+			FClimbContact Surface;
+			if (!Wall.FindSloper(Bolt, Surface, true)) return false;
+			Bolt.X = Surface.Point.X;
+		}
+		else Bolt.X = Wall.FaceDepth(Bolt);
 	}
+	Bolts[0] = Survey[0];
+	Bolts[1] = Survey[1];
+	return true;
 }
 
 FVector FBelayStation::Master() const

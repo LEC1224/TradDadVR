@@ -2,6 +2,7 @@
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbMesh.h"
+#include "Materials/MaterialInterface.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -215,7 +216,8 @@ void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Hardware, UMateri
 	Line.Initialize(Owner, Sheath);
 	Knot.Initialize(Owner, Sheath);
 	Tube.Initialize(Owner, Hardware);
-	for (auto& Station : Stations) Station.Model.Initialize(Owner, BelaySurface);
+	StationOwner = Owner;
+	StationMaterial = BelaySurface;
 	FRappelDevice::Build(Tube);
 	DrawBuffers = MakePimpl<FDrawBuffers>();
 	BuildKnot(DrawBuffers->Mesh);

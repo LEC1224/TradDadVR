@@ -13,7 +13,8 @@ struct FBelayStation
 	FVector Bolts[2] = {FVector::ZeroVector, FVector::ZeroVector};
 	FModel Model;
 
-	void Place(const AClimbingCrag& Wall, int32 Ledge);
+	bool IsPlaced() const { return !Bolts[0].IsZero(); }
+	bool Place(const AClimbingCrag& Wall, int32 Ledge);
 	FQuickdraw Draw(int32 Side) const;
 	FVector Master() const;
 	void Render(bool bVisible, bool bRigged);

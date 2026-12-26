@@ -36,7 +36,7 @@ struct FClimbRope
 	};
 
 	FHand Hands[2];
-	Protection::FBelayStation Stations[UE_ARRAY_COUNT(ClimbLedges::Heights)];
+	Protection::FBelayStation Stations[ClimbLedges::MaxStations];
 	int32 Belay = INDEX_NONE; // current pitch's lower station, or the ground
 	TArray<int32> Clips; // threaded pieces and fixed draws, including any being bumped
 	int32 AnchorClip = INDEX_NONE; // highest seated draw
@@ -60,6 +60,8 @@ struct FClimbRope
 
 	void Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath, UMaterialInterface* BelaySurface);
 	void Reset(bool bKeepPlaced);
+	// Resume or complete a station. The ledge's detailed face must be loaded.
+	bool StartPitch(const AClimbingCrag& Wall, int32 Ledge);
 	void Unload();
 	EClimbTransition Advance(FClimbMotion& Motion, const AClimbingCrag& Wall,
 		const FClimbInput (&Input)[2], const FVector& Head, double Dt);
@@ -68,6 +70,10 @@ struct FClimbRope
 		const FVector& Head, const FClimbInput (&Input)[2], float Dt);
 
 private:
+	TOptional<EClimbLevel> StationLevel;
+	TWeakObjectPtr<AActor> StationOwner;
+	TWeakObjectPtr<UMaterialInterface> StationMaterial;
+	void UseStations(EClimbLevel Level);
 	int32 Find(const FVector& Grip, double& Along) const;
 	static TOptional<FVector> BelayBend(const FVector& From, const FVector& Basket, const FVector& Shelf);
 	void Draw(const FTransform& Belt, const AClimbingCrag& Wall);

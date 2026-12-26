@@ -1,0 +1,366 @@
+#include "ClimbMotion.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "ElCapRoute.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/ScopeExit.h"
+
+// Explicit opt-in via Automation RunTests TradDadVR.Endurance.ElCapitan.
+// Optional launch arguments -ElCapPitch=16 and -ElCapRate=90.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapAscentTest, "TradDadVR.Endurance.ElCapitan",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+namespace ElCapEndurance
+{
+const FVector Head(0., 0., 163.);
+
+FClimbInput Rest(int32 I)
+{
+	return {{17., I ? 24. : -24., 100.}, 0.f, true};
+}
+
+struct FRig
+{
+	FClimbMotion Motion;
+	FClimbInput Input[2] = {Rest(0), Rest(1)};
+	int32 Frames = 0;
+};
+
+struct FAscent
+{
+	AClimbingCrag& Wall;
+	const FClimbCrack& Seam;
+	const float Dt;
+	FRig Rig;
+	int32 Moves = 0, Hands = 0, Fists = 0, Locks = 0, Face = 0;
+	double Traverse = 0., ExtraRest = 0.;
+	FString Failure;
+
+	FAscent(AClimbingCrag& InWall, int32 Rate)
+		: Wall(InWall), Seam(ElCap::Survey()[ElCap::Main]), Dt(1.f / Rate) {}
+
+	EClimbTransition Tick(FRig& State)
+	{
+		++State.Frames;
+		return State.Motion.Step(Wall, State.Input, Head, Dt);
+	}
+
+	// Only select a starting stance for a single-pitch run, or resume
+	// above a reported gap. Otherwise the previous mantle supplies it.
+	void StartAt(int32 Pitch)
+	{
+		Rig = {};
+		Wall.UpdateDetail(ElCap::Bottom(Pitch) + Head.Z);
+		if (Pitch > 0)
+		{
+			Rig.Motion.Landing = Wall.StandingBase(Pitch - 1);
+			Rig.Motion.Stand();
+		}
+	}
+
+	bool RestAtStance()
+	{
+		for (int32 I : {0, 1}) Rig.Input[I] = Rest(I);
+		for (int32 J = 0; J < 20. / Dt; ++J)
+		{
+			if (Tick(Rig) != EClimbTransition::None || !Rig.Motion.HasFooting()) break;
+			if (Rig.Motion.StaminaFraction() >= .999f && Rig.Motion.Hands[0].GripStrength >= .999f &&
+				Rig.Motion.Hands[1].GripStrength >= .999f) return true;
+		}
+		Failure = TEXT("could not rest hands-free at the lower stance");
+		return false;
+	}
+
+	bool Squeeze(FRig& State, int32 I, const FClimbInput& Reach, double Turn)
+	{
+		auto& Sample = State.Input[I];
+		Sample = Reach;
+		const auto& Arm = State.Motion.Hands[I];
+		if (Tick(State) != EClimbTransition::None) return false;
+		if (Arm.Preview == EClimbGrip::FingerJam && Turn != 0.)
+		{
+			// A thin entry needs a wrist roll followed by a downward set.
+			const int32 Steps = FMath::Max(1, FMath::RoundToInt(.09 / Dt));
+			for (int32 J = 1; J <= 2 * Steps && !Arm.IsHolding(); ++J)
+			{
+				const double T = FMath::Min(1., double(J) / Steps);
+				Sample.Rotation = Reach.Rotation * FRotator(0., 0., Turn * T).Quaternion();
+				if (J > Steps) Sample.Palm.Z -= 4. / Steps;
+				if (Tick(State) != EClimbTransition::None) return false;
+			}
+		}
+		return Arm.IsHolding();
+	}
+
+	bool ReachFor(int32 I, double Top, const FVector& Pull, bool bLip)
+	{
+		const double Side = I ? 1. : -1.;
+		const FVector Start = Rig.Motion.Origin;
+		const FVector Shoulder(0., Side * 18., 143.);
+		int32 Outside = 0, Missed = 0, Short = 0, Lost = 0;
+		// When an arm is tired, look past a marginal placement for a
+		// better rest. Retain the strongest actual catch as a fallback.
+		const bool bTired = !bLip && FMath::Min(Rig.Motion.Hands[0].GripStrength, Rig.Motion.Hands[1].GripStrength) < .7f;
+		TOptional<FRig> Best;
+		// First screen the target with the actual grip solver on a copy.
+		// Commit only after playing the open-handed reach and the squeeze
+		// with the previous hand still bearing weight.
+		auto Try = [&](const FVector& Target, const FQuat& Pose, double Turn = 0.)
+		{
+			const FClimbInput Reach{Target - Start, 1.f, true, Pose};
+			const FVector Arm = Reach.Wrist() - Shoulder;
+			if (Reach.Palm.X < 16. || Reach.Palm.X > 68. || Arm.Size() > 75. || (Arm - Pull).Size() > 75.)
+			{
+				++Outside;
+				return false;
+			}
+			FRig Trial = Rig;
+			if (!Squeeze(Trial, I, Reach, Turn)) { ++Missed; return false; }
+			auto Fits = [&]()
+			{
+				const auto& Hand = Trial.Motion.Hands[I];
+				return Hand.MaxOriginZ >= Start.Z + Pull.Z && (!bLip ||
+					(Hand.Grip == EClimbGrip::Ledge && Hand.Contact.Point.Z >= Top - 2.));
+			};
+			if (!Fits()) { ++Short; return false; }
+			if (Best && Trial.Motion.Hands[I].Contact.Quality <= Best->Motion.Hands[I].Contact.Quality) return false;
+
+			Trial = Rig;
+			const int32 Frames = FMath::Max(1, FMath::CeilToInt(FVector::Dist(Reach.Palm, Rig.Input[I].Palm) / (320. * Dt)));
+			for (int32 J = 1; J < Frames; ++J)
+			{
+				auto& Free = Trial.Input[I];
+				const double T = double(J) / Frames;
+				Free.Palm = FMath::Lerp(Rig.Input[I].Palm, Reach.Palm, T);
+				Free.Rotation = FQuat::Slerp(Rig.Input[I].Rotation, Reach.Rotation, T);
+				Free.Squeeze = 0.f;
+				if (Tick(Trial) != EClimbTransition::None ||
+					(!Trial.Motion.HasFooting() && !Trial.Motion.Hands[1 - I].IsHolding()))
+				{
+					++Lost;
+					return false;
+				}
+			}
+			if (!Squeeze(Trial, I, Reach, Turn) || !Fits() ||
+				(!Trial.Motion.HasFooting() && !Trial.Motion.Hands[1 - I].IsHolding()))
+			{
+				++Lost;
+				return false;
+			}
+			if (bTired && Trial.Motion.Hands[I].Contact.Quality < .58f)
+			{
+				Best = Trial;
+				return false;
+			}
+			Rig = Trial;
+			return true;
+		};
+
+		if (bLip)
+		{
+			const FVector Centre = Seam.Point(Top);
+			for (double Sign : {Side, -Side})
+			for (int32 Offset = 14; Offset <= 38; ++Offset)
+			{
+				const double Y = Centre.Y + Sign * Offset;
+				const FVector Lip = Top == ElCap::Height ? Wall.RimAt(Y) : FVector(Centre.X, Y, Top);
+				if (Try(Lip - FVector(4., 0., 5.), FRotator(70., 0., 0.).Quaternion())) return true;
+			}
+		}
+		else
+		{
+			// Follow the local bearing through corners and traverses. Width
+			// selects a candidate posture, never the resulting grip type.
+			for (double Up : {173., 178., 168., 182., 165., 187., 160., 192., 155., 150.})
+			{
+				const double Z = Start.Z + Up;
+				if (Z > Top - 10. || !Seam.IsOpen(Z)) continue;
+				const FVector P = Seam.Point(Z);
+				const FVector2D Gap = Seam.Section(P.X + 1.5, Z);
+				const double Width = Gap.Y - Gap.X;
+				const bool bThin = Width < FClimbContact::HandWidthCm;
+				const bool bWide = Width >= FClimbContact::FistWidthCm;
+				const FVector Along = Seam.Point(Z + 4.) - Seam.Point(Z - 4.);
+				const FQuat Tilt = FRotationMatrix::MakeFromXZ(FVector::ForwardVector, Along).ToQuat();
+				for (const FQuat& Axis : {FQuat::Identity, Tilt})
+				for (double Sign : {Side, -Side})
+				{
+					const FRotator Pose = bWide ? FRotator(73., 0., Sign == Side ? 0. : 180.) :
+						FRotator(bThin ? 0. : 19., 0., 90. * Sign);
+					const double Depth = bThin ? -6. : 7.;
+					if (Try(P + FVector(Depth, 0., 0.), Axis * Pose.Quaternion(), 30. * Side)) return true;
+				}
+			}
+			// A joint with no opposed purchase can still have a shelf,
+			// undercut or palm patch on either bank.
+			for (double Up = 187.; Up >= 151.; Up -= 3.)
+			for (double Offset : {13., 22., 32., 44.})
+			for (double Sign : {Side, -Side})
+			{
+				const FVector P = Seam.Point(Start.Z + Up) + FVector(0., Sign * Offset, 0.);
+				FClimbContact Surface;
+				if (!Wall.FindSloper(P, Surface, true)) continue;
+				const FVector Palm = Surface.Point - FVector(4., 0., 0.);
+				if (Try(Palm, FRotator(59., 0., 0.).Quaternion()) ||
+					Try(Palm, FRotator(-45., 0., 180.).Quaternion()) ||
+					Try(Surface.Point - FVector(1.5, 0., 0.), FRotator(27., 0., 0.).Quaternion())) return true;
+			}
+		}
+		if (Best)
+		{
+			Rig = *Best;
+			return true;
+		}
+		Failure = FString::Printf(TEXT("no %s handoff to %s for a %.1f cm pull (%d beyond reach, %d failed grips, %d short, %d lost on approach)"),
+			bLip ? TEXT("lip") : TEXT("supported"), I ? TEXT("right") : TEXT("left"), Pull.Z, Outside, Missed, Short, Lost);
+		return false;
+	}
+
+	bool Stroke(int32 I, const FVector& Pull, bool bLip, bool bSummit)
+	{
+		const auto& Hand = Rig.Motion.Hands[I];
+		const FVector Start = Rig.Motion.Origin;
+		const FVector Contact = Hand.Contact.Point;
+		const FVector Palm = Rig.Input[I].Palm;
+		const FVector Release = Rig.Input[1 - I].Palm;
+		const int32 Frames = FMath::Max(1, FMath::CeilToInt(Pull.Size() / (46. * Dt)));
+		EClimbTransition Result = EClimbTransition::None;
+		for (int32 J = 1; J <= Frames + .8 / Dt && Result == EClimbTransition::None; ++J)
+		{
+			// Pause on good holds until the free arm has recovered or
+			// the supporting arm needs a handoff. Keep the palm planted.
+			if (J > Frames)
+			{
+				if (bLip || Hand.GripStrength < .55f || Hand.Contact.Quality < .32f ||
+					Rig.Motion.Hands[1 - I].GripStrength >= .94f) break;
+				ExtraRest += Dt;
+			}
+			else Rig.Input[I].Palm = Palm - Pull * (double(J) / Frames);
+			// Lower and shake out the other hand during the stroke. Both
+			// forearms and the shared stamina stay live for the whole pitch.
+			auto& Free = Rig.Input[1 - I];
+			Free = Rest(1 - I);
+			Free.Palm.Y += 5. * FMath::Sin(8. * UE_DOUBLE_PI * J * Dt);
+			Free.Palm = FMath::Lerp(Release, Free.Palm, FMath::Min(1., J * Dt / .18));
+			Result = Tick(Rig);
+			Wall.UpdateDetail(Rig.Motion.Origin.Z + Head.Z);
+			if (!Hand.IsHolding() || !Hand.Contact.Point.Equals(Contact, .01))
+			{
+				Failure = FString::Printf(TEXT("lost the %s grip at %.1f cm during pull, quality %.2f"),
+					I ? TEXT("right") : TEXT("left"), Contact.Z, Hand.Contact.Quality);
+				return false;
+			}
+		}
+		const auto Expected = bSummit ? EClimbTransition::TopOut : EClimbTransition::Stand;
+		if (Result != (bLip ? Expected : EClimbTransition::None) ||
+			(!bLip && !FMath::IsNearlyEqual(Rig.Motion.Origin.Z, Start.Z + Pull.Z, .01)))
+		{
+			Failure = FString::Printf(TEXT("gained %.2f of %.2f cm, transition %d, expected %d"),
+				Rig.Motion.Origin.Z - Start.Z, Pull.Z, int32(Result), int32(bLip ? Expected : EClimbTransition::None));
+			return false;
+		}
+		++Moves;
+		Traverse += FMath::Abs(Rig.Motion.Origin.Y - Start.Y);
+		if (Hand.Grip == EClimbGrip::FingerJam) ++Locks;
+		else if (IsFist(Hand.Grip)) ++Fists;
+		else if (Hand.Grip == EClimbGrip::HandJam) ++Hands;
+		else ++Face;
+		return true;
+	}
+
+	bool Pitch(int32 Index)
+	{
+		Moves = Hands = Fists = Locks = Face = 0;
+		Traverse = ExtraRest = 0.;
+		Rig.Frames = 0;
+		const bool bSummit = Index == ElCap::PitchCount - 1;
+		const double Top = ElCap::Top(Index);
+		if (!RestAtStance()) return false;
+		while (Moves < 300)
+		{
+			const int32 I = Moves % 2;
+			// Leave the eyes just below the tread for the last stroke.
+			const FVector Eye = Rig.Motion.Origin + Head;
+			const double Left = Top - Eye.Z - 1.;
+			const bool bLip = Left <= .01;
+			const double Rise = bLip ? 36. : Left / FMath::Max(1, FMath::CeilToInt((Left - .001) / 38.));
+			const FVector Next = Seam.Point(bLip ? Top : Eye.Z + Rise);
+			const FVector Pull(Next.X - 43. - Eye.X, Next.Y - Eye.Y, Rise);
+			if (!ReachFor(I, Top, Pull, bLip) || !Stroke(I, Pull, bLip, bSummit)) return false;
+			if (!bLip) continue;
+
+			Rig.Motion.BeginMantle(bSummit);
+			for (int32 J = 0; Rig.Motion.IsMantling() && J < 3. / Dt; ++J)
+			{
+				Tick(Rig);
+				Wall.UpdateDetail(Rig.Motion.Origin.Z + Head.Z);
+			}
+			if (Rig.Motion.CanWalk() && (bSummit ? Rig.Motion.bOnTop && FMath::Abs(Rig.Motion.Origin.Z - Top) < 1. :
+				Rig.Motion.bOnLedge && Rig.Motion.Origin.Equals(Wall.StandingBase(Index), .01))) return true;
+			Failure = TEXT("mantle did not reach the intended stance");
+			return false;
+		}
+		Failure = TEXT("exceeded 300 strokes on one pitch");
+		return false;
+	}
+};
+}
+
+bool FElCapAscentTest::RunTest(const FString& Parameters)
+{
+	int32 Rate = 45, Selected = 0;
+	FParse::Value(FCommandLine::Get(), TEXT("ElCapRate="), Rate);
+	const bool bOne = FParse::Value(FCommandLine::Get(), TEXT("ElCapPitch="), Selected);
+	if (!TestTrue(TEXT("Use a positive ElCapRate and a pitch from 1 to 20"),
+		Rate > 0 && (!bOne || (Selected >= 1 && Selected <= ElCap::PitchCount)))) return false;
+	AClimbingCrag* Wall = nullptr;
+	for (const auto& Context : GEngine->GetWorldContexts())
+	{
+		if (Context.WorldType != EWorldType::Game) continue;
+		TActorIterator<AClimbingCrag> It(Context.World());
+		if (It) { Wall = *It; break; }
+	}
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const EClimbLevel Original = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
+	Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+
+	ElCapEndurance::FAscent Run(*Wall, Rate);
+	const int32 First = bOne ? Selected - 1 : 0;
+	const int32 End = bOne ? Selected : ElCap::PitchCount;
+	int32 Completed = 0;
+	double Seconds = 0.;
+	bool bResume = true;
+	for (int32 P = First; P < End; ++P)
+	{
+		if (bResume) Run.StartAt(P);
+		const bool bPassed = Run.Pitch(P);
+		bResume = !bPassed;
+		const auto& Rig = Run.Rig;
+		const double Time = double(Rig.Frames) / Rate;
+		Seconds += Time;
+		const FString Report = FString::Printf(TEXT("P%02d %s (%.0f-%.0f m) %.2f s including %.1f s shake-out pauses, %d pulls, %d hand, %d fist, %d finger, %d face, %.1f m lateral"),
+			P + 1, ElCap::PitchName(P), ElCap::Bottom(P) * .01, ElCap::Top(P) * .01, Time, Run.ExtraRest, Run.Moves,
+			Run.Hands, Run.Fists, Run.Locks, Run.Face, Run.Traverse * .01);
+		if (bPassed)
+		{
+			++Completed;
+			AddInfo(Report);
+		}
+		else
+		{
+			const auto& M = Rig.Motion;
+			AddError(FString::Printf(TEXT("%s. First gap at %s cm, eye Z %.2f cm, stamina %.1f, arms %.2f and %.2f. %s"),
+				*Report, *M.Origin.ToString(), M.Origin.Z + ElCapEndurance::Head.Z, M.Stamina,
+				M.Hands[0].GripStrength, M.Hands[1].GripStrength, *Run.Failure));
+		}
+	}
+	AddInfo(FString::Printf(TEXT("%d/%d pitches completed at %d Hz in %.2f simulated seconds"), Completed, End - First, Rate, Seconds));
+	return Completed == End - First;
+}
+#endif

@@ -87,6 +87,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 	}
 	Motion.UnheldTime = 0.f;
 	const EClimbLevel Level = Wall.GetClimbLevel();
+	const auto Ledges = ClimbLedges::For(Level);
 	EClimbTransition Result = EClimbTransition::None;
 	const int32 Steps = RopeTime::Substeps(Dt, RopeTime::LoadHz);
 	for (int32 Step = 0; Step < Steps; ++Step)
@@ -164,24 +165,21 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 			Result = EClimbTransition::ReturnToBase;
 			break;
 		}
-		if (Level == EClimbLevel::Hallinden)
+		for (int32 I = 0; I < Ledges.Num(); ++I)
 		{
-			for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
-			{
-				if (bDirect && I == Belay) continue;
-				const double Z = ClimbLedges::Heights[I];
-				if (Before.Z <= Z || Motion.Origin.Z > Z) continue;
-				const FVector Shelf = Wall.StandingBase(I);
-				const FVector Foot = Motion.Origin + Head;
-				if (Foot.X > Shelf.X - ClimbLedges::Inset + ClimbLedges::Depth ||
-					Wall.LedgeOverhang(Shelf, Foot) > 0.) continue;
-				Motion.Landing = Shelf;
-				Motion.Origin.Z = Z;
-				Result = EClimbTransition::Stand;
-				break;
-			}
-			if (Result != EClimbTransition::None) break;
+			if (bDirect && I == Belay) continue;
+			const double Z = Ledges[I];
+			if (Before.Z <= Z || Motion.Origin.Z > Z) continue;
+			const FVector Shelf = Wall.StandingBase(I);
+			const FVector Foot = Motion.Origin + Head;
+			if (Foot.X > Shelf.X - ClimbLedges::Inset + ClimbLedges::Depth ||
+				Wall.LedgeOverhang(Shelf, Foot) > 0.) continue;
+			Motion.Landing = Shelf;
+			Motion.Origin.Z = Z;
+			Result = EClimbTransition::Stand;
+			break;
 		}
+		if (Result != EClimbTransition::None) break;
 	}
 	Motion.FallSpeed = bHanging ? 0. : FMath::Max(.01, -Velocity.Z);
 	for (int32 I = 0; I < 2; ++I)

@@ -445,6 +445,7 @@ EClimbTransition FClimbMotion::Fall(const AClimbingCrag& Wall, const FClimbInput
 {
 	constexpr double Gravity = 981.; // cm/s²
 	constexpr double OutwardSpeed = 115.; // cm/s away from the face
+	const auto Ledges = ClimbLedges::For(Wall.GetClimbLevel());
 	UpdateEdgeWarning(0.f, Dt);
 	EClimbTransition LandingType = EClimbTransition::None;
 
@@ -467,11 +468,11 @@ EClimbTransition FClimbMotion::Fall(const AClimbingCrag& Wall, const FClimbInput
 			Travel = TimeToDrop(Origin.Z - Ground);
 			LandingType = EClimbTransition::ReturnToBase;
 		}
-		else if (Wall.GetClimbLevel() == EClimbLevel::Hallinden)
+		else
 		{
-			for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
+			for (int32 I = 0; I < Ledges.Num(); ++I)
 			{
-				const double Gap = Origin.Z - ClimbLedges::Heights[I];
+				const double Gap = Origin.Z - Ledges[I];
 				if (Gap <= 0. || Gap > Drop) continue;
 				// Test the actual crossing, without the allowance for leaning
 				// from an already planted stance. Never catch the departure lip.
@@ -584,6 +585,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 
 	const EClimbLevel Level = Wall.GetClimbLevel();
+	const auto Ledges = ClimbLedges::For(Level);
 	double Limit = FClimbCrack::Nearest(0., Level).Height;
 	for (const FClimbAnchor& Hand : Hands)
 	{
@@ -647,7 +649,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	const double Settle = Hands[0].IsHolding() || Hands[1].IsHolding() ? 0. : 3.;
 	bOnLedge = false;
 	float WarningTarget = 0.f;
-	if (Level == EClimbLevel::Hallinden && Landing.Z > 0. && PreviousZ >= Landing.Z &&
+	if (!Ledges.IsEmpty() && Landing.Z > 0. && PreviousZ >= Landing.Z &&
 		Origin.Z <= Landing.Z + Settle && Eye.X <= Landing.X - ClimbLedges::Inset + ClimbLedges::Depth)
 	{
 		// Leaning the head is fine while the stance is still on the shelf.
@@ -679,7 +681,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			continue;
 		}
 		// Moving to a different slot starts a fresh insertion and twist.
-		const FClimbCrack* Cross = Wall.CrossCrack(Palm);
+		FCrossStorage JointOwner;
+		const FClimbCrack* Cross = Wall.CrossCrack(Palm, &JointOwner);
 		const bool bSameEntry = Previous == EClimbGrip::FingerJam && Cross == Hand.EntryPads.Cross &&
 			(Cross || &FClimbCrack::NearestAt(Hand.FingerEntry.GetLocation(), Level) == &FClimbCrack::NearestAt(Palm, Level));
 		const bool bTurning = bSameEntry && Hand.UpdateFingerLock(Sample, Palm, I == 0, Level);
@@ -691,6 +694,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		{
 			Hand.Contact = {};
 			Hand.Preview = FClimbingHand::MeasureJam(Hand.PalmWorld, I == 0, Previous, Hand.Contact, Level, Cross);
+			if (Hand.Contact.Cross) Hand.Contact.CrossOwner = MoveTemp(JointOwner);
 			// A straight insertion previews a jam. Curling around the lip
 			// before twisting can instead take the shelf or underside.
 			if (Cross && Hand.bSqueezing && Sample.Rotation.GetAxisX().X < .93 &&
@@ -792,18 +796,15 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	{
 		if (!Hand.IsHolding()) continue;
 		const FVector& Hold = Hand.Contact.Point;
-		if (Level == EClimbLevel::Hallinden)
+		for (int32 I = 0; I < Ledges.Num(); ++I)
 		{
-			for (int32 I = 0; I < UE_ARRAY_COUNT(ClimbLedges::Heights); ++I)
-			{
-				const double Z = ClimbLedges::Heights[I];
-				if (Origin.Z >= Z || Eye.Z < Z + 31. || Hold.Z < Z - 38. || Hold.Z > Z + 2.) continue;
-				const FVector Shelf = Wall.StandingBase(I);
-				if (FMath::Abs(Hold.Y - Shelf.Y) > ClimbLedges::HalfWidth ||
-					FMath::Abs(Eye.Y - Shelf.Y) > ClimbLedges::HalfWidth || Hold.X > Shelf.X) continue;
-				Landing = Shelf;
-				return EClimbTransition::Stand;
-			}
+			const double Z = Ledges[I];
+			if (Origin.Z >= Z || Eye.Z < Z + 31. || Hold.Z < Z - 38. || Hold.Z > Z + 2.) continue;
+			const FVector Shelf = Wall.StandingBase(I);
+			if (FMath::Abs(Hold.Y - Shelf.Y) > ClimbLedges::HalfWidth ||
+				FMath::Abs(Eye.Y - Shelf.Y) > ClimbLedges::HalfWidth || Hold.X > Shelf.X) continue;
+			Landing = Shelf;
+			return EClimbTransition::Stand;
 		}
 		const FVector Rim = Wall.RimAt(Hold.Y);
 		if (Hold.Z >= Rim.Z - 38. && Eye.Z >= Rim.Z + 31.)

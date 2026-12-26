@@ -2,6 +2,7 @@
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbCrack.h"
+#include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 
 namespace
@@ -71,6 +72,40 @@ void FClimbRope::Reset(bool bKeepPlaced)
 	Spans.Reset();
 	LeadLength = 0.;
 	if (Line.Mesh.IsValid()) Line.Mesh->SetVisibility(false);
+}
+
+void FClimbRope::UseStations(EClimbLevel Level)
+{
+	if (StationLevel.IsSet())
+	{
+		if (*StationLevel == Level) return;
+		// Fixed draw numbers are local to one crag. Also invalidate the
+		// cached mesh or the old bolts will appear on the next wall.
+		Reset(false);
+		for (auto& Station : Stations)
+		{
+			Station.Bolts[0] = Station.Bolts[1] = FVector::ZeroVector;
+			if (Station.Model.Mesh.IsValid()) Station.Model.Mesh->ClearAllMeshSections();
+		}
+	}
+	StationLevel = Level;
+}
+
+bool FClimbRope::StartPitch(const AClimbingCrag& Wall, int32 Ledge)
+{
+	const EClimbLevel Level = Wall.GetClimbLevel();
+	if (!ClimbLedges::For(Level).IsValidIndex(Ledge)) return false;
+	UseStations(Level);
+	auto& Station = Stations[Ledge];
+	if (!Station.Place(Wall, Ledge)) return false;
+	// Start at the outgoing draw, even before the next simulation tick.
+	Reset(false);
+	Belay = Ledge;
+	AnchorClip = FixedDraw(Belay, 0);
+	Clips.Add(AnchorClip);
+	Anchor = Station.Draw(0).Basket() + Protection::FQuickdraw::Front * .85;
+	Confidence = 1.f;
+	return true;
 }
 
 bool FClimbRope::Accessible(const Protection::FQuickdraw& Draw, const AClimbingCrag& Wall)
@@ -196,14 +231,17 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	const FVector Eye = Motion.Origin + Head;
 	const FTransform Belt(Motion.BodyRotation, Eye);
 	int32 Ledge = INDEX_NONE;
-	const bool bHallinden = Wall.GetClimbLevel() == EClimbLevel::Hallinden;
-	if (bHallinden)
+	const EClimbLevel Level = Wall.GetClimbLevel();
+	UseStations(Level);
+	const auto Ledges = ClimbLedges::For(Level);
+	constexpr double SurveyRange = 475.;
+	for (int32 J = 0; J < Ledges.Num(); ++J)
 	{
-		for (int32 J = 0; J < UE_ARRAY_COUNT(Stations); ++J)
-		{
-			if (Stations[J].Bolts[0].IsZero()) Stations[J].Place(Wall, J);
-			if (Motion.bOnLedge && J > Belay && Motion.Landing.Z == ClimbLedges::Heights[J]) Ledge = J;
-		}
+		// Survey only in the detailed part of the wall. Keep the exact
+		// position when the climber leaves and the rock is simplified.
+		if (Level == EClimbLevel::ElCapitan && FMath::Abs(Eye.Z - Ledges[J] - 150.) > SurveyRange) continue;
+		if (!Stations[J].Place(Wall, J)) continue;
+		if (Motion.bOnLedge && J > Belay && Motion.Landing.Z == Ledges[J]) Ledge = J;
 	}
 	const FVector KnotEnd = Tie(Eye, Motion.BodyRotation);
 	auto DrawAt = [&](int32 J)
@@ -255,11 +293,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 				Clips.Contains(FixedDraw(Ledge, 1));
 			if (bComplete)
 			{
-				// Leave just the outgoing draw. No old spans, loose bights,
-				// brake or held gear can carry over into the new pitch.
-				Reset(false);
-				Belay = Ledge;
-				Clips.Add(FixedDraw(Belay, 0));
+				StartPitch(Wall, Ledge);
 				Rack.Reset(false);
 				for (auto& GripHand : Rack.Hands) GripHand.bWaitForRelease = true;
 				Rack.Update(Motion, Head, Input, Wall, 0.f);
@@ -270,15 +304,32 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		if (Target != INDEX_NONE || !Control.bGripping) ReleaseStrand(I);
 	}
 
-	for (int32 J = 0; J < UE_ARRAY_COUNT(Stations); ++J)
-		Stations[J].Render(bHallinden, J == Belay);
+	for (int32 J = 0; J < Ledges.Num(); ++J)
+	{
+		auto& Station = Stations[J];
+		if (!Station.IsPlaced()) continue;
+		// Keep geometry for nearby stations and those carrying rope. Use a
+		// wider exit range so head motion cannot repeatedly rebuild a mesh.
+		auto* Mesh = Station.Model.Mesh.Get();
+		const bool bBuilt = Mesh && Mesh->GetNumSections() > 0;
+		const double Range = bBuilt ? 1000. : SurveyRange;
+		const bool bVisible = Level != EClimbLevel::ElCapitan || FMath::Abs(Eye.Z - Ledges[J] - 150.) <= Range ||
+			Clips.Contains(FixedDraw(J, 0)) || Clips.Contains(FixedDraw(J, 1));
+		if (bVisible)
+		{
+			if (!Mesh && StationOwner.IsValid())
+				Station.Model.Initialize(StationOwner.Get(), StationMaterial.Get());
+			Station.Render(true, J == Belay);
+		}
+		else if (bBuilt) Mesh->ClearAllMeshSections();
+	}
 	if (Device.bClicked)
 	{
 		Rack.Sounds.Add({Protection::EGearSound::Clip, Belt.TransformPosition(FRappelDevice::Front)});
 		Device.bClicked = false;
 	}
 	Device.Render(Belt, Tube);
-	if (Spans.IsEmpty()) Spans.SetNum(Rack.Pieces.Num() + 1 + 2 * UE_ARRAY_COUNT(Stations));
+	if (Spans.IsEmpty()) Spans.SetNum(Rack.Pieces.Num() + 1 + 2 * Ledges.Num());
 
 	// A moving draw still guides both strands. Only a seated piece can
 	// catch a fall. Clean up the outgoing strand if a piece is dropped,
