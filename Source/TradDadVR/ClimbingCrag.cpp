@@ -1676,6 +1676,7 @@ const FRockFrontTile& AClimbingCrag::FrontTile(int32 Y, int32 Z) const
 			Tile.AddTriangle(V[A].Position, V[A + PitchU + 1].Position, V[A + PitchU].Position);
 		}
 	});
+	if (Stream) AddDistantTriangles(Tile, Box);
 	// The face index intentionally omits the internal walls of vertical
 	// slots. Bridge only these gaps and leave the air above the rim open.
 	for (int32 J = 0; J < N; ++J)

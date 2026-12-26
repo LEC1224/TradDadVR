@@ -116,6 +116,16 @@ struct FProfile
 	}
 };
 
+// The last clipped piece can be a whole pitch below the climber. Index
+// the rendered distant surface too, so the rope never sees empty space
+// when the detailed hand contacts move up to the next band.
+struct FRun
+{
+	static constexpr int32 IndexCount = 3 * 24;
+	FBox Bounds{ForceInit};
+	int32 Start;
+};
+
 struct FUpcoming
 {
 	int32 Number = INDEX_NONE;
@@ -139,6 +149,7 @@ struct FUpcoming
 struct FElCapStream
 {
 	TArray<ElCap::FSlice> Slices;
+	TArray<TArray<ElCap::FRun>> DistantRuns;
 	int32 First = INDEX_NONE;
 	ElCap::FUpcoming Up, Down;
 
@@ -163,6 +174,26 @@ struct FElCapStream
 		Piece->SetVisibility(true);
 	}
 };
+
+void AClimbingCrag::AddDistantTriangles(FRockFrontTile& Tile, const FBox& Search) const
+{
+	const auto& Slices = Stream->Slices;
+	const int32 FirstHit = Algo::LowerBoundBy(Slices, Search.Min.Z, &ElCap::FSlice::High);
+	for (int32 I = FirstHit; I < Slices.Num() - 1 && Slices[I].Low <= Search.Max.Z; ++I)
+	{
+		if (I >= Stream->First && I < Stream->First + ElCap::Count) continue;
+		const auto& Surface = *Rock->GetProcMeshSection(Slices[I].Pitch);
+		const auto& V = Surface.ProcVertexBuffer;
+		const auto& Indices = Surface.ProcIndexBuffer;
+		for (const auto& Run : Stream->DistantRuns[I])
+		{
+			if (!Run.Bounds.Intersect(Search)) continue;
+			const int32 End = FMath::Min(Run.Start + ElCap::FRun::IndexCount, Slices[I].LastIndex);
+			for (int32 J = Run.Start; J < End; J += 3)
+				Tile.AddTriangle(V[Indices[J]].Position, V[Indices[J + 1]].Position, V[Indices[J + 2]].Position);
+		}
+	}
+}
 
 void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 {
@@ -198,11 +229,25 @@ void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 	Bands.SetNum(ElCap::Cap + 1);
 	ElCap::FProfile Profile;
 	int32 Next = 0;
+	Stream->DistantRuns.SetNum(Slices.Num());
 	for (int32 I = 0; I < ElCap::PitchCount; ++I)
 	{
 		Crag::FSurface Distant;
 		while (Next < Slices.Num() - 1 && Slices[Next].Pitch == I)
-			Profile.Append(Distant, Slices[Next++]);
+		{
+			const int32 Index = Next++;
+			auto& Cut = Slices[Index];
+			Profile.Append(Distant, Cut);
+			const auto& V = Distant.Section.ProcVertexBuffer;
+			const auto& Indices = Distant.Section.ProcIndexBuffer;
+			for (int32 K = Cut.FirstIndex; K < Cut.LastIndex; K += ElCap::FRun::IndexCount)
+			{
+				auto& Run = Stream->DistantRuns[Index].AddDefaulted_GetRef();
+				Run.Start = K;
+				const int32 End = FMath::Min(K + ElCap::FRun::IndexCount, Cut.LastIndex);
+				for (int32 U = K; U < End; ++U) Run.Bounds += V[Indices[U]].Position;
+			}
+		}
 		Distant.Upload(Rock, ElCapGranite, I);
 	}
 
@@ -247,6 +292,18 @@ void AClimbingCrag::StreamElCap(double EyeZ)
 		auto Detail = Stream->Up.Number == I ? Stream->Up.Take() :
 			Stream->Down.Number == I ? Stream->Down.Take() : ElCap::Carve(Slices[I]);
 		const int32 Slot = I % ElCap::Count;
+		// Invalidate only the cached rope cells whose source is changing.
+		// Adjacent fine cells stay warm during a lead fall.
+		for (auto& Tile : RockTiles)
+		{
+			if (Tile.Key.Y == MAX_int32) continue;
+			const int32 Z = Tile.Key.Y * FRockFrontTile::Size;
+			auto Changed = [Z](const FClimbBand& B)
+			{
+				return Z + FRockFrontTile::Size + 1 >= B.Bottom && Z <= B.Top + 1.;
+			};
+			if (Changed(Bands[Slot]) || Changed(Detail->Band)) Tile.Key = FIntPoint(MAX_int32, MAX_int32);
+		}
 		Bands[Slot] = MoveTemp(Detail->Band);
 		Bands[Slot].Tile = Tiles[Slot];
 		Tiles[Slot]->SetProcMeshSection(0, Detail->Rock.Section);

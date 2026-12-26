@@ -149,6 +149,24 @@ bool FElCapRockTest::RunTest(const FString& Parameters)
 		(Ready - Begin) * 1000., MaxVertices, bNut, bCam));
 	TestTrue(TEXT("Horizontal protection can bear on the actual folds"), bNut || bCam);
 	TestTrue(TEXT("Resident mesh stays below half a million vertices"), MaxVertices < 500000);
+	// Read the same cell in all three states. A stale coarse depth must
+	// not conceal a flake when the fine band arrives, or survive swapping
+	// it back out. Both ends of a 50 m pitch need rope collision.
+	const FVector Probe = Line.Point(68652.) + FVector(0., -51., 0.);
+	const double Far = Wall->RockFront(Probe);
+	TestTrue(TEXT("Distant geometry provides a finite rock front"), FMath::Abs(Far) < 1200.);
+	Wall->UpdateDetail(Probe.Z);
+	FClimbContact Surface;
+	const double Near = Wall->RockFront(Probe);
+	TestTrue(TEXT("Resident depth is recomputed from detailed triangles"),
+		Wall->FindSloper(Probe, Surface, true) && Near <= Surface.Point.X + .01 &&
+		FMath::Abs(Near - Far) > .01);
+	Wall->UpdateDetail(Probe.Z + 5000.);
+	TestEqual(TEXT("Distant depth recovers when the band is released"), Wall->RockFront(Probe), Far);
+	double Along = 0.;
+	const FVector A(Far + 8., Probe.Y - 1., Probe.Z);
+	TestTrue(TEXT("A distant rope segment cannot pass through a slab"),
+		Wall->RopeIntrusion(A, A + FVector(0., 2., 0.), Along) > 0.);
 	double Floor;
 	TestTrue(TEXT("Top out onto the real summit mesh"), Wall->WalkHeight(Line.Point(ElCap::Height) +
 		FVector(142., 68., 0.), true, Floor) && FMath::Abs(Floor - ElCap::Height) < 10.);
