@@ -237,6 +237,8 @@ Run the climbing tests from PowerShell in the project folder. This builds the ed
 
 Use `-SkipBuild` only when the editor build already includes your changes. Each run writes a separate log in `Saved/Automation`. The command fails if the filter matches nothing, any test fails or Unreal exits before the suite finishes.
 
+Add `-Isolated` when someone else needs to rebuild during a long test. Once the runner prints the isolated project path, the test uses its own copy of the Windows binaries, content and configuration. It removes that copy on exit and keeps the log, screenshots and memory reports. Wait for the copy to finish before changing assets or rebuilding.
+
 Use `-Render` to exercise the renderer offscreen. To check for leaks during repeated scene changes or capture the van menu, run these separately.
 
 ```powershell

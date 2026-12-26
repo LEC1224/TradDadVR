@@ -3,6 +3,7 @@ param(
     [ValidatePattern('^TradDadVR(?:\.[A-Za-z0-9_]+)*$')]
     [string] $Filter = 'TradDadVR.Climbing',
     [switch] $SkipBuild,
+    [switch] $Isolated,
     [switch] $Render,
     [switch] $ProfileMemory,
     [Parameter(ParameterSetName='Scenes')]
@@ -44,7 +45,7 @@ if ($Render -or $VanShots) {
     $commands = "t.MaxFPS 60, $commands"
 }
 if ($SoakCycles) { $options += "-ClimbSoakCycles=$SoakCycles" }
-if ($ProfileMemory -or $VanShots) {
+if ($ProfileMemory -or $VanShots -or $Isolated) {
     # Redirect profiling and screenshots so parallel runs keep their own data.
     $options += "-UserDir=$run"
 }
@@ -59,12 +60,34 @@ if ($VanShots) {
     Write-Host "Menu captures in $shots"
 }
 Write-Host "Running $Filter. Log at $log"
-# A desktop test can initialize the OpenXR loader even with -NoHMD.
-# Leave the active VR runtime and any ongoing standalone climb alone.
-& $editor $project -game -Multiprocess @options -NoHMD -DisablePlugins=OpenXR -Unattended -NoSound -NoSplash -NoCrashDialog -NoRemoteShaderCompile -CoreLimit=4 `
-    '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False' `
-    "-ExecCmds=$commands" '-TestExit=Automation Test Queue Empty' "-abslog=$log"
-$exitCode = $LASTEXITCODE
+$snapshot = $null
+try {
+    if ($Isolated) {
+        # A long run holds its loaded DLL open on Windows. Copy the built
+        # game, including its assets and symbols, before launching Unreal.
+        $snapshot = New-Item -ItemType Directory -Path (Join-Path $run 'Project')
+        $bin = New-Item -ItemType Directory -Path (Join-Path $snapshot.FullName 'Binaries')
+        Copy-Item -LiteralPath $project, (Join-Path $PSScriptRoot 'Config'), (Join-Path $PSScriptRoot 'Content') `
+            -Destination $snapshot.FullName -Recurse
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Binaries\Win64') -Destination $bin.FullName -Recurse
+        $project = Join-Path $snapshot.FullName 'TradDadVR.uproject'
+        Write-Host "Running isolated project at $project"
+    }
+    # A desktop test can initialize the OpenXR loader even with -NoHMD.
+    # Leave the active VR runtime and any ongoing standalone climb alone.
+    & $editor $project -game -Multiprocess @options -NoHMD -DisablePlugins=OpenXR -Unattended -NoSound -NoSplash -NoCrashDialog -NoRemoteShaderCompile -CoreLimit=4 `
+        '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False' `
+        "-ExecCmds=$commands" '-TestExit=Automation Test Queue Empty' "-abslog=$log"
+    $exitCode = $LASTEXITCODE
+} finally {
+    if ($snapshot) {
+        $path = (Resolve-Path -LiteralPath $snapshot.FullName).ProviderPath
+        if ($path -ne (Join-Path $run 'Project') -or ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Unexpected test project path. Leaving $path untouched."
+        }
+        Remove-Item -LiteralPath $path -Recurse -Force
+    }
+}
 if (!(Test-Path -LiteralPath $log)) { throw "Unreal exited with code $exitCode without writing $log" }
 
 $messages = Get-Content -LiteralPath $log
