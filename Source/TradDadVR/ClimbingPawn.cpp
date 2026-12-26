@@ -993,7 +993,7 @@ void AClimbingPawn::Tick(float Dt)
 			const bool bFingers = Pose == EClimbGrip::FingerJam;
 			const bool bEdge = Pose != EClimbGrip::Free && Pose != EClimbGrip::Sloper && !IsFist(Pose);
 			const bool bReady = bFingers ? Anchor.Contact.DepthCm >= (Felt[I] ? 1.f : 2.5f)
-				: bEdge && Anchor.Contact.Quality >= (Felt[I] ? .51f : .68f);
+				: Anchor.bWallPress || (bEdge && Anchor.Contact.Quality >= (Felt[I] ? .51f : .68f));
 			if (bReady && !Felt[I] && !Anchor.IsHolding() && !WasHolding[I] &&
 				PulseTime[I] <= 0.f && FeelCooldown[I] <= 0.f)
 			{

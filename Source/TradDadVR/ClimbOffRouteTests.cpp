@@ -114,4 +114,133 @@ bool FClimbOffRouteTest::RunTest(const FString&)
 	TestTrue(TEXT("Caught a chip on the open Hallinden slab"), bSwung);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbWallPressTest, "TradDadVR.Climbing.WallPress",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbWallPressTest::RunTest(const FString&)
+{
+	UWorld* World = nullptr;
+	for (const auto& Context : GEngine->GetWorldContexts())
+		if (Context.WorldType == EWorldType::Game) World = Context.World();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Cliff(World);
+	if (!TestTrue(TEXT("Cliff has spawned"), bool(Cliff))) return false;
+	const auto Original = Cliff->GetClimbLevel();
+	ON_SCOPE_EXIT { Cliff->SetClimbLevel(Original); };
+	Cliff->SetClimbLevel(EClimbLevel::Hallinden);
+
+	// Find two bare palm-sized spots with a clear plumb line from the tie.
+	// Start close to static extension to minimise recoil.
+	const FVector Head(0., 0., 163.);
+	const FQuat Flat = FRotator(90., 0., 0.).Quaternion();
+	constexpr double Length = 600.;
+	const FVector Drop(0., 0., Length + 981. * (Length + 36.) / (245. * 245.));
+	FVector Origin, Palms[2];
+	auto Panel = [&](double Y)
+	{
+		for (int32 I : {0, 1})
+		{
+			FClimbContact Surface;
+			if (!Cliff->FindSloper({0., Y + (I ? 14. : -14.), 3100.}, Surface, true) ||
+				Surface.bOffRoute || Surface.Normal.X > -.975) return false;
+			Palms[I] = Surface.Point - FVector(1.5, 0., 0.);
+			FTransform AtWall(Flat, Palms[I]);
+			FClimbContact Contact;
+			if (Cliff->SeatFaceGrip(AtWall, I == 0, Contact) != EClimbGrip::Free) return false;
+		}
+		Origin = (Palms[0] + Palms[1]) * .5 + FVector(-41., 0., 18.) - Head;
+		const FVector Tie = FClimbRope::Tie(Origin + Head);
+		double At;
+		return Cliff->RopeIntrusion(Tie, Tie + Drop, At) < .05 && Cliff->FaceDepth(Origin + Head) > Origin.X + 25.;
+	};
+	bool bFound = false;
+	for (double Y = 2210.; Y < 4100. && !bFound; Y += 13.) bFound = Panel(Y);
+	if (!TestTrue(TEXT("Found blank granite on Hallinden"), bFound)) return false;
+
+	auto Run = [&](int32 Hz, int32 Mask, double Speed)
+	{
+		const float Dt = 1.f / Hz;
+		FClimbMotion M;
+		M.Origin = Origin;
+		FClimbRope Rope;
+		Rope.bLoaded = Rope.bHanging = true;
+		Rope.AnchorClip = 0;
+		Rope.LeadLength = Length;
+		Rope.Anchor = FClimbRope::Tie(Origin + Head) + Drop;
+		FClimbInput Input[2];
+		for (int32 I : {0, 1})
+			Input[I] = {Palms[I] - Origin - FVector(3., 0., 0.), 0.f, bool(Mask & (1 << I)), Flat};
+		auto Step = [&]() { M.Step(**Cliff, Input, Head, Dt, &Rope); };
+		Step();
+		if (!Speed)
+		{
+			Input[0].Palm.X += 7.;
+			M.bRebaseGrips = true;
+			Step();
+			Input[0].bTracked = false;
+			Step();
+			Input[0].bTracked = true;
+			Input[0].Palm.X += 8.;
+			Step();
+			for (int32 J = 0; J < Hz / 4; ++J) Step();
+			const auto& Palm = M.Hands[0];
+			const FVector Placed = Palm.PalmWorld.GetLocation();
+			TestTrue(FString::Printf(TEXT("An idle hand stays outside the wall (palm %.2f, bed %.2f, preview %d, press %d)"),
+				Placed.X, Cliff->FaceDepth(Placed), int32(Palm.Preview), Palm.bWallPress),
+				Placed.X < Cliff->FaceDepth(Placed));
+			// Gravity is integrated before spring damping, so even a vertical
+			// line settles a fraction of a cm from its analytical extension.
+			// Compare with identical substeps and no controller contact.
+			FClimbMotion Free;
+			Free.Origin = Origin;
+			FClimbRope Plumb;
+			Plumb.bLoaded = Plumb.bHanging = true;
+			Plumb.AnchorClip = 0;
+			Plumb.LeadLength = Length;
+			Plumb.Anchor = Rope.Anchor;
+			const FClimbInput Idle[2] = {};
+			for (int32 J = 0; J < 4 + Hz / 4; ++J) Free.Step(**Cliff, Idle, Head, Dt, &Plumb);
+			TestTrue(TEXT("Idle contact adds no motion during tracking loss or recovery"),
+				M.Origin.Equals(Free.Origin, .001) && Rope.Velocity.Equals(Plumb.Velocity, .001));
+			Input[0].bUsingGear = true;
+			Input[0].Palm.X += 8.;
+			Step();
+			TestFalse(TEXT("Gear hand cannot push"), M.Hands[0].bWallPress);
+			Input[0].bUsingGear = false;
+			Input[0].Palm.X += 4.;
+			Step();
+			Input[0].Palm.X += 33.;
+			Step();
+			return Origin.X - M.Origin.X;
+		}
+		bool bContact[2] = {};
+		for (int32 J = 0; J < Hz / 5; ++J)
+		{
+			for (auto& Hand : Input) Hand.Palm.X += Speed * Dt;
+			Step();
+			for (int32 I : {0, 1}) bContact[I] |= M.Hands[I].bWallPress;
+		}
+		TestTrue(TEXT("Only the pressing palms brace"), (int32(bContact[0]) + 2 * int32(bContact[1])) == Mask);
+		const double Stroke = Origin.X - M.Origin.X;
+		for (auto& Hand : Input) Hand.Palm.X -= 20.;
+		for (int32 J = 0; J < Hz / 3; ++J) Step();
+		const double Travel = Origin.X - M.Origin.X;
+		AddInfo(FString::Printf(TEXT("Wall press at %d Hz, hands %d, speed %.0f: %.1f cm during, %.1f cm total"),
+			Hz, Mask, Speed, Stroke, Travel));
+		TestTrue(TEXT("Outward stroke continues after withdrawal"), Stroke > 3. && Travel > Stroke + 3.);
+		TestTrue(TEXT("The loaded rope still supports the climber without a grip or hoist"),
+			Rope.bLoaded && Rope.bHanging && Rope.LeadLength == Length && !M.IsFalling() &&
+			!M.Hands[0].IsHolding() && !M.Hands[1].IsHolding() && !M.Hands[0].bWallPress && !M.Hands[1].bWallPress &&
+			M.Origin.Z < Origin.Z + 4. && FMath::Abs(M.Origin.Y - Origin.Y) < .5);
+		return Travel;
+	};
+	const double One = Run(90, 1, 100.);
+	TestTrue(TEXT("A harder push creates more clearance"), One > 25. && One > Run(90, 2, 50.) + 8.);
+	TestTrue(TEXT("Pushing together does not double the launch speed"), FMath::Abs(Run(90, 3, 100.) - One) < 2.);
+	for (int32 Hz : {60, 120})
+		TestTrue(TEXT("Similar motion across refresh rates"), FMath::Abs(Run(Hz, 2, 100.) - One) < 3.);
+	TestTrue(TEXT("No kick on rebase, tracking recovery or gear release"), FMath::Abs(Run(90, 1, 0.)) < .25);
+	return true;
+}
 #endif

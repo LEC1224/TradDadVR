@@ -640,8 +640,10 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	{
 		FClimbAnchor& Hand = Hands[I];
 		const FClimbInput& Sample = Input[I];
+		Hand.bWallPress = false;
 		if (!Sample.bTracked)
 		{
+			Hand.bPressTracked = false;
 			Hand.ShakeOut = {};
 			Hand.MissingTime += Dt;
 			if (Hand.MissingTime > .2f)
@@ -687,6 +689,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	FVector Pull = FVector::ZeroVector;
 	float PullSpeed = 0.f;
 	int32 Pullers = 0;
+	double Drive[2] = {};
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FClimbAnchor& Hand = Hands[I];
@@ -695,6 +698,12 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		const FVector Grip = Sample.Palm + Sample.GripOffset;
 		FVector Delta = Hand.LastGrip - Grip;
 		const bool bReset = Hand.MissingTime > 0.f || bRebaseGrips || Delta.SizeSquared() >= FMath::Square(30.);
+		// Track the controller, not wrist rotation or motion of the hanging rig.
+		const bool bAvailable = Rope && Rope->bLoaded && Rope->bHanging && !Hand.IsHolding() &&
+			!Sample.bUsingGear && !Rope->Hands[I].IsHolding() && Rope->Device.Hand != I;
+		if (bAvailable && Hand.bPressTracked && !bReset && Dt > 0.f && Dt <= .1f)
+			Drive[I] = FMath::Max(0., -Delta.X);
+		Hand.bPressTracked = bAvailable;
 		const bool bCanShake = !Hand.bSqueezing && !Sample.bUsingGear && Hand.GripStrength < 1.f;
 		// A new tracking space supplies a starting point, never a stroke.
 		if (bReset || !bCanShake) Hand.ShakeOut = {};
@@ -855,6 +864,14 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 				else if (Hand.Preview == EClimbGrip::Free && !Hand.Contact.Normal.IsNearlyZero())
 				{
 					Brace(Hand.PalmWorld, Hand.Contact);
+					// Only a real face can take pressure. Exclude the virtual
+					// plane across an empty crack and any travel through air.
+					if (bRock && Hand.bPressTracked && Surface.Normal.X < -.5)
+					{
+						const double Depth = Palm.X + 1.5 - Surface.Point.X;
+						Hand.bWallPress = Depth >= 0.;
+						Drive[I] = FMath::Min(Drive[I], Depth);
+					}
 				}
 			}
 		}
@@ -929,7 +946,32 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	else if (Rope && Rope->bLoaded)
 	{
 		Stamina = FMath::Min(MaxStamina, Stamina + 6.f * Dt);
-		return Airborne(Dt);
+		// A palm is a one-way constraint. Match the faster hand's outward
+		// speed without adding two impulses or disturbing a sideways swing.
+		// The rope still governs height, tension and the return to the wall.
+		for (int32 I = 0; I < 2; ++I)
+		{
+			if (Hands[I].bWallPress && Dt > 0.f && Drive[I] > 8. * Dt)
+				Rope->Velocity.X = FMath::Min(Rope->Velocity.X, -FMath::Min(175., Drive[I] / Dt));
+		}
+		const auto Result = Airborne(Dt);
+		// Advance moves the rig. Fit the open hand against the current
+		// surface again so it slides along the rock and frees on withdrawal.
+		for (int32 I = 0; I < 2; ++I)
+		{
+			FClimbAnchor& Hand = Hands[I];
+			if (!Hand.bPressTracked || Hand.Preview != EClimbGrip::Free || Hand.Contact.Normal.IsNearlyZero()) continue;
+			const FVector Palm = Origin + Input[I].Palm;
+			if (!Wall.FindSloper(Palm, Hand.Contact, true) || Palm.X < Hand.Contact.Point.X - 14.)
+			{
+				Hand.Contact = {};
+				Hand.bWallPress = false;
+				continue;
+			}
+			Hand.PalmWorld.SetLocation({FMath::Min(Palm.X, Hand.Contact.Point.X - 1.5), Palm.Y, Palm.Z});
+			Brace(Hand.PalmWorld, Hand.Contact);
+		}
+		return Result;
 	}
 	else if (Input[0].bTracked || Input[1].bTracked)
 	{

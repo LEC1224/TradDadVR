@@ -53,6 +53,8 @@ struct FClimbAnchor
 	float TerrainLoad = 1.f;
 	bool bSqueezing = false;
 	bool bNeedsRelease = false;
+	bool bPressTracked = false;
+	bool bWallPress = false;
 
 	bool IsHolding() const { return Grip != EClimbGrip::Free; }
 	bool IsHandOrFistJam() const { return IsFist(Grip) || Grip == EClimbGrip::HandJam; }
