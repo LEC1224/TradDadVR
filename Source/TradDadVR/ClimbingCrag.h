@@ -12,6 +12,8 @@ struct FElCapStream;
 struct FCrossJoint;
 using FCrossStorage = TSharedPtr<const TArray<FCrossJoint>>;
 
+enum class EClimbRest : uint8 { None, Shelf, Corner };
+
 struct FClimbContact
 {
 	static constexpr float HandWidthCm = 3.4f;
@@ -116,6 +118,7 @@ public:
 	EClimbGrip FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	EClimbGrip SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	bool FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace = false) const;
+	EClimbRest FootSupport(const FVector& Feet) const;
 	FVector RimAt(double Y) const;
 	static double Skyline(double Y, EClimbLevel Level);
 	FVector StandingBase(int32 Index) const;

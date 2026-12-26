@@ -1,6 +1,12 @@
 # Grip and stamina
 
-The five marks on a cuff belong to that hand. Both cuffs show the same stamina bar above them. You can recover one tired hand while the other supports you, but your overall stamina keeps falling until you take a hands-free rest on solid footing.
+The five marks on a cuff belong to that hand. Both cuffs show the same stamina bar above them. You can shake out a tired hand while the other supports you. To recover shared stamina on the wall, let your feet take the load.
+
+## Resting on footholds
+
+Pause for about 1.2 seconds with at least one hand on the rock. The game checks the ledges below you, allowing one foot a little higher than the other. A broad shelf or two smaller edges facing each other across a corner can support you. A soft pulse in the holding hand signals that your stamina is recovering.
+
+You still need a hand for balance. Pulling on to the next hold ends the rest. Releasing both hands starts the usual fall countdown. On a standing belay ledge you can let go once the mantle finishes.
 
 ## Shaking out a tired hand
 
@@ -27,7 +33,7 @@ Fear builds gradually and subsides faster after clipping, resting on the rope or
 
 ## Game tuning
 
-The starting capacity is 100 points. A hands-free rest at the base or on a ledge restores six points per second. Stepping onto a ledge preserves your remaining stamina. Releasing both hands in midair grants no stamina. Respawning and starting a new level refill the bar.
+The starting capacity is 100 points. Paired corner edges restore three points per second and broad footholds restore four. A hands-free rest at the base or on a belay ledge restores six. Stepping onto a ledge preserves your remaining stamina. Releasing both hands in midair grants no stamina. Respawning and starting a new level refill the bar.
 
 As the bar empties, weaker holds tire each arm faster and strong holds lose their recovery benefit. At zero stamina a fresh hand still has about 9.5 seconds on a perfect jug or 2.9 seconds on a poor hold with 20% purchase, assuming one hand carries the full load. Only the hand that loses its grip slips. These rates are gameplay choices.
 

@@ -422,6 +422,72 @@ bool FClimbWalkTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFootTest, "TradDadVR.Climbing.FootRests",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbFootTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const auto Level = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Level); };
+	Wall->SetClimbLevel(EClimbLevel::Hallinden);
+	const FVector Head(0., 0., 163.);
+	constexpr float Dt = 1.f / 90.f;
+	// Find both kinds of stance on the actual fine wall. Exercise the
+	// motion solver without depending on a particular finger pose.
+	bool Tried[3] = {};
+	for (const auto& Line : FClimbCrack::All(EClimbLevel::Hallinden))
+	{
+		int32 Counts[3] = {};
+		for (double H = Line.BaseZ + 280.; H < Line.Height - 300.; H += 20.)
+		{
+			FVector Feet = Line.Point(H) - FVector(46., 0., 0.);
+			Feet.X = FMath::Min(Feet.X, Wall->FaceDepth(Feet + Head) - 25.);
+			const auto Support = Wall->FootSupport(Feet);
+			++Counts[int32(Support)];
+			if (Tried[int32(Support)]) continue;
+			Tried[int32(Support)] = true;
+			FClimbMotion M;
+			M.Origin = Feet;
+			M.Stamina = 52.f;
+			auto& Hand = M.Hands[0];
+			Hand.Grip = EClimbGrip::Ledge;
+			Hand.LastGrip = {50., -18., 155.};
+			Hand.Contact.Point = Feet + Hand.LastGrip;
+			Hand.Contact.Quality = .92f;
+			Hand.BeginPull(H, -8.);
+			FClimbInput Samples[2] = {{Hand.LastGrip, 1.f, true}, {}};
+			auto Step = [&]() { M.Step(**Wall, Samples, Head, Dt); };
+			for (int32 J = 0; J < 90; ++J) Step();
+			TestTrue(TEXT("No recovery while passing a ledge"), !M.IsRestingOnFeet() && M.Stamina < 52.f);
+			const float Before = M.Stamina;
+			for (int32 J = 0; J < 145; ++J) Step();
+			if (Support == EClimbRest::None)
+			{
+				TestTrue(TEXT("A motionless hang still costs stamina"), !M.IsRestingOnFeet() && M.Stamina < Before);
+				continue;
+			}
+			TestTrue(TEXT("Foot rests recharge after settling, without enabling a walk"),
+				M.IsRestingOnFeet() && M.Stamina > Before + 3.f && !M.HasFooting());
+			const auto Resting = M;
+			Samples[0].Palm.Z -= 12.;
+			Step();
+			TestFalse(TEXT("Pulling off the stance ends recovery"), M.IsRestingOnFeet());
+			M = Resting;
+			Samples[0].Squeeze = 0.f;
+			for (int32 J = 0; J < 39; ++J) Step();
+			TestTrue(TEXT("Letting go of natural rests starts a fall"), !M.IsRestingOnFeet() && M.IsFalling());
+		}
+		AddInfo(FString::Printf(TEXT("Foot samples at %.0f: %d blank, %d shelf, %d opposing"),
+			Line.Y, Counts[0], Counts[1], Counts[2]));
+	}
+	TestTrue(TEXT("Real blank rock, wide treads and paired edges"), Tried[0] && Tried[1] && Tried[2]);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbStaminaTest, "TradDadVR.Climbing.Stamina",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

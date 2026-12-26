@@ -911,6 +911,7 @@ void AClimbingPawn::Tick(float Dt)
 		if (bClimbing) Rope.Read(Motion, Gear, Head, Input);
 	}
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
+	const bool bWasResting = Motion.IsRestingOnFeet();
 	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
 	const EClimbTransition Next = bClimbing ? Motion.Step(*Wall, Input, Head, Dt, &Rope) : EClimbTransition::None;
@@ -973,6 +974,11 @@ void AClimbingPawn::Tick(float Dt)
 			{
 				PulseTime[I] = .033f;
 				PulseStrength[I] = Gear.Hands[I].Pulse;
+			}
+			if (!bWasResting && Motion.IsRestingOnFeet() && Anchor.IsHolding() && PulseTime[I] <= 0.f)
+			{
+				PulseTime[I] = .09f;
+				PulseStrength[I] = .18f;
 			}
 			// The lowered cuff is out of sight. Confirm the shake once,
 			// then give a longer tick when this hand is ready at full grip.

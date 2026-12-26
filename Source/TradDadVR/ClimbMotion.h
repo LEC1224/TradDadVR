@@ -59,7 +59,7 @@ struct FClimbAnchor
 	void BeginPull(double OriginZ, double PalmAboveEyes);
 	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft,
 		EClimbLevel Level = EClimbLevel::Hallinden);
-	void UpdateGrip(bool bSharingLoad, float Reserve, float Dt);
+	void UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet = false);
 };
 
 enum class EClimbTransition : uint8 { None, ReturnToBase, Stand, TopOut };
@@ -90,6 +90,8 @@ struct FClimbMotion
 	bool bRestartArmed = false;
 	bool bRebaseGrips = false;
 
+	// Foot support unloads the hands but never grants a standing state.
+	bool IsRestingOnFeet() const { return Rest != EClimbRest::None; }
 	bool IsFalling() const { return FallSpeed > 0.; }
 	bool IsMantling() const { return MantleTime >= 0.; }
 	bool HasFooting() const { return !IsFalling() && (bOnTop || bOnLedge || Origin.Z <= GroundZ + .01); }
@@ -109,6 +111,10 @@ private:
 	void Mantle(const FClimbInput (&Input)[2], float Dt);
 	float MaxStamina = Stamina;
 	float Boldness = 1.f;
+	EClimbRest Rest = EClimbRest::None;
+	float StillTime = 0.f;
+	FVector RestFeet = FVector::ZeroVector;
+	void CheckFeet(const AClimbingCrag& Wall, const FVector& Head, float Dt, bool bHolding);
 	void UpdateFear(const FClimbRope* Rope, const FVector& Head, float Dt);
 	void UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt);
 	void UpdateEdgeWarning(float Target, float Dt);

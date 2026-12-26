@@ -74,7 +74,9 @@ On Vive and Windows Mixed Reality controllers, use the left menu button and move
 
 The central crack, **Highway to Hell**, has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height. You’ll rise and move forward onto the ledge, just as you do at the summit. Release both grips and rest while your stamina recovers.
 
-While standing on a ledge, you can lean your head up to **40 cm past the edge** to look down. Starting 20 cm inside the edge, the ground appears to recede and the scenery loses colour. Lean back to reverse the effect. Beyond the 40 cm limit, lean back or catch a hold within 0.32 seconds to avoid falling.
+To rest between belays, keep a hand on the wall and settle over a wide shelf or two opposing edges in a corner. After about 1.2 seconds, a soft pulse signals that stamina is recharging. Keep at least one grip for balance.
+
+While standing on a belay ledge, you can lean your head up to **40 cm past the edge** to look down. Starting 20 cm inside the edge, the ground appears to recede and the scenery loses colour. Lean back to reverse the effect. Beyond the 40 cm limit, lean back or catch a hold within 0.32 seconds to avoid falling.
 
 At 10 m the crack runs across the ledge. At 25 m a bridge of intact rock separates two openings. At 45 m the crack steps sideways. These are designed features inspired by [weathered granite sheets at Hunnebo](https://www.cambridge.org/core/journals/annals-of-glaciology/article/glacial-impact-on-an-exhumed-submesozoic-etch-surface-in-southwestern-sweden/DE55DE64990D53201353F456E89640E7) and [field observations of fractures around corners and across rock bridges](https://esurf.copernicus.org/articles/12/35/2024/#section4).
 

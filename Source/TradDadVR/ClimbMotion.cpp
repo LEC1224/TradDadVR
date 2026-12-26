@@ -211,7 +211,7 @@ void FClimbShakeOut::Update(const FVector& Grip, const FVector& Head, float Dt)
 	Elapsed = 0.f;
 }
 
-void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt)
+void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet)
 {
 	// Each forearm recovers independently. Sharing weight lightens a poor hold,
 	// but a pair of small crimps will still tire both hands.
@@ -229,6 +229,8 @@ void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt)
 		// Pushing out with a raised elbow costs the working arm even
 		// when the crack lip is deep enough to rest on as a sidepull.
 		if (Grip == EClimbGrip::Gaston) Rate -= .085f * (bSharingLoad ? .57f : 1.f);
+		// Hands steady the body once the feet take the load.
+		if (bOnFeet) Rate = .024f + .08f * Rate;
 	}
 	GripStrength = FMath::Clamp(GripStrength + Rate * Dt, 0.f, 1.f);
 	if (IsHolding() && GripStrength <= 0.f)
@@ -274,6 +276,26 @@ void FClimbMotion::UpdateFear(const FClimbRope* Rope, const FVector& Head, float
 	if (Fear < .001f && Target == 0.f) Fear = 0.f;
 }
 
+void FClimbMotion::CheckFeet(const AClimbingCrag& Wall, const FVector& Head, float Dt, bool bHolding)
+{
+	const FVector Feet = Origin + FVector(Head.X, Head.Y, 0.);
+	if (!bHolding || HasFooting() || (StillTime > 0.f && FVector::DistSquared(Feet, RestFeet) > 36.))
+	{
+		StillTime = 0.f;
+		Rest = EClimbRest::None;
+		return;
+	}
+	if (StillTime == 0.f) RestFeet = Feet;
+	// Delay the mesh query until a real pause. Keep the same reference
+	// position to catch a slow pull as well as a fast one.
+	StillTime += Dt;
+	if (StillTime >= 1.2f)
+	{
+		Rest = Wall.FootSupport(Feet);
+		StillTime = 1.f;
+	}
+}
+
 void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt)
 {
 	const bool bSharing = Hands[0].IsHolding() && Hands[1].IsHolding();
@@ -289,15 +311,20 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 		const float Extension = Input[I].bTracked ? float(FMath::SmoothStep(32., 65., Arm.Size())) : .5f;
 		if (Hand.IsHandOrFistJam() && Input[I].bTracked)
 		{
-			const float Rest = Hand.Contact.bThumbDown
+			const float ThumbBonus = Hand.Contact.bThumbDown
 				? float(FMath::SmoothStep(48., 66., Arm.Size()) * FMath::SmoothStep(0., 30., Arm.Z)) : 0.f;
-			Hand.Contact.Quality = FMath::Min(1.f, Hand.Purchase * (1.f + .14f * Rest));
+			Hand.Contact.Quality = FMath::Min(1.f, Hand.Purchase * (1.f + .14f * ThumbBonus));
 		}
 		const float Hold = .35f + 1.55f * (1.f - Hand.Contact.Quality);
 		Load += Hold * FMath::Lerp(1.48f, .66f, Extension) * Hand.TerrainLoad;
 	}
 	Exertion = 0.f;
-	if (Load > 0.f)
+	if (IsRestingOnFeet() && Load > 0.f)
+	{
+		const float Rate = Rest == EClimbRest::Shelf ? 4.f : 3.f;
+		Stamina = FMath::Min(MaxStamina, Stamina + Rate * Dt);
+	}
+	else if (Load > 0.f)
 	{
 		// Average the two support costs with a modest benefit for sharing.
 		// Normal pulls pay for time under tension. Explosive pulls also pay
@@ -312,7 +339,7 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 	{
 		Stamina = FMath::Min(MaxStamina, Stamina + 6.f * Dt);
 	}
-	for (FClimbAnchor& Hand : Hands) Hand.UpdateGrip(bSharing, StaminaFraction(), Dt);
+	for (FClimbAnchor& Hand : Hands) Hand.UpdateGrip(bSharing, StaminaFraction(), Dt, IsRestingOnFeet());
 }
 
 void FClimbMotion::Place(bool bSummit)
@@ -329,6 +356,8 @@ void FClimbMotion::Place(bool bSummit)
 
 void FClimbMotion::Stand()
 {
+	Rest = EClimbRest::None;
+	StillTime = 0.f;
 	Origin = Landing;
 	BodyRotation = FQuat::Identity;
 	bOnLedge = true;
@@ -350,6 +379,8 @@ void FClimbMotion::Stand()
 
 void FClimbMotion::BeginMantle(bool bSummit)
 {
+	Rest = EClimbRest::None;
+	StillTime = 0.f;
 	MantleStart = Origin;
 	MantleTime = 0.;
 	bMantleToSummit = bSummit;
@@ -532,6 +563,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 	auto Airborne = [&](double Time)
 	{
+		Rest = EClimbRest::None;
+		StillTime = 0.f;
 		if (!Rope || !Rope->bHanging)
 			for (FClimbAnchor& Hand : Hands) Hand.ShakeOut = {};
 		if (!Rope || Rope->AnchorClip == INDEX_NONE) return Fall(Wall, Input, Head, Time);
@@ -815,6 +848,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 
 	UpdateFear(Rope, Head, Dt);
+	CheckFeet(Wall, Head, Dt, (Input[0].bTracked && Hands[0].IsHolding()) || (Input[1].bTracked && Hands[1].IsHolding()));
 	UpdateEffort(Input, Head, Pullers ? PullSpeed / Pullers : 0.f, Dt);
 
 	// Start the mantle once the last pull brings the lip below chest height.
