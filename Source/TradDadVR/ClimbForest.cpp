@@ -157,7 +157,7 @@ struct FPlant
 				const FVector N = Radial(Phase + UE_TWO_PI * I / Sides);
 				const bool bScar = bBirch && Random.FRand() < .18f;
 				const int32 Index = Point(P + N * (R * Range(.91f, 1.09f)), N, Wood * (bScar ? .095f : Range(.64f, 1.13f)));
-				Mesh.ProcVertexBuffer[Index].UV0 = FVector2D(.065 + .94 * T, .897 + .093 * I / Sides);
+				Mesh.ProcVertexBuffer[Index].UV0 = FVector2D(.05 + .51 * T, .897 + .093 * I / Sides);
 			}
 			if (Last != INDEX_NONE) BarkStrip(Last, First, Sides);
 			Last = First;
@@ -238,7 +238,8 @@ struct FPlant
 			const FVector Across = Up ^ Out;
 			const float H = Range(.62f, 1.f);
 			const float Spread = bFern ? Range(.56f, 1.33f) : Range(.12f, .61f);
-			const float Width = bFern ? (Detail ? .015f : .07f) : Range(.012f, .035f);
+			const bool bTuft = !bFern && I == 0 && H > .79f;
+			const float Width = bFern ? .187f : Range(.011f, .031f);
 			const FLinearColor Color = Green * Range(.74f, 1.19f);
 			int32 Last = INDEX_NONE;
 			for (int32 J = 0; J <= Steps; ++J)
@@ -247,23 +248,32 @@ struct FPlant
 				const float Z = bFern ? H * T * (2.34f - 1.55f * T) : H * T;
 				const FVector P = Up * (Z - .04f) + Out * ((bFern ? .01f : .14f) + T * T * Spread);
 				const FVector Normal = Up * T - Out * (1.f - T);
-				const float Half = Width * (1.f - T * .95f);
+				const float Half = bFern ? Width * (1.f - .39f*T*T)
+					: bTuft ? .23f - .04f*T : Width * (1.f - T * .95f);
 				const FLinearColor Tint = Color * (.29f + T * 1.17f);
-				const int32 Left = Point(P - Across * Half, Normal, Tint);
-				const int32 Right = Point(P + Across * Half, Normal, Tint);
+				// The frond follows the same arch as the old stem. Vary the
+				// spread and tint over its length and keep the leaflets in the
+				// atlas instead of constructing a triangle for each one.
+				const bool bVary = bFern && Detail && J;
+				const float R = bVary ? Half * Range(.85f, 1.14f) : Half;
+				const int32 Left = Point(P - Across * R, Normal, bVary ? Tint * Range(.82f, 1.21f) : Tint);
+				const int32 Right = Point(P + Across * R, Normal, bVary ? Tint * Range(.82f, 1.21f) : Tint);
+				if (bFern)
+				{
+					const double U = (692. + 320. * T) / 1024.;
+					Mesh.ProcVertexBuffer[Left].UV0 = FVector2D(U, 914. / 1024.);
+					Mesh.ProcVertexBuffer[Right].UV0 = FVector2D(U, 1014. / 1024.);
+				}
+				else if (bTuft)
+				{
+					const double V = (1014. - T * 100.) / 1024.;
+					Mesh.ProcVertexBuffer[Left].UV0 = FVector2D(588. / 1024., V);
+					Mesh.ProcVertexBuffer[Right].UV0 = FVector2D(668. / 1024., V);
+				}
 				if (J)
 				{
 					Blade(Last, Last + 1, Left);
 					Blade(Left, Last + 1, Right);
-					if (bFern && Detail)
-					{
-						const float Length = Range(.14f, .23f) * (1.f - T * T * .87f);
-						for (int32 Side = 0; Side < 2; ++Side)
-						{
-							const FVector Tip = P + Across * ((2 * Side - 1) * Length) + Out * (Length * .41f);
-							Blade(Last + Side, Left + Side, Point(Tip, Normal + Up, Tint * Range(.71f, 1.22f)));
-						}
-					}
 				}
 				Last = Left;
 			}

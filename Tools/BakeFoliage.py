@@ -107,6 +107,45 @@ for y in range(906, 1024):
     for x in range(1024):
         val = int(atlas.getpixel((x, y))[0] * rand(.63, 1.42))
         atlas.putpixel((x, y), (val, val, val, 255))
+
+# Share the bottom strip with the tree trunks. The fern runs from
+# root to tip along U, with a central rib and alternating leaflets.
+# Use a separate seed so changes here never regenerate the canopy.
+herbs = Random(213)
+atlas.paste((104, 126, 87, 0), (566, 906, 1024, 1024))
+frond = Image.new("RGBA", (320, 100), (114, 131, 80, 0))
+draw = ImageDraw.Draw(frond)
+draw.line((0, 50, 315, 50), (149, 153, 71, 255), 3)
+for sign in (-1, 1):
+    for i in range(25):
+        t = i / 25
+        x = 56 + 244*t + (sign+1)*2 + herbs.uniform(-1, 1)
+        reach = (1 - t**3) * herbs.uniform(34, 46)
+        lean = herbs.uniform(13, 23)
+        light = herbs.uniform(.76, 1.16)
+        draw.line((x, 50, x + lean, 50 + sign*reach), tint(light), 2)
+        for j in range(8):
+            f = (j+1) / 9
+            a, b = x + lean*f, 50 + sign*reach*f
+            length = min(7, reach*.23)*(1-.67*f**3)
+            for side in (-1, 1):
+                u, v = a + side*length, b + (7 - 3*side)*sign
+                draw.polygon(((a-1, b), (a+2, b), (u+2,v-sign*3), (u,v)),
+                             tint(light*herbs.uniform(.72, 1.2)))
+atlas.paste(frond, (692, 914))
+
+# Tufts include a few dry seed heads mixed with the individual blades.
+grass = Image.new("RGBA", (80, 100), (130, 131, 99, 0))
+draw = ImageDraw.Draw(grass)
+for i in range(22):
+    root, tip = herbs.uniform(21, 59), herbs.uniform(2, 78)
+    h = herbs.uniform(18, 68) if i > 3 else herbs.uniform(8, 24)
+    mid = .48*(tip-root) + root + herbs.uniform(-8, 8)
+    draw.polygon(((root-2,100),(root+2,100),(mid+1,60),(tip,h),(mid-1,60)), tint(herbs.uniform(.66,1.22)))
+    if i < 4:
+        draw.line((tip,h+1,tip-1,h-7), (202, 180, 119, 255), 3)
+atlas.paste(grass, (588, 914))
+
 # Smaller branches and ground stems sample a single opaque texel.
 ImageDraw.Draw(atlas).rectangle((0, 0, 15, 15), (128, 128, 128, 255))
 atlas.save(Path(__file__).resolve().parents[1] / "Saved" / "T_Boughs.tga")
