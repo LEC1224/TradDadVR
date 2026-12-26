@@ -15,8 +15,7 @@ $uat = Join-Path $root 'Engine\Build\BatchFiles\RunUAT.bat'
 $project = Join-Path $PSScriptRoot 'TradDadVR.uproject'
 $archive = Join-Path $PSScriptRoot 'Saved\Frame'
 
-& (Join-Path $PSScriptRoot 'Play.cmd') build
-if ($LASTEXITCODE) { throw 'Editor build failed.' }
+& (Join-Path $PSScriptRoot 'Test-Climbing.ps1')
 
 # The Android SDK compiles with current tools. The app itself targets Lepton API 30.
 & $uat BuildCookRun "-project=$project" -nop4 -NoXGE -NoCompileEditor -skipbuildeditor -utf8output -unattended `
@@ -26,6 +25,13 @@ if ($LASTEXITCODE) { throw 'Editor build failed.' }
 if ($LASTEXITCODE) { throw 'Android packaging failed.' }
 
 $apk = Get-Item -LiteralPath (Join-Path $archive 'Android_ASTC\TradDadVR-arm64.apk')
+$sdk = $env:ANDROID_HOME
+if (!$sdk) { $sdk = $env:ANDROID_SDK_ROOT }
+if (!$sdk) { $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+$signer = Join-Path $sdk 'build-tools\36.0.0\apksigner.bat'
+if (!(Test-Path -LiteralPath $signer)) { throw "Install Android SDK Build Tools 36.0.0 or set ANDROID_HOME. Missing $signer" }
+& $signer verify --verbose $apk.FullName
+if ($LASTEXITCODE) { throw 'APK signature verification failed.' }
 Write-Output $apk.FullName
 
 if ($DevkitHost) {

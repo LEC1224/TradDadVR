@@ -196,11 +196,13 @@ Hold **T** to point the fingers straight into a horizontal crack or turn a held 
 
 Hold **V** to look down at the rope. For the rear loop, hold **B**, press either mouse button to pick up the device, then release B while keeping that mouse button held. Move the device to the strand and release. Use the same mouse button and **Ctrl** at the mounted device to rappel.
 
-To test the route without rendering, build the editor target and run this from PowerShell in the project folder.
+Run the climbing tests from PowerShell in the project folder. This builds the editor and runs without a headset, sound or rendering. Frame packaging runs the same suite and verifies the APK signature before installation.
 
 ```powershell
-$editor = "$env:ProgramFiles\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-& $editor "$PWD\TradDadVR.uproject" -game -NullRHI -NoHMD -Unattended -NoSound -NoSplash '-ExecCmds=Automation RunTests TradDadVR.Climbing; Quit' '-TestExit=Automation Test Queue Empty'
+.\Test-Climbing.ps1
+.\Test-Climbing.ps1 -SkipBuild -Filter TradDadVR.Climbing.Rope
 ```
+
+Use `-SkipBuild` only when the editor build already includes your changes. Each run writes a separate log in `Saved/Automation`. The command fails if the filter matches nothing, any test fails or Unreal exits before the suite finishes.
 
 The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of all three levels, hands-free rests on Hallinden's ledges, the summit restart and menu controls.
