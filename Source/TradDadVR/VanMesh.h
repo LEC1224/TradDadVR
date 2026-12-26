@@ -82,7 +82,7 @@ struct FVanMesh : FCampMesh
 		}
 	}
 
-	void Finish();
+	void Finish(const FTransform* ToCabin = nullptr);
 	void Cab(FVanMesh& Lamps);
 	void Chair(FVector C, double Yaw, bool bPassenger);
 	void Galley(FVanMesh& Lamps);

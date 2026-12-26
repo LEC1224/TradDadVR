@@ -55,7 +55,7 @@ struct FCabinOcclusion
 };
 }
 
-void FVanMesh::Finish()
+void FVanMesh::Finish(const FTransform* ToCabin)
 {
 	const FCabinOcclusion Volume(*this);
 	UV.Reserve(P.Num());
@@ -74,9 +74,11 @@ void FVanMesh::Finish()
 
 		// A soft pool of tungsten under the lockers and two reading lamps.
 		// Lighting is baked into the static furniture, never the outdoor rock.
-		auto Pool = [Q](FVector Centre, FVector Reach)
+		const FVector At = ToCabin ? ToCabin->TransformPosition(Q) : Q;
+		const FVector Normal = ToCabin ? ToCabin->TransformVectorNoScale(N[I]) : N[I];
+		auto Pool = [At](FVector Centre, FVector Reach)
 		{
-			const double D = ((Q-Centre)/Reach).SizeSquared();
+			const double D = ((At-Centre)/Reach).SizeSquared();
 			const double T = FMath::Max(0., 1.-D);
 			return T*T;
 		};
@@ -85,12 +87,25 @@ void FVanMesh::Finish()
 			.86*Pool({-178.,70.,136.},{74.,77.,81.}) +
 			.68*Pool({100.,44.,155.},{78.,65.,94.}) +
 			.67*Pool({-83.,77.,166.},{55.,55.,60.});
-		const double Day = .56 + .4*FMath::SmoothStep(5.,114.,Z) +
-			.16*FMath::SmoothStep(40.,87.,FMath::Abs(Y));
+		// Project the broad passenger windows and windscreen onto the
+		// furnishings in the parked van. Soften the edges over a handspan
+		// for the coarse vertex spacing of the seats and floorboards.
+		const FVector Sun(.53, .65, .75);
+		const double Side = (99. - At.Y) / Sun.Y;
+		const double Front = (230. - At.X) / Sun.X;
+		const double Reach = FMath::Min(Side, Front);
+		const double Sill = FMath::Abs(At.Z + Reach * Sun.Z - 138.);
+		const double Window = 1. - FMath::SmoothStep(19., 53., Sill);
+		const double Sunlight = Window * FMath::Max(0., Normal | Sun);
+		const double Day = .59 + .39*FMath::SmoothStep(5.,114.,At.Z) +
+			.13*FMath::SmoothStep(40.,87.,FMath::Abs(At.Y));
+		const double Sky = .69*Pool({157.,0.,124.},{135.,175.,95.}) +
+			.46*Pool({-9.,89.,112.},{104.,115.,92.}) +
+			.34*Pool({-201.,0.,139.},{85.,166.,89.});
 		const double AO = Volume.Light(Q,N[I]);
-		C.R *= AO*(Day + Warm);
-		C.G *= AO*(Day*.96 + Warm*.53);
-		C.B *= AO*(Day*.97 + Warm*.21);
+		C.R *= AO*(Day + Warm + Sky*.72 + 1.43*Sunlight);
+		C.G *= AO*(Day*.96 + Warm*.53 + Sky*.93 + 1.30*Sunlight);
+		C.B *= AO*(Day*.97 + Warm*.21 + Sky*1.25 + .96*Sunlight);
 		Colors[I] = C.QuantizeRound();
 	}
 }

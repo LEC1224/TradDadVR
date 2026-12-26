@@ -162,9 +162,9 @@ void FVanMenu::BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInt
 
 	FVanMesh Kit;
 	Kit.RestingHarness();
-	Kit.Finish();
-	Kit.Upload(*Harness.Mesh.Get());
 	const FTransform ChairFrame(FRotator(0.,Yaw,0.), Swivel);
+	Kit.Finish(&ChairFrame);
+	Kit.Upload(*Harness.Mesh.Get());
 	Harness.Mesh->SetWorldTransform(ChairFrame * Site);
 	FBox Bounds(ForceInit);
 	for (const FVector& Point : Kit.P) Bounds += ChairFrame.TransformPosition(Point);
