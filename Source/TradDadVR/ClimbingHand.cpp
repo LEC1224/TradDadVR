@@ -17,6 +17,7 @@ const FLinearColor Skin(.416f, .185f, .114f);
 const FLinearColor Knuckle(.365f, .118f, .081f);
 const FLinearColor Chalk(.79f, .758f, .69f);
 const FLinearColor Nail(.69f, .447f, .39f);
+const FLinearColor Rib(.065f, .105f, .118f);
 
 // Soft tissue spreads slightly under compression. Use the same envelope
 // to test contact and to resolve the rendered skin against the walls.
@@ -45,6 +46,9 @@ struct FHandSurface
 	TArray<FVector> Positions;
 	TArray<FColor> Colors;
 	TArray<int32> Indices;
+	// Grip marks and stamina columns use the same vertices in every pose.
+	TArray<int32> Marks[5], Columns[5];
+	bool bReuseTopology = false;
 	// Start of each digit in anatomical order, from index through pinky, then thumb.
 	int32 DigitStart[5] = {};
 	bool bFirstRing = true;
@@ -66,6 +70,28 @@ struct FHandSurface
 	{
 		Positions.Add(Position);
 		Colors.Add(Color.QuantizeRound());
+	}
+
+	void ResetPose()
+	{
+		Positions.Reset();
+		Colors.Reset();
+		bReuseTopology = true;
+	}
+
+	void PaintCuff(int32 Bars, float Stamina)
+	{
+		const FLinearColor StrengthInk = Bars <= 1 ? FLinearColor(.98f, .075f, .012f)
+			: Bars == 2 ? FLinearColor(.95f, .39f, .08f) : FLinearColor(.52f, .81f, .72f);
+		const FLinearColor StaminaInk = Stamina <= .2f ? FLinearColor(1.f, .32f, .025f) : FLinearColor(.07f, .52f, 1.f);
+		for (int32 I = 0; I < 5; ++I)
+		{
+			const FColor StrengthColor = (I < Bars ? StrengthInk : Rib).QuantizeRound();
+			const float Fill = FMath::Clamp(5.f * Stamina - I, 0.f, 1.f);
+			const FColor StaminaColor = FMath::Lerp(Rib, StaminaInk, Fill).QuantizeRound();
+			for (int32 Index : Marks[I]) Colors[Index] = StrengthColor;
+			for (int32 Index : Columns[I]) Colors[Index] = StaminaColor;
+		}
 	}
 
 	// The rendered skin and the contact probe share the same ring directions.
@@ -91,7 +117,7 @@ struct FHandSurface
 		for (int32 I = 0; I < Sides; I += (bProbe ? 2 : 1))
 		{
 			Sample(Directions[I].X, Directions[I].Y);
-			if (bProbe) continue;
+			if (bProbe || bReuseTopology) continue;
 			const int32 A = Base + I;
 			const int32 B = Base + (I + 1) % Sides;
 			if (!bFirstRing)
@@ -109,7 +135,7 @@ struct FHandSurface
 	template<int32 Sides>
 	void EndStrip()
 	{
-		if (bProbe) return;
+		if (bProbe || bReuseTopology) return;
 		const int32 Base = Positions.Num() - Sides;
 		for (int32 I = 1; I < Sides - 1; ++I)
 		{
@@ -124,6 +150,7 @@ struct FHandSurface
 		{
 			P.Y = -P.Y;
 		}
+		if (bReuseTopology) return;
 		for (int32 I = 0; I < Indices.Num(); I += 3)
 		{
 			Swap(Indices[I + 1], Indices[I + 2]);
@@ -234,7 +261,6 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripS
 		FLinearColor Color;
 	};
 	const FLinearColor Sleeve(.036f, .066f, .081f);
-	const FLinearColor Rib(.065f, .105f, .118f);
 	const FSection Sections[] = {
 		{-17.5f, 3.11f, 2.37f, .15f, -.3f, Sleeve * .29f},
 		{-17.3f, 3.64f, 2.82f, .15f, -.3f, Sleeve * .7f},
@@ -266,9 +292,6 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripS
 		{
 			// Five woven marks on each cuff show the remaining grip on that side.
 			// Keep the spacing fixed so the mesh topology survives a colour change.
-			const int32 Bars = FMath::CeilToInt(GripStrength * 5.f);
-			const FLinearColor Ink = Bars <= 1 ? FLinearColor(.98f, .075f, .012f)
-				: Bars == 2 ? FLinearColor(.95f, .39f, .08f) : FLinearColor(.52f, .81f, .72f);
 			for (int32 Mark = 0; Mark < 5; ++Mark)
 			{
 				for (float Edge : {0.f, .18f, .72f, .9f})
@@ -280,8 +303,8 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripS
 							(2.40f - T * .06f) * Z - .3f + T * .1f);
 						const bool bStripe = (FMath::Abs(Y) <= .57f || FMath::Abs(Z) < .38f)
 							&& Edge > 0.f && Edge < .9f;
-						Surface.Vertex(Wrist + Bend.RotateVector(Point - Wrist),
-							bStripe ? (Mark < Bars ? Ink : Rib) : Sleeve * .55f);
+						if (!Surface.bReuseTopology && bStripe) Surface.Marks[Mark].Add(Surface.Positions.Num());
+						Surface.Vertex(Wrist + Bend.RotateVector(Point - Wrist), Sleeve * .55f);
 					});
 				}
 			}
@@ -290,7 +313,6 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripS
 		{
 			// A single blue strip nearer the fingers, repeated on each face
 			// of the cuff so it stays visible through a turn into a hand jam.
-			const FLinearColor Ink = Stamina <= .2f ? FLinearColor(1.f, .32f, .025f) : FLinearColor(.07f, .52f, 1.f);
 			for (float T : {.1f, .22f, .73f, .85f})
 			{
 				int32 Index = 0;
@@ -299,10 +321,9 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripS
 					const FVector P(-10.5f + 1.8f * T, (3.04f - .06f * T) * Y + .05f * (1.f - T),
 						(2.2f - .01f * T) * Z - .2f + .1f * T);
 					const int32 Column = (Index++ + 4) % 8 - 2;
-					const float Fill = FMath::Clamp(5.f * Stamina - Column, 0.f, 1.f);
 					const bool bTrack = T > .1f && T < .85f && Column >= 0 && Column < 5;
-					Surface.Vertex(Wrist + Bend.RotateVector(P - Wrist),
-						bTrack ? FMath::Lerp(Rib, Ink, Fill) : Sleeve * .35f);
+					if (!Surface.bReuseTopology && bTrack) Surface.Columns[Column].Add(Surface.Positions.Num());
+					Surface.Vertex(Wrist + Bend.RotateVector(P - Wrist), Sleeve * .35f);
 				});
 			}
 		}
@@ -336,6 +357,7 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripS
 		});
 	}
 	Surface.EndStrip<FHandSurface::PalmSides>();
+	Surface.PaintCuff(FMath::CeilToInt(GripStrength * 5.f), Stamina);
 }
 
 constexpr float PadHeight = .67f;
@@ -728,9 +750,9 @@ void FClimbingHand::Initialize(AActor* Owner, USceneComponent* Parent, UMaterial
 	Surface->SetGenerateOverlapEvents(false);
 	Surface->SetCanEverAffectNavigation(false);
 	if (bGuide) Surface->SetCastShadow(false);
-	ClimbingHands::FHandSurface Rest;
-	ClimbingHands::Shape(Rest, bLeft, FTransform::Identity, {}, EClimbGrip::Free, 1.f, Digits, 1.);
-	Rest.Upload(*Surface);
+	SkinBuffer = MakePimpl<ClimbingHands::FHandSurface>();
+	ClimbingHands::Shape(*SkinBuffer, bLeft, FTransform::Identity, {}, EClimbGrip::Free, 1.f, Digits, 1.);
+	SkinBuffer->Upload(*Surface);
 	Surface->SetMaterial(0, Material);
 	Surface->RegisterComponent();
 	Mesh = Surface;
@@ -764,12 +786,21 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 	// A seated palm can remain fixed while the wrist pivots against it.
 	const bool bMoved = bContact != bTouching || (bContact && (!LastPose.Equals(PalmWorld, .001) ||
 		!LastWristAxis.Equals(Contact.WristAxis, .0001) || LastFingerLock != Contact.FingerLock));
-	const bool bReshape = !bPlaced || bChanged || bMoved || BlendTime > 0.f || Bars != GripBars || Percent != StaminaPercent;
-	if (bReshape)
+	const bool bReshape = !bPlaced || bChanged || bMoved || BlendTime > 0.f;
+	const bool bRepaint = Bars != GripBars || Percent != StaminaPercent;
+	auto& Surface = *SkinBuffer;
+	if (!bReshape && bRepaint && !bGuide)
+	{
+		// UE requires all positions, but an empty normal, UV or tangent
+		// array preserves that channel. Leave the settled pose untouched.
+		Surface.PaintCuff(Bars, Percent * .01f);
+		Mesh->UpdateMeshSection(0, Surface.Positions, {}, {}, Surface.Colors, {});
+	}
+	else if (bReshape || bRepaint)
 	{
 		const double Blend = BlendTime > DeltaSeconds ? double(DeltaSeconds / BlendTime) : 1.;
 		BlendTime = FMath::Max(0.f, BlendTime - DeltaSeconds);
-		FHandSurface Surface;
+		Surface.ResetPose();
 		if (Contact.Cross && IsJam(Grip))
 		{
 			const FTransform Frame = Contact.Cross->Frame();
@@ -789,16 +820,16 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 		ActiveGrip = Grip;
 		ActiveLevel = Level;
 		bLoaded = Contact.bLoaded;
-		GripBars = Bars;
-		StaminaPercent = Percent;
 		LastPose = PalmWorld;
 		LastWristAxis = Contact.WristAxis;
 		LastFingerLock = Contact.FingerLock;
 		bTouching = bContact;
 	}
+	GripBars = Bars;
+	StaminaPercent = Percent;
 	bPlaced = true;
 	Mesh->SetWorldTransform(PalmWorld);
-	return bReshape;
+	return bReshape || bRepaint;
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

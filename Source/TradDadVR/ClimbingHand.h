@@ -2,12 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "ClimbCrack.h"
+#include "Templates/PimplPtr.h"
 
 class AActor;
 class UMaterialInterface;
 class UProceduralMeshComponent;
 class USceneComponent;
 struct FClimbContact;
+namespace ClimbingHands { struct FHandSurface; }
 
 enum class EClimbGrip : uint8
 {
@@ -71,6 +73,7 @@ private:
 	static EClimbGrip MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out,
 		const FClimbCrack& Crack);
 	TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+	TPimplPtr<ClimbingHands::FHandSurface> SkinBuffer;
 	FTransform LastPose = FTransform::Identity;
 	FVector LastWristAxis = FVector::ZeroVector;
 	float LastFingerLock = 0.f;

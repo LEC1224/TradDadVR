@@ -143,6 +143,21 @@ bool FClimbHandMeshUpdateTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("The mesh still follows the controller"), Mesh->GetComponentTransform().Equals(Palm, .001));
 			TestTrue(TEXT("The grip marks still update"), Hand.Update(Palm, {}, Grip, Dt, .5f));
 			TestTrue(TEXT("The stamina bar still updates"), Hand.Update(Palm, {}, Grip, Dt, .5f, .8f));
+			const auto Repainted = Section->ProcVertexBuffer;
+			// Showing the hand after a menu forces a complete pose rebuild.
+			Hand.SetVisible(false);
+			Hand.SetVisible(true);
+			Hand.Update(Palm, {}, Grip, Dt, .5f, .8f);
+			if (!TestEqual(TEXT("The posed surface has the original size"),
+				Section->ProcVertexBuffer.Num(), Repainted.Num())) return false;
+			for (int32 I = 0; I < Repainted.Num(); ++I)
+			{
+				const auto& A = Repainted[I];
+				const auto& B = Section->ProcVertexBuffer[I];
+				if (A.Position != B.Position || A.Normal != B.Normal || A.Tangent.TangentX != B.Tangent.TangentX ||
+					A.Tangent.bFlipTangentY != B.Tangent.bFlipTangentY || A.Color != B.Color || A.UV0 != B.UV0)
+					return TestTrue(TEXT("Repainting matches a full hand rebuild"), false);
+			}
 		}
 		FClimbContact Contact;
 		Contact.Normal = -FVector::ForwardVector;
