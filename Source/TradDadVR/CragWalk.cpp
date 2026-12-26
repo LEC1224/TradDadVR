@@ -1,6 +1,7 @@
 #include "CragWalk.h"
 #include "ClimbingCrag.h"
 #include "CragSurface.h"
+#include "Algo/BinarySearch.h"
 
 namespace
 {
@@ -98,13 +99,36 @@ double AClimbingCrag::GroundHeight(const FVector& Position) const
 	return Crag::Ground(Position.X, Position.Y, ClimbLevel);
 }
 
+// Positive past the actual mesh edge. The scaffold of a rope, the
+// mapped route and the point where the mantle landed have no bearing
+// on which part of the summit or the sloping terrace can support feet.
+double AClimbingCrag::EdgeOverhang(const FVector& Feet, bool bSummit) const
+{
+	if (bSummit)
+	{
+		const FVector Rim = RimAt(Feet.Y);
+		const double Side = FMath::Abs(Rim.Y - Feet.Y);
+		return Side > .01 ? FMath::Max(Side, Rim.X - Feet.X) : Rim.X - Feet.X;
+	}
+	const auto& Lip = WalkMap.TerraceLip;
+	if (Lip.IsEmpty() || Feet.Y <= Lip[0].Y || Feet.Y >= Lip.Last().Y) return -UE_DOUBLE_BIG_NUMBER;
+	const int32 I = Algo::LowerBoundBy(Lip, Feet.Y, &FVector::Y);
+	const FVector& A = Lip[I - 1];
+	const FVector& B = Lip[I];
+	const FVector Edge = FMath::Lerp(A, B, (Feet.Y - A.Y) / (B.Y - A.Y));
+	if (Edge.Z < 45. || Feet.Z < 12. || Feet.Z < Edge.Z - 60.) return -UE_DOUBLE_BIG_NUMBER;
+	return Edge.X - Feet.X;
+}
+
 bool AClimbingCrag::WalkHeight(const FVector& Feet, bool bSummit, double& Z) const
 {
 	if (Feet.SizeSquared2D() > FMath::Square(FCragWalk::Radius) || WalkMap.Blocked(Feet)) return false;
 	if (bSummit)
 	{
 		const FVector Rim = RimAt(Feet.Y);
-		if (Feet.X < Rim.X + 12. || Feet.X > 710. || FMath::Abs(Rim.Y - Feet.Y) > 1.) return false;
+		if (Feet.X < Rim.X || Feet.X > 710. || FMath::Abs(Rim.Y - Feet.Y) > 1.) return false;
+		// Bridge the slot under a shoe without following its buried floor.
+		if (Feet.X <= Rim.X + 12.) { Z = Rim.Z; return true; }
 		return WalkMap.Height(Bands.Last().Surface(), FCragWalk::Summit, Feet, Z);
 	}
 	Z = GroundHeight(Feet);

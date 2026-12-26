@@ -16,6 +16,7 @@ struct FCragWalk
 		TArray<FVector4f> Obstacles; // Base position and clearance radius.
 	};
 	TMap<FIntPoint, FCell> Cells;
+	TArray<FVector> TerraceLip;
 
 	void Index(const FProcMeshSection& Mesh, ESurface Layer, int32 First = 0, int32 End = INDEX_NONE);
 	void Block(const FVector& Base, float RadiusCm);

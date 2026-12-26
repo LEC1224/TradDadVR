@@ -1641,6 +1641,50 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbDropTest, "TradDadVR.Climbing.ExposedEdges",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbDropTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall has spawned"), bool(Wall))) return false;
+	const auto Level = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Level); };
+	Wall->SetClimbLevel(EClimbLevel::Hallinden);
+	const FClimbInput Free[2] = {{{}, 0.f, true}, {{}, 0.f, true}};
+	const FVector Head(0., 0., 163.);
+	for (double Y : {-3180., 20., 1190., 4540.})
+	{
+		FClimbMotion M;
+		const FVector Rim = Wall->RimAt(Y);
+		M.Landing = Rim + FVector(110., 0., 0.);
+		M.Place(true);
+		M.Origin.X = Rim.X + 9.;
+		M.Step(**Wall, Free, {-24., 0., 155.}, .05f);
+		TestTrue(TEXT("A brief look over the local rim warns without falling"), M.bOnTop && M.EdgeWarning > 0.f);
+		auto Lean = M;
+		Lean.Step(**Wall, Free, {-39., 0., 155.}, .05f);
+		TestTrue(TEXT("Room-scale movement past the rim drops the climber"), Lean.IsFalling() && !Lean.bOnTop);
+		M.Walk(**Wall, Head, {-16., 0., 0.});
+		M.Step(**Wall, Free, Head, .05f);
+		TestTrue(TEXT("No invisible summit barrier off route"), M.IsFalling() && M.Origin.Z < Rim.Z);
+	}
+	FClimbMotion M;
+	M.Origin = {-343., 0., 0.};
+	M.Walk(**Wall, Head, {0., 4920., 0.});
+	TestTrue(FString::Printf(TEXT("Walk up the actual shelf to the last start %s"), *M.Origin.ToString()),
+		M.Origin.Y == 4920. && FMath::IsNearlyEqual(M.Origin.Z, 1980., 1.));
+	const double Drop = Wall->EdgeOverhang(M.Origin, false);
+	if (!TestTrue(TEXT("Terrace lip near the start"), FMath::Abs(Drop) < 1500.)) return false;
+	M.Origin.X += Drop + 6.;
+	M.Origin.Z = M.GroundZ = Wall->GroundHeight(M.Origin);
+	M.Step(**Wall, Free, {-39., 0., 150.}, .04f);
+	TestTrue(TEXT("Physical step off eastern terrace drops into the field"), M.IsFalling());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbLeanTest, "TradDadVR.Climbing.LedgeLean",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

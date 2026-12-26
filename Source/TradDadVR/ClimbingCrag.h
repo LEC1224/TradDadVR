@@ -126,6 +126,7 @@ public:
 	// Return how far an unpinned line must move outward, and where it hits.
 	double RopeIntrusion(const FVector& A, const FVector& B, double& Along) const;
 	double GroundHeight(const FVector& Position) const;
+	double EdgeOverhang(const FVector& Feet, bool bSummit) const;
 	bool WalkHeight(const FVector& Feet, bool bSummit, double& Z) const;
 	FVector CrackPoint(float Z) const;
 	const FClimbCrack* CrossCrack(const FVector& Position, FCrossStorage* Owner = nullptr) const;

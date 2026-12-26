@@ -408,6 +408,14 @@ void FClimbMotion::Walk(const AClimbingCrag& Wall, const FVector& Head, const FV
 		}
 		else
 		{
+			// Leave the feet at the crossing height for Step to start the
+			// fall. Never snap to the valley or slide along an invisible wall.
+			if (Wall.EdgeOverhang(Feet, bOnTop) > 0.)
+			{
+				Origin = Feet;
+				bWalked = true;
+				return true;
+			}
 			double Floor;
 			if (!Wall.WalkHeight(Feet, bOnTop, Floor) ||
 				FMath::Abs(Floor - Origin.Z) > 2. + .8 * FMath::Sqrt(X * X + Y * Y)) return false;
@@ -531,6 +539,22 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		return Rope->Advance(*this, Wall, Input, Head, Time);
 	};
 	if (IsFalling()) return Airborne(Dt);
+	if (bOnTop || (!bOnLedge && HasFooting() && Wall.GetClimbLevel() == EClimbLevel::Hallinden))
+	{
+		const double Feet = Wall.EdgeOverhang(Origin, bOnTop);
+		const double Lean = Wall.EdgeOverhang(Origin + FVector(Head.X, Head.Y, 0.), bOnTop);
+		constexpr double LeanLimit = 23.;
+		if (Feet > 0. || Lean > LeanLimit)
+		{
+			bOnTop = bOnLedge = bRestartArmed = false;
+			RestartTime = UnheldTime = 0.f;
+			GroundZ = Wall.GroundHeight(Origin + Head);
+			// Room-scale movement has no controller delta. Let the tracked
+			// position, including any physical step, determine the drop.
+			return Airborne(Dt);
+		}
+		if (bOnTop) UpdateEdgeWarning(FMath::SmoothStep(-28., LeanLimit, FMath::Max(Feet, Lean)), Dt);
+	}
 	if (bOnTop)
 	{
 		bRebaseGrips = false;
@@ -649,7 +673,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	const FVector Eye = Origin + Head;
 	const double Settle = Hands[0].IsHolding() || Hands[1].IsHolding() ? 0. : 3.;
 	bOnLedge = false;
-	float WarningTarget = 0.f;
+	float WarningTarget = !Hands[0].IsHolding() && !Hands[1].IsHolding() && Origin.Z <= GroundZ + .01 ?
+		FMath::SmoothStep(-28., 23., Wall.EdgeOverhang({Eye.X, Eye.Y, Origin.Z}, false)) : 0.;
 	if (!Ledges.IsEmpty() && Landing.Z > 0. && PreviousZ >= Landing.Z &&
 		Origin.Z <= Landing.Z + Settle && Eye.X <= Landing.X - ClimbLedges::Inset + ClimbLedges::Depth)
 	{

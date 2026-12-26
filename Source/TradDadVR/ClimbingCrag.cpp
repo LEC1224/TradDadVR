@@ -1689,7 +1689,11 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	{
 		for (auto& Pair : WalkMap.Cells) Pair.Value.Triangles[FCragWalk::Summit].Reset();
 	}
-	else WalkMap.Cells.Reset();
+	else
+	{
+		WalkMap.Cells.Reset();
+		WalkMap.TerraceLip.Reset();
+	}
 	Stream.Reset();
 	// DestroyComponent defers freeing CPU geometry until GC. Release the
 	// retiring wall before allocating the next one, even on quick returns.

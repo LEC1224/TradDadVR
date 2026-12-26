@@ -309,6 +309,7 @@ void Terrace(Crag::FSurface& Mesh, FProcMeshSection& Woods, FCragWalk& Walk)
 		const float Tread = Rise + Edge * (-61.f + 41.f * Flank + 26.f * Shelf + 19.f * Block)
 			- 250.f * FMath::SmoothStep(7270.f, 7890.f, Y) - 25.f * (1.f - FMath::SmoothStep(441.f, 480.f, Y));
 		const float Z = FMath::Lerp(Soil - 280.f, Tread, T);
+		if (J == Rows) Walk.TerraceLip.Emplace(X, Y, Z);
 		const FLinearColor Stone = Granite(Y, Z, .5f + Block);
 		const float Turf = FMath::SmoothStep(-.043f, .22f, Back + .13f * Block) * (.44f + .56f * Edge);
 		Mesh.Point({X, Y, Z}, FMath::Lerp(Stone, FLinearColor(.051f, .077f, .033f), Turf)
