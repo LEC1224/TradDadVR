@@ -76,12 +76,19 @@ float2 fault = float2(Place.y - .31*Place.x + .21*Place.z, Place.z + .47*Place.x
 float bed = Texture2DSample(Rock,RockSampler,fault / float2(68473.,89237.)).a - .5;
 float2 cliff = float2(Place.y - .71*Place.x, Place.z + .17*Place.x + .38*Place.y);
 float deposits = Texture2DSample(Rock,RockSampler,(cliff + bed*float2(4377.,10173.)) / float2(14927.,26551.)).a - .5;
-float2 runoff = float2(Place.x*.59 + Place.y, Place.z - .48*Place.x + 1.19*Place.y);
-runoff += float2(273.,1897.)*deposits + float2(983.,11351.)*bed;
-float rails = Texture2DSample(Rock,RockSampler,runoff / float2(2947.,18523.)).a - .5;
+// At valley scale, resolve broad mineral inclusions rather than rows
+// of small drips. Fade the narrow runoff field before it becomes a grid.
+float broad = smoothstep(24400.,81800.,range);
+float drains = .32*bed - .18*deposits;
+[branch] if (broad < 1.) {
+    float2 runoff = float2(Place.x*.59 + Place.y, Place.z - .48*Place.x + .26*Place.y);
+    runoff += float2(273.,1897.)*deposits + float2(983.,11351.)*bed;
+    float rails = Texture2DSample(Rock,RockSampler,runoff / float2(2947.,18523.)).a - .5;
+    drains = lerp(rails,drains,broad);
+}
 float remote = smoothstep(615.,6500.,range);
-float water = smoothstep(.08,.47, .76*bed + .46*deposits + .83*rails);
-float distant = .83 - water*.43 + deposits*.39 - rails*.56 - .23*bed;
+float water = smoothstep(.10,.51, .87*bed + .46*deposits + .82*drains);
+float distant = .83 - water*.43 + deposits*.46 - drains*.45 - .21*bed;
 float prow = smoothstep(4100.,31700.,length(Eye - Place))
            * (1.-smoothstep(520.,1950.,abs(Place.x))) * (1.-smoothstep(1950.,3700.,abs(Place.y)));
 float3 rock = lerp(Color.rgb, float3(.374,.368,.349), prow*.98);
