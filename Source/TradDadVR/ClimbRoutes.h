@@ -17,6 +17,8 @@ struct FRoute
 	const FClimbCrack& Crack() const { return FClimbCrack::All(Level)[Seam]; }
 	double Height() const { return Crack().Height; }
 	FVector Point(double Z) const { return Crack().Point(Z); }
+	// Big walls use fixed belays. A small route has at least two sections.
+	int32 SectionCount() const { return IsElCap(Level) ? 0 : FMath::Max(2, FMath::CeilToInt(Height() / 500.)); }
 	bool OnLine(const FVector& Hold) const;
 };
 
@@ -35,6 +37,8 @@ struct FAttempt
 	void Catch(const FVector& Hold);
 	bool Clip(int32 Station);
 	bool Finish(const FVector& Landing);
+	int32 SectionsClimbed() const { return Passed; }
+	bool MissedSection(double Z) const { return !bFinished && Passed < Sections && Z >= NextHeight(); }
 	// If a section was skipped, the player can still downclimb to it.
 	double NextHeight() const;
 

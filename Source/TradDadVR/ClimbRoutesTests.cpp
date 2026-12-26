@@ -43,6 +43,14 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 			}
 			else
 			{
+				const double First = Attempt.NextHeight();
+				TestFalse(TEXT("Still in the first section"), Attempt.MissedSection(First - 1.));
+				Attempt.Catch(Route.Point(First + 10.));
+				TestTrue(TEXT("A skipped start must be revisited"), Attempt.MissedSection(First));
+				Attempt.Catch(Route.Point(First - 10.));
+				TestTrue(TEXT("Downclimbing to the gap restores the attempt"),
+					!Attempt.MissedSection(First + 10.) && Attempt.SectionsClimbed() == 1);
+				Attempt.Start(Crag.Level, I);
 				const auto& Other = Routes[(I + 1) % Routes.Num()];
 				auto Follow = [&](const FRoute& Line, double Start)
 				{
@@ -60,6 +68,8 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 				TestFalse(TEXT("Walking along the rim does not change the result"), Attempt.Finish(Top));
 				Attempt.Start(Crag.Level, I);
 				Follow(Route, 150.);
+				TestTrue(TEXT("The guide and the actual catches agree on the section count"),
+					Attempt.SectionsClimbed() == Route.SectionCount() && !Attempt.MissedSection(Route.Height() + 10.));
 			}
 			auto Lower = Attempt;
 			TestFalse(TEXT("A low shoulder is not the selected rim"), Lower.Finish(Top - FVector(0., 0., 150.)));

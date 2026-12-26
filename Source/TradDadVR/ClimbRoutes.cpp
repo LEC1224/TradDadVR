@@ -73,15 +73,8 @@ void FAttempt::Start(EClimbLevel Level, int32 Choice, int32 Station)
 	if (!Routes.IsValidIndex(Choice)) return;
 	Line = &Routes[Choice];
 	Index = Choice;
-	if (IsElCap(Line->Level))
-	{
-		if (Station >= 0 && Station < ElCap::PitchCount - 1) Belay = Station;
-	}
-	else
-	{
-		// At least a lower and upper section, even on the shortest slab.
-		Sections = FMath::Max(2, FMath::CeilToInt(Line->Height() / 500.));
-	}
+	Sections = Line->SectionCount();
+	if (IsElCap(Line->Level) && Station >= 0 && Station < ElCap::PitchCount - 1) Belay = Station;
 }
 
 double FAttempt::NextHeight() const

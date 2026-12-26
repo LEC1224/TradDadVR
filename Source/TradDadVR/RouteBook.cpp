@@ -207,6 +207,14 @@ struct FPrint
 		++Layer;
 		Trace(Route, true);
 		++Layer;
+		// Short breaks in the highlighted trace correspond to the same
+		// sections the climber sees on the pause panel.
+		const int32 Sections = Route.SectionCount();
+		for (int32 I = 1; I < Sections; ++I)
+		{
+			const double Z = Route.Height() * I / Sections;
+			Box(Along(Route.Point(Z).Y) - 8.f, Up(Z) - 2.f, 16.f, 4.f, Paper);
+		}
 		for (int32 I = 0; I < Routes.Num(); ++I)
 		{
 			const float Start = Along(Routes[I].Point(0.).Y);
@@ -280,14 +288,15 @@ struct FPrint
 		const bool bYosemite = IsElCap(Route.Level);
 		Text(26, 46, Route.Name, 34, Ink, 326);
 		const double Metres = Route.Height() / 100.;
-		Text(475, 46, Metres < 10. ? FString::Printf(TEXT("%.1f m"), Metres) :
+		Text(475, 46, !FMath::IsNearlyEqual(Metres, FMath::RoundToDouble(Metres), .05) ? FString::Printf(TEXT("%.1f m"), Metres) :
 			FString::Printf(TEXT("%.0f m"), Metres), 25, Green, 112, 1.f);
 		Box(24, 82, 452, 4, Green);
 		if (bYosemite) BigWall(Route, Row.Belay);
 		else SmallCrag(Routes, Row.Route);
 		Box(24, End, 452, 2, Border);
-		Text(250, 660, bYosemite ? TEXT("Clip both draws at each belay") : TEXT("Follow the line to the rim"),
-			22, Ink, 454, .5f);
+		const FString Rule = bYosemite ? FString(TEXT("Clip both draws at each belay")) :
+			FString::Printf(TEXT("Climb all %d sections to the rim"), Route.SectionCount());
+		Text(250, 660, Rule, 22, Ink, 454, .5f);
 	}
 };
 

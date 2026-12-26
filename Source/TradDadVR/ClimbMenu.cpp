@@ -45,6 +45,7 @@ public:
 		{
 			LineName = Route->Name;
 			Height = Route->Height();
+			Sections = Route->SectionCount();
 			Climbed = FMath::Clamp(float(AltitudeCm), 0.f, Height);
 			if (Attempt.Belay >= 0) RespawnZ = ElCap::Top(Attempt.Belay);
 			if (Attempt.bComplete) Status = TEXT("Route complete");
@@ -54,13 +55,14 @@ public:
 				const int32 Pitch = ElCap::PitchAt(Climbed);
 				Status = FString::Printf(TEXT("P%d   %s"), Pitch + 1, ElCap::PitchName(Pitch, Current));
 			}
-			else if (AltitudeCm > Attempt.NextHeight())
-				Status = FString::Printf(TEXT("Missed section below %.1f m"), Attempt.NextHeight() / 100.);
+			else if (Attempt.MissedSection(Args._Eye.Z))
+				Status = FString::Printf(TEXT("Catch a hold below %.1f m"), Attempt.NextHeight() / 100.);
 			else if (AltitudeCm <= 5.) Status = Route->Style;
 			else
 			{
 				const double Delta = Route->Point(Args._Eye.Z).Y - Args._Eye.Y;
-				if (FMath::Abs(Delta) < 55.) Status = TEXT("On route");
+				if (FMath::Abs(Delta) < 55.)
+					Status = FString::Printf(TEXT("%d / %d sections"), Attempt.SectionsClimbed(), Sections);
 				else Status = FString::Printf(TEXT("Line %.1f m %s"), FMath::Abs(Delta) / 100.,
 					Delta < 0. ? TEXT("left") : TEXT("right"));
 			}
@@ -130,6 +132,7 @@ public:
 			if (Climbed > 0.f) Box(46, 187, Climbed * Scale, 10, Amber);
 			if (IsElCap(Current))
 				for (float Z : ElCap::Belays) Box(44 + Z * Scale, 185, 4, 14, Ink);
+			for (int32 I = 1; I < Sections; ++I) Box(44 + I * 868.f / Sections, 185, 4, 14, Ink);
 		}
 
 		for (int32 Row = 0; Row < RowCount; ++Row)
@@ -165,6 +168,7 @@ private:
 	FClimbControls Controls;
 	float Climbed = 0.f;
 	float Height = 0.f;
+	int32 Sections = 0;
 	FString LineName, Status;
 	float RespawnZ = 0.f;
 };
