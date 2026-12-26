@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
 #include "Misc/ScopeExit.h"
 #endif
 
@@ -1454,7 +1455,7 @@ AClimbingCrag::AClimbingCrag()
 void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial)
 {
 	using namespace Crag;
-	// M_Granite uses primitive data slot 0 to offset veins and lichen.
+	// Granite and the baked ground shadows share the crag in slot 0.
 	// Keep the phase continuous across bands, LODs and the skyline.
 	const float Phase = float(CragOf(ClimbLevel));
 	Rock->SetCustomPrimitiveDataFloat(0, Phase);
@@ -2149,6 +2150,33 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Rock continues behind the summit and across both shoulders"),
 			Ridge->SectionLocalBox.Max.X > 2400. && Ridge->SectionLocalBox.Min.Y < -4000. &&
 			Ridge->SectionLocalBox.Max.Y > 4000. && Ridge->SectionLocalBox.Max.Z >= Summit);
+#if WITH_EDITOR
+		// Optional input for Tools/BakeApproach.py. Only export during an
+		// explicit art bake, after placement and section generation are done.
+		if (FParse::Param(FCommandLine::Get(), TEXT("ExportApproach")))
+		{
+			TArray<float> Data;
+			const FProcMeshSection* Foot = Rock->GetProcMeshSection(0);
+			if (!TestNotNull(TEXT("Approach rock section is present"), Foot)) return false;
+			for (const FProcMeshSection* Patch : {Foot, Plants, Woods})
+			{
+				for (int32 I = 0; I < Patch->ProcIndexBuffer.Num(); I += 3)
+				{
+					const FVector P = Patch->ProcVertexBuffer[Patch->ProcIndexBuffer[I]].Position;
+					if (P.X > 500. || P.X < -5100. || FMath::Abs(P.Y) > 4300. || P.Z > 2200.) continue;
+					for (int32 J = I; J < I+3; ++J)
+					{
+						const auto& V = Patch->ProcVertexBuffer[Patch->ProcIndexBuffer[J]];
+						Data.Append({float(V.Position.X), float(V.Position.Y), float(V.Position.Z),
+							Patch == Foot ? -1.f : float(V.UV0.X), float(V.UV0.Y)});
+					}
+				}
+			}
+			const FString Path = FPaths::ProjectSavedDir() / FString::Printf(TEXT("Approach-%d.bin"), int32(Level));
+			const auto Bytes = MakeArrayView(reinterpret_cast<const uint8*>(Data.GetData()), Data.Num() * int32(sizeof(float)));
+			if (!TestTrue(TEXT("Exported approach triangles"), FFileHelper::SaveArrayToFile(Bytes, *Path))) return false;
+		}
+#endif
 		TestTrue(TEXT("Near and distant foliage share a loaded material"), Cliff->Foliage->GetMaterial(0) &&
 			Cliff->Foliage->GetMaterial(0) == Cliff->Landscape->GetMaterial(2));
 		for (const auto* Patch : {Woods, Plants})
