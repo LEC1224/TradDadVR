@@ -1,0 +1,137 @@
+#include "ProtectionRack.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "RackTestKit.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "ProceduralMeshComponent.h"
+
+namespace
+{
+AActor* SpawnMeshProbe()
+{
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+	{
+		if (Context.WorldType != EWorldType::Game || !Context.World()) continue;
+		AActor* Probe = Context.World()->SpawnActor<AActor>();
+		if (!Probe) return nullptr;
+		auto* Root = NewObject<USceneComponent>(Probe);
+		Probe->SetRootComponent(Root);
+		Root->RegisterComponent();
+		return Probe;
+	}
+	return nullptr;
+}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbHandMeshUpdateTest, "TradDadVR.Climbing.Mesh.HeldGrip",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbHandMeshUpdateTest::RunTest(const FString& Parameters)
+{
+	auto* Skin = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Hands.M_Hands"));
+	if (!TestNotNull(TEXT("Hand material"), Skin)) return false;
+	for (bool bLeft : {false, true})
+	{
+		AActor* Probe = SpawnMeshProbe();
+		if (!TestNotNull(TEXT("Run in game world"), Probe)) return false;
+		ON_SCOPE_EXIT { Probe->Destroy(); };
+		FClimbingHand Hand;
+		Hand.Initialize(Probe, Probe->GetRootComponent(), Skin, bLeft);
+		auto* Mesh = Probe->FindComponentByClass<UProceduralMeshComponent>();
+		if (!TestNotNull(TEXT("Hand mesh"), Mesh)) return false;
+		const auto* Section = Mesh->GetProcMeshSection(0);
+		if (!TestNotNull(TEXT("Hand surface"), Section)) return false;
+		TestEqual(TEXT("Sleeve, palm and five digits"), Section->ProcVertexBuffer.Num(), 2688);
+		TestEqual(TEXT("Six closed strips"), Section->ProcIndexBuffer.Num(), 16056);
+
+		constexpr float Dt = 1.f / 90.f;
+		FTransform Palm(FVector(-30., 0., 140.));
+		Hand.Update(Palm, {}, EClimbGrip::Free, Dt);
+		for (EClimbGrip Grip : {EClimbGrip::Gear, EClimbGrip::Rope})
+		{
+			TestTrue(TEXT("Closing the hand starts a blend"), Hand.Update(Palm, {}, Grip, Dt));
+			TestTrue(TEXT("The last blend frame updates the skin"), Hand.Update(Palm, {}, Grip, .1f));
+			int32 Uploads = 0;
+			for (int32 I = 1; I <= 30; ++I)
+			{
+				Palm = FTransform(FRotator(I, I * 2., I * 3.), FVector(-30., I * .5, 140. - I));
+				Uploads += Hand.Update(Palm, {}, Grip, Dt);
+			}
+			TestEqual(TEXT("Carrying a tool or rope reuses the closed hand"), Uploads, 0);
+			TestTrue(TEXT("The mesh still follows the controller"), Mesh->GetComponentTransform().Equals(Palm, .001));
+			TestTrue(TEXT("The grip marks still update"), Hand.Update(Palm, {}, Grip, Dt, .5f));
+			TestTrue(TEXT("The stamina bar still updates"), Hand.Update(Palm, {}, Grip, Dt, .5f, .8f));
+		}
+		FClimbContact Contact;
+		Contact.Normal = -FVector::ForwardVector;
+		Contact.Point = Palm.GetLocation();
+		Hand.Update(Palm, Contact, EClimbGrip::Free, .1f);
+		Palm.AddToTranslation(FVector::ForwardVector);
+		TestTrue(TEXT("Movement against rock still deforms the skin"), Hand.Update(Palm, Contact, EClimbGrip::Free, Dt));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRackMeshUpdateTest, "TradDadVR.Climbing.Mesh.RackedDraw",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRackMeshUpdateTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	AActor* Probe = SpawnMeshProbe();
+	if (!TestNotNull(TEXT("Run in game world"), Probe)) return false;
+	ON_SCOPE_EXIT { Probe->Destroy(); };
+	auto* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection"));
+	if (!TestNotNull(TEXT("Hardware material"), Material)) return false;
+	const FRack Rack{TestRackKit()};
+	const FVector Eye(-50., 0., 163.);
+	FModel Model;
+	Model.Initialize(Probe, Material);
+	for (int32 Copy : {8, NutCount + 4})
+	{
+		const auto& Size = Rack.Size(Copy);
+		FPiece Piece;
+		Piece.Head = Rack.Slot(Copy, Eye);
+		TestTrue(TEXT("A new piece builds its hardware"), Model.Draw(Size, Piece, false, true));
+		int32 Uploads = 0;
+		for (int32 I = 1; I <= 90; ++I)
+		{
+			Piece.Head = Rack.Slot(Copy, Eye, FRotator(0., I, 0.).Quaternion());
+			Uploads += Model.Draw(Size, Piece, I < 20, true);
+		}
+		TestEqual(TEXT("Turning and highlighting do not rebuild racked gear"), Uploads, 0);
+		FTransform Slot = Piece.Head;
+		Slot.SetScale3D(FVector(FRack::RackScale(Size)));
+		TestTrue(TEXT("Compact piece follows the belt"), Model.Mesh->GetComponentTransform().Equals(Slot, .001));
+
+		// Keep the same head rotation and cam width on pickup. Only the
+		// quickdraw needs to turn back toward its world-space clipping gate.
+		Piece.Trigger = 1.f;
+		for (ELocation Location : {ELocation::InHand, ELocation::Placed})
+		{
+			Piece.Location = Location;
+			if (Location == ELocation::Placed)
+				Piece.Head = FTransform(FRotator(-25., 35., 71.), FVector(4., 1., 165.));
+			TestTrue(TEXT("The draw reorients on pickup and placement"), Model.Draw(Size, Piece, false, true));
+			const FTransform Frame = Model.Mesh->GetComponentTransform();
+			TestTrue(TEXT("The tool returns to full size"), Frame.Equals(Piece.Head, .001));
+			const FVector Gate = FQuickdraw(Piece.Head).Gate();
+			const auto* Section = Model.Mesh->GetProcMeshSection(0);
+			if (!TestNotNull(TEXT("Tool surface"), Section)) return false;
+			TestTrue(TEXT("The visible lower gate matches the clip test"),
+				Section->ProcVertexBuffer.ContainsByPredicate([&](const FProcMeshVertex& V)
+				{
+					return FVector::DistSquared(Frame.TransformPosition(V.Position), Gate) < .5 * .5;
+				}));
+		}
+		Piece = {};
+		Piece.Head = Rack.Slot(Copy, Eye);
+		TestTrue(TEXT("Returning a tilted piece restores racked geometry"), Model.Draw(Size, Piece, false, true));
+	}
+	return true;
+}
+#endif

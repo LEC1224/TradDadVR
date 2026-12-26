@@ -331,11 +331,11 @@ void FModel::Highlight(FLinearColor Color)
 	}
 }
 
-void FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible)
+bool FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible)
 {
-	if (!Mesh.IsValid()) return;
+	if (!Mesh.IsValid()) return false;
 	Mesh->SetVisibility(bVisible);
-	if (!bVisible) return;
+	if (!bVisible) return false;
 	const bool bRacked = Piece.Location == ELocation::Rack;
 	FTransform Pose = Piece.Head;
 	if (bRacked) Pose.SetScale3D(FVector(FRack::RackScale(Size)));
@@ -344,7 +344,10 @@ void FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 		: bHighlight ? FLinearColor(.29f, .19f, .065f, .12f) : FLinearColor::Transparent;
 	Highlight(Color);
 	if (bWasCam != Size.bCam) Mesh->ClearAllMeshSections();
-	bool bChanged = !Mesh->GetNumSections() || LastWidth != Size.Width || !LastRotation.Equals(Piece.Head.GetRotation(), .003);
+	// Racked pieces turn with the belt, which only rotates around vertical.
+	// In hand and on the wall the draw must match the world-space clip gate.
+	const FQuat DrawRotation = bRacked ? FQuat::Identity : Piece.Head.GetRotation();
+	bool bChanged = !Mesh->GetNumSections() || LastWidth != Size.Width || !LastDrawRotation.Equals(DrawRotation, .003);
 	LastWidth = Size.Width;
 	bWasCam = Size.bCam;
 	for (int32 I = 0; Size.bCam && I < 4; ++I)
@@ -354,14 +357,15 @@ void FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 		bChanged = true;
 		Pull[I] = Next;
 	}
-	if (!bChanged) return;
+	if (!bChanged) return false;
 	FHardware Model;
 	FLinearColor Paint(Size.Color);
 	Paint.A = .32f;
 	if (Size.bCam) Model.Cam(Size, Pull, Paint);
 	else Model.Nut(Size, Paint);
-	Model.Draw(Piece.Head.GetRotation(), Paint);
+	Model.Draw(DrawRotation, Paint);
 	Model.Upload(*Mesh.Get());
-	LastRotation = Piece.Head.GetRotation();
+	LastDrawRotation = DrawRotation;
+	return true;
 }
 }

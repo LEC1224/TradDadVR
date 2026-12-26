@@ -41,6 +41,7 @@ struct FHandPlacement
 
 struct FHandSurface
 {
+	static constexpr int32 PalmSides = 32, DigitSides = 16;
 	TArray<FVector> Positions;
 	TArray<FColor> Colors;
 	TArray<int32> Indices;
@@ -51,10 +52,14 @@ struct FHandSurface
 
 	explicit FHandSurface(bool bProbeOnly = false) : bProbe(bProbeOnly)
 	{
-		Positions.Reserve(bProbe ? 640 : 2600);
+		// 20 palm sections, 20 grip stripes and four stamina rings.
+		constexpr int32 DigitVertices = 5 * 16 * DigitSides;
+		constexpr int32 Vertices = 44 * PalmSides + DigitVertices;
+		Positions.Reserve(bProbe ? DigitVertices / 2 : Vertices);
 		if (bProbe) return;
-		Colors.Reserve(2600);
-		Indices.Reserve(15600);
+		Colors.Reserve(Vertices);
+		// Each of the six capped strips has two triangles per vertex minus four.
+		Indices.Reserve(6 * Vertices - 12 * 6);
 	}
 
 	void Vertex(const FVector& Position, const FLinearColor& Color)
@@ -63,16 +68,29 @@ struct FHandSurface
 		Colors.Add(Color.QuantizeRound());
 	}
 
+	// The rendered skin and the contact probe share the same ring directions.
+	template<int32 Sides>
+	static const TStaticArray<FVector2f, Sides>& RingDirections()
+	{
+		static const auto Directions = []
+		{
+			TStaticArray<FVector2f, Sides> Result;
+			for (int32 I = 0; I < Sides; ++I)
+				FMath::SinCos(&Result[I].Y, &Result[I].X, (2.f * UE_PI * I) / Sides);
+			return Result;
+		}();
+		return Directions;
+	}
+
 	// Each finger is a single continuous surface through all three joints.
 	template<int32 Sides, typename FSample>
 	void Ring(FSample Sample)
 	{
 		const int32 Base = Positions.Num();
+		const auto& Directions = RingDirections<Sides>();
 		for (int32 I = 0; I < Sides; I += (bProbe ? 2 : 1))
 		{
-			float S, C;
-			FMath::SinCos(&S, &C, (2.f * UE_PI * I) / Sides);
-			Sample(C, S);
+			Sample(Directions[I].X, Directions[I].Y);
 			if (bProbe) continue;
 			const int32 A = Base + I;
 			const int32 B = Base + (I + 1) % Sides;
@@ -256,7 +274,7 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripS
 				for (float Edge : {0.f, .18f, .72f, .9f})
 				{
 					const float T = (Mark + Edge) / 5.f;
-					Surface.Ring<32>([&](float Y, float Z)
+					Surface.Ring<FHandSurface::PalmSides>([&](float Y, float Z)
 					{
 						const FVector Point(-13.2f + T * 2.4f, (3.27f - T * .07f) * Y + .15f - T * .1f,
 							(2.40f - T * .06f) * Z - .3f + T * .1f);
@@ -276,7 +294,7 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripS
 			for (float T : {.1f, .22f, .73f, .85f})
 			{
 				int32 Index = 0;
-				Surface.Ring<32>([&](float Y, float Z)
+				Surface.Ring<FHandSurface::PalmSides>([&](float Y, float Z)
 				{
 					const FVector P(-10.5f + 1.8f * T, (3.04f - .06f * T) * Y + .05f * (1.f - T),
 						(2.2f - .01f * T) * Z - .2f + .1f * T);
@@ -288,7 +306,7 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripS
 				});
 			}
 		}
-		Surface.Ring<32>([&](float Y, float Z)
+		Surface.Ring<FHandSurface::PalmSides>([&](float Y, float Z)
 		{
 			const float Flat = FMath::Clamp((S.X + 6.f) / 5.f, 0.f, 1.f);
 			const float Across = S.Width * Y * (1.f + Flat * .23f * Z * Z) + S.CenterY;
@@ -317,7 +335,7 @@ void Palm(FHandSurface& Surface, float Curl, const FQuat& WristBend, float GripS
 			Surface.Vertex(Wrist + Bend.RotateVector(Position - Wrist), FMath::Lerp(S.Color, Chalk, Dust) * Shade);
 		});
 	}
-	Surface.EndStrip<32>();
+	Surface.EndStrip<FHandSurface::PalmSides>();
 }
 
 constexpr float PadHeight = .67f;
@@ -336,7 +354,7 @@ void Digit(FHandSurface& Surface, const FVector& Base, const FVector& First, con
 	{
 		const FVector Top = (Axis ^ Side).GetSafeNormal();
 		const FVector Right = (Top ^ Axis).GetSafeNormal();
-		Surface.Ring<16>([&](float Y, float Z)
+		Surface.Ring<FHandSurface::DigitSides>([&](float Y, float Z)
 		{
 			const FVector Cross = Right * (Y * Width) + Top * (Z * Height);
 			if (Surface.bProbe)
@@ -373,7 +391,7 @@ void Digit(FHandSurface& Surface, const FVector& Base, const FVector& First, con
 	Slice(FMath::Lerp(Second, Tip, .83), C, .63f, .59f, Skin, .7f, 1.f, true);
 	Slice(FMath::Lerp(Second, Tip, .94), C, .44f, .39f, Skin, .74f);
 	Slice(Tip, C, .19f, .17f, Skin, .79f);
-	Surface.EndStrip<16>();
+	Surface.EndStrip<FHandSurface::DigitSides>();
 }
 
 // The same digit dimensions are used to find contacts and to render them.
@@ -727,11 +745,11 @@ void FClimbingHand::SetVisible(bool bVisible)
 	}
 }
 
-void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Contact,
+bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Contact,
 	EClimbGrip Grip, float DeltaSeconds, float GripStrength, float Stamina, EClimbLevel Level)
 {
 	using namespace ClimbingHands;
-	if (!Mesh.IsValid()) return;
+	if (!Mesh.IsValid()) return false;
 
 	const int32 Bars = FMath::CeilToInt(GripStrength * 5.f);
 	const int32 Percent = FMath::RoundToInt(Stamina * 100.f);
@@ -739,9 +757,13 @@ void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 	if (bChanged) BlendTime = Contact.bLoaded ? .045f : .065f;
 	if (Level != ActiveLevel) bPlaced = false;
 	if (!bPlaced) BlendTime = 0.f;
-	const bool bContact = Grip != EClimbGrip::Free || !Contact.Normal.IsNearlyZero();
+	// A held tool or strand moves rigidly with the palm after the fingers
+	// close. Only rock contact needs skin deformation as the controller moves.
+	const bool bContact = Grip == EClimbGrip::Free ? !Contact.Normal.IsNearlyZero()
+		: Grip != EClimbGrip::Gear && Grip != EClimbGrip::Rope;
 	const bool bMoved = bContact != bTouching || (bContact && !LastPose.Equals(PalmWorld, .001));
-	if (!bPlaced || bChanged || bMoved || BlendTime > 0.f || Bars != GripBars || Percent != StaminaPercent)
+	const bool bReshape = !bPlaced || bChanged || bMoved || BlendTime > 0.f || Bars != GripBars || Percent != StaminaPercent;
+	if (bReshape)
 	{
 		const double Blend = BlendTime > DeltaSeconds ? double(DeltaSeconds / BlendTime) : 1.;
 		BlendTime = FMath::Max(0.f, BlendTime - DeltaSeconds);
@@ -772,6 +794,7 @@ void FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 	}
 	bPlaced = true;
 	Mesh->SetWorldTransform(PalmWorld);
+	return bReshape;
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

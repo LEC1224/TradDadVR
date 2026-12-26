@@ -85,7 +85,7 @@ struct FModel
 {
 	TWeakObjectPtr<UProceduralMeshComponent> Mesh;
 	TWeakObjectPtr<UMaterialInstanceDynamic> Material;
-	FQuat LastRotation = FQuat::Identity;
+	FQuat LastDrawRotation = FQuat::Identity;
 	double Pull[4] = {};
 	FLinearColor Glow = FLinearColor::Transparent;
 	int32 PreviewIndex = INDEX_NONE;
@@ -94,7 +94,8 @@ struct FModel
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
 	void BuildBelt(int32 Left, int32 Right);
-	void Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible);
+	// Returns true when the local hardware required a vertex upload.
+	bool Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible);
 	void Preview(int32 Index, const FTransform& Pose, float Opacity);
 	void Highlight(FLinearColor Color);
 };

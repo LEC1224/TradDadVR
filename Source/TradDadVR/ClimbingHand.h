@@ -62,7 +62,8 @@ public:
 	static bool HasOpposition(const FTransform& Palm, bool bLeft, EClimbGrip Grip, const FClimbContact& Hit,
 		EClimbLevel Level);
 	void Initialize(AActor* Owner, USceneComponent* Parent, UMaterialInterface* Material, bool bIsLeft, bool bGhost = false);
-	void Update(const FTransform& PalmWorld, const FClimbContact& Contact, EClimbGrip Grip,
+	// Returns true when the local skin changed and required a vertex upload.
+	bool Update(const FTransform& PalmWorld, const FClimbContact& Contact, EClimbGrip Grip,
 		float DeltaSeconds, float GripStrength = 1.f, float Stamina = 1.f, EClimbLevel Level = EClimbLevel::Hallinden);
 	void SetVisible(bool bVisible);
 
