@@ -33,6 +33,8 @@ constexpr int32 MouthColumn = 6;
 constexpr float Inset[] = {Depth, Depth, 19, 10, 4, 1.5f, 0};
 constexpr int32 LedgeRows = 26;
 constexpr int32 ShelfRows = 38;
+constexpr int32 SideDepth = 14;
+constexpr int32 CentreRadius = 36;
 // The setback ends within the two adjacent seams. Include one column
 // of intact rock past either end, without sweeping the whole cliff.
 constexpr int32 LedgeStride = 2 * 47 + 1;
@@ -126,7 +128,7 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 	{
 		const bool bEnd = I == Cracks.Num();
 		const bool bCentral = !bEnd && Cracks[I].Y == 0.f;
-		const int32 Radius = bCentral ? 36 : FirstColumn;
+		const int32 Radius = bCentral ? CentreRadius : FirstColumn;
 		const float Fan = bCentral ? StartY : 22.f;
 		const float Extent = Fan + Pitch * (Radius - FirstColumn);
 		const int32 Right = bEnd ? HalfColumns : Seams[I] - Radius;
@@ -888,7 +890,13 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 	}
 }
 
-void Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, float Summit)
+// The two returns follow the face and optional cap, before the ground cover.
+struct FWallSides
+{
+	int32 FirstVertex, FirstIndex, Columns;
+};
+
+FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, float Summit)
 {
 	const int32 Beds = Joints.Num() - 1;
 	const int32 Rows = Beds * RowsPerBed;
@@ -903,7 +911,7 @@ void Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, floa
 		for (int32 I = 0; I <= Beds; ++I) Planes.Add(JointAt(Columns[U], I, CragOf(Level), Joints));
 	}
 
-	const int32 SideRows = bSummit ? ShelfRows : 14;
+	const int32 SideRows = bSummit ? ShelfRows : SideDepth;
 	const int32 CapSize = bSummit ? Stride * (ShelfRows + 1) : IsLedge(Level, Joints.Last()) ? LedgeStride * (LedgeRows + 1) : 0;
 	Mesh.Section.ProcVertexBuffer.Reserve((Stride + 2 * (SideRows + 1)) * (Rows + 1) + CapSize);
 	Mesh.Section.ProcIndexBuffer.Reserve(6 * ((Stride - 1 + 2 * SideRows) * Rows + CapSize));
@@ -918,6 +926,7 @@ void Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, floa
 	if (CapSize)
 		Shelf(Mesh, Columns, Rows, Joints.Last(), Level, Summit);
 
+	const FWallSides Sides{Mesh.Section.ProcVertexBuffer.Num(), Mesh.Section.ProcIndexBuffer.Num(), SideRows};
 	for (int32 Side : {-1, 1})
 	{
 		Mesh.Grid(SideRows, Rows, [&](int32 U, int32 V)
@@ -934,6 +943,7 @@ void Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints, floa
 			Mesh.Point({X, Y, Face.Z + (TopZ - CornerZ) * V / Rows}, Granite * (.87f + .22f * N));
 		}, Side < 0);
 	}
+	return Sides;
 }
 
 // The interior of an open slot descends under the rim. Use the line
@@ -959,24 +969,102 @@ constexpr int32 DistantRows(int32 Rows)
 	return Rows / RowsPerBed * UE_ARRAY_COUNT(DistantSteps);
 }
 
-void DistantWall(FSurface& Far, const FProcMeshSection& Fine, int32 Rows)
+constexpr int32 SourceRow(int32 Row)
+{
+	constexpr int32 Steps = UE_ARRAY_COUNT(DistantSteps);
+	return Row / Steps * RowsPerBed + DistantSteps[Row % Steps];
+}
+
+// Sample the broad slabs more sparsely across the wall, retaining both
+// banks and the entire interior of each slot, plus the central route.
+struct FDistantColumns
+{
+	int32 U[Stride]{};
+	int32 Count = 0;
+
+	constexpr FDistantColumns()
+	{
+		bool Slot[Stride]{};
+		for (int32 Seam : Seams)
+			for (int32 I = -MouthColumn; I <= MouthColumn; ++I)
+				Slot[HalfColumns + Seam + I] = true;
+		for (int32 I = 0; I < Stride; ++I)
+			if (I % 3 == 0 || Slot[I] || FMath::Abs(I - HalfColumns) <= CentreRadius)
+				U[Count++] = I;
+	}
+};
+constexpr FDistantColumns DistantColumns;
+static_assert(DistantColumns.U[0] == 0 && DistantColumns.U[DistantColumns.Count - 1] == Stride - 1);
+
+constexpr int32 DistantTopStart(int32 Rows)
+{
+	return Stride + (DistantRows(Rows) - 1) * DistantColumns.Count;
+}
+
+void DistantWall(FSurface& Far, const FProcMeshSection& Fine, int32 Rows, const FWallSides& Sides)
 {
 	auto& Coarse = Far.Section;
 	Coarse.SectionLocalBox = Fine.SectionLocalBox;
-	const int32 Skipped = (Rows - DistantRows(Rows)) * Stride;
-	Coarse.ProcVertexBuffer.Reserve(Fine.ProcVertexBuffer.Num() - Skipped);
-	Coarse.ProcIndexBuffer.Reserve(Fine.ProcIndexBuffer.Num() - (Rows - DistantRows(Rows)) * (Stride - 1) * 6);
-	Far.Grid(Stride - 1, DistantRows(Rows), [&](int32 U, int32 V)
+	const int32 FarRows = DistantRows(Rows);
+	const int32 Top = DistantTopStart(Rows);
+	const int32 SideStride = Sides.Columns + 1;
+	const int32 FaceEnd = (Rows + 1) * Stride;
+	const int32 FaceIndices = Rows * (Stride - 1) * 6;
+	const int32 SkippedRows = Rows - FarRows;
+	const int32 Thinned = (FarRows - 1) * (Stride - DistantColumns.Count);
+	const int32 RemovedVertices = Thinned + SkippedRows * (Stride + 2 * SideStride);
+	const int32 RemovedQuads = Thinned + SkippedRows * (Stride - 1 + 2 * Sides.Columns);
+	Coarse.ProcVertexBuffer.Reserve(Fine.ProcVertexBuffer.Num() - RemovedVertices);
+	Coarse.ProcIndexBuffer.Reserve(Fine.ProcIndexBuffer.Num() - 6 * RemovedQuads);
+
+	auto Sample = [&](int32 I)
 	{
-		constexpr int32 Steps = UE_ARRAY_COUNT(DistantSteps);
-		const int32 SourceRow = V / Steps * RowsPerBed + DistantSteps[V % Steps];
-		const auto& Point = Fine.ProcVertexBuffer[SourceRow * Stride + U];
-		Coarse.ProcVertexBuffer.Add_GetRef(Point).Normal = FVector::ZeroVector;
+		Coarse.ProcVertexBuffer.Add_GetRef(Fine.ProcVertexBuffer[I]).Normal = FVector::ZeroVector;
+	};
+	// Either neighbour can be at full detail. Keep every vertex along both
+	// joins and fan the extra edges into the first and last interior rows.
+	for (int32 U = 0; U < Stride; ++U) Sample(U);
+	Far.Grid(DistantColumns.Count - 1, FarRows - 2, [&](int32 U, int32 V)
+	{
+		Sample(SourceRow(V + 1) * Stride + DistantColumns.U[U]);
 	});
-	const int32 Start = (Rows + 1) * Stride;
-	Coarse.ProcVertexBuffer.Append(Fine.ProcVertexBuffer.GetData() + Start, Fine.ProcVertexBuffer.Num() - Start);
-	for (int32 I = Rows * (Stride - 1) * 6; I < Fine.ProcIndexBuffer.Num(); ++I)
-		Coarse.ProcIndexBuffer.Add(Fine.ProcIndexBuffer[I] - Skipped);
+	for (int32 U = 0; U < Stride; ++U) Sample(Rows * Stride + U);
+	for (int32 I = 0; I < DistantColumns.Count - 1; ++I)
+	{
+		const int32 A = DistantColumns.U[I], B = DistantColumns.U[I + 1];
+		const int32 First = Stride + I, Last = Top - DistantColumns.Count + I;
+		for (int32 U = A; U < B; ++U)
+		{
+			Far.Triangle(U, U + 1, First + 1);
+			Far.Triangle(Last, Top + U + 1, Top + U);
+		}
+		Far.Triangle(A, First + 1, First);
+		Far.Triangle(Last, Last + 1, Top + B);
+	}
+
+	// Cap and scree keep their original triangles and normals. The returns
+	// need the same vertical samples as the face to stay closed at the corners.
+	auto CopyPatch = [&](int32 Start, int32 End, int32 FirstIndex, int32 EndIndex)
+	{
+		const int32 Skipped = Start - Coarse.ProcVertexBuffer.Num();
+		Coarse.ProcVertexBuffer.Append(Fine.ProcVertexBuffer.GetData() + Start, End - Start);
+		for (int32 I = FirstIndex; I < EndIndex; ++I)
+			Coarse.ProcIndexBuffer.Add(Fine.ProcIndexBuffer[I] - Skipped);
+	};
+	CopyPatch(FaceEnd, Sides.FirstVertex, FaceIndices, Sides.FirstIndex);
+	const int32 SideSize = (Rows + 1) * SideStride;
+	for (int32 Side : {0, 1})
+	{
+		const int32 Start = Sides.FirstVertex + Side * SideSize;
+		Far.Grid(Sides.Columns, FarRows, [&](int32 U, int32 V)
+		{
+			Sample(Start + SourceRow(V) * SideStride + U);
+		}, Side == 0);
+	}
+	CopyPatch(Sides.FirstVertex + 2 * SideSize, Fine.ProcVertexBuffer.Num(),
+		Sides.FirstIndex + 12 * Rows * Sides.Columns, Fine.ProcIndexBuffer.Num());
+	check(Coarse.ProcVertexBuffer.Num() == Fine.ProcVertexBuffer.Num() - RemovedVertices);
+	check(Coarse.ProcIndexBuffer.Num() == Fine.ProcIndexBuffer.Num() - 6 * RemovedQuads);
 }
 
 int32 LipStart(const FClimbBand& Band, int32 Column)
@@ -1387,7 +1475,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 		FSurface Cliff, Distant;
 		if (CragOf(ClimbLevel) == EClimbLevel::BirchSlab) Cliff.Tint = FLinearColor(1.23f, 1.38f, 1.2f);
 		if (ClimbLevel == EClimbLevel::RavensEdge) Cliff.Tint = FLinearColor(.57f, .8f, 1.03f);
-		Wall(Cliff, ClimbLevel, Joints, Ends.Last());
+		const FWallSides Sides = Wall(Cliff, ClimbLevel, Joints, Ends.Last());
 		FClimbBand& Band = Bands.AddDefaulted_GetRef();
 		Band.Rows = (Joints.Num() - 1) * RowsPerBed;
 		Band.LipStride = I == Ends.Num() - 1 ? Stride : IsLedge(ClimbLevel, Ends[I]) ? LedgeStride : 0;
@@ -1401,7 +1489,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 			const int32 Start = Band.Rows * (Stride - 1) * 6;
 			WalkMap.Index(Cliff.Section, FCragWalk::Summit, Start, Start + ShelfRows * (Stride - 1) * 6);
 		}
-		DistantWall(Distant, Cliff.Section, Band.Rows);
+		DistantWall(Distant, Cliff.Section, Band.Rows, Sides);
 		Cliff.Upload(Rock, Material, 2 * I);
 		Distant.Upload(Rock, Material, 2 * I + 1);
 	}
@@ -1751,6 +1839,99 @@ bool FClimbEdgeTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+static bool TestDistantBand(FAutomationTestBase& Test, const FClimbBand& Band,
+	const FProcMeshSection& Fine, const FProcMeshSection& Coarse, FVector (&LowerEnds)[2][2], bool bFirst)
+{
+	using namespace Crag;
+	const auto& V = Fine.ProcVertexBuffer;
+	const auto& Far = Coarse.ProcVertexBuffer;
+	const auto& Indices = Coarse.ProcIndexBuffer;
+	const int32 Rows = DistantRows(Band.Rows);
+	const int32 Top = DistantTopStart(Band.Rows);
+	const int32 FaceIndices = 6 * ((Rows - 1) * (DistantColumns.Count - 1) + Stride - 1);
+	const bool bSummit = Band.LipStride == Stride;
+	const int32 CapSize = Band.LipStride * ((bSummit ? ShelfRows : LedgeRows) + 1);
+	const int32 Width = (bSummit ? ShelfRows : SideDepth) + 1;
+	const int32 SideStart = Top + Stride + CapSize;
+	const int32 FineSideStart = (Band.Rows + 1) * Stride + CapSize;
+	const int32 GroundStart = SideStart + 2 * Width * (Rows + 1);
+	const int32 FineGroundStart = FineSideStart + 2 * Width * (Band.Rows + 1);
+	const int32 CapIndices = Band.LipStride ? 6 * (Band.LipStride - 1) * (bSummit ? ShelfRows : LedgeRows) : 0;
+	const int32 FineFaceIndices = 6 * Band.Rows * (Stride - 1);
+	const int32 GroundIndex = FaceIndices + CapIndices + 12 * Rows * (Width - 1);
+	const int32 FineGroundIndex = FineFaceIndices + CapIndices + 12 * Band.Rows * (Width - 1);
+	if (!Test.TestTrue(TEXT("Distant geometry has valid vertices, normals and indices"),
+		Far.Num() >= GroundStart && Far.Num() - GroundStart == V.Num() - FineGroundStart &&
+		Indices.Num() >= GroundIndex && Indices.Num() % 3 == 0 &&
+		Indices.Num() - GroundIndex == Fine.ProcIndexBuffer.Num() - FineGroundIndex &&
+		!Indices.ContainsByPredicate([&](uint32 I) { return !Far.IsValidIndex(I); }) &&
+		!Far.ContainsByPredicate([](const FProcMeshVertex& P) { return P.Position.ContainsNaN() || !P.Normal.IsNormalized(); })))
+		return false;
+
+	// Check winding and coverage in grid coordinates. Real ledges can fold
+	// back on themselves and a closed slot can have zero area in world space.
+	auto GridPoint = [&](int32 I) -> FIntPoint
+	{
+		if (I < Stride) return {I, 0};
+		if (I >= Top) return {I - Top, Rows};
+		return {DistantColumns.U[(I - Stride) % DistantColumns.Count], 1 + (I - Stride) / DistantColumns.Count};
+	};
+	int32 Area = 0;
+	for (int32 I = 0; I < FaceIndices; I += 3)
+	{
+		const FIntPoint A = GridPoint(Indices[I]), B = GridPoint(Indices[I + 1]), C = GridPoint(Indices[I + 2]);
+		const int32 TwiceArea = (B.X - A.X) * (C.Y - A.Y) - (B.Y - A.Y) * (C.X - A.X);
+		if (TwiceArea <= 0 || FMath::Max3(A.X, B.X, C.X) >= Stride)
+			return Test.TestTrue(TEXT("Distant face triangles point outwards and stay on the face"), false);
+		Area += TwiceArea;
+	}
+	if (!Test.TestEqual(TEXT("Distant face covers the full grid"), Area, 2 * Rows * (Stride - 1))) return false;
+	auto Unchanged = [&](int32 A, int32 B, int32 Count)
+	{
+		for (int32 I = 0; I < Count; ++I)
+			if (V[A + I].Position != Far[B + I].Position || V[A + I].Normal != Far[B + I].Normal ||
+				V[A + I].Color != Far[B + I].Color) return false;
+		return true;
+	};
+	if (!Test.TestTrue(TEXT("Caps and ground cover retain their shape and shading"),
+		Unchanged(FineSideStart - CapSize, SideStart - CapSize, CapSize) &&
+		Unchanged(FineGroundStart, GroundStart, Far.Num() - GroundStart))) return false;
+	for (int32 I = 0; I < CapIndices; ++I)
+		if (Indices[FaceIndices + I] + (FineSideStart - SideStart) != Fine.ProcIndexBuffer[FineFaceIndices + I])
+			return Test.TestTrue(TEXT("Cap indices address the same vertices"), false);
+	for (int32 I = 0; I < Indices.Num() - GroundIndex; ++I)
+		if (Indices[GroundIndex + I] + (FineGroundStart - GroundStart) != Fine.ProcIndexBuffer[FineGroundIndex + I])
+			return Test.TestTrue(TEXT("Ground indices address the same vertices"), false);
+	for (int32 Side : {0, 1})
+	{
+		const int32 Start = SideStart + Side * Width * (Rows + 1);
+		const int32 FineStart = FineSideStart + Side * Width * (Band.Rows + 1);
+		const int32 SideIndex = FaceIndices + CapIndices + Side * 6 * Rows * (Width - 1);
+		if (!Test.TestTrue(TEXT("The two returns use opposite winding"),
+			Indices[SideIndex + 1] == uint32(Start + (Side ? 1 : Width)))) return false;
+		for (int32 Row = 0; Row <= Rows; ++Row)
+		{
+			const int32 FaceStart = Row ? Stride + (Row - 1) * DistantColumns.Count : 0;
+			const int32 Count = Row == 0 || Row == Rows ? Stride : DistantColumns.Count;
+			const auto& Corner = Far[Start + Row * Width].Position;
+			if (!Corner.Equals(Far[FaceStart + Side * (Count - 1)].Position, .001))
+				return Test.TestTrue(TEXT("Distant returns stay closed against the front face"), false);
+		}
+		for (int32 U = 0; U < Width; ++U)
+			if (Far[Start + U].Position != V[FineStart + U].Position ||
+				Far[Start + Width * Rows + U].Position != V[FineStart + Width * Band.Rows + U].Position)
+				return Test.TestTrue(TEXT("Both details share every return boundary vertex"), false);
+		for (int32 End : {0, 1})
+		{
+			const int32 I = Start + End * (Width - 1);
+			if (!bFirst && !Far[I].Position.Equals(LowerEnds[Side][End], .001))
+				return Test.TestTrue(TEXT("Front and rear corners meet the band below"), false);
+			LowerEnds[Side][End] = Far[I + Width * Rows].Position;
+		}
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbSloperTest, "TradDadVR.Climbing.SloperSurface",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -1823,6 +2004,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 					return TestTrue(TEXT("Trees leave the central climb clear"), false);
 			}
 		}
+		FVector LowerEnds[2][2]{};
 		for (int32 Part = 0; Part < Cliff->Bands.Num(); ++Part)
 		{
 			const auto& Band = Cliff->Bands[Part];
@@ -1839,7 +2021,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 			const bool bSummit = Part == Cliff->Bands.Num() - 1;
 			for (int32 U = 1; U < Stride; ++U)
 			{
-				if (!bSummit && (!Band.LipStride || FMath::Abs(U - HalfColumns) > 36)) continue;
+				if (!bSummit && (!Band.LipStride || FMath::Abs(U - HalfColumns) > CentreRadius)) continue;
 				const FVector A = RimPoint(V, Rows * Stride, U - 1);
 				const FVector B = RimPoint(V, Rows * Stride, U);
 				if (!TestTrue(FString::Printf(TEXT("The rim never folds across a crack at column %d"), U),
@@ -1875,7 +2057,10 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 						Cliff->FindSloper(Frame.TransformPosition(Mouth), Hit, true))) return false;
 				}
 			}
-			const auto& Far = Rock->GetProcMeshSection(2 * Part + 1)->ProcVertexBuffer;
+			const auto* Distant = Rock->GetProcMeshSection(2 * Part + 1);
+			if (!TestNotNull(TEXT("Distant rock mesh is present"), Distant) ||
+				!TestDistantBand(*this, Band, *Surface, *Distant, LowerEnds, Part == 0)) return false;
+			const auto& Far = Distant->ProcVertexBuffer;
 			if (Band.LipStride)
 			{
 				const int32 Start = LipStart(Band, HalfColumns);
@@ -1913,7 +2098,7 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 			{
 				const FVector& Lip = V[Rows * Stride + U].Position;
 				if (!TestTrue(TEXT("Both details meet at the same boundary"),
-					Lip == Far[DistantRows(Rows) * Stride + U].Position && V[U].Position == Far[U].Position)) return false;
+					Lip == Far[DistantTopStart(Rows) + U].Position && V[U].Position == Far[U].Position)) return false;
 				if (Part + 1 == Cliff->Bands.Num()) continue;
 				const int32 Join = Band.LipStride && FMath::Abs(U - HalfColumns) <= Band.LipStride / 2
 					? LipStart(Band, U) + LedgeRows * Band.LipStride : Rows * Stride + U;
