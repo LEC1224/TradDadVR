@@ -8,6 +8,15 @@ namespace
 {
 const FVector Up = FVector::UpVector;
 
+// Bake the canopy's own shade into the existing branch colours. The
+// directional light still supplies the small changes across each spray.
+FLinearColor CrownLight(const FVector& Out, float Height)
+{
+	const float Sun = -.632f * Out.X - .775f * Out.Y;
+	const float Lit = FMath::Clamp(Height * .74f + Sun * .46f + .08f, 0.f, 1.f);
+	return FMath::Lerp(FLinearColor(.52f, .63f, .77f), FLinearColor(1.59f, 1.38f, 1.04f), Lit);
+}
+
 FVector Radial(float Angle)
 {
 	return {FMath::Cos(Angle), FMath::Sin(Angle), 0.};
@@ -110,8 +119,10 @@ struct FPlant
 				const bool bTip = J >= 2;
 				const FVector Local = (J % 2 ? Across : -Across) + (bTip ? Rise : -Rise);
 				const float Light = bFlat ? 1.07f : bTip ? 1.24f : .54f;
-				const FVector Normal = Up + Local.GetSafeNormal() * (bCrown ? .24 : .66);
-				const int32 Index = Point(Centre + Offset + (bCrown && bFlat ? .72 : 1.) * Local, Normal, Color * Light);
+				const FVector Direction = Local.GetSafeNormal();
+				const FVector Normal = Up + Direction * (bCrown ? .24 : .66);
+				const FLinearColor Tint = bCrown ? Color * CrownLight(Direction, bTip ? .91f : .16f) : Color;
+				const int32 Index = Point(Centre + Offset + (bCrown && bFlat ? .72 : 1.) * Local, Normal, Tint * Light);
 				const double Bottom = bCrown ? .36 : .484;
 				Mesh.ProcVertexBuffer[Index].UV0 = FVector2D(U + (J % 2 ? Tile - .016 : .016), V + (bTip ? .016 : Bottom));
 			}
@@ -174,7 +185,7 @@ struct FPlant
 			const FVector Tip = P + Out * Spread + Up * Rise;
 			const float Size = Width * (Detail == 2 ? Range(.064f, .109f) : Range(.11f, .15f));
 			const FLinearColor Twig = Wood * (bBirch ? .43f : .68f);
-			const FLinearColor Green = Leaves * Range(.73f, 1.19f) * (.66f + T * .46f);
+			const FLinearColor Green = Leaves * CrownLight(Out, F) * Range(.73f, 1.19f) * (.66f + T * .46f);
 			if (Detail == 1)
 			{
 				Limb(P, Tip, R * .56f, Twig);
