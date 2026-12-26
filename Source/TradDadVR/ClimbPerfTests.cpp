@@ -105,23 +105,34 @@ bool FClimbGeometryBenchmark::RunTest(const FString& Parameters)
 
 	// Count the geometry held by the game and enabled for submission before
 	// any per-view culling. This does not measure rendered triangles or GPU time.
-	TInlineComponentArray<UProceduralMeshComponent*> Meshes(Wall);
-	for (auto* Mesh : Meshes)
+	// Group the rock bands so the result stays comparable across runs
+	// regardless of the component creation order or earlier test cases.
+	auto Report = [this](const TCHAR* Name, const TArray<UProceduralMeshComponent*>& Meshes)
 	{
 		int32 Vertices = 0, Triangles = 0, Enabled = 0;
 		uint64 Bytes = 0;
-		for (int32 I = 0; I < Mesh->GetNumSections(); ++I)
+		for (auto* Mesh : Meshes)
 		{
-			const FProcMeshSection& S = *Mesh->GetProcMeshSection(I);
-			Vertices += S.ProcVertexBuffer.Num();
-			Triangles += S.ProcIndexBuffer.Num() / 3;
-			if (S.bSectionVisible) Enabled += S.ProcIndexBuffer.Num() / 3;
-			Bytes += S.ProcVertexBuffer.GetAllocatedSize() + S.ProcIndexBuffer.GetAllocatedSize();
+			if (!TestTrue(TEXT("Registered environment mesh"), IsValid(Mesh) && Mesh->IsRegistered())) return;
+			for (int32 I = 0; I < Mesh->GetNumSections(); ++I)
+			{
+				const FProcMeshSection& S = *Mesh->GetProcMeshSection(I);
+				Vertices += S.ProcVertexBuffer.Num();
+				Triangles += S.ProcIndexBuffer.Num() / 3;
+				if (S.bSectionVisible) Enabled += S.ProcIndexBuffer.Num() / 3;
+				Bytes += S.ProcVertexBuffer.GetAllocatedSize() + S.ProcIndexBuffer.GetAllocatedSize();
+			}
 		}
+		TestTrue(FString::Printf(TEXT("%s has visible triangles"), Name), Enabled > 0);
 		AddInfo(FString::Printf(TEXT("Benchmark %s: %d vertices, %d triangles, %d enabled, %.2f MiB of mesh arrays"),
-			*Mesh->GetName(), Vertices, Triangles, Enabled, Bytes / (1024. * 1024.)));
-	}
-	return TestTrue(TEXT("Procedural environment is present"), !Meshes.IsEmpty());
+			Name, Vertices, Triangles, Enabled, Bytes / (1024. * 1024.)));
+	};
+	TArray<UProceduralMeshComponent*> Rock;
+	for (const FClimbBand& Band : Wall->Bands) Rock.Add(Band.Tile);
+	Report(TEXT("Rock"), Rock);
+	Report(TEXT("Valley"), {Wall->Landscape.Get()});
+	Report(TEXT("Foliage"), {Wall->Foliage.Get()});
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbBirchTravel, "TradDadVR.Performance.BirchTravel",

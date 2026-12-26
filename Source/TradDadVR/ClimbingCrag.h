@@ -152,6 +152,7 @@ private:
 	friend class FElCapAscentTest;
 	friend class FClimbSloperTest;
 	friend class FClimbBirchTravel;
+	friend class FClimbGeometryBenchmark;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> LocalGranite;
