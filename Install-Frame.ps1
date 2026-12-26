@@ -16,15 +16,7 @@ $apk = Join-Path $PSScriptRoot 'Saved\Frame\Android_ASTC\TradDadVR-arm64.apk'
 if (!(Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'Run Build-Frame.ps1 first.' }
 if ($ExitCycles -and !$Launch) { throw 'Exit cycles require -Launch.' }
 & (Join-Path $PSScriptRoot 'Tools\Test-FrameApk.ps1') -Path $apk
-$keys = Join-Path $env:LOCALAPPDATA 'steamos-devkit\steamos-devkit'
-$key = Join-Path $keys 'devkit_rsa'
-$hosts = Join-Path $keys 'known_hosts'
-if (!(Test-Path -LiteralPath $key) -or !(Test-Path -LiteralPath $hosts)) {
-    throw 'Pair the headset with the SteamOS Devkit Client first.'
-}
-$options = @('-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes',
-    '-o',"UserKnownHostsFile=$hosts",'-i',$key,'-o','ConnectTimeout=8',
-    '-o','ServerAliveInterval=5','-o','ServerAliveCountMax=3')
+$options = & (Join-Path $PSScriptRoot 'Tools\Get-FrameSshOptions.ps1')
 $target = "steamos@$DevkitHost"
 $folder = '/home/steamos/devkit-game/TradDadVR'
 $hash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()

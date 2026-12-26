@@ -1,4 +1,4 @@
-"""Runs on the paired Frame, through Install-Frame.ps1. No files to install."""
+"""Runs on the paired Frame via the PowerShell installer or diagnostics."""
 
 import argparse
 import re
@@ -70,11 +70,61 @@ def shortcut_id():
     return matches.pop()
 
 
+def game_data(app_id):
+    return (STEAM / f"steamapps/compatdata/{app_id}/external/Android/data"
+            / PACKAGE / "files/UnrealGame/TradDadVR")
+
+
+def report(app_id):
+    print(time.strftime("Frame time %Y-%m-%d %H:%M:%S %z"))
+    print(f"Steam shortcut {app_id}")
+    print("Installed SHA-256", subprocess.check_output(["sha256sum", APK], text=True).split()[0])
+    name = game_container()
+    print("Mounted container", name or "none")
+    if name:
+        try:
+            print("Process IDs", podman("exec", name, "pidof", PACKAGE))
+            for line in podman("exec", name, "dumpsys", "meminfo", PACKAGE).splitlines():
+                if "TOTAL PSS:" in line:
+                    print(line.strip())
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            print("Live stats unavailable. The game may be starting or stopping.")
+
+    print("\nRecent Unreal sessions (UTC, newest first)")
+    logs = game_data(app_id) / "TradDadVR/Saved/Logs"
+    files = sorted(logs.glob("TradDadVR*.log"), key=lambda f: f.stat().st_mtime, reverse=True)
+    if not files:
+        print("No game logs retained.")
+    for file in files[:10]:
+        # A forced stop, suspension or an active session can also have no exit marker.
+        markers = []
+        with file.open(errors="replace") as log:
+            for line in log:
+                if "Load map complete /Game/Maps/L_Main" in line:
+                    markers.append("L_Main")
+                elif "FrameOpenXR: GPU work drained" in line:
+                    markers.append("GPU drained")
+                elif "LogAndroid: Exiting is over" in line:
+                    markers.append("clean exit")
+                elif "Fatal error:" in line or "Ensure condition failed:" in line:
+                    markers.append(line.strip()[:180])
+        timestamp = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(file.stat().st_mtime))
+        print(timestamp, file.name, " | ".join(markers[:8]) or "no markers")
+
+    print("\nNative signal reports in the last seven days (Frame local time)")
+    result = subprocess.run(["journalctl", "--quiet", "--no-pager", "-o", "short-iso",
+                             "--since", "7 days ago", "-n", "20",
+                             "--grep", r"c1224\.traddadvr\).*signal"],
+                            text=True, stdout=subprocess.PIPE, timeout=30)
+    if result.returncode not in (0, 1):
+        raise SystemExit("Unable to query the Frame journal.")
+    print(result.stdout.strip() or "No matching records retained.")
+
+
 def launch(app_id, test_exit):
     if game_container():
         raise SystemExit("Trad Dad VR is already running.")
-    data = (STEAM / f"steamapps/compatdata/{app_id}/external/Android/data"
-            / PACKAGE / "files/UnrealGame/TradDadVR")
+    data = game_data(app_id)
     log = data / "TradDadVR/Saved/Logs/TradDadVR.log"
     override = data / "UECommandLine.txt"
     # Recover only our own override if SteamOS restarted mid-test.
@@ -122,10 +172,12 @@ def launch(app_id, test_exit):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["check", "stop", "launch"])
+    parser.add_argument("action", choices=["check", "stop", "launch", "report"])
     parser.add_argument("--exit-cycles", type=int, default=0)
     args = parser.parse_args()
-    if args.action != "launch":
+    if args.action == "report":
+        report(shortcut_id())
+    elif args.action != "launch":
         ensure_stopped(args.action == "stop")
     else:
         app_id = shortcut_id()

@@ -178,6 +178,12 @@ After the first successful launch, add `-ExitCycles 3` to the install command wi
 
 Use the development console command `TradDadVR.TestXRExit` to request a single exit after four seconds. Android force-stop skips the session events that caused the swapchain crash.
 
+### Collect a crash report
+
+Run `.\Get-FrameReport.ps1 -DevkitHost $frame` before rebuilding or relaunching. It leaves the game and shortcut alone. The local report in `Saved/FrameReports` compares the installed and local packages, lists recent map loads, handled ensures and exits, and checks the SteamOS journal for native signals from this game. When the game is running, it also records process IDs and memory use.
+
+Match the time of the failure to a signal or fatal error. A handled ensure can occur in a session that exits normally. A missing exit marker alone can also mean the game is running or was force-stopped. Unreal log times use UTC and the journal uses the headset's local time.
+
 ### Debug in Lepton Development
 
 For a separate [ADB debugging session](https://partner.steamgames.com/doc/steamhardware/steamframe/adb_lepton), open **Lepton Development**, leave the Android home screen running and make sure `adb` is on your path. Substitute your headset's hostname if you changed it.
