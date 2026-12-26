@@ -5,8 +5,7 @@ set "engine=%UE_5_9_ROOT%\Engine"
 set "project=%~dp0TradDadVR.uproject"
 if not exist "%engine%\Binaries\Win64\UnrealEditor.exe" (
     echo Set UE_5_9_ROOT to your Unreal Engine 5.9 installation directory.
-    pause
-    exit /b 1
+    goto failed
 )
 set "content=%~dp0Content"
 for %%F in (
@@ -25,7 +24,7 @@ for %%F in (
     "%content%\Input\IA_LeftGearSize.uasset" "%content%\Input\IA_RightGearSize.uasset"
     "%content%\Input\IA_WalkForward.uasset"
     "%content%\Materials\M_GearPreview.uasset"
-    "%content%\Materials\M_Protection.uasset"
+    "%content%\Materials\M_Protection.uasset" "%content%\Materials\M_Belay.uasset"
     "%content%\Materials\M_Camper.uasset" "%content%\Materials\T_Camper.uasset"
     "%content%\Materials\M_Rope.uasset" "%content%\Materials\T_RopeSheath.uasset"
     "%content%\Input\IA_Menu.uasset" "%content%\Input\IA_Select.uasset"
@@ -34,17 +33,17 @@ for %%F in (
     "%content%\Materials\M_Granite.uasset" "%content%\Materials\T_Granite.uasset"
     "%content%\Materials\M_Foliage.uasset" "%content%\Materials\T_Boughs.uasset"
     "%content%\Materials\M_ClimbMenu.uasset"
-    "%content%\Materials\M_Fear.uasset"
+    "%content%\Materials\M_Fear.uasset" "%content%\Materials\MPC_Ledge.uasset"
     "%content%\Materials\M_Daylight.uasset" "%content%\Materials\T_Grit.uasset"
 ) do (
+    set "asset=%%~fF"
     if not exist "%%~fF" goto assets
     if %%~zF LSS 256 goto assets
 )
 call "%engine%\Build\BatchFiles\Build.bat" TradDadVREditor Win64 Development -Project="%project%" -WaitMutex -NoXGE -MaxParallelActions=3
 if errorlevel 1 (
     echo Close any running copy of Trad Dad VR and check the build output above.
-    pause
-    exit /b 1
+    goto failed
 )
 if /i "%~1"=="build" exit /b 0
 set "mode=-vr"
@@ -53,6 +52,8 @@ start "Trad Dad VR" "%engine%\Binaries\Win64\UnrealEditor.exe" "%project%" -game
 exit /b 0
 
 :assets
-echo Assets are missing. Run git lfs pull in the project folder.
-pause
+echo Missing or incomplete asset "%asset%". Run git lfs pull in the project folder.
+
+:failed
+if /i not "%~1"=="build" pause
 exit /b 1

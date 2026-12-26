@@ -4,6 +4,7 @@
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
 #include "ClimbingPawn.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
@@ -17,7 +18,9 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "ProceduralMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "Tests/AutomationCommon.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbControllerTest, "TradDadVR.Climbing.Controller",
@@ -2057,6 +2060,23 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		}, .56f));
 	};
 	ChooseBook(0);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+	{
+		TestTrue(TEXT("Climbing effects loaded"), Pawn->LedgeEffects && Pawn->FearMaterial);
+		{
+			TGuardValue<float> Fear(Pawn->Motion.Fear, 1.f);
+			Pawn->MoveRig();
+			TestTrue(TEXT("Fear dims the periphery"), Pawn->PeripheralMask->IsVisible());
+			TGuardValue<TObjectPtr<UMaterialParameterCollection>> Ledge(Pawn->LedgeEffects, nullptr);
+			TGuardValue<TObjectPtr<UMaterialInstanceDynamic>> Mask(Pawn->FearMaterial, nullptr);
+			TGuardValue<FVector> Origin(Pawn->Motion.Origin, Pawn->Motion.Origin + FVector::UpVector);
+			Pawn->MoveRig();
+			TestFalse(TEXT("A missing fear material leaves the view clear"), Pawn->PeripheralMask->IsVisible());
+			TestTrue(TEXT("Tracking continues without either effect"),
+				Pawn->GetActorLocation().Equals(Pawn->Motion.Origin + Pawn->Tracking.Calibration.GetLocation()));
+		}
+		Pawn->MoveRig();
+	}, 0.f));
 	Shot(TEXT("Arrival"));
 	Press(Pawn->WalkForward, -1.f);
 	Press(Pawn->StickX[0], 1.f);

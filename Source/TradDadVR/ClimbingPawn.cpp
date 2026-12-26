@@ -101,7 +101,9 @@ void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
 void AClimbingPawn::BeginPlay()
 {
 	Super::BeginPlay();
-	FearMaterial = PeripheralMask->CreateDynamicMaterialInstance(0);
+	// Without the translucent override the plane's default material would block both eyes.
+	if (PeripheralMask->OverrideMaterials.IsValidIndex(0) && PeripheralMask->OverrideMaterials[0])
+		FearMaterial = PeripheralMask->CreateDynamicMaterialInstance(0);
 	Wall = CastChecked<AClimbingCrag>(UGameplayStatics::GetActorOfClass(this, AClimbingCrag::StaticClass()));
 	bVR = UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled();
 	Eyes->bLockToHmd = bVR;
@@ -236,10 +238,12 @@ void AClimbingPawn::MoveRig()
 	Wall->UpdateDetail(Motion.Origin.Z + 163.);
 	// The same world-space effect reaches both eyes without changing the
 	// OpenXR projection, controller transforms or the contact mesh.
-	UMaterialParameterCollectionInstance* Effects = GetWorld()->GetParameterCollectionInstance(LedgeEffects);
-	Effects->SetScalarParameterValue(TEXT("LedgeHeight"), Motion.Landing.Z);
-	Effects->SetScalarParameterValue(TEXT("EdgeWarning"), Motion.EdgeWarning);
-	const bool bDim = Motion.Fear > .02f && Camp.Scene == EPlayScene::Crag && !Menu.bOpen;
+	if (auto* Effects = GetWorld()->GetParameterCollectionInstance(LedgeEffects))
+	{
+		Effects->SetScalarParameterValue(TEXT("LedgeHeight"), Motion.Landing.Z);
+		Effects->SetScalarParameterValue(TEXT("EdgeWarning"), Motion.EdgeWarning);
+	}
+	const bool bDim = Motion.Fear > .02f && Camp.Scene == EPlayScene::Crag && !Menu.bOpen && FearMaterial;
 	PeripheralMask->SetVisibility(bDim);
 	if (bDim) FearMaterial->SetScalarParameterValue(TEXT("Fear"), Motion.Fear);
 	const FTransform& Calibration = Tracking.Calibration;
