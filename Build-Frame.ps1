@@ -25,13 +25,7 @@ $archive = Join-Path $PSScriptRoot 'Saved\Frame'
 if ($LASTEXITCODE) { throw 'Android packaging failed.' }
 
 $apk = Get-Item -LiteralPath (Join-Path $archive 'Android_ASTC\TradDadVR-arm64.apk')
-$sdk = $env:ANDROID_HOME
-if (!$sdk) { $sdk = $env:ANDROID_SDK_ROOT }
-if (!$sdk) { $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
-$signer = Join-Path $sdk 'build-tools\36.0.0\apksigner.bat'
-if (!(Test-Path -LiteralPath $signer)) { throw "Install Android SDK Build Tools 36.0.0 or set ANDROID_HOME. Missing $signer" }
-& $signer verify --verbose $apk.FullName
-if ($LASTEXITCODE) { throw 'APK signature verification failed.' }
+if (!$DevkitHost) { & (Join-Path $PSScriptRoot 'Tools\Test-FrameApk.ps1') -Path $apk.FullName }
 Write-Output $apk.FullName
 
 if ($DevkitHost) {

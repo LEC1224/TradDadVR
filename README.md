@@ -162,7 +162,21 @@ $frame = Read-Host 'Paired Steam Frame address'
 .\Build-Frame.ps1 -DevkitHost $frame
 ```
 
-To package without uploading, run `.\Build-Frame.ps1`. To install the last packaged build from `Saved\Frame\Android_ASTC` without rebuilding, run `.\Install-Frame.ps1 -DevkitHost $frame`. The installer verifies the uploaded APK before replacing the previous build.
+To package without uploading, run `.\Build-Frame.ps1`. It runs the climbing tests, packages the game in `Saved\Frame\Android_ASTC` and verifies the APK signature, package name and ARM64 support.
+
+To install that build and start it through Steam, run the following command. **This ends any active climb in the Steam library copy.** The installer checks the mounted APK before stopping the game, verifies the uploaded file and checks the registered APK's SHA-256. It then finds the current Steam shortcut and confirms the new process loaded `/Game/Maps/L_Main`.
+
+```powershell
+.\Install-Frame.ps1 -DevkitHost $frame -Launch
+```
+
+Omit `-Launch` to leave the game closed. In that case the installer asks you to exit first if the game is running.
+
+### Check an OpenXR shutdown
+
+After the first successful launch, add `-ExitCycles 3` to the install command with `-Launch`. Each cycle asks the runtime to end the session with `xrRequestExitSession`. The script checks for the GPU drain and clean Unreal shutdown before launching again. The final launch starts the game normally. Keep the headset awake during the test. A custom `UECommandLine.txt` in the game's Android data directory prevents the test from starting.
+
+Use the development console command `TradDadVR.TestXRExit` to request a single exit after four seconds. Android force-stop skips the session events that caused the swapchain crash.
 
 ### Debug in Lepton Development
 
