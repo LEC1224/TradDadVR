@@ -53,6 +53,7 @@ protected:
 
 private:
 	friend class FClimbMenuTest;
+	friend class FClimbSceneSoak;
 	friend class FClimbTutorialTest;
 
 	UPROPERTY()

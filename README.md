@@ -219,6 +219,15 @@ Run the climbing tests from PowerShell in the project folder. This builds the ed
 
 Use `-SkipBuild` only when the editor build already includes your changes. Each run writes a separate log in `Saved/Automation`. The command fails if the filter matches nothing, any test fails or Unreal exits before the suite finishes.
 
+Use `-Render` to exercise the renderer offscreen. To check for leaks during repeated scene changes or capture the van menu, run these separately.
+
+```powershell
+.\Test-Climbing.ps1 -Render -SoakCycles 10
+.\Test-Climbing.ps1 -SkipBuild -VanShots
+```
+
+Each cycle visits Climbing 101, Birch Slab, Raven's Edge and Hallinden, returning to the van between climbs. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse. The menu run prints its own screenshot directory under `Saved/Automation`.
+
 Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure Hallinden at startup. The `Contacts` test times face grips and gear placements. Compare the median microseconds per query on the same machine and build target. The checksums help detect changes in contact results. The `Geometry` test counts triangles in enabled sections before view culling and reports the memory allocated for mesh arrays on the CPU. Neither measurement reports GPU time.
 
 The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of all three levels, hands-free rests on Hallinden's ledges, the summit restart and menu controls.
