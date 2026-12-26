@@ -1,6 +1,7 @@
 #include "ClimbingCrag.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ClimbMesh.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -121,5 +122,42 @@ bool FClimbGeometryBenchmark::RunTest(const FString& Parameters)
 			*Mesh->GetName(), Vertices, Triangles, Enabled, Bytes / (1024. * 1024.)));
 	}
 	return TestTrue(TEXT("Procedural environment is present"), !Meshes.IsEmpty());
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeMeshBenchmark, "TradDadVR.Performance.RopeMesh",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRopeMeshBenchmark::RunTest(const FString& Parameters)
+{
+	// Rebuild the lead and free tail with their real tube layout. Vary the
+	// start of the rope to rule out caching the entire surface between frames.
+	constexpr int32 Rings = 320, Tail = 15, Sides = 8, Frames = 120;
+	TArray<FVector> Path;
+	for (int32 I = 0; I < Rings; ++I)
+		Path.Emplace(-34. + 2. * FMath::Cos(.12 * I), 11. * FMath::Sin(.06 * I), 2900. - 9. * I);
+	const auto Build = [&](int32 Frame)
+	{
+		Path[0].Y = .05 * (Frame % 40);
+		FClimbMesh Mesh((Rings + Tail) * (Sides + 1));
+		Mesh.Tube(Path, .53, FLinearColor::White, Sides, FVector::RightVector, 0., 6.66, FClimbMesh::ECaps::EndOnly);
+		Mesh.Tube(MakeConstArrayView(Path.GetData(), Tail), .53, FLinearColor::White, Sides,
+			FVector::UpVector, 0., 6.66, FClimbMesh::ECaps::EndOnly);
+		return Mesh.P[Frame].Y + Mesh.N[Frame].X + Mesh.UV.Last().Y + Mesh.Indices.Num();
+	};
+	double Reference = 0.;
+	for (int32 I = 0; I < Frames; ++I) Reference += Build(I);
+	TArray<double, TInlineAllocator<5>> Times;
+	for (int32 Pass = 0; Pass < 5; ++Pass)
+	{
+		const double Start = FPlatformTime::Seconds();
+		double Result = 0.;
+		for (int32 I = 0; I < Frames; ++I) Result += Build(I);
+		Times.Add((FPlatformTime::Seconds() - Start) * 1.e6 / Frames);
+		TestEqual(TEXT("The moving rope is repeatable"), Result, Reference);
+	}
+	Times.Sort();
+	AddInfo(FString::Printf(TEXT("Benchmark RopeMesh: median %.3f us/frame for %d rings, checksum %.9f"),
+		Times[2], Rings + Tail, Reference));
+	return FMath::IsFinite(Reference);
 }
 #endif

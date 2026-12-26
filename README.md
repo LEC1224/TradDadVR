@@ -234,6 +234,10 @@ Use `-Render` to exercise the renderer offscreen. To check for leaks during repe
 
 Each cycle visits Climbing 101, Birch Slab, Raven's Edge and Hallinden, returning to the van between climbs. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse. The menu run prints its own screenshot directory under `Saved/Automation`.
 
-Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure Hallinden at startup. The `Contacts` test times face grips and gear placements. Compare the median microseconds per query on the same machine and build target. The checksums help detect changes in contact results. The `Geometry` test counts triangles in enabled sections before view culling and reports the memory allocated for mesh arrays on the CPU. Neither measurement reports GPU time.
+Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure CPU work at startup. Compare medians on the same machine and build target. Use the checksums to spot changes in the results.
+
+- `Contacts` times face grips and gear placements on Hallinden.
+- `Geometry` counts triangles in enabled sections before view culling and reports memory allocated for mesh arrays.
+- `RopeMesh` times the moving rope surface builder, excluding physics and the upload to the renderer.
 
 The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of all three levels, hands-free rests on Hallinden's ledges, the summit restart and menu controls.
