@@ -148,12 +148,15 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{4890,-364,4.4f,233}, {5030,-377,4.3f,251}, {5175,-398,4.7f,272},
 		{5280,-407,4.1f,287}, {5370,-412,4.5f,296}, {5500,-414,4.7f,304}
 	};
+	// Bell Mouth and Split Feather both flare directly above the ground.
+	// Try the big cams here before committing to the fist crack above.
 	static constexpr FStation East[] = {
-		{0, 99, 3}, {91, 62, 6}, {108, 48, 4}, {134, 46, 9}, {167, 47, 8},
-		{205, 57, 4}, {225, 57, 7}, {309, 11, 6}, {378, 6, 9}, {431, 14, 5},
+		{0, 99, 3}, {91, 62, 6}, {113, 48, 9.5f}, {131, 47, 11.9f}, {153, 47, 11.8f}, {170, 47, 8},
+		{205, 57, 4}, {225, 57, 7}, {309, 11, 6}, {341, 8, 9.7f}, {378, 6, 10.1f}, {431, 14, 5},
 		{469, -17, 2}, {493, -8, 7}, {542, 3, 9}, {638, -36, 4}, {707, -31, 7},
 		{745, -10, 3}, {762, -12, 8}, {836, -51, 6}, {891, -59, 8}, {1034, -95, 4},
-		{1330, -29, 7}, {1570, 18, 8}, {1845, 54, 4}
+		{1140, -79, 10.2f}, {1182, -78, 11.6f}, {1216, -78, 12.3f}, {1263, -58, 7.6f},
+		{1330, -29, 7}, {1455, -11, 4}, {1501, -6, 1.7f}, {1570, 18, 8}, {1845, 54, 4}
 	};
 	// Several short flakes share a vertical panel. The fourth coordinate
 	// measures setback in X, so a flake can wrap onto the face of a rib.
@@ -238,10 +241,14 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{271, 17, 5.2f}, {324, 21, 4.3f}, {389, 40, 4.7f}, {442, 52, 4.1f},
 		{493, 52, 5.2f}, {556, 39, 4.3f}, {632, 41, 5}, {700, 46, 4.5f}
 	};
+	// A thin pod for small wires and cams, a short break at the bolt
+	// and a switch to the hand crack on the right of the slab.
 	static constexpr FStation Ramp[] = {
-		{0, 26, 6}, {112, 9, 4.4f}, {211, -8, 3.8f}, {257, -6, 2},
-		{333, 19, 3.6f}, {391, 24, 4.8f}, {445, 14, 2}, {519, 38, 4}, {663, 42, 4.5f}
+		{0, 26, 6}, {91, 10, 3.5f}, {113, 8, .69f}, {128, 8, 1.29f}, {143, 8, 1.5f},
+		{175, -1, 4.4f}, {211, -8, 3.8f}, {257, -6, 2}, {333, 19, 3.6f},
+		{391, 24, 4.8f}, {445, 14, 2}, {519, 38, 4}, {663, 42, 4.5f}
 	};
+	static constexpr FOpening Switchback[] = {{-100, 261}, {335, 750}};
 	static constexpr FStation Spur[] = {
 		{262, -34, 1}, {313, -22, 3.8f}, {377, -16, 5}, {417, 3, 2},
 		{428, 7, 4.1f}, {505, 13, 4}, {578, 31, 1}
@@ -249,7 +256,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 	static const FClimbCrack Slab[] = {
 		{ 52, -640, 518, EProfile::Stepped, West},
 		{ 31, -474, 556, EProfile::Branch, LowFlake, 139, 437},
-		{-24, -285, 637, EProfile::Slab, Ramp},
+		{-24, -285, 637, EProfile::Slab, Ramp, 0, 0, Switchback},
 		{-11, -142, 663, EProfile::Branch, Spur, 262, 578, {}, {NearThin, 1}},
 		{  0,    0, 700, EProfile::Slab, Birch},
 		{ 49,  228, 676, EProfile::Stepped, West},

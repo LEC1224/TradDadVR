@@ -274,8 +274,17 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 		const float Roof = FMath::SmoothStep(.32f, .54f, -Bank);
 		const float Flake = Span((Layer % 2 ? Y : -Y), 16, 56, 20) * (Layer % 3 ? .85f : 0.f);
 		const float Shelf = 6.f * FMath::Max(Flake, FMath::SmoothStep(.06f, .29f, Bank)) + 6.f * Split;
-		return {Z + FMath::Clamp(Dip, -9.f, 9.f), Exposed * Shelf * (1.f - Roof),
+		FJoint Joint{Z + FMath::Clamp(Dip, -9.f, 9.f), Exposed * Shelf * (1.f - Roof),
 			Exposed * Roof * 9.f, Exposed * Split};
+		// Split Feather widens past fist size above the bulge. Broken
+		// shelves flank the opening without filling in the cam seats.
+		if (Column.Crack->Profile == FClimbCrack::EProfile::Flare && Z < 1300.f)
+		{
+			const float Local = Y - Column.Crack->Y;
+			const float Reach = Span((Layer & 1) ? Local : -Local, 14, 46, 17);
+			Joint.Shelf = FMath::Max(Joint.Shelf, Reach * Exposed * (6.f + Bank));
+		}
+		return Joint;
 	}
 
 	// Cross joints change dip and terminate against different upright blocks.
@@ -363,6 +372,17 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	Shelf = FMath::Max(Shelf, Split * (11.f + 4.f * Weather) + Widen * 6.f);
 	FJoint Joint{FMath::Lerp(H, Z, Start), Exposed * Shelf * (1.f - Roof),
 		Exposed * Roof * (8.5f + 2.f * Weather), Split * Exposed, Widen * 2.28f};
+	if (Level == EClimbLevel::BirchSlab && Column.Crack->Profile == FClimbCrack::EProfile::Slab && Column.Crack->Y < 0.f)
+	{
+		// The bolt on Switchback marks a blank, low-angle panel.
+		// Stagger fingertip edges across it, fading out the deep folds.
+		const float Across = Y - Column.Crack->Y;
+		const float Cover = Span(Z, 337, 596, 60) * Span(Across, -52, 52, 15);
+		const float Edge = Span((Layer & 1) ? Across : -Across, 14, 44, 14);
+		Joint.Shelf = FMath::Lerp(Joint.Shelf, Exposed * Edge * (3.4f + .5f * Weather), Cover);
+		Joint.Roof *= 1.f - Cover;
+		Joint.Split *= 1.f - Cover;
+	}
 	if (Level == EClimbLevel::Hallinden) TransferEdges(Joint, Column, Z, Exposed, Layer);
 	return Joint;
 }
