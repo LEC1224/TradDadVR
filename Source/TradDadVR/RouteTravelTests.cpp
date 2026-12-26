@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Camera/CameraComponent.h"
+#include "ElCapRoute.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -86,6 +87,34 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		}, .33f));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(4));
 	};
+	// Review the actual streamed surface and its fitted hardware from
+	// a fixed camera. Remove the test camera before resuming the pawn.
+	auto Detail = [&](const TCHAR* Name, L Level, int32 Choice, double Z, FVector EyeOffset, FVector AimOffset)
+	{
+		if (!bShots) return;
+		const auto& Route = ClimbRoutes::For(Level)[Choice];
+		const auto Center = Route.Point(Z);
+		const auto Eye = Center + EyeOffset;
+		const auto Aim = Center + AimOffset;
+		const auto Camera = MakeShared<FTransform>();
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera, Eye, Aim]()
+		{
+			*Camera = Player->Eyes->GetRelativeTransform();
+			Player->SetActorTickEnabled(false);
+			Player->Wall->UpdateDetail(Eye.Z);
+			Player->Rope.FixedGear.Update(*Player->Wall, Eye.Z, 0.f);
+			Player->Eyes->SetWorldLocationAndRotation(Eye, (Aim - Eye).Rotation());
+		}, 0.f));
+		Shot(Name);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
+		{
+			Player->Eyes->SetRelativeTransform(*Camera);
+			Player->SetActorTickEnabled(true);
+		}, 0.f));
+		// The pause panel faces the last rendered camera. Let the player
+		// camera manager see the restored eyes before the next button.
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	};
 	Enter(L::Hallinden);
 	Press(Player->ToggleMenu);
 	Press(Player->SelectMenu);
@@ -133,6 +162,10 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Press(Player->NavigateMenu, 1.f);
 	Confirm(L::Hallinden, 1);
 	Shot(TEXT("Prismaster"));
+	Detail(TEXT("PrismasterCorner"), L::Hallinden, 1, 3470., {-155., 50., -84.}, {0., -32., 90.});
+	Detail(TEXT("EttanBlocks"), L::Hallinden, 3, 2140., {-166., 4., -38.}, {0., 34., 64.});
+	Detail(TEXT("EttanCrux"), L::Hallinden, 3, 3180., {-118., 45., -65.}, {0., 21., 40.});
+	Detail(TEXT("IAndraHand"), L::Hallinden, 4, 2010., {-302., -77., -118.}, {0., -21., 108.});
 	Press(Player->ToggleMenu);
 	Shot(TEXT("RoutePause"));
 	Press(Player->NavigateMenu, -1.f);
@@ -219,6 +252,11 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Shot(TEXT("GuideFreeRider"));
 	Confirm(L::Freerider, 1);
 	Shot(TEXT("FreeRiderBase"));
+	Detail(TEXT("FreeblastStart"), L::Freerider, 1, 505., {-170., 38., -66.}, {0., 0., 199.});
+	Detail(TEXT("FreeblastRoof"), L::Freerider, 1, 4660., {-286., -210., -123.}, {0., -53., 32.});
+	Detail(TEXT("FreeblastSlab"), L::Freerider, 1, 6855., {-142., 112., -118.}, {0., 0., 130.});
+	Detail(TEXT("FreeblastBolt"), L::Freerider, 1, 9990., {-65., 12., -41.}, {0., -13., -10.});
+	Detail(TEXT("Monster"), L::Freerider, 1, 42580., {-130., -77., -90.}, {0., 0., 70.});
 	Open();
 	Press(Player->NavigateMenu, -1.f);
 	Shot(TEXT("FreeRiderContinue"));
@@ -226,19 +264,21 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Shot(TEXT("FreeRiderAnchor"));
 	if (bShots)
 	{
-		const auto Camera = Player->Eyes->GetRelativeTransform();
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+		const auto Camera = MakeShared<FTransform>();
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
 		{
 			// Freeze desktop look while checking the view along the ledge.
+			*Camera = Player->Eyes->GetRelativeTransform();
 			Player->SetActorTickEnabled(false);
 			Player->Eyes->SetRelativeRotation(FRotator(-27., 105., 0.));
 		}, 0.f));
 		Shot(TEXT("FreeRiderLedge"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
 		{
-			Player->Eyes->SetRelativeTransform(Camera);
+			Player->Eyes->SetRelativeTransform(*Camera);
 			Player->SetActorTickEnabled(true);
 		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	}
 	Press(Player->ToggleMenu);
 	Shot(TEXT("FreeRiderPause"));
@@ -248,6 +288,13 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Open();
 	Press(Player->NavigateMenu, -1.f);
 	Confirm(L::ElCapitan, 0, 3);
+	if (bShots)
+	{
+		const auto& Roof = ElCap::Traverses(L::ElCapitan)[0];
+		const double Exit = Roof.ToY - Roof.FromY;
+		Detail(TEXT("GreatRoof"), L::ElCapitan, 0, Roof.Z, {-535., Exit + 80., -195.}, {0., Exit * .5, 15.});
+		Detail(TEXT("UnderGreatRoof"), L::ElCapitan, 0, Roof.Z, {-128., -10., -67.}, {0., Exit * .55, 10.});
+	}
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Saved, Nose, Free]()
 	{
 		TestTrue(TEXT("Independent belays survive starting over"), Player->Camp.ElCapBelay() == 3 && Player->FreeBelay == 14);
