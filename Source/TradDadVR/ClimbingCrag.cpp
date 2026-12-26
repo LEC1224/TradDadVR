@@ -230,7 +230,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	const float Z = Joints[Layer];
 	if (Layer == 0 || Layer == Joints.Num() - 1) return {Z, 0, 0, 0};
 	const float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
-	if (IsElCap(Level)) return ElCap::Joint(Y, Z, Exposed, Joints[0], Joints.Last());
+	if (IsElCap(Level)) return ElCap::Joint(Level, Y, Z, Exposed, Joints[0], Joints.Last());
 	if (Z > Height)
 	{
 		// Fractures run diagonally across several beds. The offsets are

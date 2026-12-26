@@ -60,7 +60,7 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap);
 
 namespace ElCap
 {
-Crag::FJoint Joint(float Y, float Z, float Exposed, float Low, float High);
+Crag::FJoint Joint(EClimbLevel Level, float Y, float Z, float Exposed, float Low, float High);
 void Point(Crag::FSurface& Mesh, EClimbLevel Level, const Crag::FColumn& Column, float Z, float Projection, float Recess, bool bAboveLip);
 void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel Level, const Crag::FColumn& Column,
 	float Z, float Projection, float Recess, bool bAboveLip);
