@@ -1,12 +1,14 @@
 #include "ClimbingPawn.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ElCap.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HAL/PlatformMemory.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
+#include "ProceduralMeshComponent.h"
 #include "Tests/AutomationCommon.h"
 
 // Use the real pawn and allow the renderer to consume each scene before
@@ -33,29 +35,80 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 	{
 		int32 ComponentCount = 0;
 		double BuildMs = 0.;
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> BirchMeshes, StreamedMeshes;
+		FVector BirchRim = FVector::ZeroVector;
+		FVector HighProbe = FVector::ZeroVector;
 	};
 	const auto Results = MakeShared<FResults>();
+	const int32 SavedBelay = Player->Camp.ElCapBelay();
+	constexpr int32 High = ElCap::PitchCount - 2;
 	for (int32 Cycle = 1; Cycle <= Cycles; ++Cycle)
 	{
 		for (const auto Level : {EClimbLevel::BirchTutorial, EClimbLevel::BirchSlab,
-			EClimbLevel::RavensEdge, EClimbLevel::Hallinden})
+			EClimbLevel::RavensEdge, EClimbLevel::Hallinden, EClimbLevel::ElCapitan, EClimbLevel::BirchSlab})
 		{
 			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Level]()
 			{
 				if (!TestTrue(TEXT("Pawn and crag survive travel"), Player.IsValid() && IsValid(Player->Wall))) return;
 				const double Start = FPlatformTime::Seconds();
 				Player->Camp.Destination = Level;
+				// Replace the initial low tiles with the last belay's window
+				// through normal travel, without clipping or saving progress.
+				if (Level == EClimbLevel::ElCapitan) Player->Camp.ResumeBelay = High;
 				Player->PendingScene = EPlayScene::Crag;
 				Player->PlacePlayer(EClimbTransition::ReturnToBase);
 				Results->BuildMs += 1000. * (FPlatformTime::Seconds() - Start);
 			}, 0.f));
 			ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(5));
-			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Level]()
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Level]()
 			{
 				if (!TestTrue(TEXT("Arrived at the selected crag"), Player.IsValid() && IsValid(Player->Wall) &&
 					Player->Camp.Scene == EPlayScene::Crag && Player->Wall->GetClimbLevel() == Level)) return;
-				TestTrue(TEXT("Fresh climb has a finite summit and no stale clips"),
-					!Player->Wall->RimAt(0.).ContainsNaN() && Player->Rope.Clips.IsEmpty());
+				const auto& Rope = Player->Rope;
+				const FVector Rim = Player->Wall->RimAt(0.);
+				TestFalse(TEXT("Summit is finite"), Rim.ContainsNaN());
+				const TInlineComponentArray<UProceduralMeshComponent*> Meshes(Player->Wall.Get());
+				auto HitsHighRock = [&]()
+				{
+					const FVector A = Results->HighProbe;
+					double Along = 0.;
+					return Player->Wall->RopeIntrusion(A, A + FVector(0., 2., 0.), Along) > 0.;
+				};
+				if (Level == EClimbLevel::ElCapitan)
+				{
+					TestTrue(TEXT("The last stance has only its outgoing draw"),
+						Player->Motion.bOnLedge && Player->Motion.Origin.Equals(Player->Wall->StandingBase(High), .01) &&
+						Rope.Belay == High && Rope.OnBelayDraw() && Rope.Clips.Num() == 1);
+					Results->HighProbe = Rope.Stations[High].Bolts[0] + FVector(5., 0., 0.);
+					TestTrue(TEXT("A rope probe behind the upper hanger hits the streamed wall"), HitsHighRock());
+					for (auto* Mesh : Meshes)
+					{
+						const TWeakObjectPtr<UProceduralMeshComponent> Ref(Mesh);
+						if (!Results->BirchMeshes.Contains(Ref)) Results->StreamedMeshes.Add(Ref);
+					}
+					TestFalse(TEXT("El Capitan added streaming components"), Results->StreamedMeshes.IsEmpty());
+				}
+				else
+				{
+					TestTrue(TEXT("Fresh climb has no stale clips or belay"),
+						Rope.Clips.IsEmpty() && Rope.Belay == INDEX_NONE && Rope.AnchorClip == INDEX_NONE);
+				}
+				if (Level == EClimbLevel::BirchSlab)
+				{
+					if (Results->StreamedMeshes.IsEmpty())
+					{
+						Results->BirchRim = Rim;
+						Results->BirchMeshes.Reset();
+						for (auto* Mesh : Meshes) Results->BirchMeshes.Add(Mesh);
+					}
+					else
+					{
+						TestEqual(TEXT("Birch Slab releases the extra wall meshes"), Meshes.Num(), Results->BirchMeshes.Num());
+						TestTrue(TEXT("The original small summit returns"), Rim.Equals(Results->BirchRim, .01));
+						TestFalse(TEXT("The upper rope contact is gone on Birch Slab"), HitsHighRock());
+						TestFalse(TEXT("The high anchors are no longer cached"), Rope.Stations[High].IsPlaced());
+					}
+				}
 				Player->PendingScene = EPlayScene::Cabin;
 				Player->PlacePlayer(EClimbTransition::ReturnToBase);
 			}, 0.f));
@@ -66,15 +119,20 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 			GEngine->ForceGarbageCollection(true);
 		}, 0.f));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(4));
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Cycle]()
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Cycle, SavedBelay]()
 		{
 			if (!TestTrue(TEXT("Back at the van after collection"), Player.IsValid() && IsValid(Player->Wall) &&
 				Player->Camp.Scene == EPlayScene::Cabin && !Player->Tutorial.AtMat())) return;
+			TestTrue(TEXT("The temporary start did not replace the saved checkpoint"),
+				Player->Camp.ResumeBelay == INDEX_NONE && Player->Camp.ElCapBelay() == SavedBelay);
+			for (const auto& Mesh : Results->StreamedMeshes)
+				TestFalse(TEXT("No streamed wall component survives collection"), Mesh.IsValid());
+			Results->StreamedMeshes.Reset();
 			const int32 Components = Player->GetComponents().Num() + Player->Wall->GetComponents().Num();
 			if (Cycle == 1) Results->ComponentCount = Components;
 			TestEqual(TEXT("Scene changes do not accumulate components"), Components, Results->ComponentCount);
 			const double Memory = FPlatformMemory::GetStats().UsedPhysical / (1024. * 1024.);
-			AddInfo(FString::Printf(TEXT("Benchmark Scene cycle %d: %.1f ms placing four crags, %d components, %.1f MiB resident"),
+			AddInfo(FString::Printf(TEXT("Benchmark Scene cycle %d took %.1f ms for six visits, %d components, %.1f MiB resident"),
 				Cycle, Results->BuildMs, Components, Memory));
 			Results->BuildMs = 0.;
 		}, 0.f));
