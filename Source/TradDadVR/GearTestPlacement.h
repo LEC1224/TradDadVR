@@ -24,19 +24,24 @@ inline double Width(const FClimbCrack& Crack, double Z)
 
 // Start outside the lip. Sweep the entire retracted head or nut through
 // the bevel using the same clearance checks as a tracked hand.
-inline bool Place(const FClimbCrack& Crack, const FSize& Size, double Z, bool bWide, FPiece& Piece)
+inline bool Place(const FClimbCrack& Crack, const FSize& Size, double Z, bool bWide, FPiece& Piece,
+	FTransform* Insertion = nullptr)
 {
 	const double Entry = Size.bCam ? Z : Z + 7.;
 	if (!Crack.IsOpen(Entry)) return false;
+	// A big cam has a longer axle and a taller lobe that sweeps
+	// back toward the lip. Give the outer plate room to clear it.
+	const double Inset = FMath::Max(Depth, .58 * Size.Width);
 	FVector P = Crack.Point(Entry);
-	P.X += Depth;
+	P.X += Inset;
 	const FVector2D Gap = Crack.Section(P.X, Entry);
 	P.Y = .5 * (Gap.X + Gap.Y);
 	const FQuat Along = FRotationMatrix::MakeFromXZ(FVector::ForwardVector, Bearing(Crack, Z)).ToQuat();
 	FQuat Rotation = Along * FRotator(Size.bCam ? -22. : -15., 0., 0.).Quaternion();
 	if (bWide) Rotation *= FQuat(FVector::UpVector, UE_DOUBLE_HALF_PI);
+	if (Insertion) *Insertion = FTransform(Rotation, P);
 	Piece.Location = ELocation::InHand;
-	Piece.Head = FTransform(Rotation, P - FVector(Depth + Size.Width + 2.5, 0., 0.));
+	Piece.Head = FTransform(Rotation, P - FVector(Inset + Size.Width + 2.5, 0., 0.));
 	if (Size.bCam)
 		for (double& Pull : Piece.Fit.Pull) Pull = 1.;
 	if (!MoveHeld(Crack, Size, Piece.Fit, Piece.Head, FTransform(Rotation, P), false)) return false;
