@@ -68,7 +68,14 @@ float3 light = lerp(tint,float3(1.04,1.04,1.03),quartz);
 float value = (1. + 1.23*(Crystal-.5) + .17*quartz) * (1. - .76*mica);
 float3 stone = light * weather * max(.045,value);
 float range = length(Eye - Place);
-[branch] if (range < 525.) return saturate(Color.rgb * (.89*stone));
+[branch] if (range < 525.) {
+    // Match the projected palms on the smaller crags, including the
+    // hands that stay fixed on a hold while the player pulls.
+    float3 l = Place - LeftPalm.xyz;
+    float3 r = Place - RightPalm.xyz;
+    float contact = saturate(max(LeftPalm.w - dot(l,l)/225., RightPalm.w - dot(r,r)/225.));
+    return saturate(Color.rgb * ((1. - .62*contact*contact)*.89*stone));
+}
 // Use a broad, oblique mineral layer to vary the width and spacing of
 // the streaks. Keep the horizontal drift small so water still runs down
 // the face, but vary its travel enough to hide repeated rows of stains.
@@ -78,7 +85,7 @@ float2 cliff = float2(Place.y - .71*Place.x, Place.z + .17*Place.x + .38*Place.y
 float deposits = Texture2DSample(Rock,RockSampler,(cliff + bed*float2(4377.,10173.)) / float2(14927.,26551.)).a - .5;
 // At valley scale, resolve broad mineral inclusions rather than rows
 // of small drips. Fade the narrow runoff field before it becomes a grid.
-float broad = smoothstep(24400.,81800.,range);
+float broad = smoothstep(39900.,112000.,range);
 float drains = .32*bed - .18*deposits;
 [branch] if (broad < 1.) {
     float2 runoff = float2(Place.x*.59 + Place.y, Place.z - .48*Place.x + .26*Place.y);
@@ -124,7 +131,26 @@ for label in ("Crystal relief", "Feldspar and quartz"):
         shader.set_editor_property("inputs", pins + [pin])
     assert edit.connect_material_expressions(eye, "", shader, "Eye")
 shaders["Crystal relief"].set_editor_property("code", RELIEF)
-shaders["Feldspar and quartz"].set_editor_property("code", COLOR)
+color = shaders["Feldspar and quartz"]
+pins = list(color.get_editor_property("inputs"))
+palms = ("LeftPalm", "RightPalm")
+for name in palms:
+    if any(str(pin.get_editor_property("input_name")) == name for pin in pins):
+        continue
+    pin = ue.CustomInput()
+    pin.set_editor_property("input_name", name)
+    pins.append(pin)
+color.set_editor_property("inputs", pins)
+for i, name in enumerate(palms):
+    palm = next((p for p in ue.ObjectIterator(ue.MaterialExpressionCollectionParameter)
+                 if p.get_outer() == material and str(p.get_editor_property("parameter_name")) == name), None)
+    if not palm:
+        palm = edit.create_material_expression(material, ue.MaterialExpressionCollectionParameter, -805, -490 - 130*i)
+        palm.set_editor_property("collection", assets.load_asset("/Game/Materials/MPC_Ledge"))
+        palm.set_editor_property("parameter_name", name)
+    assert edit.connect_material_expressions(palm, "", color, name)
+color.set_editor_property("code", COLOR)
+material.set_editor_property("fully_rough", True)
 # The 90,000 cm rim exceeds the finite range of mobile half floats even
 # before projecting the rock in the valley. Keep this override local.
 material.set_editor_property("float_precision_mode", ue.MaterialFloatPrecisionMode.MFPM_FULL)
