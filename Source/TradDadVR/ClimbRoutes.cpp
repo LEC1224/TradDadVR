@@ -1,0 +1,171 @@
+#include "ClimbRoutes.h"
+
+#include "ElCap.h"
+#include "Kismet/GameplayStatics.h"
+#include "VanMenu.h"
+
+namespace ClimbRoutes
+{
+TConstArrayView<FRoute> For(EClimbLevel Level)
+{
+	// Main Wall in left-to-right order. The grades are guide references,
+	// not estimates of difficulty with the game's hand model.
+	using L = EClimbLevel;
+	static constexpr FRoute MainWall[] = {
+		{TEXT("Tangoläraren"), TEXT("7a   •   Stepped crack"), L::Hallinden, 0, 0},
+		{TEXT("Prismaster"), TEXT("6a+   •   Finger locks"), L::Hallinden, 2, 1},
+		{TEXT("Highway to Hell"), TEXT("6b   •   Roof and ledges"), L::Hallinden, 4, 2},
+		{TEXT("Ettan"), TEXT("6b   •   Sustained hands"), L::Hallinden, 5, 3},
+		{TEXT("I andra hand"), TEXT("5+   •   Hand crack"), L::Hallinden, 7, 4}
+	};
+	static constexpr FRoute Birch[] = {
+		{TEXT("First Step"), TEXT("Short, wide pods"), L::BirchSlab, 0, 5},
+		{TEXT("Switchback"), TEXT("Narrow zigzag"), L::BirchSlab, 2, 6},
+		{TEXT("Silver Birch"), TEXT("Rightward hand crack"), L::BirchSlab, 4, 7},
+		{TEXT("Double Take"), TEXT("Stepped hand jams"), L::BirchSlab, 5, 8},
+		{TEXT("Bell Mouth"), TEXT("Flared fist jams"), L::BirchSlab, 7, 9}
+	};
+	static constexpr FRoute Raven[] = {
+		{TEXT("Split Feather"), TEXT("Wide, winding crack"), L::RavensEdge, 0, 10},
+		{TEXT("Updraft"), TEXT("Face start to hands"), L::RavensEdge, 2, 11},
+		{TEXT("Black Wing"), TEXT("Overhang and fist jams"), L::RavensEdge, 4, 12},
+		{TEXT("Pinion"), TEXT("Stepped constrictions"), L::RavensEdge, 5, 13},
+		{TEXT("Needlepoint"), TEXT("Thin seam and edges"), L::RavensEdge, 7, 14}
+	};
+	static constexpr FRoute Yosemite[] = {
+		{TEXT("The Nose"), TEXT("Stovelegs and Great Roof"), L::ElCapitan, 4, 15},
+		{TEXT("Free Rider"), TEXT("Freeblast and Monster"), L::Freerider, 4, 16}
+	};
+	switch (Level)
+	{
+	case L::Hallinden: return MainWall;
+	case L::BirchSlab: return Birch;
+	case L::RavensEdge: return Raven;
+	case L::ElCapitan:
+	case L::Freerider: return Yosemite;
+	default: return {};
+	}
+}
+
+const TCHAR* CragName(EClimbLevel Level)
+{
+	if (IsElCap(Level)) Level = EClimbLevel::ElCapitan;
+	for (const auto& Crag : Destinations)
+		if (Crag.Level == CragOf(Level)) return Crag.Name;
+	return TEXT("");
+}
+
+bool FRoute::OnLine(const FVector& Hold) const
+{
+	// A nearby edge or a face move past a pinched seam counts. Never
+	// award a catch closer to the next full route across the slab.
+	const double Distance = FMath::Abs(Hold.Y - Point(Hold.Z).Y);
+	if (Distance > 100.) return false;
+	for (const auto& Other : For(Level))
+		if (Other.Seam != Seam && FMath::Abs(Hold.Y - Other.Point(Hold.Z).Y) <= Distance) return false;
+	return true;
+}
+
+void FAttempt::Start(EClimbLevel Level, int32 Choice, int32 Station)
+{
+	*this = {};
+	const auto Routes = For(Level);
+	if (!Routes.IsValidIndex(Choice)) return;
+	Line = &Routes[Choice];
+	Index = Choice;
+	if (IsElCap(Line->Level))
+	{
+		if (Station >= 0 && Station < ElCap::PitchCount - 1) Belay = Station;
+	}
+	else
+	{
+		// At least a lower and upper section, even on the shortest slab.
+		Sections = FMath::Max(2, FMath::CeilToInt(Line->Height() / 500.));
+	}
+}
+
+double FAttempt::NextHeight() const
+{
+	if (!Line) return 0.;
+	if (IsElCap(Line->Level)) return ElCap::Top(Belay + 1);
+	return Line->Height() * FMath::Min(Passed + 1, Sections) / Sections;
+}
+
+void FAttempt::Catch(const FVector& Hold)
+{
+	if (Passed >= Sections || bFinished) return;
+	const double Bottom = Line->Height() * Passed / Sections;
+	if (Hold.Z >= Bottom && Hold.Z < NextHeight() && Line->OnLine(Hold)) ++Passed;
+}
+
+bool FAttempt::Clip(int32 Station)
+{
+	if (bFinished || !Line || !IsElCap(Line->Level) ||
+		Station != Belay + 1 || Station >= ElCap::PitchCount - 1) return false;
+	Belay = Station;
+	return true;
+}
+
+bool FAttempt::Finish(const FVector& Landing)
+{
+	if (!Line || bFinished) return false;
+	bFinished = true;
+	// Only called once the mantle lands. Walking along the summit
+	// afterwards cannot turn a neighbouring top-out into a tick.
+	bComplete = IsElCap(Line->Level) ? Belay == ElCap::PitchCount - 2 :
+		Passed == Sections && Line->OnLine(Landing);
+	return bComplete;
+}
+
+// Two alternating copies, like the belay saves. Merge ticks so replaying a
+// climb or recovering a partial write never replaces an unrelated ascent.
+static uint32 ReadTicks(const FString& Name)
+{
+	if (!UGameplayStatics::DoesSaveGameExist(Name, 0)) return 0;
+	TArray<uint8> Data;
+	if (!UGameplayStatics::LoadDataFromSlot(Data, Name, 0) || Data.Num() != 9 || Data[0] != 1) return 0;
+	uint32 Bits = 0;
+	for (int32 I = 0; I < 4; ++I)
+	{
+		if (Data[5 + I] != uint8(~Data[1 + I])) return 0;
+		Bits |= uint32(Data[1 + I]) << (8 * I);
+	}
+	return Bits;
+}
+
+void FLogbook::Load()
+{
+	Mask = ReadTicks(Slot) | ReadTicks(Slot + TEXT("_B"));
+	bDirty = false;
+}
+
+uint32 FLogbook::Ticks(EClimbLevel Level) const
+{
+	uint32 Page = 0;
+	const auto Routes = For(Level);
+	for (int32 I = 0; I < Routes.Num(); ++I)
+		if (Mask & (1u << Routes[I].Id)) Page |= 1u << I;
+	return Page;
+}
+
+void FLogbook::Record(const FRoute& Route)
+{
+	const uint32 Bit = 1u << Route.Id;
+	bDirty |= (Mask & Bit) == 0;
+	Mask |= Bit;
+	Flush();
+}
+
+void FLogbook::Flush()
+{
+	if (!bDirty) return;
+	const FString Backup = Slot + TEXT("_B");
+	const uint32 A = ReadTicks(Slot), B = ReadTicks(Backup);
+	Mask |= A | B;
+	const FString& Target = A != B && (A | B) == A ? Backup : Slot;
+	TArray<uint8> Data{1};
+	for (int32 I = 0; I < 4; ++I) Data.Add(uint8(Mask >> (8 * I)));
+	for (int32 I = 0; I < 4; ++I) Data.Add(uint8(~Data[1 + I]));
+	bDirty = !UGameplayStatics::SaveDataToSlot(Data, Target, 0) || ReadTicks(Target) != Mask;
+}
+}

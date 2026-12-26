@@ -1,0 +1,60 @@
+#pragma once
+
+#include "ClimbCrack.h"
+
+namespace ClimbRoutes
+{
+// The book, starting position and scoring all read the same physical seam.
+// Id is a permanent bit in the player's logbook, independent of page order.
+struct FRoute
+{
+	const TCHAR* Name;
+	const TCHAR* Style;
+	EClimbLevel Level;
+	int32 Seam;
+	uint8 Id;
+
+	const FClimbCrack& Crack() const { return FClimbCrack::All(Level)[Seam]; }
+	double Height() const { return Crack().Height; }
+	FVector Point(double Z) const { return Crack().Point(Z); }
+	bool OnLine(const FVector& Hold) const;
+};
+
+TConstArrayView<FRoute> For(EClimbLevel Level);
+const TCHAR* CragName(EClimbLevel Level);
+
+struct FAttempt
+{
+	const FRoute* Line = nullptr;
+	int32 Index = INDEX_NONE;
+	int32 Belay = INDEX_NONE;
+	bool bFinished = false;
+	bool bComplete = false;
+
+	void Start(EClimbLevel Level, int32 Choice, int32 Station = INDEX_NONE);
+	void Catch(const FVector& Hold);
+	bool Clip(int32 Station);
+	bool Finish(const FVector& Landing);
+	// If a section was skipped, the player can still downclimb to it.
+	double NextHeight() const;
+
+private:
+	int32 Sections = 0;
+	int32 Passed = 0;
+};
+
+struct FLogbook
+{
+	void Load();
+	uint32 Ticks(EClimbLevel Level) const;
+	void Record(const FRoute& Route);
+	void Flush();
+	bool Pending() const { return bDirty; }
+
+	FString Slot = TEXT("RouteTicks");
+
+private:
+	uint32 Mask = 0;
+	bool bDirty = false;
+};
+}
