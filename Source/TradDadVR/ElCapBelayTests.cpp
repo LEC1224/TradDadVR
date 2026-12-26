@@ -44,6 +44,7 @@ bool FElCapBelayTest::RunTest(const FString& Parameters)
 		const auto Next = Motion.Step(*Wall, Input, Head, Dt, &Rope);
 		Rack.Update(Motion, Head, Input, *Wall, Dt);
 		Rope.Update(Motion, Rack, *Wall, Head, Input, Dt);
+		Wall->UpdateDetail(Motion.Origin.Z + Head.Z);
 		return Next;
 	};
 	auto Clip = [&](int32 I, int32 Side)
@@ -189,6 +190,47 @@ bool FElCapBelayTest::RunTest(const FString& Parameters)
 	Clip(High, 1);
 	TestTrue(TEXT("A later belay can recover the lead"), Rope.Belay == High && Rope.OnBelayDraw());
 	TestTrue(TEXT("The final lip tops out at 900 m"), Mantle(Ledges.Num()));
+
+	// Release on the actual line, with no piece between the leader and the
+	// outgoing draw. Let the normal update pay out before the hands let go.
+	auto Drop = [&](int32 Belay, double Rise)
+	{
+		Motion = FClimbMotion();
+		Motion.Landing = Wall->StandingBase(Belay);
+		Wall->UpdateDetail(Motion.Landing.Z + Head.Z);
+		if (!TestTrue(TEXT("Rig the outgoing draw for a lead fall"), Rope.StartPitch(*Wall, Belay))) return false;
+		Motion.Origin = Wall->CrackPoint(Motion.Landing.Z + Rise + Head.Z) - Head - FVector(48., 0., 0.);
+		Wall->UpdateDetail(Motion.Origin.Z + Head.Z);
+		auto Tick = [&](double Pull, float Squeeze)
+		{
+			return Step(0, Rope.Tie(Motion.Origin + Head) - FVector(0., 0., Pull), Squeeze);
+		};
+		Tick(0., 0.f);
+		const double Paid = Rope.LeadLength;
+		double Clearance = Motion.Origin.Z;
+		EClimbTransition Result = EClimbTransition::None;
+		for (int32 J = 0; J < 7 * 90 && Result == EClimbTransition::None; ++J)
+		{
+			Result = Tick(0., 0.f);
+			Clearance = FMath::Min(Clearance, Motion.Origin.Z - Wall->GroundHeight(Motion.Origin + Head));
+		}
+		const FString Label = FString::Printf(TEXT("P%d rise %.0f cm, paid %.1f, loaded %.1f, min ground clearance %.1f"),
+			Belay + 2, Rise, Paid, Rope.LeadLength, Clearance);
+		if (!TestTrue(Label, Result == EClimbTransition::None && Rope.bHanging && Rope.OnBelayDraw() &&
+			!Motion.HasFooting() && Clearance > 0. && FMath::Abs(Rope.Velocity.Z) < 10. &&
+			Paid > Rise - 50. && Motion.Origin.Z < Motion.Landing.Z - .85 * FMath::Min(Rise, Motion.Landing.Z))) return false;
+		if (Rise < Motion.Landing.Z)
+			TestTrue(TEXT("Ordinary runouts retain all paid rope"), FMath::IsNearlyEqual(Paid, Rope.LeadLength, .01));
+
+		const double Caught = Motion.Origin.Z;
+		for (int32 J = 0; J <= 28; ++J) Tick(J, 1.f);
+		for (int32 J = 0; J < 90; ++J) Tick(0., 0.f);
+		return TestTrue(Label + TEXT(" supports hauling after the catch"),
+			Rope.bHanging && Motion.Origin.Z > Caught + 20. && !Rope.Hands[0].IsHolding());
+	};
+	// The longer runout on P2 tests the first belay's finite ground
+	// clearance. The shorter one crosses several detail slices on P7.
+	if (!Drop(0, 4900.) || !Drop(5, 950.)) return false;
 
 	Wall->SetClimbLevel(EClimbLevel::Hallinden);
 	TestTrue(TEXT("Returning to Hallinden invalidates El Capitan's station coordinates"),

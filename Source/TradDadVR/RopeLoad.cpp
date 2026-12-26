@@ -57,6 +57,8 @@ void FClimbRope::Unload()
 EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& Wall,
 	const FClimbInput (&Input)[2], const FVector& Head, double Dt)
 {
+	constexpr double Gravity = 981.;
+	constexpr double MinOmega = 7.;
 	const bool bDirect = OnBelayDraw() && !Device.bMounted;
 	const FVector ShelfBase = bDirect ? Wall.StandingBase(Belay) : FVector::ZeroVector;
 	const double ClearX = ShelfBase.X - ClimbLedges::Inset - 21. - Head.X;
@@ -73,7 +75,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 			// Travel out to the nose during the drop, before the rope loads.
 			const double Drop = FMath::Max(20., Motion.Origin.Z - ShelfBase.Z);
 			const double Out = Motion.Origin.X - ClearX + 17.;
-			Velocity.X = -FMath::Clamp(Out / FMath::Sqrt(2. * Drop / 981.), 36., 210.);
+			Velocity.X = -FMath::Clamp(Out / FMath::Sqrt(2. * Drop / Gravity), 36., 210.);
 			// A short slip still needs enough rope to clear the wide tread.
 			const FVector Clear(ClearX, Motion.Origin.Y, ShelfBase.Z - 20.);
 			LeadLength = FMath::Max(LeadLength, FVector::Dist(Anchor, Tie(Clear + Head, Motion.BodyRotation)));
@@ -104,8 +106,19 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 			// A runout longer than the entire first pitch would deck even
 			// on bolts. Take in only that excess as the leader passes the
 			// draw, leaving room for the spring to arrest above the valley.
-			const double ToGround = Anchor.Z - Wall.GroundHeight(Eye) - (KnotEnd.Z - Motion.Origin.Z);
-			LeadLength = FMath::Min(LeadLength, FMath::Max(12., ToGround - 200.));
+			const double FloorZ = Wall.GroundHeight(Eye);
+			const double ToGround = Anchor.Z - FloorZ - (KnotEnd.Z - Motion.Origin.Z);
+			double Reserve = 200.;
+			if (Level == EClimbLevel::ElCapitan)
+			{
+				// A full P2 runout can reach 42 m/s. At the long-rope
+				// damping ratio (.73), peak stretch is ~.45 * speed / omega.
+				// Allow for gravity and the first partially damped substep.
+				const double Height = FMath::Max(0., Motion.Origin.Z - FloorZ);
+				const double Speed = FMath::Sqrt(Velocity.SizeSquared() + 2. * Gravity * Height);
+				Reserve = FMath::Max(Reserve, .5 * Speed / MinOmega + 30.);
+			}
+			LeadLength = FMath::Min(LeadLength, FMath::Max(12., ToGround - Reserve));
 		}
 		double Distance = 0.;
 		FVector Inward;
@@ -119,12 +132,12 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		// Treat the climber as the massive end of the chain. Solve its
 		// series compliance once for the whole loaded length so retessellating
 		// a long run doesn't change arrest distance. Never push on slack.
-		Velocity.Z -= 981. * H;
+		Velocity.Z -= Gravity * H;
 		const double Stretch = Distance - LeadLength;
 		const double OutSpeed = -(Velocity | Inward);
 		if (Stretch > 0.)
 		{
-			const double Omega = FMath::Clamp(245. / FMath::Sqrt(LeadLength + 36.), 7., 23.);
+			const double Omega = FMath::Clamp(245. / FMath::Sqrt(LeadLength + 36.), MinOmega, 23.);
 			const double Damping = FMath::SmoothStep(0., 8., Stretch) * 1.46 * Omega;
 			const double Tension = FMath::Max(0., Omega * Omega * Stretch + Damping * OutSpeed);
 			const FVector Tangent = Velocity + OutSpeed * Inward;
