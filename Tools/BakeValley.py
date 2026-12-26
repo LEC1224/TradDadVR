@@ -54,6 +54,38 @@ def blend(colour, weight):
     rgb[:] += (np.asarray(colour, np.float32) - rgb) * weight[..., None]
 
 
+# Approximate the three farm layouts in BohusFarm.cpp at half-metre
+# resolution. Centres, half extents, eaves and ridge rise are in metres.
+ROOFS = (
+    ((-5.1,-.15,7.2,4.05,4.95,2.82), (13,3.6,4.6,10.75,5.2,3.16), (-16.4,10.1,4.75,2.78,2.8,1.6)),
+    ((6.7,.25,6.75,3.95,4.25,2.53), (-12,2.4,4.9,11.6,5.25,2.88)),
+    ((-3.1,2,5.7,3.8,3.45,2.49), (10.4,3.6,2.75,4.25,2.7,1.69)),
+)
+
+
+def shade_yard(x, y, angle, model, p, q):
+    # The same valley rotates 0.69 radians for Birch Slab. Project the
+    # midday sun halfway between the two headings and soften the edges.
+    row, col = 2*(y+256), 2*(x+512)
+    area = np.s_[row-80:row+80, col-80:col+80]
+    p, q = p[area], q[area]
+    c, s = np.cos(angle+.345), np.sin(angle+.345)
+    dx, dy = (.65*c-.53*s)/.75, (-.53*c-.65*s)/.75
+    shade = np.zeros_like(p)
+    for ox, oy, w, h, eave, rise in ROOFS[model]:
+        for z in np.linspace(0, eave + rise, 15):
+            gable = max(0, (z - eave)/rise)
+            a, b = (w*(1-gable), h) if w < h else (w, h*(1-gable))
+            edge = np.maximum(abs(p-ox-dx*z)-a, abs(q-oy-dy*z)-b)
+            shade = np.maximum(shade, .46 * mask(edge, 1.65))
+    for ox, oy in [(-23,-9), (22,11), (20,-8), (-6,13), (-21,-3)]:
+        u, v = p-ox, q-oy
+        edge = np.hypot(u-dx*5.8, v-dy*5.8) - 3.8 + .51 * rough[area]
+        shade = np.maximum(shade, .41 * mask(edge, 2.8))
+        shade = np.maximum(shade, .34 * mask(np.hypot(u,v)-1.9, 3.7))
+    light[area] *= 1. - shade
+
+
 # Broad strips have independent harrowing directions and paired wheel ruts.
 # Ditches bend gently around the granite and run into the wooded margins.
 u = X + .22 * Y + 5.3 * np.sin(.017 * Y) + 2.4 * np.sin(.025 * X)
@@ -70,16 +102,23 @@ for b in (79, 134, 220, 312, 400, 521):
     row += edge > 0
     bank = np.minimum(bank, abs(edge))
 
-palette = np.array([(75,109,48), (108,132,52), (106,130,64), (68,105,46),
-                    (148,151,78), (83,116,59), (79,115,42), (157,147,89)], np.float32)
-rgb = palette[(col * 5 + row * 3 + (row * col) % 3) % len(palette)]
+palette = np.array([(68,102,55), (128,143,69), (113,131,69), (73,105,51),
+                    (174,153,86), (83,120,58), (93,120,49), (174,149,91)], np.float32)
+crop = (col * 5 + row * 3 + (row * col) % 3) % len(palette)
+rgb = palette[crop]
 furrow = np.where((row + col) % 3 == 2, u, v)
 s = (furrow + 1.8 * noise(76)) % 15.
 tracks = mask(abs(abs(s-7.5)-1.)-.32)
 grain = RNG.standard_normal(u.shape, dtype=np.float32)
 flecks = noise(3) * .052 + grain * .075
 light = 1. + flecks + .094 * noise(60) + .047 * noise(10)
-light += .027 * np.sin(furrow*1.35) + .042 * np.sin(furrow*.41) - .175 * tracks
+# Headlands turn around plot boundaries. Alternate cut and standing
+# strips, leaving the narrow drill lines to fade naturally in the mips.
+swath = np.where(bank < 9., bank, furrow + .33 * np.sin(.3*bank))
+cut = np.choose(crop, (.012, .064, .052, .023, .039, .077, .042, .027))
+rows = .027 * np.sin(furrow*1.35) + .042 * np.sin(furrow*.41) - .175 * tracks
+rows += cut * np.tanh(2.4*np.sin(swath*.57))
+rgb *= (1. + rows)[..., None]
 verge = bank + .55 * noise(9) + .32 * noise(2) + .28 * grain
 blend((128,123,73), mask(verge - 1.79))
 blend((49,69,34), mask(verge - .88))
@@ -110,11 +149,7 @@ for x, y, a, model in FARMS:
                  -323:(-301,104), 304:(292,92)}
     road([entrances[x], (x+s*14, y-c*14), (x+s*9, y-c*9)], 2.55)
     blend((176,163,129), mask(np.maximum(abs(p)-17, abs(q+8)-3)+.36*grain))
-    # Roof and garden-tree shadows outside the headset shadow cascades.
-    for ox, oy, w, h in ((-5,-1,8,4), (13,3,5,10)) if model == 0 else ((0,1,16,5),):
-        light *= 1. - .43 * mask(np.maximum(abs(p-ox-3)-w, abs(q-oy+3)-h), 1.8)
-    for ox, oy in [(-23,-9), (22,11), (20,-8), (-6,13), (-21,-3)]:
-        light *= 1. - .46 * mask(np.hypot(p-ox-3, q-oy+4) - 4.6, 3.)
+    shade_yard(x, y, a, model, p, q)
 
 blend((119,118,73), mask(lanes-1.6+.26*grain, 1.5))
 blend((164,156,135), mask(lanes+.11*grain, .73))
@@ -123,6 +158,10 @@ rgb *= light[..., None]
 
 # A spare linear mask carries wind ripples for the coastal water material.
 wind = .5 + .115 * noise(104) + .068 * noise(46) + .048 * noise(19) + .033 * noise(9) + .022 * noise(4) + .015 * grain
+# Broad pools of warm light across the fields. Sample after wind so
+# the shared alpha channel is unchanged on the coast.
+patch = np.clip(.61 + .43*noise(92) + .18*noise(33) + .07*rough, 0, 1)
+rgb *= np.array([.78,.82,.91], np.float32) + patch[...,None]*np.array([.34,.26,.09], np.float32)
 bgra = np.concatenate((rgb[..., ::-1], (wind * 255)[..., None]), axis=2)
 target = ROOT / "Saved" / "T_Valley.tga"
 target.parent.mkdir(exist_ok=True)
