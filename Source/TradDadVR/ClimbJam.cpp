@@ -173,6 +173,11 @@ EClimbGrip FClimbingHand::MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip P
 		const bool bEndOn = FMath::Abs(Difference) < .09 && IsJam(Previous)
 			? IsFist(Previous) : Difference >= 0.;
 		const bool bFist = bEndOn && Width >= FClimbContact::FistWidthCm;
+		// At an offwidth the hand cannot span the opening, even with the
+		// thumb stacked. Let the fingers try the lip or a neighbouring
+		// block instead of consuming the squeeze with an impossible jam.
+		// A narrower mouth still needs actual opposition inside the slot.
+		if (Width > (bFist ? 10.5 : 8.5)) return EClimbGrip::Free;
 		Grip = bFist ? (Width >= 8.55 ? EClimbGrip::ThumbFistStack : EClimbGrip::FistJam) : EClimbGrip::HandJam;
 		Hit.bThumbDown = bEndOn ? Facing.X < 0. : Across > 0.;
 		// Stop at the back wall. Never move a shallow placement farther in.
@@ -264,6 +269,21 @@ bool FJamScoreTest::RunTest(const FString& Parameters)
 	Hit.Width = 4.5f;
 	Hit.ThenarDepth = -1.f;
 	TestTrue(TEXT("Leaving the thumb muscle outside costs stamina"), FClimbingHand::JamQuality(EClimbGrip::HandJam, Hit) < Hand - .25f);
+	// Use a uniform slot to isolate technique limits from the many
+	// different tapers and chips along the playable cracks.
+	auto Preview = [](float Width, bool bFist)
+	{
+		const FClimbCrack::FStation Section[] = {{0, 0, Width, 0, 26}, {100, 0, Width, 0, 26}};
+		const FClimbCrack Slot{0, 0, 100, FClimbCrack::EProfile::Cross, Section};
+		FTransform Palm = FTransform(bFist ? FRotator(73., 0., 0.) : FRotator(19., 0., 90.),
+			FVector(7., 0., 50.)) * Slot.Frame();
+		FClimbContact Touch;
+		return FClimbingHand::MeasureJam(Palm, false, EClimbGrip::Free, Touch, EClimbLevel::Hallinden, &Slot);
+	};
+	TestTrue(TEXT("A nine centimetre slot takes a stack but exceeds hand span"),
+		Preview(9.f, true) == EClimbGrip::ThumbFistStack && Preview(9.f, false) == EClimbGrip::Free);
+	TestTrue(TEXT("Neither orientation claims an offwidth"),
+		Preview(12.f, false) == EClimbGrip::Free && Preview(12.f, true) == EClimbGrip::Free);
 	return true;
 }
 #endif
