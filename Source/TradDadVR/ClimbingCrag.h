@@ -78,6 +78,20 @@ struct FClimbBand
 	double Bottom = 0., Top = 0.;
 };
 
+// Game-thread cache of the outer skin of the fine mesh. Each centimetre
+// stores the nearest X touched by the rock within a rope radius of the cell.
+struct FRockFrontTile
+{
+	static constexpr int32 Shift = 4;
+	static constexpr int32 Size = 1 << Shift;
+	static constexpr int32 Mask = Size - 1;
+	FIntPoint Key{MAX_int32, MAX_int32};
+	float Front[Size][Size];
+	float Nearest;
+
+	void AddTriangle(const FVector& A, const FVector& B, const FVector& C);
+};
+
 /** The climber faces +X and the base is at the origin. Distances are in cm. */
 UCLASS()
 class TRADDADVR_API AClimbingCrag : public AActor
@@ -99,6 +113,9 @@ public:
 	double LedgeOverhang(const FVector& Landing, const FVector& Position) const;
 	void UpdateDetail(double EyeZ);
 	double FaceDepth(const FVector& Position) const;
+	double RockFront(const FVector& Point) const;
+	// Return how far an unpinned line must move outward, and where it hits.
+	double RopeIntrusion(const FVector& A, const FVector& B, double& Along) const;
 	double GroundHeight(const FVector& Position) const;
 	bool WalkHeight(const FVector& Feet, bool bSummit, double& Z) const;
 	FVector CrackPoint(float Z) const;
@@ -111,6 +128,8 @@ private:
 	EClimbGrip ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper) const;
 	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
 	TArray<FClimbBand> Bands;
+	mutable TArray<FRockFrontTile> RockTiles;
+	const FRockFrontTile& FrontTile(int32 Y, int32 Z) const;
 	FCragWalk WalkMap;
 	friend class FClimbSloperTest;
 

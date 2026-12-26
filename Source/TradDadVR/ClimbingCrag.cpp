@@ -1456,6 +1456,7 @@ void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* Terr
 	using namespace Crag;
 	Rock->ClearAllMeshSections();
 	Bands.Reset();
+	RockTiles.Reset();
 	WalkMap.Cells.Reset();
 
 	// Keep the original bed heights and add new, irregular intervals above
@@ -1605,6 +1606,160 @@ const FClimbCrack& AClimbingCrag::CrackAt(const FVector& Position) const
 {
 	if (const FClimbCrack* Cross = CrossCrack(Position)) return *Cross;
 	return FClimbCrack::NearestAt(Position, ClimbLevel);
+}
+
+void FRockFrontTile::AddTriangle(const FVector& A, const FVector& B, const FVector& C)
+{
+	// Conservative rasterization in YZ. Test each expanded pixel against
+	// the three triangle edges, then bound X using the plane and vertices.
+	constexpr double Radius = .55;
+	constexpr double Half = .5 + Radius;
+	const int32 Y0 = Key.X * Size, Z0 = Key.Y * Size;
+	const int32 Left = FMath::Max(0, FMath::FloorToInt(FMath::Min3(A.Y, B.Y, C.Y) - Radius) - Y0);
+	const int32 Right = FMath::Min(Size - 1, FMath::FloorToInt(FMath::Max3(A.Y, B.Y, C.Y) + Radius) - Y0);
+	const int32 Low = FMath::Max(0, FMath::FloorToInt(FMath::Min3(A.Z, B.Z, C.Z) - Radius) - Z0);
+	const int32 High = FMath::Min(Size - 1, FMath::FloorToInt(FMath::Max3(A.Z, B.Z, C.Z) + Radius) - Z0);
+	if (Left > Right || Low > High) return;
+	const FVector N = (B - A) ^ (C - A);
+	const double MinX = FMath::Min3(A.X, B.X, C.X);
+	const double Sign = N.X < 0. ? -1. : 1.;
+	const double Inv = FMath::Abs(N.X) > 1.e-9 ? 1. / N.X : 0.;
+	const double BaseX = Inv ? A.X - Half * (FMath::Abs(N.Y) + FMath::Abs(N.Z)) * FMath::Abs(Inv) : MinX;
+	auto Outside = [Sign](const FVector& U, const FVector& V, double Y, double Z)
+	{
+		const double DY = V.Y - U.Y, DZ = V.Z - U.Z;
+		return Sign * (DY * (Z - U.Z) - DZ * (Y - U.Y)) < -Half * (FMath::Abs(DY) + FMath::Abs(DZ));
+	};
+	for (int32 J = Low; J <= High; ++J)
+	for (int32 I = Left; I <= Right; ++I)
+	{
+		const double Y = Y0 + I + .5, Z = Z0 + J + .5;
+		if (Outside(A, B, Y, Z) || Outside(B, C, Y, Z) || Outside(C, A, Y, Z)) continue;
+		const double X = BaseX - ((Y - A.Y) * N.Y + (Z - A.Z) * N.Z) * Inv;
+		Front[J][I] = FMath::Min(Front[J][I], float(FMath::Max(MinX, X)));
+	}
+}
+
+const FRockFrontTile& AClimbingCrag::FrontTile(int32 Y, int32 Z) const
+{
+	using namespace Crag;
+	// A full 1 cm map of Hallinden would be ~80 MB. Cache only the tiles
+	// the rope and hardware visit. Consecutive heights use consecutive slots.
+	constexpr int32 Slots = 2048, N = FRockFrontTile::Size;
+	if (RockTiles.IsEmpty()) RockTiles.SetNum(Slots);
+	const FIntPoint Key(Y >> FRockFrontTile::Shift, Z >> FRockFrontTile::Shift);
+	FRockFrontTile& Tile = RockTiles[(uint32(Key.X) * 389u + uint32(Key.Y)) & (Slots - 1)];
+	if (Tile.Key == Key) return Tile;
+	Tile.Key = Key;
+	Tile.Nearest = MAX_flt;
+	for (auto& Row : Tile.Front) for (float& X : Row) X = MAX_flt;
+	const int32 Y0 = Key.X * N, Z0 = Key.Y * N;
+	const FBox Box = FBox::BuildAABB(FVector(0., Y0 + N / 2, Z0 + N / 2), FVector(UE_BIG_NUMBER, N / 2 + .55, N / 2 + .55));
+	VisitFace(Bands, Rock, Box, true, [&](const auto& V, int32 Start, int32 Count, int32 PitchU)
+	{
+		for (int32 Row = 0; Row < Count; ++Row)
+		{
+			const int32 A = Start + PitchU * Row;
+			Tile.AddTriangle(V[A].Position, V[A + 1].Position, V[A + PitchU + 1].Position);
+			Tile.AddTriangle(V[A].Position, V[A + PitchU + 1].Position, V[A + PitchU].Position);
+		}
+	});
+	// The face index intentionally omits the internal walls of vertical
+	// slots. Bridge only these gaps and leave the air above the rim open.
+	for (int32 J = 0; J < N; ++J)
+	{
+		// Follow the local centre of a meander, not the nominal route Y.
+		// Most rows have no gaps and need no crack-profile lookup.
+		bool bSampled = false;
+		float Bridge = MAX_flt;
+		for (int32 I = 0; I < N; ++I)
+		{
+			float& X = Tile.Front[J][I];
+			if (X == MAX_flt && !bSampled)
+			{
+				const FVector P(0., Y0 + I + .5, Z0 + J + .5);
+				const auto& Seam = FClimbCrack::NearestAt(P, ClimbLevel);
+				const FVector Mouth = Seam.Point(P.Z);
+				if (P.Z <= Seam.Height && FMath::Abs(P.Y - Mouth.Y) < N) Bridge = Mouth.X;
+				bSampled = true;
+			}
+			if (X == MAX_flt) X = Bridge;
+			Tile.Nearest = FMath::Min(Tile.Nearest, X);
+		}
+	}
+	return Tile;
+}
+
+double AClimbingCrag::RockFront(const FVector& Point) const
+{
+	const int32 Y = FMath::FloorToInt(Point.Y), Z = FMath::FloorToInt(Point.Z);
+	return FrontTile(Y, Z).Front[Z & FRockFrontTile::Mask][Y & FRockFrontTile::Mask];
+}
+
+double AClimbingCrag::RopeIntrusion(const FVector& A, const FVector& B, double& Along) const
+{
+	// Grid traversal in the wall plane. Reject an entire tile when even
+	// the deepest end of the link clears its most projecting rock.
+	const FVector D = B - A;
+	const double MaxX = FMath::Max(A.X, B.X) + .55;
+	int32 Y = FMath::FloorToInt(A.Y), Z = FMath::FloorToInt(A.Z);
+	const int32 EndY = FMath::FloorToInt(B.Y), EndZ = FMath::FloorToInt(B.Z);
+	const int32 SY = D.Y < 0. ? -1 : 1, SZ = D.Z < 0. ? -1 : 1;
+	const double DY = Y == EndY ? 0. : 1. / D.Y, DZ = Z == EndZ ? 0. : 1. / D.Z;
+	double T = 0., Push = 0.;
+	Along = 0.;
+	while (T < 1.)
+	{
+		const FRockFrontTile& Tile = FrontTile(Y, Z);
+		const bool bClear = Tile.Nearest >= MaxX - Push;
+		if (bClear && (EndY >> FRockFrontTile::Shift) == Tile.Key.X && (EndZ >> FRockFrontTile::Shift) == Tile.Key.Y) break;
+		const int32 Mask = bClear ? FRockFrontTile::Mask : 0;
+		const int32 NextY = SY > 0 ? (Y | Mask) + 1 : Y & ~Mask;
+		const int32 NextZ = SZ > 0 ? (Z | Mask) + 1 : Z & ~Mask;
+		const double TY = Y == EndY ? 1. : (NextY - A.Y) * DY;
+		const double TZ = Z == EndZ ? 1. : (NextZ - A.Z) * DZ;
+		const double Boundary = FMath::Min(TY, TZ);
+		const double Exit = Boundary >= 1. - 1.e-10 ? 1. : Boundary;
+		if (!bClear)
+		{
+			const double Deep = D.X > 0. ? Exit : T;
+			const double Hit = A.X + Deep * D.X + .55 - Tile.Front[Z & FRockFrontTile::Mask][Y & FRockFrontTile::Mask];
+			if (Hit > Push)
+			{
+				Push = Hit;
+				Along = Deep;
+			}
+		}
+		// At a diagonal corner the half-open cell containing the exact
+		// crossing may be neither neighbour. Include that point, also
+		// when skipping an air tile or ending exactly on a grid line.
+		if ((Exit >= 1. && (Y != EndY || Z != EndZ)) ||
+			(SY != SZ && (bClear || FMath::Abs(TY - TZ) < 1.e-9)))
+		{
+			const FVector Cross = Exit >= 1. ? B : A + D * Exit + FVector(0., 1.e-9, 1.e-9);
+			const double Hit = Cross.X + .55 - RockFront(Cross);
+			if (Hit > Push) { Push = Hit; Along = Exit; }
+		}
+		if (Exit >= 1.) break;
+		// A tile skip can cross cells on both axes. Bias the exact boundary
+		// into the next tile even for a run in the negative direction.
+		// Treat roundoff at a shared corner as one event. The other
+		// coordinate can never go back to a cell already traversed.
+		if (TY <= Exit + 1.e-10 && Y != EndY) Y = NextY - (SY < 0);
+		else if (bClear && Y != EndY)
+		{
+			const int32 Cell = FMath::FloorToInt(A.Y + Exit * D.Y + SY * 1.e-9);
+			Y = SY > 0 ? FMath::Clamp(Cell, Y, EndY) : FMath::Clamp(Cell, EndY, Y);
+		}
+		if (TZ <= Exit + 1.e-10 && Z != EndZ) Z = NextZ - (SZ < 0);
+		else if (bClear && Z != EndZ)
+		{
+			const int32 Cell = FMath::FloorToInt(A.Z + Exit * D.Z + SZ * 1.e-9);
+			Z = SZ > 0 ? FMath::Clamp(Cell, Z, EndZ) : FMath::Clamp(Cell, EndZ, Z);
+		}
+		T = Exit;
+	}
+	return Push;
 }
 
 double AClimbingCrag::FaceDepth(const FVector& Position) const
