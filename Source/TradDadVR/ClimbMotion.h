@@ -113,6 +113,7 @@ private:
 	float Boldness = 1.f;
 	EClimbRest Rest = EClimbRest::None;
 	float StillTime = 0.f;
+	bool bMissedStep = false;
 	FVector RestFeet = FVector::ZeroVector;
 	void CheckFeet(const AClimbingCrag& Wall, const FVector& Head, float Dt, bool bHolding);
 	void UpdateFear(const FClimbRope* Rope, const FVector& Head, float Dt);

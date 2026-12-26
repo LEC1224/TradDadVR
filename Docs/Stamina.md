@@ -4,7 +4,7 @@ The five marks on a cuff belong to that hand. Both cuffs show the same stamina b
 
 ## Resting on footholds
 
-Pause for about 1.2 seconds with at least one hand on the rock. The game checks the ledges below you, allowing one foot a little higher than the other. A broad shelf or two smaller edges facing each other across a corner can support you. A soft pulse in the holding hand signals that your stamina is recovering.
+Settle over a shelf or two opposing footholds for about a second. You can look around and stagger your feet. With two solid handholds or jams, you can balance on a single good step or two small edges after about three quarters of a second. You still need some rock underfoot. A soft pulse and a green stamina bar signal a rest.
 
 You still need a hand for balance. Pulling on to the next hold ends the rest. Releasing both hands starts the usual fall countdown. On a standing belay ledge you can let go once the mantle finishes.
 
@@ -33,7 +33,7 @@ Fear builds gradually and subsides faster after clipping, resting on the rope or
 
 ## Game tuning
 
-The starting capacity is 100 points. Paired corner edges restore three points per second and broad footholds restore four. A hands-free rest at the base or on a belay ledge restores six. Stepping onto a ledge preserves your remaining stamina. Releasing both hands in midair grants no stamina. Respawning and starting a new level refill the bar.
+The starting capacity is 100 points. A stance requiring both hands restores four points per second, paired corner edges restore five and broad footholds restore six. Standing on a belay ledge or resting hands-free at the base restores six. Stepping onto a ledge preserves your remaining stamina. Releasing both hands in midair grants no stamina. Respawning and starting a new level refill the bar.
 
 As the bar empties, weaker holds tire each arm faster and strong holds lose their recovery benefit. At zero stamina a fresh hand still has about 9.5 seconds on a perfect jug or 2.9 seconds on a poor hold with 20% purchase, assuming one hand carries the full load. Only the hand that loses its grip slips. These rates are gameplay choices.
 

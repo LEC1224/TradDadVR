@@ -74,7 +74,7 @@ On Vive and Windows Mixed Reality controllers, use the left menu button and move
 
 The central crack, **Highway to Hell**, has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height. You’ll rise and move forward onto the ledge, just as you do at the summit. Release both grips and rest while your stamina recovers.
 
-To rest between belays, keep a hand on the wall and settle over a wide shelf or two opposing edges in a corner. After about 1.2 seconds, a soft pulse signals that stamina is recharging. Keep at least one grip for balance.
+To rest between belays, keep a hand on the wall and settle over a shelf or opposing edges for about a second. With two solid handholds you can also rest on one good step or two smaller edges. Feel for a pulse and watch the stamina bar turn green. Keep your grip for balance.
 
 While standing on a belay ledge, you can lean your head up to **40 cm past the edge** to look down. Starting 20 cm inside the edge, the ground appears to recede and the scenery loses colour. Lean back to reverse the effect. Beyond the 40 cm limit, lean back or catch a hold within 0.32 seconds to avoid falling.
 

@@ -279,20 +279,35 @@ void FClimbMotion::UpdateFear(const FClimbRope* Rope, const FVector& Head, float
 void FClimbMotion::CheckFeet(const AClimbingCrag& Wall, const FVector& Head, float Dt, bool bHolding)
 {
 	const FVector Feet = Origin + FVector(Head.X, Head.Y, 0.);
-	if (!bHolding || HasFooting() || (StillTime > 0.f && FVector::DistSquared(Feet, RestFeet) > 36.))
+	// Looking sideways or leaning in to inspect gear is not a pull.
+	const bool bMoved = FMath::Abs(Feet.Z - RestFeet.Z) > 8. ||
+		FVector::DistSquared2D(Feet, RestFeet) > FMath::Square(16.);
+	if (!bHolding || HasFooting() || (StillTime > 0.f && bMoved))
 	{
 		StillTime = 0.f;
 		Rest = EClimbRest::None;
 		return;
 	}
-	if (StillTime == 0.f) RestFeet = Feet;
-	// Delay the mesh query until a real pause. Keep the same reference
-	// position to catch a slow pull as well as a fast one.
-	StillTime += Dt;
-	if (StillTime >= 1.2f)
+	if (StillTime == 0.f)
 	{
-		Rest = Wall.FootSupport(Feet);
-		StillTime = 1.f;
+		RestFeet = Feet;
+		bMissedStep = false;
+	}
+	auto Secure = [](const FClimbAnchor& Hand)
+	{
+		return Hand.IsHolding() && Hand.MissingTime <= .05f && Hand.Contact.Quality >= .55f;
+	};
+	const bool bBraced = Secure(Hands[0]) && Secure(Hands[1]);
+	const float Delay = bBraced ? .75f : 1.05f;
+	StillTime += Dt;
+	if (StillTime >= Delay || (Rest == EClimbRest::Brace && !bBraced))
+	{
+		const auto Support = Wall.FootSupport(Feet, bBraced);
+		// Ignore one missed sample at a lip, never movement or a lost hand.
+		if (Support != EClimbRest::None || bMissedStep || (Rest == EClimbRest::Brace && !bBraced))
+			Rest = Support;
+		bMissedStep = Support == EClimbRest::None;
+		StillTime = Delay - .2f;
 	}
 }
 
@@ -319,9 +334,10 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 		Load += Hold * FMath::Lerp(1.48f, .66f, Extension) * Hand.TerrainLoad;
 	}
 	Exertion = 0.f;
-	if (IsRestingOnFeet() && Load > 0.f)
+	const bool bSupported = IsRestingOnFeet() || bOnLedge;
+	if (bSupported && Load > 0.f)
 	{
-		const float Rate = Rest == EClimbRest::Shelf ? 4.f : 3.f;
+		const float Rate = bOnLedge || Rest == EClimbRest::Shelf ? 6.f : Rest == EClimbRest::Corner ? 5.f : 4.f;
 		Stamina = FMath::Min(MaxStamina, Stamina + Rate * Dt);
 	}
 	else if (Load > 0.f)
@@ -339,7 +355,7 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 	{
 		Stamina = FMath::Min(MaxStamina, Stamina + 6.f * Dt);
 	}
-	for (FClimbAnchor& Hand : Hands) Hand.UpdateGrip(bSharing, StaminaFraction(), Dt, IsRestingOnFeet());
+	for (FClimbAnchor& Hand : Hands) Hand.UpdateGrip(bSharing, StaminaFraction(), Dt, bSupported);
 }
 
 void FClimbMotion::Place(bool bSummit)

@@ -1042,5 +1042,6 @@ void AClimbingPawn::PoseHand(int32 I, const FClimbInput& Sample, float Dt)
 	const EClimbGrip HeldPose = Rope.Hands[I].IsHolding() ? EClimbGrip::Rope :
 		Gear.Hands[I].IsCarrying() || Rope.Device.Hand == I ? EClimbGrip::Gear : Pose;
 	Hands[I].Update(Frame, Anchor.Contact, HeldPose,
-		Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel());
+		Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel(),
+		Motion.IsRestingOnFeet() || Motion.bOnLedge);
 }

@@ -50,6 +50,7 @@ struct FHandSurface
 	// Grip marks and stamina columns use the same vertices in every pose.
 	TArray<int32> Marks[5], Columns[5];
 	bool bReuseTopology = false;
+	bool bResting = false;
 	// Start of each digit in anatomical order, from index through pinky, then thumb.
 	int32 DigitStart[5] = {};
 	bool bFirstRing = true;
@@ -84,7 +85,8 @@ struct FHandSurface
 	{
 		const FLinearColor StrengthInk = Bars <= 1 ? FLinearColor(.98f, .075f, .012f)
 			: Bars == 2 ? FLinearColor(.95f, .39f, .08f) : FLinearColor(.52f, .81f, .72f);
-		const FLinearColor StaminaInk = Stamina <= .2f ? FLinearColor(1.f, .32f, .025f) : FLinearColor(.07f, .52f, 1.f);
+		const FLinearColor StaminaInk = bResting ? FLinearColor(.025f, 1.f, .43f) :
+			Stamina <= .2f ? FLinearColor(1.f, .32f, .025f) : FLinearColor(.07f, .52f, 1.f);
 		for (int32 I = 0; I < 5; ++I)
 		{
 			const FColor StrengthColor = (I < Bars ? StrengthInk : Rib).QuantizeRound();
@@ -769,7 +771,7 @@ void FClimbingHand::SetVisible(bool bVisible)
 }
 
 bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Contact,
-	EClimbGrip Grip, float DeltaSeconds, float GripStrength, float Stamina, EClimbLevel Level)
+	EClimbGrip Grip, float DeltaSeconds, float GripStrength, float Stamina, EClimbLevel Level, bool bResting)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Hand);
 	using namespace ClimbingHands;
@@ -789,8 +791,9 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 	const bool bMoved = bContact != bTouching || (bContact && (!LastPose.Equals(PalmWorld, .001) ||
 		!LastWristAxis.Equals(Contact.WristAxis, .0001) || LastFingerLock != Contact.FingerLock));
 	const bool bReshape = !bPlaced || bChanged || bMoved || BlendTime > 0.f;
-	const bool bRepaint = Bars != GripBars || Percent != StaminaPercent;
 	auto& Surface = *SkinBuffer;
+	const bool bRepaint = Bars != GripBars || Percent != StaminaPercent || bResting != Surface.bResting;
+	Surface.bResting = bResting;
 	if (!bReshape && bRepaint && !bGuide)
 	{
 		// UE requires all positions, but an empty normal, UV or tangent

@@ -438,16 +438,48 @@ bool FClimbFootTest::RunTest(const FString& Parameters)
 	constexpr float Dt = 1.f / 90.f;
 	// Find both kinds of stance on the actual fine wall. Exercise the
 	// motion solver without depending on a particular finger pose.
-	bool Tried[3] = {};
+	bool Tried[3] = {}, bTestedHighStep = false;
 	for (const auto& Line : FClimbCrack::All(EClimbLevel::Hallinden))
 	{
-		int32 Counts[3] = {};
+		int32 Counts[4] = {};
 		for (double H = Line.BaseZ + 280.; H < Line.Height - 300.; H += 20.)
 		{
 			FVector Feet = Line.Point(H) - FVector(46., 0., 0.);
 			Feet.X = FMath::Min(Feet.X, Wall->FaceDepth(Feet + Head) - 25.);
 			const auto Support = Wall->FootSupport(Feet);
 			++Counts[int32(Support)];
+			if (Wall->FootSupport(Feet, true) == EClimbRest::Brace)
+			{
+				++Counts[3];
+				if (!bTestedHighStep && &Line == &FClimbCrack::All(EClimbLevel::Hallinden).Last())
+				{
+					FClimbMotion M;
+					M.Origin = Feet;
+					M.Stamina = 30.f;
+					FClimbInput Samples[2];
+					for (int32 I : {0, 1})
+					{
+						auto& Hand = M.Hands[I];
+						Hand.Grip = EClimbGrip::HandJam;
+						Hand.LastGrip = {42., 0., I ? 165. : 140.};
+						Hand.Contact.Point = Line.Point(H + Hand.LastGrip.Z);
+						Hand.Contact.Quality = Hand.Purchase = .78f;
+						Hand.BeginPull(H, Hand.LastGrip.Z - Head.Z);
+						Samples[I] = {Hand.LastGrip, 1.f, true};
+					}
+					for (int32 J = 0; J < 198; ++J)
+					{
+						const double Lean = J < 60 ? 10. * FMath::Sin(UE_PI * J / 60.) : 0.;
+						M.Step(**Wall, Samples, Head + FVector(0., Lean, 0.), Dt);
+						if (J == 80) TestTrue(TEXT("Looking around with two jams still settles on I Andra Hand"), M.IsRestingOnFeet());
+					}
+					TestTrue(TEXT("A single good step and two jams refill the cuff"), M.Stamina > 34.f && !M.CanWalk());
+					Samples[0].Squeeze = 0.f;
+					M.Step(**Wall, Samples, Head, Dt);
+					TestFalse(TEXT("Losing the second balancing hand ends a high step"), M.IsRestingOnFeet());
+					bTestedHighStep = true;
+				}
+			}
 			if (Tried[int32(Support)]) continue;
 			Tried[int32(Support)] = true;
 			FClimbMotion M;
@@ -481,9 +513,10 @@ bool FClimbFootTest::RunTest(const FString& Parameters)
 			for (int32 J = 0; J < 39; ++J) Step();
 			TestTrue(TEXT("Letting go of natural rests starts a fall"), !M.IsRestingOnFeet() && M.IsFalling());
 		}
-		AddInfo(FString::Printf(TEXT("Foot samples at %.0f: %d blank, %d shelf, %d opposing"),
-			Line.Y, Counts[0], Counts[1], Counts[2]));
+		AddInfo(FString::Printf(TEXT("Foot samples at %.0f: %d blank, %d shelf, %d opposing, %d extra with good hands"),
+			Line.Y, Counts[0] - Counts[3], Counts[1], Counts[2], Counts[3]));
 	}
+	TestTrue(TEXT("Found a high step on I Andra Hand"), bTestedHighStep);
 	TestTrue(TEXT("Real blank rock, wide treads and paired edges"), Tried[0] && Tried[1] && Tried[2]);
 	return true;
 }

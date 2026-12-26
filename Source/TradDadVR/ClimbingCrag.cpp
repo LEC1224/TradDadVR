@@ -2333,17 +2333,17 @@ EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbConta
 // Sample the exposed tops of the same rock sheets the fingers use.
 // No foot trackers. Look for room to edge each shoe on the natural
 // stance below the headset, allowing a step up with one foot.
-EClimbRest AClimbingCrag::FootSupport(const FVector& Feet) const
+EClimbRest AClimbingCrag::FootSupport(const FVector& Feet, bool bBraced) const
 {
 	const FVector P = GetActorTransform().InverseTransformPosition(Feet);
-	const FBox Reach(P - FVector(15., 51., 13.), P + FVector(67., 51., 22.));
+	const FBox Reach(P - FVector(22., 60., 22.), P + FVector(82., 60., 34.));
 	struct FSample
 	{
 		double X = 0., Z = 0., Depth = 0.;
 	};
 	// Three neighbouring samples must belong to a continuous tread.
 	// Keep the two shoes apart even when they share one wide ledge.
-	constexpr int32 Lanes = 15;
+	constexpr int32 Lanes = 18;
 	constexpr double Spacing = 3.;
 	FSample Toe[2][Lanes];
 	Crag::VisitFace(Bands, Reach, false, [&](const auto& V, int32 Start, int32, int32 Stride)
@@ -2353,8 +2353,8 @@ EClimbRest AClimbingCrag::FootSupport(const FVector& Feet) const
 		const auto& C = V[Start + 3 * Stride].Position;
 		const auto& D = V[Start + 3 * Stride + 1].Position;
 		const double Width = B.Y - A.Y;
-		if (Width < .01 || FMath::Abs(B.Z - A.Z) > .52 * Width ||
-			FMath::Max(C.X - A.X, D.X - B.X) < 5.5) return;
+		if (Width < .01 || FMath::Abs(B.Z - A.Z) > .72 * Width ||
+			FMath::Max(C.X - A.X, D.X - B.X) < 3.5) return;
 		for (int32 Side : {0, 1})
 		{
 			const double Sign = Side ? 1. : -1.;
@@ -2368,8 +2368,8 @@ EClimbRest AClimbingCrag::FootSupport(const FVector& Feet) const
 				if (!Reach.IsInsideOrOn(Lip)) continue;
 				const FVector Back = FMath::Lerp(C, D, T);
 				const double Depth = Back.X - Lip.X;
-				if (Depth < 5.5 || FMath::Abs(Back.Z - Lip.Z) > .35 * Depth ||
-					FMath::Abs(Back.Y - Lip.Y) > Depth || Back.X < P.X + 2.) continue;
+				if (Depth < 3.5 || FMath::Abs(Back.Z - Lip.Z) > .50 * Depth ||
+					FMath::Abs(Back.Y - Lip.Y) > 1.25 * Depth || Back.X < P.X - 5.) continue;
 				// A deep but finger-height slot does not admit a shoe.
 				const auto& Upper = V[Start + 5 * Stride].Position;
 				const auto& Next = V[Start + 5 * Stride + 1].Position;
@@ -2380,7 +2380,8 @@ EClimbRest AClimbingCrag::FootSupport(const FVector& Feet) const
 			}
 		}
 	});
-	bool Wide[2] = {}, Corner[2] = {};
+	double Tread[2] = {};
+	bool Corner[2] = {};
 	for (int32 Side : {0, 1})
 	{
 		for (int32 I = 1; I < Lanes - 1; ++I)
@@ -2389,16 +2390,21 @@ EClimbRest AClimbingCrag::FootSupport(const FVector& Feet) const
 			const auto& B = Toe[Side][I];
 			const auto& C = Toe[Side][I + 1];
 			const double Depth = FMath::Min3(A.Depth, B.Depth, C.Depth);
-			if (Depth <= 0. || FMath::Abs(A.Z - B.Z) > 2. || FMath::Abs(C.Z - B.Z) > 2. ||
+			if (Depth <= 0. || FMath::Abs(A.Z - B.Z) > 2.5 || FMath::Abs(C.Z - B.Z) > 2.5 ||
 				FMath::Abs(A.X - B.X) > 6. || FMath::Abs(C.X - B.X) > 6.) continue;
-			Wide[Side] |= Depth >= 10.;
+			Tread[Side] = FMath::Max(Tread[Side], Depth);
 			// In an inside corner the two faces turn toward the climber
 			// as the shoes spread outward from the seam.
-			Corner[Side] |= A.X - C.X > 1.5;
+			Corner[Side] |= A.X - C.X > .8;
 		}
 	}
-	if (Wide[0] && Wide[1]) return EClimbRest::Shelf;
+	const double Best = FMath::Max(Tread[0], Tread[1]);
+	const double Other = FMath::Min(Tread[0], Tread[1]);
+	if (Other >= 7. || (Best >= 9. && Other >= 4.)) return EClimbRest::Shelf;
 	if (Corner[0] && Corner[1]) return EClimbRest::Corner;
+	// Without foot trackers, allow two secure hands to balance a high
+	// step on one foot, or two small edges that don't quite oppose.
+	if (bBraced && (Best >= 5.5 || Other > 0.)) return EClimbRest::Brace;
 	return EClimbRest::None;
 }
 
