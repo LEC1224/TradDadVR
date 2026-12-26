@@ -58,6 +58,23 @@ struct FClimbMesh
 		// between two fingers or when the particle count changes.
 		const bool bTiled = RepeatCm != 0.;
 		const int32 Stride = bTiled ? Sides + 1 : Sides;
+		if (Last < 1 || Sides < 3) return;
+		// All rings share one cross section. A long rope repeats the same
+		// eight angles and colour several hundred times per frame.
+		const FColor Paint = Color.QuantizeRound();
+		const double R = Width > 0. ? Width : Radius;
+		struct FSectionPoint
+		{
+			double X, Y, NX, NY, TextureU;
+		};
+		TArray<FSectionPoint, TInlineAllocator<16>> Ring;
+		Ring.Reserve(Sides);
+		for (int32 K = 0; K < Sides; ++K)
+		{
+			double S, C;
+			FMath::SinCos(&S, &C, 2. * UE_DOUBLE_PI * K / Sides);
+			Ring.Add({C * R, S * Radius, C * Radius, S * R, double(K) / Sides});
+		}
 		if (bTiled) UV.Reserve(P.Num() + Points.Num() * Stride);
 		double Along = 0.;
 		FVector U = Wide, V;
@@ -69,19 +86,13 @@ struct FClimbMesh
 			V = (Tangent ^ U).GetSafeNormal();
 			U = V ^ Tangent;
 			const int32 Start = P.Num();
-			for (int32 K = 0; K < Stride; ++K)
+			for (int32 K = 0; K < Sides; ++K)
 			{
-				if (bTiled) UV.Emplace(double(K) / Sides, Along);
-				if (K == Sides)
-				{
-					const FVector SeamPoint = P[Start], SeamNormal = N[Start];
-					Vertex(SeamPoint, SeamNormal, Color);
-					continue;
-				}
-				double S, C;
-				FMath::SinCos(&S, &C, 2. * UE_DOUBLE_PI * K / Sides);
-				const double R = Width > 0. ? Width : Radius;
-				Vertex(Points[J] + U * (C * R) + V * (S * Radius), (U * (C * Radius) + V * (S * R)).GetSafeNormal(), Color);
+				const auto& Point = Ring[K];
+				if (bTiled) UV.Emplace(Point.TextureU, Along);
+				P.Add(Points[J] + U * Point.X + V * Point.Y);
+				N.Add((U * Point.NX + V * Point.NY).GetSafeNormal());
+				Colors.Add(Paint);
 				const int32 A = Start + K, B = Start + (K + 1) % Stride;
 				if (J > 0) Indices.Append({A - Stride, A, B, A - Stride, B, B - Stride});
 				if (K > 0 && K < Sides - 1)
@@ -89,6 +100,14 @@ struct FClimbMesh
 					if (!J && Caps == ECaps::Both) Indices.Append({Start, A, B});
 					if (J == Last && Caps != ECaps::None) Indices.Append({Start, B, A});
 				}
+			}
+			if (bTiled)
+			{
+				const FVector SeamPoint = P[Start], SeamNormal = N[Start];
+				P.Add(SeamPoint);
+				N.Add(SeamNormal);
+				Colors.Add(Paint);
+				UV.Emplace(1., Along);
 			}
 		}
 	}
