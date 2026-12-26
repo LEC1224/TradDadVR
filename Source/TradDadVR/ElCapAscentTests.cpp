@@ -1,7 +1,9 @@
 #include "ClimbMotion.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ClimbingPawn.h"
 #include "ElCapRoute.h"
+#include "RackTestKit.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -24,11 +26,19 @@ FClimbInput Rest(int32 I)
 	return {{17., I ? 24. : -24., 100.}, 0.f, true};
 }
 
+struct FSample
+{
+	FClimbInput Input[2];
+	FVector Origin;
+	EClimbTransition Next;
+};
+
 struct FRig
 {
 	FClimbMotion Motion;
 	FClimbInput Input[2] = {Rest(0), Rest(1)};
 	int32 Frames = 0;
+	TArray<FSample> Trail;
 };
 
 struct FAscent
@@ -40,6 +50,8 @@ struct FAscent
 	int32 Moves = 0, Hands = 0, Fists = 0, Locks = 0, Face = 0;
 	double Traverse = 0., ExtraRest = 0.;
 	FString Failure;
+	const bool bReplay = FParse::Param(FCommandLine::Get(), TEXT("ElCapReplay"));
+	TArray<FSample> Capture;
 
 	FAscent(AClimbingCrag& InWall, int32 Rate)
 		: Wall(InWall), Seam(ElCap::Survey()[ElCap::Main]), Dt(1.f / Rate) {}
@@ -47,7 +59,9 @@ struct FAscent
 	EClimbTransition Tick(FRig& State)
 	{
 		++State.Frames;
-		return State.Motion.Step(Wall, State.Input, Head, Dt);
+		const auto Next = State.Motion.Step(Wall, State.Input, Head, Dt);
+		if (bReplay) State.Trail.Add({{State.Input[0], State.Input[1]}, State.Motion.Origin, Next});
+		return Next;
 	}
 
 	// Only select a starting stance for a single-pitch run, or resume
@@ -281,6 +295,7 @@ struct FAscent
 		const bool bSummit = Index == ElCap::PitchCount - 1;
 		const double Top = ElCap::Top(Index);
 		if (!RestAtStance()) return false;
+		if (bReplay) Capture.Append(MoveTemp(Rig.Trail));
 		while (Moves < 300)
 		{
 			const int32 I = Moves % 2;
@@ -292,6 +307,7 @@ struct FAscent
 			const FVector Next = Seam.Point(bLip ? Top : Eye.Z + Rise);
 			const FVector Pull(Next.X - 43. - Eye.X, Next.Y - Eye.Y, Rise);
 			if (!ReachFor(I, Top, Pull, bLip) || !Stroke(I, Pull, bLip, bSummit)) return false;
+			if (bReplay) Capture.Append(MoveTemp(Rig.Trail));
 			if (!bLip) continue;
 
 			Rig.Motion.BeginMantle(bSummit);
@@ -300,6 +316,7 @@ struct FAscent
 				Tick(Rig);
 				Wall.UpdateDetail(Rig.Motion.Origin.Z + Head.Z);
 			}
+			if (bReplay) Capture.Append(MoveTemp(Rig.Trail));
 			if (Rig.Motion.CanWalk() && (bSummit ? Rig.Motion.bOnTop && FMath::Abs(Rig.Motion.Origin.Z - Top) < 1. :
 				Rig.Motion.bOnLedge && Rig.Motion.Origin.Equals(Wall.StandingBase(Index), .01))) return true;
 			Failure = TEXT("mantle did not reach the intended stance");
@@ -307,6 +324,112 @@ struct FAscent
 		}
 		Failure = TEXT("exceeded 300 strokes on one pitch");
 		return false;
+	}
+};
+
+// Replay only accepted controller movements in a live world. This lets
+// the async rock jobs, render thread and garbage collector run between
+// grips. No locomotion shortcuts or writes to the player's save slot.
+class FPlayback final : public IAutomationLatentCommand
+{
+	FAutomationTestBase& Test;
+	TWeakObjectPtr<AClimbingCrag> Wall;
+	TWeakObjectPtr<AClimbingPawn> Player;
+	const EClimbLevel Original;
+	const float Dt;
+	TArray<FSample> Samples;
+	int32 Frame = 0;
+	int32 Pitch;
+	int32 ClipStep = INDEX_NONE;
+	double Start = 0.;
+	bool bWasTicking = false;
+	FClimbMotion Motion;
+	FClimbRope Rope;
+	Protection::FRack Rack{TestRackKit()};
+
+	bool Finish(const TCHAR* Error = nullptr)
+	{
+		if (Error) Test.AddError(FString::Printf(TEXT("El Cap playback P%d frame %d at %s. %s"),
+			Pitch + 1, Frame, *Motion.Origin.ToString(), Error));
+		if (Wall.IsValid()) Wall->SetClimbLevel(Original);
+		if (Player.IsValid()) Player->SetActorTickEnabled(bWasTicking);
+		return true;
+	}
+
+	EClimbTransition Step(FClimbInput (&Input)[2])
+	{
+		Rack.Read(Motion, Head, Input);
+		Rope.Read(Motion, Rack, Head, Input);
+		const auto Next = Motion.Step(*Wall, Input, Head, Dt, &Rope);
+		if (Next == EClimbTransition::Stand || Next == EClimbTransition::TopOut)
+			Motion.BeginMantle(Next == EClimbTransition::TopOut);
+		Rack.Update(Motion, Head, Input, *Wall, Dt);
+		Rope.Update(Motion, Rack, *Wall, Head, Input, Dt);
+		Wall->UpdateDetail(Motion.Origin.Z + Head.Z);
+		return Next;
+	}
+
+public:
+	FPlayback(FAutomationTestBase& InTest, AClimbingCrag* InWall, EClimbLevel Level, FAscent& Run, int32 First)
+		: Test(InTest), Wall(InWall), Original(Level), Dt(Run.Dt), Samples(MoveTemp(Run.Capture)), Pitch(First) {}
+
+	virtual bool Update() override
+	{
+		if (!Wall.IsValid()) return Finish(TEXT("Game world closed"));
+		if (Frame == 0)
+		{
+			// The van pawn would keep streaming base geometry every frame.
+			TActorIterator<AClimbingPawn> It(Wall->GetWorld());
+			if (!It) return Finish(TEXT("No game pawn"));
+			Player = *It;
+			bWasTicking = Player->IsActorTickEnabled();
+			Player->SetActorTickEnabled(false);
+			Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+			Wall->UpdateDetail(ElCap::Bottom(Pitch) + Head.Z);
+			if (Pitch > 0)
+			{
+				Motion.Landing = Wall->StandingBase(Pitch - 1);
+				Motion.Stand();
+				if (!Rope.StartPitch(*Wall, Pitch - 1)) return Finish(TEXT("Cannot restore station"));
+			}
+			Start = FPlatformTime::Seconds();
+			UE_LOG(LogTemp, Display, TEXT("El Cap playback starting P%d with %d samples"), Pitch + 1, Samples.Num());
+		}
+		if (ClipStep != INDEX_NONE)
+		{
+			// Use each hand to take rope from the tie-in and clip its draw.
+			const int32 Side = ClipStep / 4;
+			const int32 Action = ClipStep % 4;
+			const FVector Tie = Rope.Tie(Motion.Origin + Head);
+			const FVector Target = Action == 2 ? Rope.Stations[Pitch].Draw(Side).Gate() : Tie;
+			FClimbInput Clip[2];
+			Clip[Side] = {Target - Motion.Origin - FClimbingHand::RopeCentre, Action == 1 || Action == 2 ? 1.f : 0.f, true};
+			if (Step(Clip) != EClimbTransition::None) return Finish(TEXT("Unexpected motion while clipping"));
+			if (++ClipStep < 8) return false;
+			if (Rope.Belay != Pitch || !Rope.OnBelayDraw()) return Finish(TEXT("Failed belay change"));
+			ClipStep = INDEX_NONE;
+			++Pitch;
+			return Frame == Samples.Num() ? Finish() : false;
+		}
+
+		auto& Sample = Samples[Frame++];
+		const auto Next = Step(Sample.Input);
+		if (Next != Sample.Next || !Motion.Origin.Equals(Sample.Origin, .05))
+			return Finish(*FString::Printf(TEXT("Expected %s with transition %d, got %d"),
+				*Sample.Origin.ToString(), int32(Sample.Next), int32(Next)));
+		if (!FMath::IsFinite(Rope.LeadLength) || Rope.bHanging) return Finish(TEXT("Unexpected rope load"));
+		if (Motion.CanWalk() && Motion.Origin.Z >= ElCap::Top(Pitch) - 1.)
+		{
+			UE_LOG(LogTemp, Display, TEXT("El Cap playback P%02d reached %.0f m at frame %d, %.1f s elapsed, %.1f MiB resident"),
+				Pitch + 1, Motion.Origin.Z / 100., Frame, FPlatformTime::Seconds() - Start,
+				double(FPlatformMemory::GetStats().UsedPhysical) / 1048576.);
+			if (Motion.bOnTop) return Finish(Frame == Samples.Num() && Pitch == ElCap::PitchCount - 1 ?
+				nullptr : TEXT("Unexpected summit"));
+			if (!Motion.bOnLedge || Pitch == ElCap::PitchCount - 1) return Finish(TEXT("Missing landing"));
+			ClipStep = 0;
+			return false;
+		}
+		return Frame == Samples.Num() ? Finish(TEXT("No final stance")) : false;
 	}
 };
 }
@@ -361,6 +484,8 @@ bool FElCapAscentTest::RunTest(const FString& Parameters)
 		}
 	}
 	AddInfo(FString::Printf(TEXT("%d/%d pitches completed at %d Hz in %.2f simulated seconds"), Completed, End - First, Rate, Seconds));
+	if (Run.bReplay && Completed == End - First)
+		ADD_LATENT_AUTOMATION_COMMAND(ElCapEndurance::FPlayback(*this, Wall, Original, Run, First));
 	return Completed == End - First;
 }
 #endif
