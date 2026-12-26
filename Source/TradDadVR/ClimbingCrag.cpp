@@ -1659,11 +1659,17 @@ const FRockFrontTile& AClimbingCrag::FrontTile(int32 Y, int32 Z) const
 {
 	using namespace Crag;
 	// A full 1 cm map of Hallinden would be ~80 MB. Cache only the tiles
-	// the rope and hardware visit. Consecutive heights use consecutive slots.
+	// the rope and hardware visit.
 	constexpr int32 Slots = 2048, N = FRockFrontTile::Size;
 	if (RockTiles.IsEmpty()) RockTiles.SetNum(Slots);
 	const FIntPoint Key(Y >> FRockFrontTile::Shift, Z >> FRockFrontTile::Shift);
-	FRockFrontTile& Tile = RockTiles[(uint32(Key.X) * 389u + uint32(Key.Y)) & (Slots - 1)];
+	// The single-pitch hash aliases every five tiles across and 103
+	// tiles up. On a near-vertical 55 m lead this can evict the entire
+	// line each frame. Group four adjacent columns per height on El Cap
+	// so 81.92 m of rope can share the same 2048 slots without wrapping.
+	const uint32 Index = Stream ? 4u * uint32(Key.Y) + (uint32(Key.X) & 3u)
+		: uint32(Key.X) * 389u + uint32(Key.Y);
+	FRockFrontTile& Tile = RockTiles[Index & (Slots - 1)];
 	if (Tile.Key == Key) return Tile;
 	Tile.Key = Key;
 	Tile.Nearest = MAX_flt;
