@@ -87,7 +87,7 @@ The piece and its draw flash for half a second. **White** means perfect, **green
 
 The orange rope starts at a doubled figure eight on the front of your harness. Close either **grip** on the strand near the knot or farther along the rope. A light pulse marks pickup range. Pull up a loop while keeping the grip closed. The rope feeds freely through your hand. The index trigger alone still grips the wall.
 
-Bring the held rope to the gate or basket of the **lower carabiner**. A click and a stronger pulse confirm the clip. Release the grip before grabbing again. You can reach into an open crack to clip. If rock blocks the rope or the draw hangs beyond reach, reposition the piece.
+Bring the held rope to the gate or basket of the **lower carabiner**. A sharp double click and a stronger pulse confirm the rope is clipped. Release the grip before grabbing again. You can reach into an open crack to clip. If rock blocks the rope or the draw hangs beyond reach, reposition the piece.
 
 Every clipped piece holds in this version, including red placements. The belayer feeds rope as you climb and takes in loose loops. If you fall with your knot 1.5 m above your highest clipped draw, expect to pass it and hang roughly 1.5 m below it, plus slack and stretch. Hitting a ledge or the ground first still counts as a landing.
 
@@ -130,7 +130,7 @@ A metal tap means the piece touched rock. The carabiner clicks when the piece se
 - **Shake out the pump** to recover five times faster. Release the tired hand, lower it beside your hip and shake the controller back and forth in small strokes. A light tick confirms the boost and a longer one signals full grip. You can keep climbing with the other hand.
 - The blue bar above the marks shows **stamina** for the whole climb. It turns orange at 20%. Extend your arms, move smoothly and seek good holds. Hanging close to your chest, pulling explosively and climbing overhangs drain the bar faster. A slab costs less than a vertical wall. Low stamina shortens your grip time, even on good holds. Let go with both hands at the base or on a standing ledge to refill it. See [how stamina works](Docs/Stamina.md).
 - **Fear** darkens your peripheral vision and makes you spend stamina faster. Clip the rope through a solid placement before climbing too far above it. A nearby, well-seated backup below a weak piece also helps. Moving a clipped piece leaves you relying on the next one down.
-- Listen for deeper breathing as stamina runs down. A sudden change to panicked breaths can also mean that one hand is about to slip. Check the grip marks to see which hand needs a rest.
+- Heavy breathing follows hard pulls, fatigue and fear. A worried groan means the climber is tense. Sudden panting can also warn that a hand is about to slip. Check the grip marks to see which hand needs a rest.
 - If you lose your last hold away from a ledge or lean past the limit, you have 0.32 seconds to catch a hold or get back over the ledge. During free fall you can look around and move your hands. Wait for the rope to catch you before grabbing the wall again. Loose gear returns to the rack.
 - Land on a standing ledge to continue from there with your placements intact. If you hit the ground, the view fades and you respawn at the base. You can also choose **Respawn** in the menu during a fall.
 - Pull the summit rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. To restart there, release both hands, then squeeze both for one second.

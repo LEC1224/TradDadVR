@@ -183,7 +183,9 @@ void FFall::Stop()
 
 static float BreathingTarget(const FClimbMotion& Motion, const float (&PreviousGrip)[2])
 {
-	float Target = 1.f - Motion.StaminaFraction();
+	// A hard move can take the climber's breath away with a full reserve.
+	// Combine the sources without ever pushing the loop past full intensity.
+	float Target = 1.f - Motion.StaminaFraction() * (1.f - .58f * Motion.Exertion) * (1.f - .96f * Motion.Fear);
 	for (int32 I = 0; I < 2; ++I)
 	{
 		const FClimbAnchor& Hand = Motion.Hands[I];
@@ -239,6 +241,14 @@ UClimbAudioComponent::UClimbAudioComponent()
 	NutRock = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/NutRock")).Object;
 	Trigger = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Trigger")).Object;
 	Clip = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Clip")).Object;
+	RopeClip = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/RopeClip")).Object;
+	RopeCatch = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/RopeCatch")).Object;
+	Tension = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Tension")).Object;
+	Strain = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Strain")).Object;
+	SlipGasp = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/SlipGasp")).Object;
+	FallScream = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/FallScream")).Object;
+	CliffGust = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/CliffGust")).Object;
+	Songbirds = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Songbirds")).Object;
 }
 
 void UClimbAudioComponent::At(USoundWave* Sound, const FVector& Position, float Volume, float Pitch)
@@ -258,18 +268,65 @@ void UClimbAudioComponent::Grab(const FClimbAnchor& Hand)
 	ClimbAudio::PlayQuality(this, P, Hand.Contact.Quality, Spatial);
 }
 
+void UClimbAudioComponent::Voice(USoundWave* Sound, float Volume, float Pitch)
+{
+	if (Vocal.IsValid()) Vocal->FadeOut(.065f, 0.f);
+	Vocal.Reset();
+	if (Sound) Vocal = UGameplayStatics::SpawnSound2D(this, Sound, Volume, Pitch);
+}
+
+void UClimbAudioComponent::Flight(double Speed, bool bLanding)
+{
+	if (PeakFallSpeed == 0.)
+	{
+		PauseBackground(true);
+		Voice(nullptr);
+	}
+	// Cross each threshold once, even if a rope stretches and rebounds.
+	// The first gasp is enough for a short drop. Never start a cry on impact.
+	if (bLanding) Voice(nullptr);
+	else if (Speed >= 440. && PeakFallSpeed < 440.)
+		Voice(FallScream, .29f, FMath::FRandRange(.77f, .84f));
+	else if (Speed >= 125. && PeakFallSpeed < 125.)
+		Voice(SlipGasp, .24f, .91f);
+	PeakFallSpeed = FMath::Max(PeakFallSpeed, Speed);
+}
+
 void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&PreviousGrip)[2],
-	const Protection::FRack& Gear, const FVector& Head, float Dt)
+	const Protection::FRack& Gear, const FVector& Head, float Dt, bool bLanding, bool bIndoors)
 {
 	if (!GEngine || !GEngine->UseSound()) return;
-	// Leave the existing fall wind and impact on their own during flight.
-	SetPaused(Motion.IsFalling());
-	if (bPaused) return;
+	SetPaused(false);
+	if (Motion.IsFalling())
+	{
+		Flight(Motion.FallSpeed, bLanding);
+		return;
+	}
+	if (PeakFallSpeed > 0.)
+	{
+		Voice(nullptr);
+		if (!Motion.HasFooting() && PeakFallSpeed >= 125.)
+		{
+			At(RopeCatch, Motion.Origin + Head - FVector(0., 0., 55.),
+				.4f + .38f * float(FMath::SmoothStep(125., 900., PeakFallSpeed)));
+			Intensity = FMath::Max(Intensity, .91f);
+		}
+		VoiceCooldown = 3.f;
+		PeakFallSpeed = 0.;
+		PauseBackground(false);
+	}
 	const float Target = ClimbAudio::BreathingTarget(Motion, PreviousGrip);
 	// A slipping hand needs an immediate response. Let the climber catch
 	// their breath gradually after they find another hold or step onto a ledge.
-	const float Speed = Target > Intensity ? 12.f : .65f;
+	const float Speed = Target > Intensity ? 15.f : 1.15f;
 	Intensity = FMath::Lerp(Target, Intensity, FMath::Exp(-Speed * Dt));
+	VoiceCooldown -= Dt;
+	if (VoiceCooldown <= 0.f && Motion.Fear >= .5f && Motion.Exertion > 0.f)
+	{
+		const bool bStraining = Motion.Exertion > .55f || Motion.StaminaFraction() < .32f;
+		Voice(bStraining ? Strain : Tension, .18f + .23f * Motion.Fear, FMath::FRandRange(.96f, 1.08f));
+		VoiceCooldown = FMath::Lerp(15.f, 6.f, Motion.Fear) * FMath::FRandRange(.86f, 1.22f);
+	}
 	const int32 Stage = ClimbAudio::BreathingStage(BreathStage, Intensity);
 	if (Stage != BreathStage)
 	{
@@ -277,19 +334,25 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 		BreathLoop.Reset();
 		BreathStage = Stage;
 	}
-	const float Pitch = .91f + .18f * Intensity;
-	ClimbAudio::Loop(this, BreathLoop, Breaths[Stage], .055f + .37f * Intensity, Pitch);
+	const float Pitch = .89f + .23f * Intensity;
+	const float BreathLevel = (.08f + .42f * Intensity) * (Vocal.IsValid() && Vocal->IsPlaying() ? .42f : 1.f);
+	ClimbAudio::Loop(this, BreathLoop, Breaths[Stage], BreathLevel, Pitch);
 
 	// Birds recede below the climber while exposed rock picks up more wind.
 	const float Height = FMath::SmoothStep(0.f, 2100.f, float(Motion.Origin.Z));
-	ClimbAudio::Loop(this, ForestLoop, Woods, FMath::Lerp(.46f, .085f, Height));
-	ClimbAudio::Loop(this, WindLoop, Wind, FMath::Lerp(.034f, .15f, Height));
-	BirdTimer -= Dt;
-	if (BirdTimer <= 0.f)
+	ClimbAudio::Loop(this, ForestLoop, Woods, bIndoors ? .14f : FMath::Lerp(.52f, .085f, Height));
+	ClimbAudio::Loop(this, WindLoop, Wind, bIndoors ? .012f : FMath::Lerp(.05f, .19f, Height));
+	if (!bIndoors) AmbientTimer -= Dt;
+	if (AmbientTimer <= 0.f)
 	{
 		const double Side = FMath::RandBool() ? 1. : -1.;
-		At(Raven, Motion.Origin + Head + FVector(-120., 210. * Side, 95.), .105f, .92f);
-		BirdTimer = FMath::FRandRange(35.f, 85.f);
+		const bool bRaven = FMath::FRand() < .26f;
+		const bool bGust = !bRaven && FMath::FRand() < Height;
+		USoundWave* Sound = bRaven ? Raven.Get() : bGust ? CliffGust.Get() : Songbirds.Get();
+		const FVector Position = Motion.Origin + Head + FVector(-120., 210. * Side, bGust ? 80. : -50.);
+		Ambient = UGameplayStatics::SpawnSoundAtLocation(this, Sound, Position, FRotator::ZeroRotator,
+			bGust ? .25f : .115f, FMath::FRandRange(.9f, 1.08f), 0.f, Spatial);
+		AmbientTimer = FMath::FRandRange(16.f, 35.f);
 	}
 	for (const Protection::FGearSound& Sound : Gear.Sounds)
 	{
@@ -299,6 +362,7 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 		case Protection::EGearSound::NutContact: At(NutRock, Sound.Position, .34f); break;
 		case Protection::EGearSound::Retract: At(Trigger, Sound.Position, .21f); break;
 		case Protection::EGearSound::Clip: At(Clip, Sound.Position, .68f); break;
+		case Protection::EGearSound::RopeClip: At(RopeClip, Sound.Position, .95f); break;
 		}
 	}
 }
@@ -307,13 +371,19 @@ void UClimbAudioComponent::SetPaused(bool bPause)
 {
 	if (bPaused == bPause) return;
 	bPaused = bPause;
-	for (auto Source : {ForestLoop, WindLoop, BreathLoop})
+	if (Vocal.IsValid()) Vocal->SetPaused(bPause);
+	PauseBackground(bPause || PeakFallSpeed > 0.);
+}
+
+void UClimbAudioComponent::PauseBackground(bool bPause)
+{
+	for (auto Source : {ForestLoop, WindLoop, BreathLoop, Ambient})
 		if (Source.IsValid()) Source->SetPaused(bPause);
 }
 
 void UClimbAudioComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
-	for (auto Source : {ForestLoop, WindLoop, BreathLoop})
+	for (auto Source : {ForestLoop, WindLoop, BreathLoop, Ambient, Vocal})
 		if (Source.IsValid()) Source->Stop();
 	Super::EndPlay(Reason);
 }
@@ -328,14 +398,21 @@ bool FClimbSoundscapeTest::RunTest(const FString& Parameters)
 	for (const auto& Wave : {Sounds->Woods, Sounds->Wind, Sounds->Breaths[0], Sounds->Breaths[1], Sounds->Breaths[2]})
 		TestTrue(TEXT("Ambience and breathing have long looping waves"), Wave && Wave->bLooping && Wave->Duration > 6.f);
 	for (const auto& Wave : {Sounds->Raven, Sounds->GrabEdge, Sounds->GrabJam, Sounds->GrabPalm, Sounds->CamRock,
-		Sounds->NutRock, Sounds->Clip, Sounds->Trigger})
-		TestTrue(TEXT("Each positional sound is a mono one-shot"), Wave && !Wave->bLooping &&
-			Wave->NumChannels == 1 && Wave->Duration > .1f && Wave->Duration < 4.f);
+		Sounds->NutRock, Sounds->Clip, Sounds->Trigger, Sounds->RopeClip, Sounds->RopeCatch,
+		Sounds->Tension, Sounds->Strain, Sounds->SlipGasp, Sounds->FallScream, Sounds->CliffGust, Sounds->Songbirds})
+		TestTrue(TEXT("Each cue is a mono one-shot"), Wave && !Wave->bLooping &&
+			Wave->NumChannels == 1 && Wave->Duration > .1f && Wave->Duration < 8.f);
 
 	FClimbMotion Motion;
 	float Previous[2] = {1.f, 1.f};
 	auto Stage = [&]() { return ClimbAudio::BreathingStage(0, ClimbAudio::BreathingTarget(Motion, Previous)); };
 	TestEqual(TEXT("At rest"), Stage(), 0);
+	Motion.Exertion = 1.f;
+	TestEqual(TEXT("A hard pull is audible even at full stamina"), Stage(), 1);
+	Motion.Exertion = 0.f;
+	Motion.Fear = .9f;
+	TestEqual(TEXT("High exposure alone can cause panicked breaths"), Stage(), 2);
+	Motion.Fear = 0.f;
 	Motion.Stamina = 52.f;
 	Motion.SetMaxStamina(180.f);
 	TestEqual(TEXT("Sustained effort uses the upgraded reserve fraction"), Stage(), 1);
@@ -380,12 +457,44 @@ bool FClimbSoundscapeTest::RunTest(const FString& Parameters)
 		Update();
 		TestTrue(TEXT("Grip danger selects frightened breathing"),
 			Audio->BreathLoop.IsValid() && Audio->BreathLoop->Sound == Sounds->Breaths[2]);
-		Motion.FallSpeed = 750.;
+		Motion.Fear = .8f;
+		Motion.Exertion = .25f;
 		Update();
-		TestTrue(TEXT("Only the existing fall mix continues in flight"),
+		TestTrue(TEXT("Fear prompts a worried vocal"), Audio->Vocal.IsValid() && Audio->Vocal->Sound == Sounds->Tension);
+		const auto First = Audio->Vocal;
+		Motion.Exertion = .91f;
+		Update();
+		TestTrue(TEXT("A hard pull cannot repeat or interrupt the vocal"), Audio->Vocal == First);
+		Audio->VoiceCooldown = 0.f;
+		Update();
+		TestTrue(TEXT("Straining under load changes the vocal"), Audio->Vocal.IsValid() && Audio->Vocal->Sound == Sounds->Strain);
+		Motion.FallSpeed = 190.;
+		Update();
+		TestTrue(TEXT("Short slips start with a gasp"), Audio->Vocal.IsValid() && Audio->Vocal->Sound == Sounds->SlipGasp);
+		TestTrue(TEXT("Flight suspends breath and scenery loops"),
 			Audio->ForestLoop.IsValid() && Audio->ForestLoop->bIsPaused &&
 			Audio->WindLoop.IsValid() && Audio->WindLoop->bIsPaused &&
 			Audio->BreathLoop.IsValid() && Audio->BreathLoop->bIsPaused);
+		Motion.FallSpeed = 750.;
+		Update();
+		const auto Cry = Audio->Vocal;
+		TestTrue(TEXT("Long falls escalate into a scream"), Cry.IsValid() && Cry->Sound == Sounds->FallScream);
+		Audio->SetPaused(true);
+		TestTrue(TEXT("The menu pauses the cry"), Cry.IsValid() && Cry->bIsPaused);
+		Motion.FallSpeed = 230.;
+		Update();
+		Motion.FallSpeed = 510.;
+		Update();
+		TestTrue(TEXT("Resuming or bouncing cannot restart the scream"),
+			Cry.IsValid() && !Cry->bIsPaused && Audio->Vocal == Cry);
+		Motion.FallSpeed = 0.;
+		Motion.Origin.Z = 600.;
+		Update();
+		TestTrue(TEXT("A rope catch cuts the cry and resumes breathing"),
+			!Audio->Vocal.IsValid() && Audio->PeakFallSpeed == 0. && Audio->BreathLoop.IsValid() && !Audio->BreathLoop->bIsPaused);
+		Motion.FallSpeed = 900.;
+		Audio->Update(Motion, Previous, Gear, FVector(0., 0., 163.), .1f, true);
+		TestFalse(TEXT("Impact cannot start another cry"), Audio->Vocal.IsValid());
 		Motion.Place(false);
 		Update();
 		TestTrue(TEXT("Listener resumes on landing"), Audio->ForestLoop.IsValid() && !Audio->ForestLoop->bIsPaused);

@@ -254,7 +254,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 				for (auto& GripHand : Rack.Hands) GripHand.bWaitForRelease = true;
 				Rack.Update(Motion, Head, Input, Wall, 0.f);
 			}
-			Rack.Sounds.Add({Protection::EGearSound::Clip, DrawAt(Target).Basket()});
+			Rack.Sounds.Add({Protection::EGearSound::RopeClip, DrawAt(Target).Basket()});
 			Control.Pulse = bComplete ? .85f : .56f;
 		}
 		if (Target != INDEX_NONE || !Control.bGripping)

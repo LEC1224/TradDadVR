@@ -392,7 +392,8 @@ bool FClimbPitchTest::RunTest(const FString& Parameters)
 			Rope.LeadLength < 65. && Rope.Spans[16].Nodes.IsEmpty() &&
 			Rope.Spans[Rope.Clips[0] + 1].Nodes.Last().P.Equals(Station.Master(), .01));
 		TestTrue(TEXT("Second clip gives feedback and needs a fresh grip"),
-			Rig.Rack.Sounds.Num() == 1 && Rig.Rack.Hands[Second].Pulse > .5f && Rig.Rack.Hands[Second].bWaitForRelease);
+			Rig.Rack.Sounds.Num() == 1 && Rig.Rack.Sounds[0].Type == Protection::EGearSound::RopeClip &&
+			Rig.Rack.Hands[Second].Pulse > .5f && Rig.Rack.Hands[Second].bWaitForRelease);
 		for (int32 J = 0; J < Pieces.Num(); ++J)
 			TestTrue(TEXT("Every piece returns to its own loop, including unclipped gear"),
 				Pieces[J].Location == Protection::ELocation::Rack && !Pieces[J].bClipped &&

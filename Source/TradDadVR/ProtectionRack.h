@@ -33,7 +33,7 @@ private:
 };
 
 enum class ELocation : uint8 { Rack, InHand, Sliding, Placed, Dropped };
-enum class EGearSound : uint8 { NutContact, CamContact, Retract, Clip };
+enum class EGearSound : uint8 { NutContact, CamContact, Retract, Clip, RopeClip };
 
 struct FGearSound
 {

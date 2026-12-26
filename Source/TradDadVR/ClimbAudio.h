@@ -34,7 +34,7 @@ public:
 	UClimbAudioComponent();
 	void Grab(const FClimbAnchor& Hand);
 	void Update(const FClimbMotion& Motion, const float (&PreviousGrip)[2], const Protection::FRack& Gear,
-		const FVector& Head, float Dt);
+		const FVector& Head, float Dt, bool bLanding = false, bool bIndoors = false);
 	void SetPaused(bool bPause);
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
@@ -65,12 +65,34 @@ private:
 	TObjectPtr<USoundWave> Trigger;
 	UPROPERTY()
 	TObjectPtr<USoundWave> Clip;
+	UPROPERTY()
+	TObjectPtr<USoundWave> RopeClip;
+	UPROPERTY()
+	TObjectPtr<USoundWave> RopeCatch;
+	UPROPERTY()
+	TObjectPtr<USoundWave> Tension;
+	UPROPERTY()
+	TObjectPtr<USoundWave> Strain;
+	UPROPERTY()
+	TObjectPtr<USoundWave> SlipGasp;
+	UPROPERTY()
+	TObjectPtr<USoundWave> FallScream;
+	UPROPERTY()
+	TObjectPtr<USoundWave> CliffGust;
+	UPROPERTY()
+	TObjectPtr<USoundWave> Songbirds;
 
 	TWeakObjectPtr<UAudioComponent> ForestLoop, WindLoop, BreathLoop;
+	TWeakObjectPtr<UAudioComponent> Vocal, Ambient;
 	int32 BreathStage = 0;
 	float Intensity = 0.f;
-	float BirdTimer = 18.f;
+	float AmbientTimer = 7.f;
+	float VoiceCooldown = 0.f;
+	double PeakFallSpeed = 0.;
 	bool bPaused = false;
 
+	void PauseBackground(bool bPause);
+	void Voice(USoundWave* Sound, float Volume = 0.f, float Pitch = 1.f);
+	void Flight(double Speed, bool bLanding);
 	void At(USoundWave* Sound, const FVector& Position, float Volume, float Pitch = 1.f);
 };

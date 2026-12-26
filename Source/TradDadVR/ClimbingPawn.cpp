@@ -589,7 +589,8 @@ void AClimbingPawn::Tick(float Dt)
 	if (Camp.Scene != EPlayScene::Cabin) Gear.Update(Motion, Head, Input, *Wall, Dt);
 	if (bClimbing) Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
 	if (Tutorial.Step != FClimbTutorial::EStep::Off) Tutorial.Update(Motion, Gear, Rope, *Wall, Head, Dt, bVR);
-	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt);
+	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt,
+		Next != EClimbTransition::None, Camp.Scene == EPlayScene::Cabin);
 	if (Next != EClimbTransition::None) StartTransition(*PC, Next);
 	MoveRig();
 	for (int32 I = 0; I < 2; ++I)

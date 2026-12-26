@@ -29,6 +29,16 @@ takes = {
     "CamRock": ("fSUZlyC4k0dMSrBBo09g", .26, .61, "highpass=f=110"),
     "Clip": ("z3YQ391khRJ5BzEeHFNL", 0, .29, "highpass=f=110,adelay=115"),
     "Trigger": ("9qP7nbZZ7z4trCNsplfi", 0, .52, "highpass=f=140"),
+    # Keep the gate snap at the moment the rope enters the draw.
+    "RopeClip": ("m2Z5hkAKszZwyEAUi9PF", .57, 1.14, "highpass=f=115"),
+    "RopeCatch": ("Wb1NdgLRsv27lKu4VUxq", 0, 1.27, "highpass=f=65"),
+    "SlipGasp": ("ybw1q247DHvMNLhxdyaz", 0, .63, "highpass=f=85"),
+    "Strain": ("hsVqFJn9bb0ng8q5JJ5Q", 0, .81, "highpass=f=80"),
+    # Use the anxious catch in the voice before the long cry.
+    "Tension": ("CSZDxvGM9shL9e1rFFwi", .18, 1.63, "highpass=f=80,afade=t=out:st=0.82:d=0.62"),
+    "FallScream": ("DzSajfcvAWCkaYIH5FFl", 0, 2.98, "highpass=f=100,lowpass=f=7000"),
+    "CliffGust": ("CG0Vo4Nsf7ttkTquxVBx", 0, 7.48, "highpass=f=64"),
+    "Songbirds": ("Lviwb0QFIYv4Z2RZKIVN", 0, 6.48, "highpass=f=210"),
 }
 loops = {"Woods", "Wind", "BreathCalm", "BreathEffort", "BreathFear"}
 
@@ -59,6 +69,8 @@ def prepare(name):
 assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 tools = ue.AssetToolsHelpers.get_asset_tools()
 for name in takes:
+    if "-MissingSounds" in ue.SystemLibrary.get_command_line() and assets.does_asset_exist("/Game/Audio/" + name):
+        continue
     task = ue.AssetImportTask()
     task.filename = str(prepare(name))
     task.destination_path = "/Game/Audio"
