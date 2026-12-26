@@ -3,6 +3,7 @@
 #include "ClimbLedges.h"
 #include "ClimbRoutes.h"
 #include "ElCap.h"
+#include "Hallinden.h"
 
 #include "Components/WidgetComponent.h"
 #include "Fonts/FontMeasure.h"
@@ -232,14 +233,23 @@ public:
 			Print(Routes[Routes.Num() / 2].Name, 276, 66, 35, Binding, .5f, 355.f);
 			Box(41, 111, 418, 4, Binding);
 			const auto& Seam = FClimbCrack::Nearest(0., Crag.Level);
+			// Frame the whole line, including Highway's long leftward finish.
+			double MinY = -65., MaxY = 65.;
+			for (int32 J = 0; J <= 128; ++J)
+			{
+				const double Y = Seam.Point(Height * J / 128.).Y;
+				MinY = FMath::Min(MinY, Y);
+				MaxY = FMath::Max(MaxY, Y);
+			}
+			auto Abscissa = [&](double Z) { return 64.f + float(188. * (Seam.Point(Z).Y - MinY) / (MaxY - MinY)); };
 			TArray<FVector2f> Trace;
 			for (int32 J = 0; J <= 128; ++J)
-				Trace.Emplace(158.f + float(Seam.Point(Height * J / 128.).Y) * 1.45f, 621.f - 3.5f * J);
+				Trace.Emplace(Abscissa(Height * J / 128.), 621.f - 3.5f * J);
 			Line(Trace, Binding, 8.f);
 			auto Mark = [&](float Z, const TCHAR* Name)
 			{
 				const float Y = 621.f - float(448. * Z / Height);
-				const float X = 158.f + float(Seam.Point(Z).Y) * 1.45f;
+				const float X = Abscissa(Z);
 				Box(X, Y - 1, 268 - X, 2, Ink);
 				Box(X - 9, Y - 9, 18, 18, Ink);
 				Print(FString::Printf(TEXT("%.0f m"), Z / 100.f), 281, Y, 20, Binding, 0.f);
@@ -273,16 +283,18 @@ public:
 		}
 		++Layer;
 		const float Relief = Index == 1 ? 210.f : Index == 2 ? 288.f : 344.f;
+		const double LeftY = Crag.Level == EClimbLevel::Hallinden ? Hallinden::WestEnd : -1740.;
+		const double RightY = Crag.Level == EClimbLevel::Hallinden ? Hallinden::EastEnd : 1740.;
 		auto Map = [&](double Y, double Z)
 		{
-			return FVector2f(Start + Width * float(.5 + Y / 3480.), Base - Relief * float(Z / Height));
+			return FVector2f(Start + Width * float((Y - LeftY) / (RightY - LeftY)), Base - Relief * float(Z / Height));
 		};
 		// Thin vertical strokes follow the change in depth along the rim.
 		// Broad, quiet planes behind the small dark joints keep them legible.
 		if (bElCap) ElCapPlate(Box);
 		else for (int32 X = 0; X < int32(Width); X += 2)
 		{
-			const double Y = (X / double(Width) - .5) * 3480.;
+			const double Y = FMath::Lerp(LeftY, RightY, X / double(Width));
 			const float Z = Map(Y, AClimbingCrag::Skyline(Y, Crag.Level)).Y;
 			const float Facet = FMath::PerlinNoise1D(X * .046f + 32.f * Index);
 			const float Shade = .47f + .045f * FMath::FloorToFloat(8.f * Facet);
