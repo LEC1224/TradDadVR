@@ -4,9 +4,10 @@
 #include "ClimbMenu.h"
 #include "ClimbMotion.h"
 #include "ClimbRope.h"
+#include "ClimbRoutes.h"
 #include "ClimbTutorial.h"
 #include "ProtectionRack.h"
-#include "VanMenu.h"
+#include "RouteBook.h"
 #include "GameFramework/Pawn.h"
 #include "ClimbingPawn.generated.h"
 
@@ -55,6 +56,7 @@ protected:
 
 private:
 	friend class FClimbMenuTest;
+	friend class FRouteTravelTest;
 	friend class FClimbSceneSoak;
 	friend class FClimbViewTest;
 	friend class ElCapEndurance::FPlayback;
@@ -111,7 +113,13 @@ private:
 	ClimbAudio::FFall FallAudio;
 	FClimbMenu Menu;
 	FVanMenu Camp;
-	bool bBelaySavePending = false;
+	FRouteBook Guide;
+	ClimbRoutes::FAttempt Attempt;
+	ClimbRoutes::FLogbook Logbook;
+	TOptional<int32> PendingRoute;
+	int32 FreeBelay = INDEX_NONE;
+	bool bBelaySavePending[2] = {};
+	float Announcement = 0.f;
 	FClimbTutorial Tutorial;
 	TOptional<EPlayScene> PendingScene;
 	FClimbingHand Hands[2];
@@ -130,7 +138,13 @@ private:
 	float DesktopTrigger[2] = {};
 
 	void PlacePlayer(EClimbTransition Destination);
-	bool HandleMenu(APlayerController& PC);
+	bool HandleMenu(APlayerController& PC, bool bToggle, bool bAccept, float Axis);
+	bool CanChooseRoute() const;
+	bool HandleGuide(APlayerController& PC, const FClimbInput (&Input)[2], const FQuat& Look,
+		bool bToggle, bool bAccept, float Axis, float Dt);
+	void StartRoute(int32 Choice, int32 Restart, bool bApproach);
+	void TrackRoute(int32 PreviousBelay, const FVector& Head, float Dt);
+	void SaveProgress();
 	void StartTransition(APlayerController& PC, EClimbTransition Next);
 	int32 ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt);
 	void MoveRig(const FClimbInput* Input = nullptr);

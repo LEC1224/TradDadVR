@@ -62,6 +62,7 @@ void FClimbRope::Reset(bool bKeepPlaced)
 	Device = {};
 	if (!bKeepPlaced)
 	{
+		GroundFeed = BaseFeed;
 		Clips.Reset();
 		Belay = INDEX_NONE;
 	}
@@ -418,7 +419,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		}
 		else if (bLast)
 		{
-			To = FVector(-110., 42., 0.);
+			To = GroundFeed;
 			To.Z = Wall.GroundHeight(To) + .6;
 		}
 		else

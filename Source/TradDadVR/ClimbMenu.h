@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ClimbCrack.h"
+#include "ClimbRoutes.h"
 
 class UWidgetComponent;
 
@@ -12,8 +12,9 @@ struct FClimbMenu
 	int32 Selection = 0;
 
 	EAction Update(bool bToggle, float Axis, bool bAccept);
+	void Observe(bool bToggle, bool bAccept) { bWasToggling = bToggle; bWasAccepting = bAccept; }
 	void Draw(UWidgetComponent& Panel, EClimbLevel Current, bool bVR,
-		double AltitudeCm = 0., int32 Belay = INDEX_NONE) const;
+		double AltitudeCm, const ClimbRoutes::FAttempt& Attempt, const FVector& Eye) const;
 
 private:
 	bool bWasToggling = false;

@@ -36,6 +36,9 @@ struct FClimbRope
 	};
 
 	FHand Hands[2];
+	// Keep the ground end beside the selected start throughout the pitch.
+	inline static const FVector BaseFeed{-110., 42., 0.};
+	FVector GroundFeed = BaseFeed;
 	Protection::FBelayStation Stations[ClimbLedges::MaxStations];
 	int32 Belay = INDEX_NONE; // current pitch's lower station, or the ground
 	TArray<int32> Clips; // threaded pieces and fixed draws, including any being bumped

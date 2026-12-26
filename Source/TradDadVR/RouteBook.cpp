@@ -326,7 +326,7 @@ private:
 
 FTransform FRouteBook::OnStand()
 {
-	return FTransform(FRotator(-25., 30., 0.), FVector(-30., -85., 39.), FVector(1.45)) *
+	return FTransform(FRotator(-19., 47., 0.), FVector(-30., -85., 39.), FVector(1.45)) *
 		Protection::FGearMat::Approach;
 }
 
@@ -361,11 +361,16 @@ void FRouteBook::Initialize(AActor* Owner, UMaterialInterface* Surface)
 	Hide();
 }
 
+void FRouteBook::WaitForRelease()
+{
+	bAccepting = bGripping[0] = bGripping[1] = bPressed[0] = bPressed[1] = true;
+}
+
 void FRouteBook::Hide()
 {
 	Spread.Rows.Reset();
 	bReading = bResume = false;
-	bAccepting = bGripping[0] = bGripping[1] = bPressed[0] = bPressed[1] = true;
+	WaitForRelease();
 	Book.Open = Travel = 0.f;
 	Book.Draw(Book.Home, false);
 	if (Stand.Mesh.IsValid()) Stand.Mesh->SetVisibility(false);
@@ -428,7 +433,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 	const bool bFresh = bAccept && !bAccepting;
 	bAccepting = bAccept;
 	const bool bReady = bAvailable && Motion.CanWalk() && !Motion.bOnLedge && !Motion.bOnTop && !Motion.IsMantling();
-	const bool bAtStand = FVector::DistSquared2D(Eye, Book.Home.GetLocation()) <= FMath::Square(165.);
+	const bool bAtStand = FVector::DistSquared2D(Eye, Book.Home.GetLocation()) <= FMath::Square(240.);
 	const bool bCanRead = bReading && Travel >= 1.f;
 	bool bReach = false, bPickUp = false;
 	int32 Focus = INDEX_NONE, Click = INDEX_NONE;
@@ -464,7 +469,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 	if (!IsOpen())
 	{
 		Stand.Highlight(bReach ? FLinearColor(.32f, .22f, .06f, .14f) : FLinearColor::Transparent);
-		if (!bReady || bBack || !(bPickUp || bShortcut || (bFresh && (bReach || bAtStand)))) return INDEX_NONE;
+		if (!bReady || bBack || !(bPickUp || bShortcut || bFresh)) return INDEX_NONE;
 		Stand.Highlight(FLinearColor::Transparent);
 		bReading = true;
 		bResume = false;

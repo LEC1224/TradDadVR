@@ -31,6 +31,7 @@ namespace ElCap
 // Store a completed belay only. The van rack and any unfinished pitch
 // are independent, so replaying the approach cannot erase a high point.
 static const FString ProgressSlot(TEXT("ElCapitan"));
+static const FString FreeSlot(TEXT("FreeRider"));
 
 static int32 ReadStation(const FString& Slot)
 {
@@ -212,12 +213,16 @@ void AClimbingPawn::BeginPlay()
 	Rope.Initialize(this, GearMaterial, RopeMaterial, BelayMaterial);
 	Camp.Initialize(this, GearMaterial, CamperMaterial, RopeMaterial);
 	Camp.SetElCapBelay(ElCap::Load(ElCap::ProgressSlot));
+	FreeBelay = ElCap::Load(ElCap::FreeSlot);
+	Logbook.Load();
+	Guide.Initialize(this, GearMaterial);
 	PendingScene = EPlayScene::Cabin;
 	PlacePlayer(EClimbTransition::ReturnToBase);
 }
 
 void AClimbingPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	SaveProgress();
 	FallAudio.Stop();
 	FCoreDelegates::VRHeadsetRecenter.RemoveAll(this);
 	Super::EndPlay(EndPlayReason);
@@ -350,7 +355,7 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 		Effects->SetScalarParameterValue(TEXT("LedgeHeight"), Motion.Landing.Z);
 		Effects->SetScalarParameterValue(TEXT("EdgeWarning"), Motion.EdgeWarning);
 		ShadePalms(*Effects, Motion, Camp.Scene == EPlayScene::Crag ? Input : nullptr,
-			Wall->GetClimbLevel() == EClimbLevel::ElCapitan);
+			IsElCap(Wall->GetClimbLevel()));
 	}
 	const bool bDim = Motion.Fear > .02f && Camp.Scene == EPlayScene::Crag && !Menu.bOpen && FearMaterial;
 	PeripheralMask->SetVisibility(bDim);
@@ -359,12 +364,72 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 	SetActorLocationAndRotation(Motion.Origin + Calibration.GetLocation(), Calibration.GetRotation());
 }
 
+void AClimbingPawn::SaveProgress()
+{
+	Logbook.Flush();
+	if (bBelaySavePending[0])
+		bBelaySavePending[0] = !ElCap::Save(ElCap::ProgressSlot, Camp.ElCapBelay());
+	if (bBelaySavePending[1])
+		bBelaySavePending[1] = !ElCap::Save(ElCap::FreeSlot, FreeBelay);
+}
+
+void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach)
+{
+	const auto Level = Wall->GetClimbLevel();
+	if (Level == EClimbLevel::BirchTutorial)
+	{
+		Tutorial.Start(this, GearPreview, Motion, Gear);
+		return;
+	}
+	// Travelling from the van preserves the approach and the original
+	// walk-up start of The Nose. Selecting a page takes you to its crack.
+	if (bApproach && IsElCap(Level)) Choice = Level == EClimbLevel::Freerider ? 1 : 0;
+	if (IsElCap(Level) && Restart >= 0 && Restart < ElCap::PitchCount - 1)
+	{
+		Wall->UpdateDetail(ElCap::Belays[Restart] + 163.);
+		if (Rope.StartPitch(*Wall, Restart))
+		{
+			Motion.Landing = Wall->StandingBase(Restart);
+			Motion.Stand();
+		}
+	}
+	Attempt.Start(Level, Choice, Rope.Belay);
+	Guide.Show(Level, Choice, Logbook.Ticks(Level), bVR, Camp.ElCapBelay(), FreeBelay);
+	for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
+	if (!Attempt.Line || bApproach || Motion.bOnLedge) return;
+
+	Wall->UpdateDetail(163.);
+	const FVector Start = Attempt.Line->Point(145.);
+	// Test the feet and the space in front of the eyes. A higher start
+	// on sloping terrain must survive the next playspace calibration.
+	for (double Back = 53.; Back <= 253.; Back += 10.)
+	{
+		FVector Feet(Start.X - Back, Start.Y, 0.);
+		if (!Wall->WalkHeight(Feet, false, Feet.Z) || Gear.Mat.Blocks(Feet)) continue;
+		if (Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 163.)) - 25. ||
+			Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 85.)) - 20.) continue;
+		Motion.Origin = Feet;
+		Motion.GroundZ = Feet.Z;
+		Motion.bWalked = true;
+		Rope.GroundFeed = Feet + FVector(-57., 42., 0.);
+		break;
+	}
+	Announcement = 2.5f;
+}
+
 void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_PlacePlayer);
-	const int32 Restart = PendingScene ? Camp.ResumeBelay : Rope.Belay;
-	if (bBelaySavePending && PendingScene)
-		bBelaySavePending = !ElCap::Save(ElCap::ProgressSlot, Camp.ElCapBelay());
+	const bool bTravel = PendingScene.IsSet();
+	const int32 Choice = bTravel ? INDEX_NONE : PendingRoute.Get(Attempt.Index);
+	const int32 Restart = bTravel || PendingRoute ? Camp.ResumeBelay : Attempt.Belay;
+	if (Destination == EClimbTransition::ReturnToBase)
+	{
+		SaveProgress();
+		Guide.Hide();
+		Attempt = {};
+		Announcement = 0.f;
+	}
 	Camp.Prompt.Hide();
 	if (Destination == EClimbTransition::Stand) Motion.Stand();
 	else Motion.Place(Destination == EClimbTransition::TopOut);
@@ -395,20 +460,15 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 		}
 		for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
 	}
-	if (Destination == EClimbTransition::ReturnToBase && Camp.Scene == EPlayScene::Crag &&
-		Wall->GetClimbLevel() == EClimbLevel::ElCapitan && Restart >= 0 && Restart < ElCap::PitchCount - 1)
+	if (PendingRoute)
 	{
-		Wall->UpdateDetail(ElCap::Belays[Restart] + 163.);
-		if (Rope.StartPitch(*Wall, Restart))
-		{
-			Motion.Landing = Wall->StandingBase(Restart);
-			Motion.Stand();
-			for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
-		}
+		// Keep any changes made to the rack on the approach.
+		Wall->SetClimbLevel(Camp.Destination);
+		Rope.UseStations(Camp.Destination);
+		PendingRoute.Reset();
 	}
-	if (Destination == EClimbTransition::ReturnToBase && Camp.Scene == EPlayScene::Crag &&
-		Wall->GetClimbLevel() == EClimbLevel::BirchTutorial)
-		Tutorial.Start(this, GearPreview, Motion, Gear);
+	if (Destination == EClimbTransition::ReturnToBase && Camp.Scene == EPlayScene::Crag)
+		StartRoute(Choice, Restart, bTravel);
 	PulseTime[0] = PulseTime[1] = 0.f;
 	FeelCooldown[0] = FeelCooldown[1] = 0.f;
 	Felt[0] = Felt[1] = false;
@@ -437,8 +497,11 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 		return float(PC.IsInputKeyDown(Positive)) - float(PC.IsInputKeyDown(Negative));
 	};
 	const float Speed = (PC.IsInputKeyDown(EKeys::SpaceBar) ? 8.f : 82.f) * Dt;
-	DesktopPalm[0] += FVector(0., Axis(EKeys::D, EKeys::A), Axis(EKeys::W, EKeys::S)) * Speed;
-	DesktopPalm[1] += FVector(0., Axis(EKeys::Right, EKeys::Left), Axis(EKeys::Up, EKeys::Down)) * Speed;
+	if (!Guide.IsOpen())
+	{
+		DesktopPalm[0] += FVector(0., Axis(EKeys::D, EKeys::A), Axis(EKeys::W, EKeys::S)) * Speed;
+		DesktopPalm[1] += FVector(0., Axis(EKeys::Right, EKeys::Left), Axis(EKeys::Up, EKeys::Down)) * Speed;
+	}
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FVector& Palm = DesktopPalm[I];
@@ -503,16 +566,13 @@ void AClimbingPawn::StartTransition(APlayerController& PC, EClimbTransition Next
 	PC.PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeTime, FLinearColor::Black, false, true);
 }
 
-bool AClimbingPawn::HandleMenu(APlayerController& PC)
+bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept, float Axis)
 {
-	const auto* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
-	const bool bToggle = PC.IsInputKeyDown(EKeys::M) || PC.IsInputKeyDown(EKeys::Escape)
-		|| Enhanced->GetBoundActionValue(ToggleMenu).Get<bool>();
-	const bool bAccept = PC.IsInputKeyDown(EKeys::Enter) || Enhanced->GetBoundActionValue(SelectMenu).Get<bool>();
-	float Axis = Enhanced->GetBoundActionValue(NavigateMenu).Get<float>();
-	if (PC.IsInputKeyDown(EKeys::Up) || PC.IsInputKeyDown(EKeys::W)) Axis = 1.f;
-	if (PC.IsInputKeyDown(EKeys::Down) || PC.IsInputKeyDown(EKeys::S)) Axis = -1.f;
-
+	if (Guide.IsOpen())
+	{
+		Menu.Observe(bToggle, bAccept);
+		return false;
+	}
 	const bool bWasOpen = Menu.bOpen;
 	const int32 Previous = Menu.Selection;
 	auto Action = Menu.Update(bToggle, Axis, bAccept);
@@ -531,6 +591,8 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 		Motion.bRebaseGrips = true;
 		if (Menu.bOpen)
 		{
+			// A held Resume or a grip begun while paused cannot pick up the guide.
+			Guide.WaitForRelease();
 			PeripheralMask->SetVisibility(false);
 			Tutorial.Hide();
 			if (Camp.Scene == EPlayScene::Crag) Camp.Prompt.Hide();
@@ -558,12 +620,133 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 	{
 		const auto Level = Wall->GetClimbLevel();
 		// The summit is uneven. Walking across a dip still counts as a top-out.
-		const double Height = Level == EClimbLevel::ElCapitan && Motion.bOnTop ? ElCap::Height : Motion.Origin.Z;
-		Menu.Draw(*MenuPanel, Level, bVR, Height, Rope.Belay);
+		const double Height = Attempt.bComplete ? Attempt.Line->Height() : Motion.Origin.Z;
+		Menu.Draw(*MenuPanel, Level, bVR, Height, Attempt, Motion.Origin + Tracking.Head);
 	}
 	if (Action == FClimbMenu::EAction::Van) PendingScene = EPlayScene::Cabin;
 	if (Action != FClimbMenu::EAction::None) StartTransition(PC, EClimbTransition::ReturnToBase);
 	return Menu.bOpen || Action != FClimbMenu::EAction::None;
+}
+
+bool AClimbingPawn::CanChooseRoute() const
+{
+	return Motion.CanWalk() && !Motion.bOnTop && !Motion.bOnLedge && !Motion.IsMantling() &&
+		!Gear.Hands[0].IsCarrying() && !Gear.Hands[1].IsCarrying() &&
+		!Rope.Hands[0].IsHolding() && !Rope.Hands[1].IsHolding() && Rope.Device.Hand == INDEX_NONE;
+}
+
+bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input)[2], const FQuat& Look,
+	bool bToggle, bool bAccept, float Axis, float Dt)
+{
+	if (Wall->GetClimbLevel() == EClimbLevel::BirchTutorial) return false;
+	const bool bWasOpen = Guide.IsOpen();
+	const int32 Selected = Guide.Update(Motion.Origin + Tracking.Head, Look, Motion, Input,
+		CanChooseRoute(), bAccept, bToggle, Axis, Dt, PC.WasInputKeyJustPressed(EKeys::G));
+	if (!bWasOpen && !Guide.IsOpen()) return false;
+
+	Camp.Prompt.Hide();
+	Tracking.Suspend();
+	for (int32 I : {0, 1})
+	{
+		Gear.Hands[I].bWaitForRelease = true;
+		Motion.Hands[I].Preview = EClimbGrip::Free;
+		Motion.Hands[I].PalmWorld = FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm);
+		Hands[I].SetVisible(Input[I].bTracked);
+		if (Input[I].bTracked) PoseHand(I, Input[I], Dt);
+		if (!bWasOpen && bVR) PC.SetHapticsByValue(0.f, 0.f, I ? EControllerHand::Right : EControllerHand::Left);
+	}
+	MoveRig(Input);
+	if (Selected != INDEX_NONE)
+	{
+		PendingRoute = Selected;
+		Camp.Destination = ClimbRoutes::For(Wall->GetClimbLevel())[Selected].Level;
+		Camp.ResumeBelay = Guide.Resume() ? (Selected == 0 ? Camp.ElCapBelay() : FreeBelay) : INDEX_NONE;
+		StartTransition(PC, EClimbTransition::ReturnToBase);
+	}
+	return true;
+}
+
+void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float Dt)
+{
+	const auto Level = Wall->GetClimbLevel();
+	if (Level == EClimbLevel::BirchTutorial) return;
+	const FVector Eye = Motion.Origin + Head;
+	const bool bBigWall = IsElCap(Level);
+	const int32 Side = Level == EClimbLevel::Freerider ? 1 : 0;
+	if (bBigWall && Rope.Belay > PreviousBelay && Attempt.Clip(Rope.Belay))
+	{
+		const int32 Best = Side ? FreeBelay : Camp.ElCapBelay();
+		if (Rope.Belay > Best)
+		{
+			if (Side) FreeBelay = Rope.Belay;
+			else Camp.SetElCapBelay(Rope.Belay);
+			bBelaySavePending[Side] = true;
+			SaveProgress();
+		}
+	}
+	if (Attempt.Line && !Attempt.bFinished)
+	{
+		for (const auto& Hand : Motion.Hands)
+			if (Hand.IsHolding()) Attempt.Catch(Hand.Contact.Point);
+		if (Motion.bOnTop && !Motion.IsMantling())
+		{
+			if (Attempt.Finish(Motion.Landing))
+			{
+				Logbook.Record(*Attempt.Line);
+				UE_LOG(LogTemp, Display, TEXT("Route complete: %s / %s"), ClimbRoutes::CragName(Level), Attempt.Line->Name);
+			}
+			Announcement = 6.f;
+		}
+	}
+	Announcement = FMath::Max(0.f, Announcement - Dt);
+	if (Attempt.bFinished && Announcement > 0.f)
+	{
+		const FString Status = Attempt.bComplete ?
+			(Logbook.Pending() ? TEXT("Complete. Save failed") : TEXT("Route complete")) :
+			(bBigWall ? TEXT("Missed belay") : TEXT("Off-route finish"));
+		Camp.Prompt.Show(Status + TEXT("   /   ") + Attempt.Line->Name, Motion.Landing + FVector(135., 0., 155.), Eye, 8.);
+		return;
+	}
+	if (bBigWall && Motion.bOnLedge && !Motion.IsMantling())
+	{
+		const int32 Stance = ElCap::PitchAt(Motion.Landing.Z) - 1;
+		const FVector Label = Motion.Landing + FVector(34., 0., bVR ? 184. : 169.);
+		if (Stance > Attempt.Belay + 1)
+		{
+			Camp.Prompt.Show(FString::Printf(TEXT("Missed belay at %.0f m. Respawn to retry."), Attempt.NextHeight() / 100.),
+				Label, Eye, 2.45);
+			return;
+		}
+		if (Stance > Rope.Belay)
+		{
+			const bool bOne = Rope.Clips.Contains(FClimbRope::FixedDraw(Stance, 0)) ||
+				Rope.Clips.Contains(FClimbRope::FixedDraw(Stance, 1));
+			Camp.Prompt.Show(bOne ? TEXT("Clip the other draw") : TEXT("Clip both draws to start the next pitch"),
+				Label, Eye, 2.45);
+			return;
+		}
+		if (bBelaySavePending[Side])
+		{
+			Camp.Prompt.Show(TEXT("Save failed. Belay kept for this session."), Label, Eye, 2.45);
+			return;
+		}
+	}
+	if (CanChooseRoute())
+	{
+		if (Attempt.Line && Announcement > 0.f)
+		{
+			const FVector Label = Attempt.Line->Point(144.) + FVector(-17., 21., 0.);
+			Camp.Prompt.Show(Attempt.Line->Name, Label, Eye, 2.5);
+			return;
+		}
+		if (FVector::DistSquared2D(Eye, FVanMenu::Approach) < FMath::Square(132.))
+		{
+			Camp.Prompt.Show(bVR ? TEXT("A   Choose route") : TEXT("G   Choose route"),
+				FRouteBook::OnStand().GetLocation() + FVector(0., 0., 25.), Eye, 8.);
+			return;
+		}
+	}
+	Camp.Prompt.Hide();
 }
 
 // IsTracked reports whether a pose is available. OpenXR can supply an
@@ -598,6 +781,7 @@ void AClimbingPawn::Tick(float Dt)
 
 	if (bVR && FApp::UseVRFocus() && !FApp::HasVRFocus())
 	{
+		Guide.WaitForRelease();
 		Tracking.Suspend();
 		ClimbSounds->SetPaused(true);
 		FallAudio.Stop();
@@ -605,7 +789,14 @@ void AClimbingPawn::Tick(float Dt)
 		return;
 	}
 	const bool bClimbing = Camp.Scene == EPlayScene::Crag;
-	if (bClimbing && HandleMenu(*PC))
+	const auto* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
+	const bool bSelect = PC->IsInputKeyDown(EKeys::Enter) || Enhanced->GetBoundActionValue(SelectMenu).Get<bool>();
+	const bool bBack = PC->IsInputKeyDown(EKeys::M) || PC->IsInputKeyDown(EKeys::Escape)
+		|| Enhanced->GetBoundActionValue(ToggleMenu).Get<bool>();
+	float Axis = Enhanced->GetBoundActionValue(NavigateMenu).Get<float>();
+	if (PC->IsInputKeyDown(EKeys::Up) || PC->IsInputKeyDown(EKeys::W)) Axis = 1.f;
+	if (PC->IsInputKeyDown(EKeys::Down) || PC->IsInputKeyDown(EKeys::S)) Axis = -1.f;
+	if (bClimbing && HandleMenu(*PC, bBack, bSelect, Axis))
 	{
 		ClimbSounds->SetPaused(true);
 		FallAudio.Stop();
@@ -613,7 +804,6 @@ void AClimbingPawn::Tick(float Dt)
 	}
 	FClimbInput Input[2];
 	int32 Shortcut = INDEX_NONE;
-	const auto* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
 	float X[2] = {};
 	bool Busy[2] = {};
 	bool Tracked[2] = {};
@@ -641,6 +831,7 @@ void AClimbingPawn::Tick(float Dt)
 			Tutorial.AtMat() ? Gear.Mat.Frame.Rotator().Yaw : 0.;
 		if (!Tracking.Update(Motion, bValid, Position, Yaw, HomeYaw))
 		{
+			Guide.WaitForRelease();
 			ClimbSounds->SetPaused(true);
 			FallAudio.Stop();
 			return;
@@ -654,7 +845,8 @@ void AClimbingPawn::Tick(float Dt)
 		Turn += int32(PC->IsInputKeyDown(EKeys::NumPadNine)) - int32(PC->IsInputKeyDown(EKeys::NumPadSeven));
 	}
 	const FVector BeforeWalk = Motion.Origin;
-	Tracking.Drive(Motion, *Wall, Yaw, Stick, Turn, Busy[0], Busy[1], Dt, bClimbing ? nullptr : &Camp);
+	if (!Guide.IsOpen())
+		Tracking.Drive(Motion, *Wall, Yaw, Stick, Turn, Busy[0], Busy[1], Dt, bClimbing ? nullptr : &Camp);
 	if (Gear.Mat.Blocks(Motion.Origin)) Motion.Origin = BeforeWalk;
 	const FVector Head = Tracking.Head;
 	if (bVR)
@@ -684,12 +876,10 @@ void AClimbingPawn::Tick(float Dt)
 		}
 	}
 
+	const FQuat Look = Tracking.Calibration.GetRotation() * FRotator(0., Yaw, 0.).Quaternion();
+	if (bClimbing && HandleGuide(*PC, Input, Look, bBack, bSelect, Axis, Dt)) return;
 	if (!bClimbing)
 	{
-		const bool bSelect = PC->IsInputKeyDown(EKeys::Enter) || Enhanced->GetBoundActionValue(SelectMenu).Get<bool>();
-		const bool bBack = PC->IsInputKeyDown(EKeys::M) || PC->IsInputKeyDown(EKeys::Escape)
-			|| Enhanced->GetBoundActionValue(ToggleMenu).Get<bool>();
-		const FQuat Look = Tracking.Calibration.GetRotation() * FRotator(0., Yaw, 0.).Quaternion();
 		// Mouse clicks also select on desktop. Keep the original grips intact for racking.
 		FClimbInput MenuHands[] = {Input[0], Input[1]};
 		if (!bVR)
@@ -739,29 +929,7 @@ void AClimbingPawn::Tick(float Dt)
 	if (Camp.Scene != EPlayScene::Cabin) Gear.Update(Motion, Head, Input, *Wall, Dt);
 	const int32 PreviousBelay = Rope.Belay;
 	if (bClimbing) Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
-	if (bClimbing && Wall->GetClimbLevel() == EClimbLevel::ElCapitan)
-	{
-		if (Rope.Belay > PreviousBelay && Rope.Belay > Camp.ElCapBelay())
-		{
-			Camp.SetElCapBelay(Rope.Belay);
-			bBelaySavePending = !ElCap::Save(ElCap::ProgressSlot, Rope.Belay);
-			if (bBelaySavePending) UE_LOG(LogTemp, Warning, TEXT("Could not save El Capitan belay %d"), Rope.Belay + 1);
-		}
-		const int32 Stance = ElCap::PitchAt(Motion.Landing.Z) - 1;
-		const FVector Label = Motion.Landing + FVector(34., 0., bVR ? 184. : 169.);
-		if (Motion.bOnLedge && Stance > Rope.Belay && !Motion.IsMantling())
-		{
-			const bool bOne = Rope.Clips.Contains(FClimbRope::FixedDraw(Stance, 0)) ||
-				Rope.Clips.Contains(FClimbRope::FixedDraw(Stance, 1));
-			Camp.Prompt.Show(bOne ? TEXT("Clip the other draw") : TEXT("Clip both draws to start the next pitch"),
-				Label, Motion.Origin + Head, 2.45);
-		}
-		else if (bBelaySavePending && Motion.bOnLedge && !Motion.IsMantling())
-		{
-			Camp.Prompt.Show(TEXT("Save failed. Belay kept for this session."), Label, Motion.Origin + Head, 2.45);
-		}
-		else Camp.Prompt.Hide();
-	}
+	if (bClimbing) TrackRoute(PreviousBelay, Head, Dt);
 	if (Tutorial.Step != FClimbTutorial::EStep::Off) Tutorial.Update(Motion, Gear, Rope, *Wall, Head, Dt, bVR);
 	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt,
 		Next != EClimbTransition::None, Camp.Scene == EPlayScene::Cabin);

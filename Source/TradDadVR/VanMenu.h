@@ -55,7 +55,8 @@ struct FVanMenu
 	inline static const FVector Kitchen{-25., -61., 92.58};
 	inline static const FVector Seat{102., 49., 70.};
 	inline static const FVector Door{9., 104., 87.};
-	inline static const FVector Approach{-295., 0., 0.};
+	// Frame the guide beside the rack and the centre seam on arrival.
+	inline static const FVector Approach{-405., 0., 0.};
 
 	enum class ETarget { None, Shelf, Harness, Door, Book, Tutorial, Yes, No, Continue, Start };
 	EPlayScene Scene = EPlayScene::Cabin;

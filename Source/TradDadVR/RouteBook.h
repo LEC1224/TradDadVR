@@ -26,6 +26,7 @@ struct FRouteBook
 	void Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask, bool bVR,
 		int32 NoseBelay = INDEX_NONE, int32 FreeBelay = INDEX_NONE);
 	void Hide();
+	void WaitForRelease();
 	bool IsOpen() const { return bReading || Travel > 0.f; }
 	// A choice returns a local index into ClimbRoutes::For. Resume then
 	// distinguishes a saved belay from the same route's fresh start.

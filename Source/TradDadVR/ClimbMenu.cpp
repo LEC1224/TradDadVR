@@ -1,6 +1,5 @@
 #include "ClimbMenu.h"
 #include "ElCap.h"
-#include "VanMenu.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/WidgetComponent.h"
@@ -22,16 +21,39 @@ class SClimbMenu : public SLeafWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SClimbMenu) {}
+		SLATE_ARGUMENT(FVector, Eye)
 	SLATE_END_ARGS()
 
-	void Construct(const FArguments&, EClimbLevel InCurrent, int32 InSelection, bool bInVR, double AltitudeCm, int32 Belay)
+	void Construct(const FArguments& Args, EClimbLevel InCurrent, int32 InSelection, bool bInVR, double AltitudeCm,
+		const ClimbRoutes::FAttempt& Attempt)
 	{
 		Current = InCurrent;
 		Selection = InSelection;
 		bVR = bInVR;
-		Climbed = FMath::Clamp(float(AltitudeCm), 0.f, ElCap::Height);
-		if (Current == EClimbLevel::ElCapitan && Belay >= 0 && Belay < ElCap::PitchCount - 1)
-			RespawnZ = ElCap::Top(Belay);
+		if (const auto* Route = Attempt.Line)
+		{
+			LineName = Route->Name;
+			Height = Route->Height();
+			Climbed = FMath::Clamp(float(AltitudeCm), 0.f, Height);
+			if (Attempt.Belay >= 0) RespawnZ = ElCap::Top(Attempt.Belay);
+			if (Attempt.bComplete) Status = TEXT("Route complete");
+			else if (Attempt.bFinished) Status = IsElCap(Current) ? TEXT("Missed belay") : TEXT("Off-route finish");
+			else if (IsElCap(Current))
+			{
+				const int32 Pitch = ElCap::PitchAt(Climbed);
+				Status = FString::Printf(TEXT("P%d   %s"), Pitch + 1, ElCap::PitchName(Pitch, Current));
+			}
+			else if (AltitudeCm > Attempt.NextHeight())
+				Status = FString::Printf(TEXT("Missed section below %.1f m"), Attempt.NextHeight() / 100.);
+			else if (AltitudeCm <= 5.) Status = Route->Style;
+			else
+			{
+				const double Delta = Route->Point(Args._Eye.Z).Y - Args._Eye.Y;
+				if (FMath::Abs(Delta) < 55.) Status = TEXT("On route");
+				else Status = FString::Printf(TEXT("Line %.1f m %s"), FMath::Abs(Delta) / 100.,
+					Delta < 0. ? TEXT("left") : TEXT("right"));
+			}
+		}
 		if (bVR)
 		{
 			FString Profile;
@@ -41,7 +63,7 @@ public:
 		}
 	}
 
-	float ProgressSpace() const { return Current == EClimbLevel::ElCapitan ? 80.f : 0.f; }
+	float ProgressSpace() const { return LineName.IsEmpty() ? 0.f : 80.f; }
 	virtual FVector2D ComputeDesiredSize(float) const override { return {960., 594. + ProgressSpace()}; }
 
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&,
@@ -82,21 +104,21 @@ public:
 		Text(113, 78, TEXT("Paused"), 44, Chalk, true);
 		if (Current == EClimbLevel::BirchTutorial)
 			Text(910, 80, TEXT("Climbing 101  /  Birch Slab"), 26, Muted, false, true);
-		else for (const auto& Here : Destinations)
-			if (Here.Level == Current) Text(910, 80, Here.Name, 26, Muted, false, true);
+		else Text(910, 80, ClimbRoutes::CragName(Current), 26, Muted, false, true);
 
-		if (Current == EClimbLevel::ElCapitan)
+		if (!LineName.IsEmpty())
 		{
-			const int32 Pitch = ElCap::PitchAt(Climbed);
-			Text(49, 146, FString::Printf(TEXT("Pitch %d / %d"), Pitch + 1, ElCap::PitchCount), 24, Amber, true);
-			Text(303, 146, Climbed >= ElCap::Height ? TEXT("Summit") : ElCap::PitchName(Pitch), 24, Chalk);
-			Text(910, 146, FString::Printf(TEXT("%d / %.0f m"), FMath::FloorToInt(Climbed / 100.f),
-				ElCap::Height / 100.f), 24, Muted, false, true);
-			// Each segment spans the actual rise to the next stance.
-			const float Scale = 868.f / ElCap::Height;
+			Text(49, 146, LineName, 23, Amber, true);
+			Text(337, 146, Status, 20, Chalk);
+			const FString Elevation = IsElCap(Current) ?
+				FString::Printf(TEXT("%d / 900 m"), FMath::FloorToInt(Climbed / 100.f)) :
+				FString::Printf(TEXT("%.1f / %.1f m"), Climbed / 100.f, Height / 100.f);
+			Text(910, 146, Elevation, 22, Muted, false, true);
+			const float Scale = 868.f / Height;
 			Box(46, 187, 868, 10, RowColor);
 			if (Climbed > 0.f) Box(46, 187, Climbed * Scale, 10, Amber);
-			for (float Z : ElCap::Belays) Box(44 + Z * Scale, 185, 4, 14, Ink);
+			if (IsElCap(Current))
+				for (float Z : ElCap::Belays) Box(44 + Z * Scale, 185, 4, 14, Ink);
 		}
 
 		for (int32 Row = 0; Row < RowCount; ++Row)
@@ -130,6 +152,8 @@ private:
 	int32 Selection;
 	bool bVR;
 	float Climbed = 0.f;
+	float Height = 0.f;
+	FString LineName, Status;
 	float RespawnZ = 0.f;
 	bool bTrackpad = false;
 	bool bClickToSelect = false;
@@ -140,8 +164,7 @@ FClimbMenu::EAction FClimbMenu::Update(bool bToggle, float Axis, bool bAccept)
 {
 	const bool bTogglePressed = bToggle && !bWasToggling;
 	const bool bAcceptPressed = bAccept && !bWasAccepting;
-	bWasToggling = bToggle;
-	bWasAccepting = bAccept;
+	Observe(bToggle, bAccept);
 	if (bTogglePressed)
 	{
 		bOpen = !bOpen;
@@ -165,9 +188,10 @@ FClimbMenu::EAction FClimbMenu::Update(bool bToggle, float Axis, bool bAccept)
 	return EAction::None;
 }
 
-void FClimbMenu::Draw(UWidgetComponent& Panel, EClimbLevel Current, bool bVR, double AltitudeCm, int32 Belay) const
+void FClimbMenu::Draw(UWidgetComponent& Panel, EClimbLevel Current, bool bVR, double AltitudeCm,
+	const ClimbRoutes::FAttempt& Attempt, const FVector& Eye) const
 {
-	const auto Menu = SNew(SClimbMenu, Current, Selection, bVR, AltitudeCm, Belay);
+	const auto Menu = SNew(SClimbMenu, Current, Selection, bVR, AltitudeCm, Attempt).Eye(Eye);
 	Panel.SetDrawSize(Menu->ComputeDesiredSize(1.f));
 	Panel.SetSlateWidget(Menu);
 	Panel.RequestRenderUpdate();

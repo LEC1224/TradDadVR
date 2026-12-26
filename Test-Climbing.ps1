@@ -12,6 +12,8 @@ param(
     [int] $SoakCycles,
     [Parameter(ParameterSetName='Menu')]
     [switch] $VanShots,
+    [Parameter(ParameterSetName='Routes')]
+    [switch] $RouteShots,
     [Parameter(ParameterSetName='Ascent', Mandatory)]
     [ValidateRange(30, 144)]
     [int] $ElCapReplayHz,
@@ -28,6 +30,7 @@ if (!$root) { $root = Join-Path $env:ProgramFiles 'Epic Games\UE_5.9' }
 $editor = Join-Path $root 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $project = Join-Path $PSScriptRoot 'TradDadVR.uproject'
 $specific = if ($SoakCycles) { 'TradDadVR.Soak.SceneChanges' } elseif ($VanShots) { 'TradDadVR.Climbing.Menu' }
+    elseif ($RouteShots) { 'TradDadVR.Climbing.Routes.Travel' }
     elseif ($ElCapReplayHz) {
         if ($FreeRider) { 'TradDadVR.Endurance.ElCapitan.FreeRider' } else { 'TradDadVR.Endurance.ElCapitan.Nose' }
     }
@@ -59,7 +62,7 @@ if ($Filter -in 'TradDadVR', 'TradDadVR.Climbing', 'TradDadVR.Climbing.Soundscap
     $options += '-NoSound'
 }
 $commands = "Automation RunTests $Filter; Quit"
-if ($Render -or $VanShots) {
+if ($Render -or $VanShots -or $RouteShots) {
     $width, $height = 1152, 816
     $options = @('-RenderOffscreen', '-windowed', "-ResX=$width", "-ResY=$height", '-NoScreenMessages')
     $commands = "t.MaxFPS 60, $commands"
@@ -76,7 +79,7 @@ if ($ProfileCPU) {
     $options += @('-trace=cpu,frame,bookmark', "-tracefile=$trace")
     Write-Host "Unreal Insights CPU trace at $trace"
 }
-if ($ProfileMemory -or $VanShots -or $Isolated) {
+if ($ProfileMemory -or $VanShots -or $RouteShots -or $Isolated) {
     # Redirect profiling and screenshots so parallel runs keep their own data.
     $options += "-UserDir=$run"
 }
@@ -85,8 +88,8 @@ if ($ProfileMemory) {
     $profile = Join-Path $run 'Saved\Profiling\LLM'
     Write-Host "Low-level memory reports in $profile"
 }
-if ($VanShots) {
-    $options += '-VanShots'
+if ($VanShots -or $RouteShots) {
+    $options += if ($RouteShots) { '-RouteShots' } else { '-VanShots' }
     $shots = Join-Path $run 'Saved\Screenshots\WindowsEditor'
     Write-Host "Menu captures in $shots"
 }
@@ -157,10 +160,10 @@ if ($ProfileMemory) {
         }
     }
 }
-if ($VanShots) {
+if ($VanShots -or $RouteShots) {
     # The menu can revisit a view. Check every distinct request, including
     # new cameras added in C++, even if the renderer logged no screenshot.
-    $requests = @($messages | Select-String 'LogAutomationController: Requested van capture ([A-Za-z0-9_-]+\.png)' |
+    $requests = @($messages | Select-String 'LogAutomationController: Requested (?:van|route) capture ([A-Za-z0-9_-]+\.png)' |
         ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
     if (!$requests.Count) { throw "No menu captures requested. Rebuild the editor and see $log" }
     Add-Type -AssemblyName System.Drawing
