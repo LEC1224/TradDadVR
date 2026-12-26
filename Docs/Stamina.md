@@ -15,6 +15,16 @@ A free hand recovers 10% of its grip per second at rest and 50% per second while
 - **Poor holds.** Shallow edges and poorly seated jams cost more every second. Sharing the load reduces the cost. [Vigouroux and colleagues](https://pubmed.ncbi.nlm.nih.gov/30326778/) observed lower power and fewer pull-ups on smaller holds. The game uses the existing contact quality score so depth, orientation and finger placement all matter.
 - **Explosive movement.** Faster ascents can demand [more oxygen per minute](https://pubmed.ncbi.nlm.nih.gov/34560669/) while costing [less energy per metre](https://pubmed.ncbi.nlm.nih.gov/34160049/). In the game, a controlled pull pays for time under load. A fast pull also costs stamina per centimetre, ramping up between 75 and 185 cm/s. Moving a free hand, resetting tracking or pulling a controller below its grip's limit adds no burst cost.
 
+## Fear and protection
+
+The climber gets tense with height above the ground. Once the rope runs through a seated piece, the distance from its lower carabiner to the harness matters more. A good placement high on the wall can bring the climber back to calm. A weak placement leaves some tension even before the harness passes it. The next seated clip down provides more reassurance when it is close and has a good fit. Fixed belay draws have full confidence.
+
+The game uses the same four grades as the placement flash. Loose, unthreaded and moving pieces give no protection. A higher grade changes the climber's fear response. Every seated and clipped piece can still catch a fall. Spending time on one hand while placing and clipping gear costs stamina as usual.
+
+Fear builds gradually and subsides faster after clipping, resting on the rope or standing on a ledge. Stamina cost scales from 0.62 times the old cost when calm to 2.1 times at full fear. Rest recovery is unchanged. Before the first clip, fear grows from 35 cm to 3.95 m above the ground. With a fixed draw, it takes 5.6 m above the basket to reach maximum fear. These are game tuning values.
+
+`AClimbingPawn::SetBoldness(Multiplier)` accepts finite values of 1 or higher. At 2, the climber tolerates twice the unprotected height and feels half as much doubt about marginal placements. Boldness survives level changes and respawns independently of stamina capacity.
+
 ## Game tuning
 
 The starting capacity is 100 points. A hands-free rest at the base or on a ledge restores six points per second. Stepping onto a ledge preserves your remaining stamina. Releasing both hands in midair grants no stamina. Respawning and starting a new level refill the bar.

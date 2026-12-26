@@ -43,6 +43,7 @@ class TRADDADVR_API AClimbingPawn : public APawn
 public:
 	AClimbingPawn();
 	void SetMaxStamina(float Points) { Motion.SetMaxStamina(Points); }
+	void SetBoldness(float Multiplier) { Motion.SetBoldness(Multiplier); }
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 
@@ -56,6 +57,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UCameraComponent> Eyes;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> PeripheralMask;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> FearMaterial;
 	UPROPERTY()
 	TObjectPtr<UMotionControllerComponent> Controllers[2];
 	UPROPERTY()

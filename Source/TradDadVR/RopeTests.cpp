@@ -92,6 +92,107 @@ struct FRopeRig
 };
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFearTest, "TradDadVR.Climbing.Fear",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbFearTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	FRopeRig Rig(*Wall);
+	auto& Motion = Rig.Motion;
+	auto& Rope = Rig.Rope;
+	auto& Lead = Rig.Rack.Pieces[15];
+	auto& Backup = Rig.Rack.Pieces[8];
+	auto SetPiece = [&](int32 J, double Z, double Quality)
+	{
+		Rig.Place(J, Z);
+		auto& Piece = Rig.Rack.Pieces[J];
+		Piece.bClipped = Piece.Fit.bSeated = true;
+		Piece.Fit.Contact = Piece.Fit.Depth = Piece.Fit.Alignment = Piece.Fit.Size = Quality;
+	};
+	// Hold the same edge with one hand while changing the protection below.
+	auto Hang = [&](double Z)
+	{
+		Motion.Place(false);
+		Motion.Origin.Z = Z;
+		auto& Arm = Motion.Hands[0];
+		Arm.Grip = EClimbGrip::Ledge;
+		Arm.Contact.Point = FVector(0., -18., Z + 165.);
+		Arm.Contact.Quality = .7f;
+		Arm.LastGrip = Arm.Contact.Point - Motion.Origin;
+		Arm.BeginPull(Z, 2.);
+		Rig.Input[0] = {Arm.LastGrip, 1.f, true};
+	};
+	auto Wait = [&](int32 Hz, int32 Seconds)
+	{
+		for (int32 Frame = 0; Frame < Hz * Seconds; ++Frame)
+			Motion.Step(*Wall, Rig.Input, Rig.Head, 1.f / Hz, &Rope);
+	};
+	auto Fear = [&](double Z, int32 Hz = 90)
+	{
+		Hang(Z);
+		Rig.Update();
+		Wait(Hz, 3);
+		return Motion.Fear;
+	};
+
+	SetPiece(15, 675., 1.);
+	Lead.bClipped = false;
+	const float Exposed = Fear(650.);
+	TestTrue(TEXT("An unthreaded placement gives no relief"), Exposed > .95f);
+	const float Start = Motion.Stamina;
+	Wait(90, 1);
+	const float PanicCost = Start - Motion.Stamina;
+	Lead.bClipped = true;
+	Rope.Clips = {15};
+	Rig.Update();
+	Wait(90, 1);
+	TestTrue(TEXT("A high clip quickly settles fear without an instant reset"),
+		Motion.Fear > .01f && Motion.Fear < .25f && Motion.Stamina < Start);
+	const float Calm = Motion.Stamina;
+	Wait(90, 1);
+	TestTrue(TEXT("The same hang costs much more at full fear"), PanicCost > 2.5f * (Calm - Motion.Stamina));
+	const float Strong = Fear(650.);
+	const float Higher = Fear(850.);
+	TestTrue(TEXT("Height over the basket matters"), Strong < Higher && Higher < Exposed);
+	TestTrue(TEXT("Fear timing is independent of frame rate"),
+		FMath::IsNearlyEqual(Fear(850., 30), Fear(850., 120), .001f));
+	SetPiece(15, 675., .1);
+	const float Weak = Fear(650.);
+	TestTrue(TEXT("Weak protection gives less relief than a perfect placement"), Strong < Weak && Weak < Exposed);
+	Rope.Clips = {8, 15};
+	SetPiece(8, 235., 1.);
+	const float Distant = Fear(650.);
+	SetPiece(8, 590., .1);
+	const float PoorBackup = Fear(650.);
+	SetPiece(8, 590., 1.);
+	const float Close = Fear(650.);
+	TestTrue(TEXT("A nearby reliable backup helps most"), Close < PoorBackup && PoorBackup < Distant);
+	Lead.Location = ELocation::InHand;
+	Rope.Update(Motion, Rig.Rack, *Wall, Rig.Head, Rig.Input, Rig.Dt);
+	TestTrue(TEXT("Bumping the top piece exposes the next seated draw"),
+		Rope.AnchorClip == 8 && FMath::IsNearlyEqual(Rope.Confidence, .94f));
+	Backup.bClipped = false;
+	Rope.Update(Motion, Rig.Rack, *Wall, Rig.Head, Rig.Input, Rig.Dt);
+	TestTrue(TEXT("The loose draw alone is no protection"), Rope.AnchorClip == INDEX_NONE && Rope.Confidence == 0.f);
+	SetPiece(15, 675., .1);
+	Rope.Clips = {15};
+	Motion.SetBoldness(2.f);
+	Motion.SetBoldness(0.f);
+	TestTrue(TEXT("Boldness survives placement and tolerates more height above weak gear"), Fear(720.) < Weak);
+	Rig.Input[0].Squeeze = 0.f;
+	Motion.Origin.Z = Rope.Anchor.Z - 205.;
+	Rope.bLoaded = Rope.bHanging = true;
+	Rope.LeadLength = FVector::Dist(Rig.Tie(), Rope.Anchor);
+	Wait(90, 2);
+	TestTrue(TEXT("Resting on a tight rope calms the climber"), Rope.bHanging && Motion.Fear < .01f);
+	Motion.Place(false);
+	TestEqual(TEXT("Respawn clears fear"), Motion.Fear, 0.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbBumpTest, "TradDadVR.Climbing.Rope.Bump",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

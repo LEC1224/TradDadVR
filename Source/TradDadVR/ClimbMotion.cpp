@@ -244,6 +244,35 @@ void FClimbMotion::SetMaxStamina(float Points)
 	MaxStamina = Points;
 }
 
+void FClimbMotion::SetBoldness(float Multiplier)
+{
+	if (FMath::IsFinite(Multiplier) && Multiplier >= 1.f) Boldness = Multiplier;
+}
+
+void FClimbMotion::UpdateFear(const FClimbRope* Rope, const FVector& Head, float Dt)
+{
+	float Target = 0.f;
+	if (!HasFooting() && !IsMantling() && !(Rope && Rope->bHanging))
+	{
+		// Near the ground a bad clip should never feel worse than no clip.
+		// Once protected, measure the runout from the harness to the same
+		// basket used for the catch, even on a pitch high above the valley.
+		Target = FMath::SmoothStep(35.f, 395.f, float(Origin.Z - GroundZ) / Boldness);
+		if (Rope && Rope->AnchorClip != INDEX_NONE)
+		{
+			const double TieZ = FClimbRope::Tie(Origin + Head, BodyRotation).Z;
+			const float Above = float(TieZ - Rope->Anchor.Z) / Boldness;
+			const float Doubt = (1.f - Rope->Confidence) / Boldness;
+			const float Runout = FMath::SmoothStep(10.f, 560.f - 300.f * Doubt, Above);
+			Target = FMath::Min(Target, FMath::Lerp(.48f * Doubt * Doubt, 1.f, Runout));
+		}
+	}
+	// Let exposure build over a couple of moves. A clip provides faster relief.
+	const float Speed = Target > Fear ? 1.35f : 2.8f;
+	Fear = FMath::Lerp(Target, Fear, FMath::Exp(-Speed * Dt));
+	if (Fear < .001f && Target == 0.f) Fear = 0.f;
+}
+
 void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt)
 {
 	const bool bSharing = Hands[0].IsHolding() && Hands[1].IsHolding();
@@ -266,13 +295,17 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 		const float Hold = .35f + 1.55f * (1.f - Hand.Contact.Quality);
 		Load += Hold * FMath::Lerp(1.48f, .66f, Extension) * Hand.TerrainLoad;
 	}
+	Exertion = 0.f;
 	if (Load > 0.f)
 	{
 		// Average the two support costs with a modest benefit for sharing.
 		// Normal pulls pay for time under tension. Explosive pulls also pay
 		// per centimetre, so rushing the same move doesn't make it cheaper.
 		const float Burst = .029f * PullSpeed * FMath::SmoothStep(75.f, 185.f, PullSpeed);
-		Stamina = FMath::Max(0.f, Stamina - (Load * (bSharing ? .4f : 1.f) + Burst) * Dt);
+		const float Effort = Load * (bSharing ? .4f : 1.f) + Burst;
+		Exertion = FMath::Min(1.f, Effort / 2.8f);
+		const float Tension = FMath::Lerp(.62f, 2.1f, Fear * Fear);
+		Stamina = FMath::Max(0.f, Stamina - Effort * Tension * Dt);
 	}
 	else if (HasFooting())
 	{
@@ -285,8 +318,10 @@ void FClimbMotion::Place(bool bSummit)
 {
 	const FVector Destination = bSummit ? Landing : Base;
 	const float Capacity = MaxStamina;
+	const float Courage = Boldness;
 	*this = FClimbMotion();
 	SetMaxStamina(Capacity);
+	SetBoldness(Courage);
 	bOnTop = bSummit;
 	Origin = Destination;
 }
@@ -296,6 +331,7 @@ void FClimbMotion::Stand()
 	Origin = Landing;
 	BodyRotation = FQuat::Identity;
 	bOnLedge = true;
+	Exertion = 0.f;
 	EdgeWarning = 0.f;
 	FallSpeed = 0.;
 	UnheldTime = 0.f;
@@ -478,6 +514,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 {
 	if (IsMantling())
 	{
+		UpdateFear(Rope, Head, Dt);
+		Exertion = 0.f;
 		Mantle(Input, Dt);
 		return EClimbTransition::None;
 	}
@@ -742,6 +780,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		Hand.BeginPull(Origin.Z, Sample.Palm.Z - Head.Z);
 	}
 
+	UpdateFear(Rope, Head, Dt);
 	UpdateEffort(Input, Head, Pullers ? PullSpeed / Pullers : 0.f, Dt);
 
 	// Start the mantle once the last pull brings the lip below chest height.

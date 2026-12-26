@@ -3,14 +3,17 @@
 #include "ClimbAudio.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "EnhancedInputComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HeadMountedDisplayFunctionLibrary.h"
 #include "InputAction.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "Misc/App.h"
@@ -29,6 +32,18 @@ AClimbingPawn::AClimbingPawn()
 	Eyes->SetupAttachment(RootComponent);
 	Eyes->bUsePawnControlRotation = false;
 	Eyes->FieldOfView = 99.f;
+	// Mobile forward rendering has no HDR post-processing pass. The mask
+	// uses each eye's view ray, keeping the clear centre at optical infinity.
+	PeripheralMask = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PeripheralVision"));
+	PeripheralMask->SetupAttachment(Eyes);
+	PeripheralMask->SetStaticMesh(ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane")).Object);
+	PeripheralMask->SetMaterial(0, ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Fear")).Object);
+	PeripheralMask->SetRelativeLocationAndRotation(FVector(10., 0., 0.), FRotator(90., 0., 0.));
+	PeripheralMask->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	PeripheralMask->SetGenerateOverlapEvents(false);
+	PeripheralMask->SetCastShadow(false);
+	PeripheralMask->SetTranslucentSortPriority(50);
+	PeripheralMask->SetVisibility(false);
 	for (int32 I = 0; I < 2; ++I)
 	{
 		Controllers[I] = CreateDefaultSubobject<UMotionControllerComponent>(I ? TEXT("RightGrip") : TEXT("LeftGrip"));
@@ -86,6 +101,7 @@ void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
 void AClimbingPawn::BeginPlay()
 {
 	Super::BeginPlay();
+	FearMaterial = PeripheralMask->CreateDynamicMaterialInstance(0);
 	Wall = CastChecked<AClimbingCrag>(UGameplayStatics::GetActorOfClass(this, AClimbingCrag::StaticClass()));
 	bVR = UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled();
 	Eyes->bLockToHmd = bVR;
@@ -223,6 +239,9 @@ void AClimbingPawn::MoveRig()
 	UMaterialParameterCollectionInstance* Effects = GetWorld()->GetParameterCollectionInstance(LedgeEffects);
 	Effects->SetScalarParameterValue(TEXT("LedgeHeight"), Motion.Landing.Z);
 	Effects->SetScalarParameterValue(TEXT("EdgeWarning"), Motion.EdgeWarning);
+	const bool bDim = Motion.Fear > .02f && Camp.Scene == EPlayScene::Crag && !Menu.bOpen;
+	PeripheralMask->SetVisibility(bDim);
+	if (bDim) FearMaterial->SetScalarParameterValue(TEXT("Fear"), Motion.Fear);
 	const FTransform& Calibration = Tracking.Calibration;
 	SetActorLocationAndRotation(Motion.Origin + Calibration.GetLocation(), Calibration.GetRotation());
 }
@@ -378,6 +397,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC)
 		Motion.bRebaseGrips = true;
 		if (Menu.bOpen)
 		{
+			PeripheralMask->SetVisibility(false);
 			Tutorial.Hide();
 			Gear.HideHeld();
 			FVector Eye;

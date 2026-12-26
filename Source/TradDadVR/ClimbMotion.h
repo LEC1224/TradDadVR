@@ -76,6 +76,9 @@ struct FClimbMotion
 	float Stamina = 100.f;
 	float StaminaFraction() const { return Stamina / MaxStamina; }
 	void SetMaxStamina(float Points);
+	float Fear = 0.f;
+	float Exertion = 0.f;
+	void SetBoldness(float Multiplier);
 	float EdgeWarning = 0.f;
 	// Downward cm/s. Retain the impact speed through the landing fade.
 	double FallSpeed = 0.;
@@ -105,6 +108,8 @@ private:
 	bool bMantleToSummit = false;
 	void Mantle(const FClimbInput (&Input)[2], float Dt);
 	float MaxStamina = Stamina;
+	float Boldness = 1.f;
+	void UpdateFear(const FClimbRope* Rope, const FVector& Head, float Dt);
 	void UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt);
 	void UpdateEdgeWarning(float Target, float Dt);
 	EClimbTransition Fall(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, double Dt);

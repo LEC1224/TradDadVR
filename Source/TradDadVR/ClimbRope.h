@@ -39,6 +39,7 @@ struct FClimbRope
 	int32 Belay = INDEX_NONE; // current pitch's lower station, or the ground
 	TArray<int32> Clips; // threaded pieces and fixed draws, including any being bumped
 	int32 AnchorClip = INDEX_NONE; // highest seated draw
+	float Confidence = 0.f; // how reassuring the two highest seated clips are
 	TArray<FRopeSpan> Spans; // 0 is the lead. Clip J feeds span J + 1.
 	double LeadLength = 0.;
 	FVector Anchor = FVector::ZeroVector;

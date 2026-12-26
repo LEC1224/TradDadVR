@@ -65,6 +65,7 @@ void FClimbRope::Reset(bool bKeepPlaced)
 	}
 	Anchor = FVector::ZeroVector;
 	AnchorClip = INDEX_NONE;
+	Confidence = 0.f;
 	for (FHand& Hand : Hands) Hand = {};
 	Spans.Reset();
 	LeadLength = 0.;
@@ -291,6 +292,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	// travelling past them. Re-evaluate the order on reseating.
 	const int32 Previous = AnchorClip;
 	AnchorClip = INDEX_NONE;
+	int32 Backup = INDEX_NONE;
 	bool bMoving = false, bOrdered = true;
 	double LastHeight = UE_DOUBLE_BIG_NUMBER;
 	for (int32 J : Clips)
@@ -299,11 +301,38 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		bOrdered &= Z <= LastHeight;
 		LastHeight = Z;
 		if (!Seated(J)) bMoving = true;
-		else if (AnchorClip == INDEX_NONE || Z > DrawAt(AnchorClip).Basket().Z) AnchorClip = J;
+		else if (AnchorClip == INDEX_NONE || Z > DrawAt(AnchorClip).Basket().Z)
+		{
+			Backup = AnchorClip;
+			AnchorClip = J;
+		}
+		else if (Backup == INDEX_NONE || Z > DrawAt(Backup).Basket().Z) Backup = J;
 	}
 	if (!bMoving && !bOrdered)
 		Clips.StableSort([&](int32 A, int32 B) { return DrawAt(A).Basket().Z > DrawAt(B).Basket().Z; });
 	Anchor = AnchorClip == INDEX_NONE ? FVector::ZeroVector : DrawAt(AnchorClip).Basket() + Protection::FQuickdraw::Front * .85;
+	// Use the same fit grades as the placement flash. A nearby sound
+	// backup matters most when the lead piece is marginal. These weights
+	// describe the climber's response and never change what catches a fall.
+	auto Trust = [&](int32 J)
+	{
+		if (J == INDEX_NONE) return 0.f;
+		if (!Rack.Pieces.IsValidIndex(J)) return 1.f; // fixed draw
+		switch (Rack.Pieces[J].Fit.Grade())
+		{
+		case Protection::EGrade::Perfect: return .94f;
+		case Protection::EGrade::Good: return .73f;
+		case Protection::EGrade::Okay: return .43f;
+		default: return .10f;
+		}
+	};
+	Confidence = Trust(AnchorClip);
+	if (Backup != INDEX_NONE)
+	{
+		const double Gap = FVector::Dist(DrawAt(AnchorClip).Basket(), DrawAt(Backup).Basket());
+		const float Near = 1.f - float(FMath::SmoothStep(40., 380., Gap));
+		Confidence += (1.f - Confidence) * .75f * Near * Trust(Backup);
+	}
 	if (AnchorClip != Previous)
 	{
 		if (AnchorClip == INDEX_NONE) Unload();
