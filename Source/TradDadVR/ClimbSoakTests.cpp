@@ -61,6 +61,9 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 				Player->PendingScene = EPlayScene::Crag;
 				Player->PlacePlayer(EClimbTransition::ReturnToBase);
 				Results->BuildMs += 1000. * (FPlatformTime::Seconds() - Start);
+				// Without VR focus the pawn may not get another rope update.
+				if (Level == EClimbLevel::BirchSlab)
+					TestFalse(TEXT("Travel clears the upper station before the first tick"), Player->Rope.Stations[High].IsPlaced());
 				// Look before GC. A retired component can still own large
 				// arrays even though its normal weak reference is invalid.
 				for (const auto& Ref : Before)

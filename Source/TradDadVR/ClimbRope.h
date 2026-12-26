@@ -60,6 +60,8 @@ struct FClimbRope
 
 	void Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath, UMaterialInterface* BelaySurface);
 	void Reset(bool bKeepPlaced);
+	// Invalidate anchors as soon as the crag changes, even without tracking.
+	void UseStations(EClimbLevel Level);
 	// Resume or complete a station. The ledge's detailed face must be loaded.
 	bool StartPitch(const AClimbingCrag& Wall, int32 Ledge);
 	void Unload();
@@ -73,7 +75,6 @@ private:
 	TOptional<EClimbLevel> StationLevel;
 	TWeakObjectPtr<AActor> StationOwner;
 	TWeakObjectPtr<UMaterialInterface> StationMaterial;
-	void UseStations(EClimbLevel Level);
 	int32 Find(const FVector& Grip, double& Along) const;
 	static TOptional<FVector> BelayBend(const FVector& From, const FVector& Basket, const FVector& Shelf);
 	void Draw(const FTransform& Belt, const AClimbingCrag& Wall);

@@ -378,7 +378,11 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 	{
 		Tutorial.Stop();
 		const bool bClimbing = *PendingScene == EPlayScene::Crag;
-		if (bClimbing) Wall->SetClimbLevel(Camp.Destination);
+		if (bClimbing)
+		{
+			Wall->SetClimbLevel(Camp.Destination);
+			Rope.UseStations(Wall->GetClimbLevel());
+		}
 		Camp.Enter(*PendingScene, Motion, Gear);
 		PendingScene.Reset();
 		Rope.Knot.Mesh->SetVisibility(bClimbing);
