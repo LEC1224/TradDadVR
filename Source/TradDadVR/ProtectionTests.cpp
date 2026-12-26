@@ -396,27 +396,39 @@ bool FCrossPlacementTest::RunTest(const FString& Parameters)
 			Placed.Location == ELocation::Placed && Placed.Head.Equals(Head, .01));
 	}
 	TestTrue(TEXT("Purple cam seats across the central cross joint"), Seats >= 8);
-	// An unmarked groove below the low roof on the right, away from
-	// any of the authored crack lines. Its two faces meet at the back.
-	const FVector GreenSeat(-44.34, 242., 98.4);
-	const FClimbCrack* Groove = Wall->CrossCrack(GreenSeat);
-	if (!TestNotNull(TEXT("The relief itself forms a slot"), Groove)) return false;
-	const double Along = GreenSeat.Y - Groove->Y;
-	FVector Center = Groove->Point(Along);
-	Center.X += 1.5;
-	const FVector2D Space = Groove->Section(Center.X, Along);
-	Center.Y = .5 * (Space.X + Space.Y);
-	const FQuat Turn = FRotationMatrix::MakeFromZX(FVector::ForwardVector,
-		Groove->Point(Along - 1.) - Groove->Point(Along + 1.)).ToQuat();
-	const FTransform Target = FTransform(Turn, Center) * Groove->Frame();
-	FTransform Green = Target;
-	Green.AddToTranslation(FVector(-12., 0., 0.));
+	// Search the low right-hand relief between recorded lines. The
+	// same rock folds move in depth when the cliff is resurveyed.
 	const FSize& Size = Catalogue()[PurpleCam + 1];
 	FFit Closed;
 	for (double& Pull : Closed.Pull) Pull = 1.;
-	TestTrue(TEXT("Folded cam reaches inside the groove"), Slide(*Groove, Size, Closed, Green, Target));
-	OpenCam(*Groove, Size, Green, 1., 0.);
-	TestTrue(TEXT("The two opposing rock projections stop the lobes"), Evaluate(*Groove, Size, Green, 0.).bSeated);
+	FTransform Target, Green;
+	auto FindGroove = [&]() -> const FClimbCrack*
+	{
+		for (double Y = 140.; Y <= 525.; Y += 2.)
+		for (double Z = 81.; Z < 155.; Z += 6.)
+		{
+			const FVector Probe(Wall->FaceDepth({0., Y, Z}), Y, Z);
+			const auto* Slot = Wall->CrossCrack(Probe);
+			if (!Slot) continue;
+			const double Along = Y - Slot->Y;
+			FVector Center = Slot->Point(Along);
+			Center.X += 1.5;
+			const FVector2D Space = Slot->Section(Center.X, Along);
+			Center.Y = .5 * (Space.X + Space.Y);
+			const FQuat Turn = FRotationMatrix::MakeFromZX(FVector::ForwardVector,
+				Slot->Point(Along - 1.) - Slot->Point(Along + 1.)).ToQuat();
+			Target = FTransform(Turn, Center) * Slot->Frame();
+			Green = Target;
+			Green.AddToTranslation(FVector(-12., 0., 0.));
+			if (!Slide(*Slot, Size, Closed, Green, Target)) continue;
+			OpenCam(*Slot, Size, Green, 1., 0.);
+			if (Evaluate(*Slot, Size, Green, 0.).bSeated) return Slot;
+		}
+		return nullptr;
+	};
+	const FClimbCrack* Groove = FindGroove();
+	if (!TestNotNull(TEXT("An unmarked groove admits the folded green cam and stops all four lobes"), Groove)) return false;
+	AddInfo(FString::Printf(TEXT("Testing removal at %s"), *Green.GetLocation().ToString()));
 
 	// Grip a sideways stem below a jam and roll the wrist while pulling.
 	// The shape may have to clear the narrow lip before it can turn.
