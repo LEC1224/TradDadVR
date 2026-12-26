@@ -1,6 +1,7 @@
 #include "ClimbingPawn.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/AudioComponent.h"
 #include "ElCap.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -33,7 +34,8 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("Choose 1 to 300 scene cycles"), Cycles >= 1 && Cycles <= 300)) return false;
 	struct FResults
 	{
-		int32 ComponentCount = 0;
+		int32 PawnCount = 0;
+		int32 WallCount = 0;
 		double BuildMs = 0.;
 		TArray<TWeakObjectPtr<UProceduralMeshComponent>> BirchMeshes, StreamedMeshes;
 		FVector BirchRim = FVector::ZeroVector;
@@ -142,12 +144,29 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 			for (const auto& Mesh : Results->StreamedMeshes)
 				TestFalse(TEXT("No streamed wall component survives collection"), Mesh.IsValid());
 			Results->StreamedMeshes.Reset();
-			const int32 Components = Player->GetComponents().Num() + Player->Wall->GetComponents().Num();
-			if (Cycle == 1) Results->ComponentCount = Components;
-			TestEqual(TEXT("Scene changes do not accumulate components"), Components, Results->ComponentCount);
+			// A resting headset can gain focus halfway through the run. Only
+			// discount the exact sound and station instances started on demand.
+			// An orphan or a duplicate still counts against its owning actor.
+			const auto& Owned = Player->GetComponents();
+			const auto& Sounds = *Player->ClimbSounds;
+			TSet<UActorComponent*> Lazy;
+			for (auto Source : {Sounds.ForestLoop, Sounds.WindLoop, Sounds.BreathLoop, Sounds.Ambient, Sounds.Vocal})
+				if (Source.IsValid() && Owned.Contains(Source.Get())) Lazy.Add(Source.Get());
+			const int32 AudioCount = Lazy.Num();
+			for (const auto& Station : Player->Rope.Stations)
+				if (auto* Mesh = Station.Model.Mesh.Get(); Mesh && Owned.Contains(Mesh)) Lazy.Add(Mesh);
+			const int32 PawnCount = Owned.Num() - Lazy.Num();
+			const int32 WallCount = Player->Wall->GetComponents().Num();
+			if (Cycle == 1)
+			{
+				Results->PawnCount = PawnCount;
+				Results->WallCount = WallCount;
+			}
+			TestEqual(TEXT("No extra pawn components after travel"), PawnCount, Results->PawnCount);
+			TestEqual(TEXT("No extra crag components after travel"), WallCount, Results->WallCount);
 			const double Memory = FPlatformMemory::GetStats().UsedPhysical / (1024. * 1024.);
-			AddInfo(FString::Printf(TEXT("Benchmark Scene cycle %d took %.1f ms for six visits, %d components, %.1f MiB resident"),
-				Cycle, Results->BuildMs, Components, Memory));
+			AddInfo(FString::Printf(TEXT("Benchmark Scene cycle %d took %.1f ms for six visits, %d components (%d pawn, %d crag, %d audio, %d stations), %.1f MiB resident"),
+				Cycle, Results->BuildMs, Owned.Num() + WallCount, PawnCount, WallCount, AudioCount, Lazy.Num() - AudioCount, Memory));
 			Results->BuildMs = 0.;
 		}, 0.f));
 	}

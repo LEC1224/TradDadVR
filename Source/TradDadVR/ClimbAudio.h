@@ -40,6 +40,7 @@ public:
 
 private:
 	friend class FClimbSoundscapeTest;
+	friend class FClimbSceneSoak;
 
 	UPROPERTY()
 	TObjectPtr<USoundAttenuation> Spatial;
