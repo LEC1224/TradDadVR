@@ -1,0 +1,54 @@
+#pragma once
+
+#include "VanMenu.h"
+
+// The book lives at the approach. An open spread belongs to one crag and
+// keeps its own copy of the ticks and resume choices until it is put away.
+struct FRouteBook
+{
+	struct FRow
+	{
+		int32 Route;
+		int32 Belay = INDEX_NONE;
+	};
+
+	struct FSpread
+	{
+		EClimbLevel Level = EClimbLevel::Hallinden;
+		TArray<FRow, TInlineAllocator<5>> Rows;
+		int32 Selection = 0;
+		uint32 Completed = 0;
+		bool bVR = false;
+	};
+
+	static FTransform OnStand();
+	void Initialize(AActor* Owner, UMaterialInterface* Surface);
+	void Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask, bool bVR,
+		int32 NoseBelay = INDEX_NONE, int32 FreeBelay = INDEX_NONE);
+	void Hide();
+	bool IsOpen() const { return bReading || Travel > 0.f; }
+	// A choice returns a local index into ClimbRoutes::For. Resume then
+	// distinguishes a saved belay from the same route's fresh start.
+	int32 Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
+		const FClimbInput (&Input)[2], bool bAvailable, bool bAccept, bool bBack,
+		float Axis, float Dt, bool bShortcut = false);
+	bool Resume() const { return bResume; }
+
+private:
+	friend class FRouteBookTest;
+	FTopoBook Book;
+	Protection::FModel Stand;
+	FSpread Spread;
+	int32 InitialRow = 0;
+	FTransform LiftFrom = FTransform::Identity;
+	FTransform Reading = FTransform::Identity;
+	float Travel = 0.f;
+	bool bReading = false, bResume = false;
+	bool bAccepting = true, bCentered = false;
+	bool bPressed[2] = {true, true};
+	bool bGripping[2] = {true, true};
+	int32 Hover[2] = {INDEX_NONE, INDEX_NONE};
+
+	int32 RowAt(const FVector& Palm, int32 Last) const;
+	void PrintSpread();
+};
