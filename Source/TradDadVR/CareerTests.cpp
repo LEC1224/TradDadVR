@@ -1,5 +1,5 @@
 #include "Career.h"
-#include "SaveMenu.h"
+#include "VanMenu.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -97,11 +97,19 @@ bool FSaveSelectorTest::RunTest(const FString& Parameters)
 			Files.Add(S.CareerName() + TEXT("A"));
 			Files.Add(S.CareerName() + TEXT("B"));
 		}
-		else Files.Add(S.RackName());
+		else
+		{
+			FVanMenu Sandbox;
+			Sandbox.LoadClimber(S, FCareer{});
+			Protection::FLoadout Rack;
+			Rack.Add(I, 1);
+			TestTrue(TEXT("Independent sandbox created"), Sandbox.SaveStandard(Rack));
+			Files.Add(S.RackName());
+		}
 	}
 	Menu.Open();
 	for (const auto& S : Saves)
-		if (S.bCareer) TestTrue(TEXT("Discovery finds new career on disk"),
+		TestTrue(TEXT("Discovery finds each game on disk"),
 			Menu.Entries.ContainsByPredicate([&](const auto& E) { return E.Game == S; }));
 	Menu.Discover(Files);
 	TestEqual(TEXT("All saves visible exactly once"), Menu.Entries.Num(), Saves.Num());
@@ -111,6 +119,13 @@ bool FSaveSelectorTest::RunTest(const FString& Parameters)
 		const auto& E = Menu.Entries[I];
 		const int32 Original = Saves.IndexOfByKey(E.Game);
 		if (E.Game.bCareer) TestTrue(TEXT("Independent totals"), E.Cash == Original * 100 && E.Earned == Original * 300);
+		else
+		{
+			FVanMenu Reload;
+			Reload.LoadClimber(E.Game, FCareer{});
+			TestTrue(TEXT("Each sandbox restores its own rack and best gear"),
+				Reload.Standard[0].Size==Original && Reload.Standard.LoopLimit==13 && Reload.Career.Length()==80);
+		}
 		TestTrue(TEXT("Selection remains visible"), Menu.Selection == I + 2 && I >= Menu.First && I < Menu.First + Menu.VisibleRows);
 		Menu.Update(0,0,false,false);
 		Menu.Update(0,-1,false,false);
@@ -120,6 +135,7 @@ bool FSaveSelectorTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("New sandbox"), Menu.Selection == 1 && Menu.Update(0,0,true,false));
 	for (auto& S : Saves)
 		if (S.bCareer) UGameplayStatics::DeleteGameInSlot(S.CareerName() + TEXT("A"), 0);
+		else UGameplayStatics::DeleteGameInSlot(S.RackName(), 0);
 	TestEqual(TEXT("Original career"), FClimberSave{true}.CareerName(), FString(TEXT("Career1")));
 	TestEqual(TEXT("Original sandbox"), FClimberSave{}.RackName(), FString(TEXT("StandardRack")));
 	return true;
