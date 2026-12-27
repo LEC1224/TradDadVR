@@ -1,101 +1,175 @@
 #include "ProtectionRack.h"
 #include "VanMesh.h"
 #include "CragSurface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
-// Batch the block into the surrounding scree. Its level top sits directly
-// under the mat, with a chipped rim and irregular faces sunk into the soil.
+namespace
+{
+// Build the support and drape from the same crown. A sloping slab, two
+// weathered shoulders and a shallow seam, with a different tilt per start.
+double Crown(double X, double Y, double Phase)
+{
+	const double Seam = X + .31 * Y - 7. * FMath::Cos(Phase);
+	return 1.4 * FMath::Sin(Phase + Y * .061) + 1.05 * FMath::Sin(X * .095 + Y * .027 + Phase)
+		- .64 * FMath::Exp(-Seam * Seam / 24.)
+		- 1.85 * FMath::Square(X / 27.) - 2.4 * FMath::Square(Y / 72.)
+		- 6. * FMath::SmoothStep(22., 33., FMath::Abs(X))
+		- 7. * FMath::SmoothStep(62., 82., FMath::Abs(Y));
+}
+
+double RockPhase(const FTransform& Frame)
+{
+	return Frame.GetLocation().Y * .047 + Frame.GetLocation().X * .019;
+}
+
+void Slab(Crag::FSurface& Mesh, const FTransform& Frame)
+{
+	static constexpr int32 Across = 18, Along = 42;
+	const double Phase = RockPhase(Frame);
+	FRandomStream Random(482 + FMath::RoundToInt(Phase * 71.));
+	auto Top = [&](int32 I, int32 J)
+	{
+		const double U = 2. * I / Across - 1., V = 2. * J / Along - 1.;
+		const double X = U * (31.7 + 1.55 * FMath::Sin(Phase + V * 5.) - 4.1 * FMath::Pow(V, 6.));
+		const double Y = V * (80. + 2.3 * FMath::Cos(Phase + U * 3.) - 4.1 * FMath::Pow(U, 6.));
+		return FVector(X, Y, Crown(X,Y,Phase));
+	};
+	Mesh.Grid(Across, Along, [&](int32 I, int32 J)
+	{
+		const auto P = Top(I, J);
+		Mesh.Point(Frame.TransformPosition(P), Crag::Granite * Random.FRandRange(.76f, 1.f));
+	}, true);
+	// Match each chipped shoulder to the crown, then break the flank
+	// into a smaller number of planar facets with independent normals.
+	TArray<FVector> Rim;
+	for (int32 I = 0; I < Across; ++I) Rim.Add(Top(I, 0));
+	for (int32 J = 0; J < Along; ++J) Rim.Add(Top(Across, J));
+	for (int32 I = Across; I > 0; --I) Rim.Add(Top(I, Along));
+	for (int32 J = Along; J > 0; --J) Rim.Add(Top(0, J));
+	TArray<FVector> Rows[4];
+	Rows[0] = Rim;
+	for (int32 I = 0; I < Rim.Num(); I += 6)
+	{
+		const auto& P = Rim[I];
+		Rows[1].Emplace(P.X * Random.FRandRange(1.05f,1.21f), P.Y * 1.07, Random.FRandRange(-26.f,-18.f));
+		Rows[2].Emplace(P.X * Random.FRandRange(1.06f,1.32f), P.Y * 1.11, Random.FRandRange(-60.f,-39.f));
+		Rows[3].Emplace(P.X * Random.FRandRange(.96f,1.26f), P.Y * 1.09, -103.);
+	}
+	const float Shade[] = {1.f, .91f, .73f, .24f};
+	for (int32 J = 0; J < Rows[1].Num(); ++J)
+	for (int32 K = 0; K < 3; ++K)
+	{
+		const auto Color = Crag::Granite * Random.FRandRange(.72f, 1.18f);
+		const int32 Next = (J + 1) % Rows[1].Num();
+		const int32 N = K ? 1 : 6;
+		Mesh.Grid(N,1,[&](int32 U, int32 V)
+		{
+			const int32 Row = K + V;
+			const FVector P = Row ? FMath::Lerp(Rows[Row][J], Rows[Row][Next], double(U) / N) :
+				Rim[(6 * J + U) % Rim.Num()];
+			Mesh.Point(Frame.TransformPosition(P), Color * Shade[Row]);
+		});
+	}
+}
+}
+
 void Crag::RackBoulder(FSurface& Mesh)
 {
-	const FTransform& Frame = Protection::FGearMat::Approach;
-	const FVector2D Outline[] = {
-		{-31,-75}, {-19,-85}, {14,-88}, {33,-80}, {39,-42}, {34,13},
-		{37,67}, {27,83}, {-7,88}, {-29,80}, {-35,29}, {-32,-21}
-	};
-	FRandomStream Random(472);
-	FVector Points[UE_ARRAY_COUNT(Outline)][4];
-	for (int32 I = 0; I < UE_ARRAY_COUNT(Outline); ++I)
-	{
-		const FVector2D P = Outline[I];
-		auto Point = [&](double X, double Y, double Z) { return Frame.TransformPosition({X, Y, Z}); };
-		Points[I][0] = Point(P.X, P.Y, -1.);
-		Points[I][1] = Point(P.X * Random.FRandRange(1.05f, 1.17f), P.Y * 1.06, Random.FRandRange(-17.f, -5.f));
-		Points[I][2] = Point(P.X * 1.18, P.Y * Random.FRandRange(.96f, 1.13f), Random.FRandRange(-58.f, -34.f));
-		Points[I][3] = Point(P.X * Random.FRandRange(.91f, 1.26f), P.Y * 1.12, -Frame.GetLocation().Z - 8.);
-	}
-	for (int32 I = 0; I < UE_ARRAY_COUNT(Outline); ++I)
-	{
-		const int32 J = (I + 1) % UE_ARRAY_COUNT(Outline);
-		const int32 Top = Mesh.Section.ProcVertexBuffer.Num();
-		Mesh.Point(Frame.TransformPosition({0., 0., -1.}), Granite * .5f);
-		Mesh.Point(Points[I][0], Granite);
-		Mesh.Point(Points[J][0], Granite);
-		Mesh.Triangle(Top, Top + 2, Top + 1);
-		const float Shade[] = {1.f, .9f, .73f, .29f};
-		for (int32 K = 0; K < 3; ++K)
-		{
-			const auto Face = Granite * Random.FRandRange(.76f, 1.15f);
-			Mesh.Grid(1, 1, [&](int32 U, int32 V) {
-				Mesh.Point(Points[U ? J : I][K + V], Face * Shade[K + V]);
-			});
-		}
-	}
+	Slab(Mesh, Protection::FGearMat::Approach);
 }
 
 namespace Protection
 {
-static constexpr double SampleSpacing = 11.6;
-
-// The cloth uses even spacing. Place scatters the samples and their grab targets together.
-static FTransform SamplePose(const FSize& Size)
+double FGearMat::SurfaceZ(double X, double Y) const
 {
-	double Rank = 0.;
-	for (const FSize& Other : Catalogue())
-		if (Other.bCam == Size.bCam && Other.Width != Size.Width)
-			Rank += Other.Width < Size.Width ? .5 : -.5;
-	const double Scale = Size.bCam ? .75 : 1.;
-	const double Height = Size.bCam ? (Size.HalfAxle() + .2) * Scale : FMath::Max(.37, Size.Width * .5);
-	return FTransform(FRotator(-90., 0., 0.), FVector(Size.bCam ? -6.5 : 20., SampleSpacing * Rank, Height), FVector(Scale));
+	const double Ground = bOnTable ? -1. : Crown(X,Y,RockPhase(Frame));
+	// Tight ripples along the binding, gentler creases under the gear.
+	const double Edge = FMath::SmoothStep(18., 30., FMath::Abs(X)) + FMath::SmoothStep(52., 76., FMath::Abs(Y));
+	return Ground + .64 + .14 * FMath::Sin(.39*X + .18*Y) + .09 * FMath::Sin(.51*Y - .15*X)
+		+ Edge * (.32 + .3 * FMath::Cos(.49*X + .72*Y));
 }
 
-static void MatSurface(FCampMesh& Mesh, FLinearColor Fabric)
+void FGearMat::MakeCloth()
 {
-	// A strip per piece puts vertices under the head and the stem.
-	// Shade the cloth itself to avoid extra translucent decals or z-fighting.
-	for (const FSize& Size : Catalogue())
+	FVanMesh Mesh;
+	const auto Canvas = Mesh.Fabric(0x245961), Trim = Mesh.Fabric(0x15353d);
+	const auto Binding = Mesh.Fabric(0xe88739), Webbing = Mesh.Fabric(0x263336);
+	// Round the corners and let the textile pucker along the bias.
+	auto Point = [&](double U, double V)
 	{
-		const FVector P = SamplePose(Size).GetLocation();
-		const double Left = P.Y - 1.5 * SampleSpacing < -74. ? -74. : P.Y - SampleSpacing * .5;
-		const double Right = P.Y + 1.5 * SampleSpacing > 74. ? 74. : P.Y + SampleSpacing * .5;
-		const double Points[] = {Size.bCam ? -26.5 : 0., P.X-14., P.X-10., P.X-4., P.X, P.X+3., Size.bCam ? 0. : 26.5};
-		for (int32 I = 0; I < UE_ARRAY_COUNT(Points); ++I)
+		const double X = U * (30. + .43 * FMath::Sin(11.*V) - 4. * FMath::Pow(V, 20.));
+		const double Y = V * (75. + .81 * FMath::Cos(6.*U) - 3. * FMath::Pow(U, 10.));
+		return FVector(X, Y, SurfaceZ(X,Y));
+	};
+	constexpr int32 NX = 42, NY = 96;
+	Mesh.Sheet(NX,NY,Canvas,[&](double U,double V) { return Point(2.*U-1., 2.*V-1.); });
+	// Bake contact shading into the cloth only on a change of support.
+	// This avoids z-fighting decals and mobile shadow maps for loose gear.
+	for (int32 I = 0; I < Mesh.P.Num(); ++I)
+	{
+		const auto& P = Mesh.P[I];
+		const double Edge = FMath::Max(FMath::Abs(P.X) - 26., FMath::Abs(P.Y) - 70.);
+		double Shade = .89 + .11 * Mesh.N[I].Z;
+		for (int32 Slot : Layers)
 		{
-			const bool bHead = I == 4;
-			const double Width = bHead ? FMath::Min(4.6, .59 + Size.Width * .35) : 1.3;
-			const double Across[] = {Left, P.Y-Width, P.Y, P.Y+Width, Right};
-			const float Shade = bHead ? .64f : I >= 1 && I <= 3 ? .32f : 0.f;
-			for (int32 J = 0; J < UE_ARRAY_COUNT(Across); ++J)
-			{
-				const float Amount = .08f * Shade;
-				const int32 End = Mesh.P.Num();
-				Mesh.Vertex({Points[I], Across[J], 0.}, FVector::UpVector, FVanMesh::Shade(Fabric, 1.f - Amount));
-				if (I && J) Mesh.Indices.Append({End-6, End-5, End, End-6, End, End-1});
-			}
+			const auto& Piece = Loose[Slot];
+			const FVector Delta = Piece.Rest.InverseTransformPosition(P);
+			if (FMath::Abs(Delta.X) > 10. || FMath::Abs(Delta.Y) > 10. || Delta.Z < -20. || Delta.Z > 11.) continue;
+			const double Width = .41 * Catalogue()[Piece.Size].Width;
+			const double Head = Delta.SizeSquared() / FMath::Square(2.9 + Width);
+			const double Wire = (Delta - FVector(0.,0.,FMath::Clamp(Delta.Z,-14.,0.))).SizeSquared() / 14.;
+			Shade *= 1. - .47 * FMath::Square(FMath::Max(0., 1. - FMath::Min(Head, Wire)));
 		}
+		const auto Tint = Edge > .0 ? Trim : Canvas;
+		Mesh.Colors[I] = Mesh.Shade(Tint, Shade).QuantizeRound();
 	}
-	// The underside always sits on the block or the table.
-	for (double S : {-1., 1.})
+
+	for (double S : {-1.,1.})
 	{
-		const FVector Top(26.5*S, 74.*S, 0.), Bottom(26.5*S, 74.*S, -1.);
-		const FVector X(53.*S, 0., 0.), Y(0., 148.*S, 0.);
-		Mesh.Face(Top, Top-X, Bottom-X, Bottom, Y, Fabric);
-		Mesh.Face(Top, Top-Y, Bottom-Y, Bottom, X, Fabric);
+		// Rolled binding, paired rows of topstitching and contrasting
+		// webbing tie-in loops sewn at the four reinforced corners.
+		for (bool bLong : {false,true})
+		{
+			const int32 N = bLong ? NY : NX;
+			TArray<FVector> Cord;
+			for (int32 I = 0; I <= N; ++I)
+			{
+				const double T = 2.*I/N - 1.;
+				Cord.Add(bLong ? Point(S,T) : Point(T,S));
+				if (I % 2 == 0 || I > N - 2) continue;
+				auto Stitch = [&](double K) { return (bLong ? Point(.94*S,K) : Point(K,.972*S)) + FVector(0.,0.,.081); };
+				Mesh.Rod(Stitch(T), Stitch(T + 1.38/N), .07, Mesh.Fabric(0x94afa6), 4);
+			}
+			Mesh.Tube(Cord,.42,Binding,7);
+		}
+
+		for (double Side : {-1.,1.})
+		{
+			const auto Strap = Side < 0. ? Binding : Mesh.Fabric(0x6ab7a1);
+			auto Tip = [&](double U, double V, double Z) { return Point(Side * U,S * V) + FVector(0.,0.,Z); };
+			Mesh.Sweep({Tip(.59,.89,.16), Tip(.59,.955,.32), Tip(.59,1.,.51),
+				Tip(.62,1.,.93)+FVector(0.,S*3.,0.), Tip(.71,1.,1.34)+FVector(0.,S*5.,0.),
+				Tip(.8,1.,.96)+FVector(0.,S*3.,0.), Tip(.83,1.,.51), Tip(.83,.955,.32), Tip(.83,.89,.16)},
+				.16,Strap,8,FVector::ForwardVector,1.07);
+		}
+		TArray<FVector> Handle;
+		for (int32 I = 0; I <= 16; ++I)
+		{
+			const double U = (I-8.)/8.;
+			const double Rise = 1. - U*U;
+			Handle.Add(Point(U*.43,S*(.907 + .073*Rise)) + FVector(0.,S*4.8*Rise,.22+3.1*Rise));
+		}
+		Mesh.Tube(Handle,.19,Webbing,8,FVector::RightVector,1.46);
 	}
+	for (const FVector& P : Mesh.P) Mesh.UV.Emplace(P.X / 14., P.Y / 14.);
+	Mesh.Upload(*Cloth.Mesh.Get());
 }
 
 void FGearMat::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Camper)
 {
 	Table.Initialize(Owner, Camper);
 	Cloth.Initialize(Owner, Camper);
+	Boulder.Initialize(Owner, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Stone.M_Stone")));
 	Label.Initialize(Owner);
 	Stock.SetNum(Catalogue().Num());
 	for (FModel& Model : Stock) Model.Initialize(Owner, Surface);
@@ -142,29 +216,7 @@ void FGearMat::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialI
 	}
 	Mesh.UV.SetNumZeroed(Mesh.P.Num());
 	Mesh.Upload(*Table.Mesh.Get());
-	Mesh = FCampMesh();
-
-	// Rope mat with a bound edge, stitched size lanes and tie-out loops.
-	const auto Fabric = FVanMesh::Fabric(0x21484a), Welt = FVanMesh::Fabric(0xe38343), Stitch = Mesh.Paint(0x7daca3);
-	MatSurface(Mesh, Fabric);
-	for (double S : {-1., 1.})
-	{
-		Mesh.Rod({S * 26., -73., 0.}, {S * 26., 73., 0.}, .45, Welt);
-		Mesh.Rod({-26., S * 73., 0.}, {26., S * 73., 0.}, .45, Welt);
-		for (double X : {-21., 21.})
-			Mesh.Sweep({{X - 2., 72. * S, 0.}, {X - 1., 76. * S, 0.}, {X + 1., 76. * S, 0.},
-				{X + 2., 72. * S, 0.}}, .42, Welt);
-	}
-	for (int32 I = -70; I <= 70; I += 2)
-		Mesh.Rod({0., double(I), .03}, {0., I + 1.2, .03}, .085, Stitch, 4);
-	for (int32 I = -5; I <= 5; ++I)
-	{
-		Mesh.Rod({-24., SampleSpacing * I, 0.}, {-2., SampleSpacing * I, 0.}, .076, Stitch, 4);
-		if (I < 5) Mesh.Rod({2., SampleSpacing * (I + .5), 0.}, {24., SampleSpacing * (I + .5), 0.}, .076, Stitch, 4);
-	}
-	Mesh.UV.Reserve(Mesh.P.Num());
-	for (const FVector& P : Mesh.P) Mesh.UV.Emplace(P.X / 14., P.Y / 14.);
-	Mesh.Upload(*Cloth.Mesh.Get());
+	MakeCloth();
 	Hide();
 }
 
@@ -180,35 +232,23 @@ void FGearMat::Place(const FTransform& Location, bool bUseTable)
 		Cloth.Mesh->SetVisibility(true);
 		if (bOnTable) Table.Mesh->SetWorldTransform(Frame);
 		Table.Mesh->SetVisibility(bOnTable);
-	}
-	const auto Sizes = Catalogue();
-	Samples.SetNum(Sizes.Num());
-	for (int32 J = 0; J < Sizes.Num(); ++J)
-	{
-		const FSize& Size = Sizes[J];
-		FTransform Pose = SamplePose(Size);
-		FRandomStream Random(742 + 37 * J);
-		FVector P = Pose.GetLocation();
-		P.X += Random.FRandRange(-3.f, 2.f);
-		// Mix the sizes while keeping each stem individually reachable.
-		const int32 Count = Size.bCam ? Sizes.Num() - NutCount : NutCount;
-		const int32 Slot = (J * 7 + 3) % Count;
-		P.Y = SampleSpacing * (Slot - .5 * (Count - 1)) + Random.FRandRange(-1.6f, 1.6f);
-		Pose.SetLocation(P);
-		Pose.SetRotation(FRotator(-90., Random.FRandRange(-20.f, 20.f), 0.).Quaternion());
-		Samples[J] = Pose * Frame;
-		if (Stock.IsValidIndex(J))
+		const bool bRouteStone = !bOnTable && !Frame.Equals(Approach);
+		if (bRouteStone)
 		{
-			Stock[J].Preview(J, Samples[J], 1.f);
-			if (Available.IsValidIndex(J) && Available[J] <= 0) Stock[J].Mesh->SetVisibility(false);
+			Crag::FSurface Rock;
+			Boulder.Mesh->SetWorldTransform(FTransform::Identity);
+			Slab(Rock, Frame);
+			Rock.Upload(Boulder.Mesh.Get(), Boulder.Material.Get());
 		}
+		Boulder.Mesh->SetVisibility(bRouteStone);
 	}
+	Scatter();
 }
 
 void FGearMat::PlaceAtStart(const AClimbingCrag& Wall, const FVector& Feet)
 {
-	// Face the open edge of the folding table towards the climber. Leave
-	// the rope feed and a walking lane clear between the table and wall.
+	// Choose a waist-high slab with room for a stance on the near side.
+	// Leave the rope feed and walking lane clear of the block.
 	for (double Back : {122., 150.})
 	for (double Side : {78., -78., 0.})
 	{
@@ -218,7 +258,7 @@ void FGearMat::PlaceAtStart(const AClimbingCrag& Wall, const FVector& Feet)
 		for (double Y : {-84., 0., 84.})
 		for (double X : {-60., 0., 32., 56.})
 		{
-			// Include the bench at the back and the stance at the front.
+			// Include the shoulders of the boulder and the stance at the front.
 			const FVector P = Centre + FVector(X, Y, 0.);
 			double Z;
 			if (!Wall.WalkHeight(P, false, Z) || FMath::Abs(Z - Feet.Z) > 5. ||
@@ -227,7 +267,7 @@ void FGearMat::PlaceAtStart(const AClimbingCrag& Wall, const FVector& Feet)
 			else Floor = FMath::Min(Floor, Z);
 		}
 		if (!bClear) continue;
-		Place(FTransform(FRotator(0., 180., 0.), FVector(Centre.X, Centre.Y, Floor + 89.)), true);
+		Place(FTransform(FRotator(0., 180., 0.), FVector(Centre.X, Centre.Y, Floor + 89.)));
 		return;
 	}
 	Place(Approach);
@@ -238,6 +278,7 @@ void FGearMat::Hide()
 	bVisible = false;
 	if (Cloth.Mesh.IsValid()) Cloth.Mesh->SetVisibility(false);
 	if (Table.Mesh.IsValid()) Table.Mesh->SetVisibility(false);
+	if (Boulder.Mesh.IsValid()) Boulder.Mesh->SetVisibility(false);
 	for (FModel& Model : Stock) Model.Mesh->SetVisibility(false);
 	for (FModel& Model : Lifted) if (Model.Mesh.IsValid()) Model.Mesh->SetVisibility(false);
 	Label.Hide();
@@ -252,15 +293,14 @@ bool FGearMat::BoulderBlocks(const FVector& Feet)
 bool FGearMat::Blocks(const FVector& Feet) const
 {
 	if (!bVisible) return false;
-	if (!bOnTable) return BoulderBlocks(Feet);
 	const FVector P = Frame.InverseTransformPosition(Feet);
-	return P.X > -46. && P.X < 76. && FMath::Abs(P.Y) < 98. && P.Z < 0.;
+	return P.X > -46. && P.X < (bOnTable ? 76. : 53.) && FMath::Abs(P.Y) < 98. && P.Z < 0.;
 }
 
 bool FGearMat::Over(const FVector& Grip) const
 {
 	const FVector P = Frame.InverseTransformPosition(Grip);
-	return FMath::Abs(P.X) < 29. && FMath::Abs(P.Y) < 76. && P.Z > -8. && P.Z < 27.;
+	return FMath::Abs(P.X) < 31. && FMath::Abs(P.Y) < 77. && P.Z > -15. && P.Z < 32.;
 }
 
 int32 FGearMat::Nearest(const FVector& Grip) const
@@ -268,9 +308,10 @@ int32 FGearMat::Nearest(const FVector& Grip) const
 	if (!Over(Grip)) return INDEX_NONE;
 	double Best = 9.;
 	int32 Near = INDEX_NONE;
-	for (int32 J = 0; J < Samples.Num(); ++J)
+	for (int32 J : Layers)
 	{
-		if (Available.IsValidIndex(J) && Available[J] <= 0) continue;
+		const int32 Size = Loose[J].Size;
+		if (Available.IsValidIndex(Size) && Available[Size] <= 0) continue;
 		const auto& Pose = Samples[J];
 		const double D = FMath::PointDistToSegment(Grip, Pose.GetLocation(), Pose.TransformPosition(FQuickdraw::Eye));
 		if (D < Best) { Best = D; Near = J; }
@@ -293,7 +334,7 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 		const bool bNew = Hand.Supply != INDEX_NONE;
 		if (Copy.Mesh.IsValid() && (!bNew || !Input[I].bTracked)) Copy.Mesh->SetVisibility(false);
 		if (!Input[I].bTracked) continue;
-		if (Hand.NearSupply != INDEX_NONE) Hover = Hand.NearSupply;
+		if (Hand.NearSupply != INDEX_NONE) Hover = Mat.Loose[Hand.NearSupply].Size;
 		if (!bNew && (Hand.Held == INDEX_NONE || Pieces[Hand.Held].Location != ELocation::InHand ||
 			Pieces[Hand.Held].bClipped || !bAtTable)) continue;
 
@@ -319,6 +360,7 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 		bool bSuccess = false;
 		if (!bNew && Mat.Over(Grip))
 		{
+			Mat.Drop(Loadout[Hand.Held].Size, &Grip);
 			Loadout.Remove(Hand.Held);
 			bSuccess = true;
 		}
@@ -328,6 +370,8 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 			if (!bSuccess) { Mat.FullSide = Side; Mat.FullTime = 1.2f; }
 		}
 		else if (!bNew) continue; // normal placement or automatic return
+		if (bNew && (!bSuccess || Mat.Owned.IsEmpty()))
+			Mat.Drop(Hand.Supply, Mat.Over(Grip) ? &Grip : nullptr);
 		if (!bNew) Pieces[Hand.Held] = {};
 		if (Copy.Mesh.IsValid()) Copy.Mesh->SetVisibility(false);
 		Hand.Held = Hand.Supply = Hand.Near = INDEX_NONE;
@@ -336,16 +380,7 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 		if (bSuccess) Sounds.Add({EGearSound::Clip, Grip});
 	}
 
-	Mat.Available = Mat.Owned;
-	if (!Mat.Available.IsEmpty())
-	{
-		for (int32 J = 0; J < FLoadout::Capacity; ++J)
-			if (Loadout[J].Size != INDEX_NONE) --Mat.Available[Loadout[J].Size];
-		for (const auto& Hand : Hands)
-			if (Hand.Supply != INDEX_NONE) --Mat.Available[Hand.Supply];
-		for (int32 J = 0; J < Mat.Stock.Num(); ++J)
-			Mat.Stock[J].Mesh->SetVisibility(Mat.Available[J] > 0);
-	}
+	Mat.Animate(Dt);
 	for (int32 J = 0; J < Mat.Stock.Num(); ++J)
 		Mat.Stock[J].Highlight(Hands[0].NearSupply == J || Hands[1].NearSupply == J
 			? FLinearColor(.32f, .21f, .06f, .14f) : FLinearColor::Transparent);

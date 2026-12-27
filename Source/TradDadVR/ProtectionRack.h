@@ -121,7 +121,7 @@ struct FGearMat
 	TArray<FTransform> Samples;
 	TArray<FModel> Stock;
 	TArray<int32> Owned, Available;
-	FModel Cloth, Table, Lifted[2];
+	FModel Cloth, Table, Boulder, Lifted[2];
 	FCampLabel Label;
 	bool bVisible = false;
 	bool bOnTable = false;
@@ -135,7 +135,29 @@ struct FGearMat
 	static bool BoulderBlocks(const FVector& Feet);
 	bool Blocks(const FVector& Feet) const;
 	bool Over(const FVector& Grip) const;
+	// The first copy of each size keeps its catalogue index so the
+	// tutorial can always find its demonstration pieces.
+	struct FLoose
+	{
+		int32 Size = INDEX_NONE;
+		FVector2D Head = FVector2D::ZeroVector, Along = FVector2D::ZeroVector;
+		FTransform Rest = FTransform::Identity, From = FTransform::Identity;
+		double Elapsed = 0., Duration = 0.;
+	};
+	TArray<FLoose> Loose;
+	TArray<int32> Layers; // bottom to top, containing only pieces on the cloth
 	int32 Nearest(const FVector& Grip) const;
+	int32 Take(int32 Slot);
+	void Drop(int32 Size, const FVector* Grip = nullptr);
+	void Scatter();
+	void Settle(bool bInstant);
+	void Animate(float Dt);
+	double SurfaceZ(double X, double Y) const;
+	void MakeCloth();
+private:
+	FRandomStream Toss;
+	bool bMoving = false;
+	void TossPiece(int32 Slot, const FVector* Grip);
 };
 
 struct FSizePicker

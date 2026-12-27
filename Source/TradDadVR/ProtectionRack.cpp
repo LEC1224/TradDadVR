@@ -136,7 +136,11 @@ void FRack::Reset(bool bKeepPlaced)
 		}
 		else Piece = {};
 	}
-	for (FHand& Hand : Hands) Hand = {};
+	for (FHand& Hand : Hands)
+	{
+		if (Mat.bVisible && Hand.Supply != INDEX_NONE) Mat.Drop(Hand.Supply);
+		Hand = {};
+	}
 }
 
 void FRack::HideHeld()
@@ -222,8 +226,9 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 				if (LastSupply != Hand.NearSupply) Hand.Pulse = .12f;
 				if (Hand.bPressed)
 				{
-					Hand.Supply = Hand.NearSupply;
-					if (Mat.Available.IsValidIndex(Hand.Supply)) --Mat.Available[Hand.Supply];
+					// Reserve owned copies immediately. Both hands may take
+					// the same sandbox size on this frame.
+					Hand.Supply = Mat.Owned.IsEmpty() ? Hand.NearSupply : Mat.Take(Hand.NearSupply);
 					Hand.Pulse = .28f;
 				}
 			}
@@ -292,6 +297,11 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 		// letting go of a piece must not immediately catch the rock.
 		Sample.Squeeze = Sample.bUsingGear || Hand.bWaitForRelease ? 0.f : FMath::Max(Sample.Squeeze, Sample.Trigger);
 	}
+
+	if (Mat.bVisible && Mat.Owned.IsEmpty())
+		for (const auto& Hand : Hands)
+			if (Hand.bPressed && Hand.Supply != INDEX_NONE && Hand.NearSupply != INDEX_NONE)
+				Mat.Take(Hand.NearSupply);
 }
 
 void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], const AClimbingCrag& Wall, float Dt)

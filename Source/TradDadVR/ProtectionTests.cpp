@@ -81,7 +81,7 @@ bool FGearMatTest::RunTest(const FString& Parameters)
 		!Mat.Blocks(Mat.Frame.TransformPosition({62., 0., -15.})));
 	Motion.BodyRotation = Mat.Frame.GetRotation();
 	const FVector Head(0., 0., 163.), Eye = Motion.Origin + Head;
-	const FVector Red = Mat.Samples[RedCam].GetLocation();
+	auto Red = [&]() { return Mat.Samples[RedCam].GetLocation(); };
 	const FVector Left = Eye + Motion.BodyRotation.RotateVector({4., -24., -55.});
 	const FVector Right = Eye + Motion.BodyRotation.RotateVector({4., 24., -55.});
 	auto Step = [&](FVector A, FVector B, float Squeeze, bool bTracked = true)
@@ -96,17 +96,19 @@ bool FGearMatTest::RunTest(const FString& Parameters)
 	Mat.Owned.SetNumZeroed(Catalogue().Num());
 	Mat.Owned[RedCam] = 1;
 	Mat.Available = Mat.Owned;
-	Step(Red, Red, 1.f);
+	Mat.Place(FGearMat::Approach);
+	Step(Red(), Red(), 1.f);
 	TestTrue(TEXT("Last owned cam reserved by one hand"), Gear.Hands[0].Supply == RedCam &&
-		Gear.Hands[1].Supply == INDEX_NONE && Mat.Nearest(Red) == INDEX_NONE);
+		Gear.Hands[1].Supply == INDEX_NONE && Mat.Nearest(Red()) == INDEX_NONE);
 	Step(Left, Right, 0.f);
-	TestTrue(TEXT("Racked cam unavailable"), Mat.Nearest(Red) == INDEX_NONE);
+	TestTrue(TEXT("Racked cam unavailable"), Mat.Nearest(Red()) == INDEX_NONE);
 	Step(Gear.Slot(0, Eye, Motion.BodyRotation).GetLocation(), Eye, 1.f);
-	Step(Red, Eye, 0.f);
-	TestEqual(TEXT("Returned cam available again"), Mat.Nearest(Red), RedCam);
+	Step(Red(), Eye, 0.f);
+	TestEqual(TEXT("Returned cam available again"), Mat.Nearest(Red()), RedCam);
 	Mat.Owned.Reset();
 	Mat.Available.Reset();
-	Step(Red, Red, 1.f);
+	Mat.Place(FGearMat::Approach);
+	Step(Red(), Red(), 1.f);
 	Step(Left, Right, 0.f, false);
 	TestTrue(TEXT("Both hands can take the same size and keep it through tracking loss"),
 		Gear.Hands[0].Supply == RedCam && Gear.Hands[1].Supply == RedCam);
@@ -118,16 +120,52 @@ bool FGearMatTest::RunTest(const FString& Parameters)
 	Step(Right, Eye, 0.f);
 	TestTrue(TEXT("Cross-body release changes the assigned side"), Kit.Count(1) == 2 && Kit.Count(0) == 0);
 	Step(Gear.Slot(1, Eye, Motion.BodyRotation).GetLocation(), Eye, 1.f);
-	Step(Red, Eye, 0.f);
+	Step(Red(), Eye, 0.f);
 	TestTrue(TEXT("Return to mat frees just one slot"), Kit.Count(1) == 1 && Kit[1].Size == INDEX_NONE);
 	for (int32 J = 0; J < FLoadout::Limit - 2; ++J) Kit.Add(GoldNut, 1);
-	Step(Red, Red, 1.f);
+	Step(Red(), Red(), 1.f);
 	Step(Right, Right, 0.f);
 	TestTrue(TEXT("Simultaneous releases cannot exceed thirteen"), Kit.Count(1) == FLoadout::Limit && Mat.FullSide == 1 &&
 		!Gear.Hands[0].IsCarrying() && !Gear.Hands[1].IsCarrying());
-	Step(Red, Eye, 1.f);
+	Step(Red(), Eye, 1.f);
 	Step(Eye, Eye, 0.f);
 	TestTrue(TEXT("Missed supply returns without granting gear"), Kit.Count(0) == 0 && Kit.Count(1) == FLoadout::Limit);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGearPileTest, "TradDadVR.Climbing.Protection.GearPile",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FGearPileTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	FGearMat Mat;
+	Mat.Owned.SetNumZeroed(Catalogue().Num());
+	Mat.Owned[RedCam] = 2;
+	Mat.Available = Mat.Owned;
+	Mat.Place(FGearMat::Approach);
+	if (!TestEqual(TEXT("Duplicate purchases are physical copies"), Mat.Layers.Num(), 2)) return false;
+	const int32 Lower = Mat.Layers[0], Upper = Mat.Layers[1];
+	// Stack two heads. Their stems point different ways and the lower
+	// one can be pulled out by its exposed loop.
+	Mat.Loose[Lower].Head = Mat.Loose[Upper].Head = FVector2D::ZeroVector;
+	Mat.Loose[Lower].Along = {0.,1.};
+	Mat.Loose[Upper].Along = {1.,0.};
+	Mat.Settle(true);
+	const auto Before = Mat.Samples[Upper];
+	TestEqual(TEXT("Exposed cable targets the buried copy"), Mat.Nearest(Mat.Samples[Lower].TransformPosition(FQuickdraw::Eye)), Lower);
+	TestEqual(TEXT("Supply identifies the correct size"), Mat.Take(Lower), RedCam);
+	TestTrue(TEXT("Only one copy left"), Mat.Layers.Num() == 1 && Mat.Available[RedCam] == 1);
+	Mat.Animate(.025f);
+	TestTrue(TEXT("Pulling the cable lifts the supported piece"), Mat.Samples[Upper].GetLocation().Z > Before.GetLocation().Z);
+	Mat.Animate(.5f);
+	TestTrue(TEXT("The upper cam falls back onto the mat"), Mat.Samples[Upper].GetLocation().Z < Before.GetLocation().Z - 1.);
+	const auto Final = Mat.Samples[Upper];
+	Mat.Animate(.5f);
+	TestTrue(TEXT("Settled gear sleeps"), Mat.Samples[Upper].Equals(Final));
+	Mat.Drop(RedCam);
+	Mat.Animate(.5f);
+	TestEqual(TEXT("One return restores exactly two copies"), Mat.Layers.Num(), 2);
 	return true;
 }
 

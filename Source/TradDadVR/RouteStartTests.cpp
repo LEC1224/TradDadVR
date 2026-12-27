@@ -50,13 +50,15 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			Player->PendingRoute = I;
 			Player->PlacePlayer(EClimbTransition::ReturnToBase);
 			const FVector Feet = Player->Motion.Origin;
-			const FVector Table = Mat.Frame.GetLocation();
-			TestTrue(FString::Printf(TEXT("Table within reach of %s at %s, mat at %s"), Line.Name,
-				*Feet.ToString(), *Table.ToString()),
-				Mat.bVisible && Mat.bOnTable && Mat.Table.Mesh->IsVisible() && Mat.Cloth.Mesh->IsVisible() &&
-				Mat.Table.Mesh->GetComponentTransform().Equals(Mat.Frame) && Mat.Cloth.Mesh->GetComponentTransform().Equals(Mat.Frame) &&
-				FVector::Dist2D(Table, Feet) < 185. && FMath::Abs(Table.Z - Feet.Z - 89.) <= 5. &&
-				!Mat.Blocks(Feet) && !Mat.Blocks(Player->Rope.GroundFeed) && Mat.Blocks(Table - FVector::UpVector * 89.));
+			const FVector Stone = Mat.Frame.GetLocation();
+			TestTrue(FString::Printf(TEXT("Racking boulder within reach of %s at %s, mat at %s"), Line.Name,
+				*Feet.ToString(), *Stone.ToString()),
+				Mat.bVisible && !Mat.bOnTable && !Mat.Table.Mesh->IsVisible() && Mat.Cloth.Mesh->IsVisible() &&
+				Mat.Boulder.Mesh->IsVisible() && Mat.Boulder.Mesh->GetProcMeshSection(0) && Mat.Cloth.Mesh->GetComponentTransform().Equals(Mat.Frame) &&
+				FVector::Dist2D(Stone, Feet) < 185. && FMath::Abs(Stone.Z - Feet.Z - 89.) <= 5. &&
+				!Mat.Blocks(Feet) && !Mat.Blocks(Player->Rope.GroundFeed) && Mat.Blocks(Stone - FVector::UpVector * 89.));
+			TestTrue(TEXT("Mat drapes over the sloping shoulder"),
+				Mat.SurfaceZ(0.,0.) - Mat.SurfaceZ(29.,70.) > 3.);
 			double Ground;
 			TestFalse(TEXT("The bare guide boulder still blocks walking"),
 				Wall.WalkHeight(Mat.Approach.GetLocation() - FVector::UpVector * 78., false, Ground));
