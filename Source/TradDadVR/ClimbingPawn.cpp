@@ -1018,7 +1018,7 @@ void AClimbingPawn::Tick(float Dt)
 	{
 		const bool bPull = bVR && ((Tracked[0] && Enhanced->GetBoundActionValue(Trigger[0]).Get<float>() > .56f) ||
 			(Tracked[1] && Enhanced->GetBoundActionValue(Trigger[1]).Get<float>() > .56f));
-		HandleSaves(*PC, View, Across, Axis, bSelect || bPull, bBack);
+		HandleSaves(*PC, bVR ? View : Eyes->GetRelativeRotation(), Across, Axis, bSelect || bPull, bBack);
 		return;
 	}
 	const FVector BeforeWalk = Motion.Origin;

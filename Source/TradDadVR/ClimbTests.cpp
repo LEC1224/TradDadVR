@@ -2336,6 +2336,26 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		Shot(TEXT("SaveMenu"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
+			// A full, scrolled page without touching any player files.
+			auto& Menu = Pawn->Saves;
+			Menu.Entries.Reset();
+			for (int32 I=0; I<8; ++I)
+			{
+				auto& Row = Menu.Entries.AddDefaulted_GetRef();
+				Row.Game = FClimberSave::Create(I%3!=0);
+				Row.Climbs = I*2;
+				Row.Earned = 415*I;
+				Row.Strength = I%6;
+				Row.Boldness = I/2;
+				Row.Cash = I*130;
+			}
+			Menu.Selection = 8;
+			Menu.First = 2;
+			Menu.bChanged = true;
+		}, 0.f));
+		Shot(TEXT("SavedGames"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
 			Pawn->Saves.bOpen = false;
 			Pawn->MenuPanel->SetVisibility(false);
 			auto& C = Pawn->Camp;
