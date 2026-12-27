@@ -398,9 +398,13 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 		ShadePalms(*Effects, Motion, Camp.Scene == EPlayScene::Crag ? Input : nullptr,
 			IsElCap(Wall->GetClimbLevel()));
 	}
-	const bool bDim = Motion.Fear > .02f && Camp.Scene == EPlayScene::Crag && !Menu.bOpen && FearMaterial;
+	const bool bDim = (Motion.Fear > .02f || Motion.Panic > .02f) && Camp.Scene == EPlayScene::Crag && !Menu.bOpen && FearMaterial;
 	PeripheralMask->SetVisibility(bDim);
-	if (bDim) FearMaterial->SetScalarParameterValue(TEXT("Fear"), Motion.Fear);
+	if (bDim)
+	{
+		FearMaterial->SetScalarParameterValue(TEXT("Fear"), Motion.Fear);
+		FearMaterial->SetScalarParameterValue(TEXT("Panic"), Motion.Panic);
+	}
 	const FTransform& Calibration = Tracking.Calibration;
 	SetActorLocationAndRotation(Motion.Origin + Calibration.GetLocation(), Calibration.GetRotation());
 }

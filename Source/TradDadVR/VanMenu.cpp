@@ -202,6 +202,7 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	if (bLimited)
 		for (int32 J = 0; J < Protection::FLoadout::Capacity; ++J)
 			if (Standard[J].Size != INDEX_NONE) --Gear.Mat.Available[Standard[J].Size];
+	Motion.bCareerExposure = bLimited;
 	Motion.GripDuration = bLimited ? 1.f + .14f * Career.Strength : 1.f;
 	Motion.SetBoldness(bLimited ? 1.f + .2f * Career.Boldness : 1.f);
 	if (Gear.Belt.Mesh.IsValid()) Gear.Belt.Mesh->SetVisibility(!bInside);
