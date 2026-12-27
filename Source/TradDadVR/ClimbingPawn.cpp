@@ -314,7 +314,7 @@ void FClimbTracking::Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, doub
 	else if (!bCenterTurn && FMath::Abs(Turn) >= .6)
 	{
 		bCenterTurn = true;
-		Motion.BodyRotation = (Pivot(15. * FMath::Sign(Turn)) * Motion.BodyRotation).GetNormalized();
+		Motion.BodyRotation = (Pivot(30. * FMath::Sign(Turn)) * Motion.BodyRotation).GetNormalized();
 	}
 	if (!bCenterMove && Amount > DeadZone)
 	{

@@ -470,8 +470,8 @@ bool FClimbWalkTest::RunTest(const FString& Parameters)
 			Tracking.Update(Motion, true, Lean, -37.);
 		}
 		const FVector After = Tracking.Calibration.TransformPosition(Palm) - Tracking.Head;
-		const FQuat Snap = FRotator(0., 15., 0.).Quaternion();
-		TestTrue(TEXT("Holding the stick pivots the hands and belt just once about the tracked eyes"),
+		const FQuat Snap = FRotator(0., 30., 0.).Quaternion();
+		TestTrue(TEXT("Holding the stick pivots the hands and belt 30 degrees once about the tracked eyes"),
 			(Motion.Origin + Tracking.Head).Equals(Eye, .001) &&
 			After.Equals(Snap.RotateVector(Before), .001) && Motion.BodyRotation.Equals(Snap, .001));
 		Tracking.Drive(Motion, **Wall, -37., {}, .3, false, false, Dt);
