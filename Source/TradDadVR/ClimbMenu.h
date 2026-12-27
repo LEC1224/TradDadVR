@@ -10,6 +10,8 @@ struct FClimbControls
 	bool bVR = false;
 	bool bTrackpad = false;
 	bool bClickToSelect = false;
+	bool bIndex = false;
+	const TCHAR* MenuKey() const { return bIndex ? TEXT("Left stick click") : TEXT("Menu"); }
 
 	static FClimbControls Detect(bool bInVR);
 };

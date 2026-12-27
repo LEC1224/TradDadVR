@@ -2269,15 +2269,16 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	{
 		auto CheckKey = [&](const TCHAR* Button, const UInputAction* Action)
 		{
-			const FKey Key(*FString::Printf(TEXT("%s_Right_%s"), Profile, Button));
+			const FKey Key(*FString::Printf(TEXT("%s_%s"), Profile, Button));
 			TestTrue(Key.ToString(), Context->GetMappings().ContainsByPredicate([&](const FEnhancedActionKeyMapping& M)
 			{
 				return M.Key == Key && M.Action == Action;
 			}));
 		};
-		CheckKey(TEXT("B_Click"), Pawn->ToggleMenu);
-		CheckKey(TEXT("A_Click"), Pawn->SelectMenu);
-		CheckKey(TEXT("Thumbstick_Y"), Pawn->NavigateMenu);
+		CheckKey(FCString::Strcmp(Profile,TEXT("ValveIndex"))==0 ? TEXT("Left_Thumbstick_Click") :
+			TEXT("Left_Menu_Click"), Pawn->ToggleMenu);
+		CheckKey(TEXT("Right_A_Click"), Pawn->SelectMenu);
+		CheckKey(TEXT("Right_Thumbstick_Y"), Pawn->NavigateMenu);
 	}
 
 	// Drive the pawn through Enhanced Input. Leave a neutral frame between

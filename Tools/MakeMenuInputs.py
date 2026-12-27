@@ -38,9 +38,11 @@ context.unmap_all()
 
 # OpenXR resolves keys per interaction profile. Keep the menu independent of
 # the trigger and grip so it can be operated while hanging from a hold.
+# FrameOpenXR mirrors the Touch actions into Valve's native profile and
+# remaps Menu to the right controller. Index has no app menu button.
 profiles = (
-    ("ValveIndex", "Right_B_Click", "Right_A_Click", "Right_Thumbstick_Y"),
-    ("OculusTouch", "Right_B_Click", "Right_A_Click", "Right_Thumbstick_Y"),
+    ("ValveIndex", "Left_Thumbstick_Click", "Right_A_Click", "Right_Thumbstick_Y"),
+    ("OculusTouch", "Left_Menu_Click", "Right_A_Click", "Right_Thumbstick_Y"),
     ("Vive", "Left_Menu_Click", "Right_Trackpad_Click", "Right_Trackpad_Y"),
     ("MixedReality", "Left_Menu_Click", "Right_Thumbstick_Click", "Right_Thumbstick_Y"),
 )

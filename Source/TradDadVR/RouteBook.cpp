@@ -173,8 +173,8 @@ struct FPrint
 		}
 		Box(21, End, 458, 2, Border);
 		const TCHAR* Hint = !Spread.Controls.bVR ? TEXT("Up / Down     Enter to select     Esc to close") :
-			Spread.Controls.bClickToSelect ? TEXT("Trigger or click to select     Left menu to close") :
-			TEXT("Trigger or A to select     B to close");
+			Spread.Controls.bIndex ? TEXT("Trigger to select     Left stick click to close") :
+			TEXT("Trigger to select     Menu to close");
 		Text(250, 660, Spread.bShelf ? TEXT("Select a route at the crag") : Hint, 21, Ink, 457, .5f);
 	}
 

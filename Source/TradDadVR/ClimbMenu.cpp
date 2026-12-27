@@ -20,7 +20,15 @@ FClimbControls FClimbControls::Detect(bool bInVR)
 	if (Profile.IsEmpty())
 		UHeadMountedDisplayFunctionLibrary::GetCurrentInteractionProfile(EControllerHand::Left, Profile);
 	const bool bPad = Profile.Contains(TEXT("vive_controller"));
-	return {true, bPad, bPad || Profile.Contains(TEXT("motion_controller"))};
+	#if PLATFORM_ANDROID
+	static FString LastProfile;
+	if (Profile != LastProfile)
+	{
+		UE_LOG(LogTemp, Display, TEXT("Menu controller profile %s"), *Profile);
+		LastProfile = Profile;
+	}
+#endif
+	return {true, bPad, bPad || Profile.Contains(TEXT("motion_controller")), Profile.Contains(TEXT("index_controller"))};
 }
 
 namespace
@@ -160,8 +168,7 @@ public:
 		};
 		Hint(46, !Controls.bVR ? TEXT("Up / Down") : Controls.bTrackpad ? TEXT("Right pad") : TEXT("Right stick"), TEXT("Move"));
 		Hint(402, !Controls.bVR ? TEXT("Enter") : Controls.bClickToSelect ? TEXT("Click") : TEXT("A"), TEXT("Select"));
-		Hint(Controls.bClickToSelect ? 635 : 763, !Controls.bVR ? TEXT("M") :
-			Controls.bClickToSelect ? TEXT("Left menu") : TEXT("B"), TEXT("Close"));
+		Hint(Controls.bIndex ? 621 : 710, Controls.bVR ? Controls.MenuKey() : TEXT("M"), TEXT("Close"));
 		return Layer;
 	}
 

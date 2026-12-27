@@ -204,7 +204,7 @@ public:
 		FString Hint = !Controls.bVR ? TEXT("Arrow keys to move     Enter to select") :
 			Controls.bClickToSelect ? TEXT("Right pad to move     Click to select") : TEXT("Right stick to move     A or trigger to select");
 		if (State.Current.IsSet()) Hint += !Controls.bVR ? TEXT("     Esc to return") :
-			Controls.bClickToSelect ? TEXT("     Menu to return") : TEXT("     B to return");
+			FString::Printf(TEXT("     %s to return"), Controls.MenuKey());
 		Label(48,823,State.Error.IsEmpty() ? Hint : State.Error,24,State.Error.IsEmpty() ? Mist : Amber,1180);
 		return Layer;
 	}
