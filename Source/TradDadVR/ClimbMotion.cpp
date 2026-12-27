@@ -211,7 +211,7 @@ void FClimbShakeOut::Update(const FVector& Grip, const FVector& Head, float Dt)
 	Elapsed = 0.f;
 }
 
-void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet)
+void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet, float Endurance)
 {
 	// Each forearm recovers independently. Sharing weight lightens a poor hold,
 	// but a pair of small crimps will still tire both hands.
@@ -232,6 +232,7 @@ void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool b
 		// Hands steady the body once the feet take the load.
 		if (bOnFeet) Rate = .024f + .08f * Rate;
 	}
+	if (Rate < 0.f) Rate /= Endurance;
 	GripStrength = FMath::Clamp(GripStrength + Rate * Dt, 0.f, 1.f);
 	if (IsHolding() && GripStrength <= 0.f)
 	{
@@ -355,17 +356,19 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 	{
 		Stamina = FMath::Min(MaxStamina, Stamina + 6.f * Dt);
 	}
-	for (FClimbAnchor& Hand : Hands) Hand.UpdateGrip(bSharing, StaminaFraction(), Dt, bSupported);
+	for (FClimbAnchor& Hand : Hands) Hand.UpdateGrip(bSharing, StaminaFraction(), Dt, bSupported, GripDuration);
 }
 
 void FClimbMotion::Place(bool bSummit)
 {
 	const FVector Destination = bSummit ? Landing : Base;
 	const float Capacity = MaxStamina;
+	const float Duration = GripDuration;
 	const float Courage = Boldness;
 	*this = FClimbMotion();
 	SetMaxStamina(Capacity);
 	SetBoldness(Courage);
+	GripDuration = Duration;
 	bOnTop = bSummit;
 	Origin = Destination;
 }

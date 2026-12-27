@@ -85,7 +85,7 @@ int32 FLoadout::Count(int32 Side) const
 
 int32 FLoadout::Add(int32 Size, int32 Side)
 {
-	if (!Catalogue().IsValidIndex(Size) || (Side != 0 && Side != 1) || Count(Side) >= Limit) return INDEX_NONE;
+	if (!Catalogue().IsValidIndex(Size) || (Side != 0 && Side != 1) || Count(Side) >= LoopLimit) return INDEX_NONE;
 	for (int32 J = 0; J < Capacity; ++J)
 	{
 		if (Items[J].Size != INDEX_NONE) continue;
@@ -98,7 +98,7 @@ int32 FLoadout::Add(int32 Size, int32 Side)
 bool FLoadout::Move(int32 J, int32 Side)
 {
 	if (J < 0 || J >= Capacity || Items[J].Size == INDEX_NONE || (Side != 0 && Side != 1)) return false;
-	if (Items[J].Side != Side && Count(Side) >= Limit) return false;
+	if (Items[J].Side != Side && Count(Side) >= LoopLimit) return false;
 	Items[J].Side = Side;
 	return true;
 }
@@ -223,6 +223,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 				if (Hand.bPressed)
 				{
 					Hand.Supply = Hand.NearSupply;
+					if (Mat.Available.IsValidIndex(Hand.Supply)) --Mat.Available[Hand.Supply];
 					Hand.Pulse = .28f;
 				}
 			}

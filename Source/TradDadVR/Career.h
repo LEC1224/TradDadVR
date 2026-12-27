@@ -1,0 +1,39 @@
+#pragma once
+#include "ClimbRoutes.h"
+#include "ProtectionRack.h"
+
+struct FCareer
+{
+	enum class EResult : uint8 { None, Go, Redpoint, Onsight };
+	static constexpr int32 MaxLevel = 5;
+	static constexpr int32 Ropes[] = {20, 30, 40, 60, 80};
+	static constexpr int32 RopePrices[] = {0, 60, 150, 300, 450};
+	static constexpr int32 HarnessPrices[] = {0, 120, 320};
+	bool bActive = false;
+	int32 Cash = 0, XP = 0, Rope = 0, Harness = 0, Strength = 0, Boldness = 0;
+	uint32 Tried = 0;
+	EResult Best[32] = {};
+	TArray<int32> Owned;
+	bool BelayFalls[2] = {};
+	int32 Belays[2] = {INDEX_NONE, INDEX_NONE};
+
+	FCareer();
+	int32 Limit() const { return bActive ? 5 + Harness * 4 : 13; }
+	int32 Length() const { return bActive ? Ropes[Rope] : 80; }
+	static int32 Cost(int32 Level) { return 90 + Level * 75; }
+	static int32 Pitch(const ClimbRoutes::FRoute& Route);
+	FString Lock(const ClimbRoutes::FRoute& Route) const;
+	int32 Price(int32 Item) const;
+	bool Buy(int32 Item);
+	bool CanReturn(int32 Size, const Protection::FLoadout& Rack) const;
+	bool ReturnPiece(int32 Size, const Protection::FLoadout& Rack);
+	bool Train(bool bPower);
+	int32 Award(const ClimbRoutes::FRoute& Route, EResult Result);
+	bool Save(const FString& Prefix = TEXT("Career1"));
+	void Load(const FString& Prefix = TEXT("Career1"));
+	bool bDirty = false;
+
+private:
+	int32 Sequence = 0;
+	void Serialize(FArchive& Ar);
+};

@@ -45,8 +45,7 @@ namespace Protection
 {
 static constexpr double SampleSpacing = 11.6;
 
-// The supply stays on the mat when a copy is picked up. Use the same
-// width-sorted positions for its soft contact shadow and the grab target.
+// The cloth uses even spacing. Place scatters the samples and their grab targets together.
 static FTransform SamplePose(const FSize& Size)
 {
 	double Rank = 0.;
@@ -76,7 +75,7 @@ static void MatSurface(FCampMesh& Mesh, FLinearColor Fabric)
 			const float Shade = bHead ? .64f : I >= 1 && I <= 3 ? .32f : 0.f;
 			for (int32 J = 0; J < UE_ARRAY_COUNT(Across); ++J)
 			{
-				const float Amount = J == 2 ? Shade : J == 1 || J == 3 ? Shade * .36f : 0.f;
+				const float Amount = .08f * Shade;
 				const int32 End = Mesh.P.Num();
 				Mesh.Vertex({Points[I], Across[J], 0.}, FVector::UpVector, FVanMesh::Shade(Fabric, 1.f - Amount));
 				if (I && J) Mesh.Indices.Append({End-6, End-5, End, End-6, End, End-1});
@@ -187,8 +186,22 @@ void FGearMat::Place(const FTransform& Location, bool bUseTable)
 	for (int32 J = 0; J < Sizes.Num(); ++J)
 	{
 		const FSize& Size = Sizes[J];
-		Samples[J] = SamplePose(Size) * Frame;
-		if (Stock.IsValidIndex(J)) Stock[J].Preview(J, Samples[J], 1.f);
+		FTransform Pose = SamplePose(Size);
+		FRandomStream Random(742 + 37 * J);
+		FVector P = Pose.GetLocation();
+		P.X += Random.FRandRange(-3.f, 2.f);
+		// Mix the sizes while keeping each stem individually reachable.
+		const int32 Count = Size.bCam ? Sizes.Num() - NutCount : NutCount;
+		const int32 Slot = (J * 7 + 3) % Count;
+		P.Y = SampleSpacing * (Slot - .5 * (Count - 1)) + Random.FRandRange(-1.6f, 1.6f);
+		Pose.SetLocation(P);
+		Pose.SetRotation(FRotator(-90., Random.FRandRange(-20.f, 20.f), 0.).Quaternion());
+		Samples[J] = Pose * Frame;
+		if (Stock.IsValidIndex(J))
+		{
+			Stock[J].Preview(J, Samples[J], 1.f);
+			if (Available.IsValidIndex(J) && Available[J] <= 0) Stock[J].Mesh->SetVisibility(false);
+		}
 	}
 }
 
@@ -257,6 +270,7 @@ int32 FGearMat::Nearest(const FVector& Grip) const
 	int32 Near = INDEX_NONE;
 	for (int32 J = 0; J < Samples.Num(); ++J)
 	{
+		if (Available.IsValidIndex(J) && Available[J] <= 0) continue;
 		const auto& Pose = Samples[J];
 		const double D = FMath::PointDistToSegment(Grip, Pose.GetLocation(), Pose.TransformPosition(FQuickdraw::Eye));
 		if (D < Best) { Best = D; Near = J; }
@@ -289,7 +303,7 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 		const int32 Side = P.Y > 0. ? 1 : 0;
 		const bool bAtHip = bAtTable && FMath::Abs(FMath::Abs(P.Y) - 25.) < 13. &&
 			P.X > -24. && P.X < 25. && FMath::Abs(P.Z + 55.) < 17.;
-		const bool bFull = Loadout.Count(Side) >= FLoadout::Limit && (bNew || Loadout[Hand.Held].Side != Side);
+		const bool bFull = Loadout.Count(Side) >= Loadout.LoopLimit && (bNew || Loadout[Hand.Held].Side != Side);
 		if (Hand.bGripping)
 		{
 			if (bNew && Copy.Mesh.IsValid())
@@ -301,8 +315,7 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 			continue;
 		}
 
-		// The sample stays on the mat, so the two hands can take the same
-		// size simultaneously. Only a successful drop allocates a copy.
+		// A successful drop transfers a reserved copy to its loop.
 		bool bSuccess = false;
 		if (!bNew && Mat.Over(Grip))
 		{
@@ -323,19 +336,30 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 		if (bSuccess) Sounds.Add({EGearSound::Clip, Grip});
 	}
 
+	Mat.Available = Mat.Owned;
+	if (!Mat.Available.IsEmpty())
+	{
+		for (int32 J = 0; J < FLoadout::Capacity; ++J)
+			if (Loadout[J].Size != INDEX_NONE) --Mat.Available[Loadout[J].Size];
+		for (const auto& Hand : Hands)
+			if (Hand.Supply != INDEX_NONE) --Mat.Available[Hand.Supply];
+		for (int32 J = 0; J < Mat.Stock.Num(); ++J)
+			Mat.Stock[J].Mesh->SetVisibility(Mat.Available[J] > 0);
+	}
 	for (int32 J = 0; J < Mat.Stock.Num(); ++J)
 		Mat.Stock[J].Highlight(Hands[0].NearSupply == J || Hands[1].NearSupply == J
 			? FLinearColor(.32f, .21f, .06f, .14f) : FLinearColor::Transparent);
 	if (!bAtTable) { Mat.Label.Hide(); return; }
 	FString Text;
 	if (Mat.FullTime > 0.f)
-		Text = Mat.FullSide ? TEXT("Right loop full  10/10") : TEXT("Left loop full  10/10");
+		Text = Mat.FullSide ? TEXT("Right loop full") : TEXT("Left loop full");
 	else if (Hover != INDEX_NONE)
 	{
 		const FSize& Item = Catalogue()[Hover];
 		Text = FString::Printf(TEXT("%s   %.1f mm"), Item.bCam ? TEXT("Cam") : TEXT("Nut"), 10. * Item.Width);
+		if (Mat.Available.IsValidIndex(Hover)) Text += FString::Printf(TEXT("   x%d"), Mat.Available[Hover]);
 	}
-	else Text = FString::Printf(TEXT("Left  %d/10      Right  %d/10"), Loadout.Count(0), Loadout.Count(1));
+	else Text = FString::Printf(TEXT("Left  %d/%d      Right  %d/%d"), Loadout.Count(0), Loadout.LoopLimit, Loadout.Count(1), Loadout.LoopLimit);
 	Mat.Label.Show(Text, Mat.Frame.TransformPosition(FVector(28., 0., 10.)), Eye, 5.);
 }
 }

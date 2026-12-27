@@ -47,11 +47,11 @@ bool FProtectionLoadoutTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Three pieces use the four-piece loop"), Point(Wide).X == Short &&
 			FRack::LoopPoint(Side, 4, 1.) == FRack::LoopPoint(Side, 0, 1.));
 		Gear.Reset(false);
-		for (int32 I = 4; I < 10; ++I) TestTrue(TEXT("Room up to ten copies"), Kit.Add(BlueNut, Side) != INDEX_NONE);
-		TestTrue(TEXT("Each side has a hard limit"), Kit.Count(Side) == 10 && Kit.Add(RedCam, Side) == INDEX_NONE);
+		for (int32 I = 4; I < FLoadout::Limit; ++I) TestTrue(TEXT("Room up to thirteen copies"), Kit.Add(BlueNut, Side) != INDEX_NONE);
+		TestTrue(TEXT("Each side has a hard limit"), Kit.Count(Side) == FLoadout::Limit && Kit.Add(RedCam, Side) == INDEX_NONE);
 	}
 	TestFalse(TEXT("Transfer cannot overfill"), Kit.Move(0, 1));
-	Kit.Remove(12);
+	Kit.Remove(15);
 	TestTrue(TEXT("Transfer keeps the same copy"), Kit.Move(0, 1) && Kit[0].Size == RedCam && Kit[0].Side == 1);
 	return true;
 }
@@ -93,6 +93,19 @@ bool FGearMatTest::RunTest(const FString& Parameters)
 		Motion.Step(**Wall, Input, Head, 1.f / 90.f);
 		Gear.Update(Motion, Head, Input, **Wall, 1.f / 90.f);
 	};
+	Mat.Owned.SetNumZeroed(Catalogue().Num());
+	Mat.Owned[RedCam] = 1;
+	Mat.Available = Mat.Owned;
+	Step(Red, Red, 1.f);
+	TestTrue(TEXT("Last owned cam reserved by one hand"), Gear.Hands[0].Supply == RedCam &&
+		Gear.Hands[1].Supply == INDEX_NONE && Mat.Nearest(Red) == INDEX_NONE);
+	Step(Left, Right, 0.f);
+	TestTrue(TEXT("Racked cam unavailable"), Mat.Nearest(Red) == INDEX_NONE);
+	Step(Gear.Slot(0, Eye, Motion.BodyRotation).GetLocation(), Eye, 1.f);
+	Step(Red, Eye, 0.f);
+	TestEqual(TEXT("Returned cam available again"), Mat.Nearest(Red), RedCam);
+	Mat.Owned.Reset();
+	Mat.Available.Reset();
 	Step(Red, Red, 1.f);
 	Step(Left, Right, 0.f, false);
 	TestTrue(TEXT("Both hands can take the same size and keep it through tracking loss"),
@@ -107,14 +120,14 @@ bool FGearMatTest::RunTest(const FString& Parameters)
 	Step(Gear.Slot(1, Eye, Motion.BodyRotation).GetLocation(), Eye, 1.f);
 	Step(Red, Eye, 0.f);
 	TestTrue(TEXT("Return to mat frees just one slot"), Kit.Count(1) == 1 && Kit[1].Size == INDEX_NONE);
-	for (int32 J = 0; J < 8; ++J) Kit.Add(GoldNut, 1);
+	for (int32 J = 0; J < FLoadout::Limit - 2; ++J) Kit.Add(GoldNut, 1);
 	Step(Red, Red, 1.f);
 	Step(Right, Right, 0.f);
-	TestTrue(TEXT("Simultaneous releases cannot exceed ten"), Kit.Count(1) == 10 && Mat.FullSide == 1 &&
+	TestTrue(TEXT("Simultaneous releases cannot exceed thirteen"), Kit.Count(1) == FLoadout::Limit && Mat.FullSide == 1 &&
 		!Gear.Hands[0].IsCarrying() && !Gear.Hands[1].IsCarrying());
 	Step(Red, Eye, 1.f);
 	Step(Eye, Eye, 0.f);
-	TestTrue(TEXT("Missed supply returns without granting gear"), Kit.Count(0) == 0 && Kit.Count(1) == 10);
+	TestTrue(TEXT("Missed supply returns without granting gear"), Kit.Count(0) == 0 && Kit.Count(1) == FLoadout::Limit);
 	return true;
 }
 

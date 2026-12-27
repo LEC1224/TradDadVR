@@ -61,7 +61,7 @@ struct FClimbAnchor
 	void BeginPull(double OriginZ, double PalmAboveEyes);
 	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft,
 		EClimbLevel Level = EClimbLevel::Hallinden);
-	void UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet = false);
+	void UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet = false, float Endurance = 1.f);
 };
 
 enum class EClimbTransition : uint8 { None, ReturnToBase, Stand, TopOut };
@@ -75,6 +75,7 @@ struct FClimbMotion
 	double GroundZ = 0.;
 	FClimbAnchor Hands[2];
 	// Shared between arms. Costs are in points, so increasing capacity buys time.
+	float GripDuration = 1.f;
 	float Stamina = 100.f;
 	float StaminaFraction() const { return Stamina / MaxStamina; }
 	void SetMaxStamina(float Points);

@@ -13,7 +13,7 @@ namespace Protection
 // number. A change to the order on a loop must never renumber a clip.
 struct FLoadout
 {
-	static constexpr int32 Limit = 10;
+	static constexpr int32 Limit = 13;
 	static constexpr int32 Capacity = 2 * Limit;
 	struct FItem
 	{
@@ -21,6 +21,7 @@ struct FLoadout
 		int32 Side = INDEX_NONE;
 	};
 
+	int32 LoopLimit = Limit;
 	static FLoadout Starter();
 	int32 Count(int32 Side) const;
 	int32 Add(int32 Size, int32 Side);
@@ -119,6 +120,7 @@ struct FGearMat
 	FTransform Frame = FTransform::Identity;
 	TArray<FTransform> Samples;
 	TArray<FModel> Stock;
+	TArray<int32> Owned, Available;
 	FModel Cloth, Table, Lifted[2];
 	FCampLabel Label;
 	bool bVisible = false;

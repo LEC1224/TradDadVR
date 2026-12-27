@@ -11,6 +11,8 @@ struct FRouteBook
 	{
 		int32 Route;
 		int32 Belay = INDEX_NONE;
+		FString Lock = {};
+		FCareer::EResult Result = FCareer::EResult::None;
 	};
 
 	struct FSpread
@@ -19,6 +21,7 @@ struct FRouteBook
 		TArray<FRow, TInlineAllocator<5>> Rows;
 		int32 Selection = 0;
 		uint32 Completed = 0;
+		bool bShelf = false;
 		FClimbControls Controls;
 	};
 
@@ -26,7 +29,7 @@ struct FRouteBook
 	const TCHAR* ApproachHint() const;
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
 	void Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask, bool bVR,
-		int32 NoseBelay = INDEX_NONE, int32 FreeBelay = INDEX_NONE);
+		int32 NoseBelay = INDEX_NONE, int32 FreeBelay = INDEX_NONE, const FCareer* Career = nullptr);
 	void Hide();
 	void WaitForRelease();
 	bool IsOpen() const { return bReading || Travel > 0.f; }

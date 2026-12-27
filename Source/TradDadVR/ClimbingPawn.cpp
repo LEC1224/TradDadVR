@@ -221,8 +221,7 @@ void AClimbingPawn::BeginPlay()
 	Gear.Initialize(this, GearMaterial, GearPreview, CamperMaterial);
 	Rope.Initialize(this, GearMaterial, RopeMaterial, BelayMaterial);
 	Camp.Initialize(this, GearMaterial, CamperMaterial, RopeMaterial);
-	Camp.SetElCapBelay(ElCap::Load(ElCap::ProgressSlot));
-	FreeBelay = ElCap::Load(ElCap::FreeSlot);
+	LoadBelays();
 	Logbook.Load();
 	Guide.Initialize(this, GearMaterial);
 	PendingScene = EPlayScene::Cabin;
@@ -404,9 +403,25 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 	SetActorLocationAndRotation(Motion.Origin + Calibration.GetLocation(), Calibration.GetRotation());
 }
 
+void AClimbingPawn::LoadBelays()
+{
+	Camp.SetElCapBelay(Camp.Career.bActive ? Camp.Career.Belays[0] : ElCap::Load(ElCap::ProgressSlot));
+	FreeBelay = Camp.Career.bActive ? Camp.Career.Belays[1] : ElCap::Load(ElCap::FreeSlot);
+	bBelaySavePending[0] = bBelaySavePending[1] = false;
+}
+
 void AClimbingPawn::SaveProgress()
 {
 	Logbook.Flush();
+	if (Camp.Career.bActive)
+	{
+		auto& C = Camp.Career;
+		C.Belays[0] = Camp.ElCapBelay();
+		C.Belays[1] = FreeBelay;
+		C.bDirty |= bBelaySavePending[0] || bBelaySavePending[1];
+		bBelaySavePending[0] = bBelaySavePending[1] = !C.Save();
+		return;
+	}
 	if (bBelaySavePending[0])
 		bBelaySavePending[0] = !ElCap::Save(ElCap::ProgressSlot, Camp.ElCapBelay());
 	if (bBelaySavePending[1])
@@ -436,7 +451,20 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach)
 		}
 	}
 	Attempt.Start(Level, Choice, Rope.Belay);
-	Guide.Show(Level, Choice, Logbook.Ticks(Level), bVR, Camp.ElCapBelay(), FreeBelay);
+	auto& C = Camp.Career;
+	uint32 Ticks = Logbook.Ticks(Level);
+	if (C.bActive)
+	{
+		Ticks = 0;
+		for (int32 I = 0; I < Routes.Num(); ++I)
+			if (C.Best[Routes[I].Id] != FCareer::EResult::None) Ticks |= 1u << I;
+		GoodPlacements.Reset();
+		if (Attempt.Belay == INDEX_NONE) bFell = false;
+		else if (IsElCap(Level) && (bApproach || PendingRoute.IsSet()))
+			bFell = C.BelayFalls[Level == EClimbLevel::Freerider ? 1 : 0];
+		bFirstTry = Attempt.Line && Attempt.Belay == INDEX_NONE && !(C.Tried & (1u << Attempt.Line->Id));
+	}
+	Guide.Show(Level, Choice, Ticks, bVR, Camp.ElCapBelay(), FreeBelay, &C);
 	for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
 	if (!Attempt.Line || bApproach || Motion.bOnLedge) return;
 
@@ -508,10 +536,10 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 		// Keep any changes made to the rack on the approach.
 		Wall->SetClimbLevel(Camp.Destination);
 		Rope.UseStations(Camp.Destination);
-		PendingRoute.Reset();
 	}
 	if (Destination == EClimbTransition::ReturnToBase && Camp.Scene == EPlayScene::Crag)
 		StartRoute(Choice, Restart, bTravel);
+	PendingRoute.Reset();
 	PulseTime[0] = PulseTime[1] = 0.f;
 	FeelCooldown[0] = FeelCooldown[1] = 0.f;
 	Felt[0] = Felt[1] = false;
@@ -722,10 +750,11 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 	if (Rope.Belay > PreviousBelay && Attempt.Clip(Rope.Belay) && bBigWall)
 	{
 		const int32 Best = Side ? FreeBelay : Camp.ElCapBelay();
-		if (Rope.Belay > Best)
+		if (Rope.Belay > Best || (Camp.Career.bActive && Rope.Belay == Best && !bFell && Camp.Career.BelayFalls[Side]))
 		{
 			if (Side) FreeBelay = Rope.Belay;
 			else Camp.SetElCapBelay(Rope.Belay);
+			if (Camp.Career.bActive) Camp.Career.BelayFalls[Side] = bFell;
 			bBelaySavePending[Side] = true;
 			SaveProgress();
 		}
@@ -738,7 +767,15 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 		{
 			if (Attempt.Finish(Motion.Landing))
 			{
-				Logbook.Record(*Attempt.Line);
+				if (Camp.Career.bActive)
+				{
+					using R = FCareer::EResult;
+					const R Result = bFell ? R::Go : bFirstTry ? R::Onsight : R::Redpoint;
+					const int32 Reward = Camp.Career.Award(*Attempt.Line, Result);
+					Receipt = FString::Printf(TEXT("%s   +$%d   %d XP"), bFell ? TEXT("GO") : bFirstTry ? TEXT("Onsight") : TEXT("Redpoint"), Reward, Camp.Career.XP);
+					SaveProgress();
+				}
+				else Logbook.Record(*Attempt.Line);
 				UE_LOG(LogTemp, Display, TEXT("Route complete: %s / %s"), ClimbRoutes::CragName(Level), Attempt.Line->Name);
 			}
 			FinishTime = 6.f;
@@ -748,7 +785,7 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 	if (Attempt.bFinished && FinishTime > 0.f)
 	{
 		const FString Status = Attempt.bComplete ?
-			(Logbook.Pending() ? TEXT("Complete. Save failed") : TEXT("Route complete")) :
+			(Camp.Career.bActive ? (Camp.Career.bDirty ? FString(TEXT("Save failed")) : Receipt) : FString(Logbook.Pending() ? TEXT("Complete. Save failed") : TEXT("Route complete"))) :
 			(bBigWall || (bCorner && Attempt.Belay == INDEX_NONE) ? TEXT("Missed belay") : TEXT("Off-route finish"));
 		Camp.Prompt.Show(Status + TEXT("   /   ") + Attempt.Line->Name, Motion.Landing + FVector(135., 0., 155.), Eye, 8.);
 		return;
@@ -780,7 +817,7 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 	}
 	if (CanChooseRoute() && FVector::DistSquared2D(Eye, FVanMenu::Approach) < FMath::Square(132.))
 	{
-		Camp.Prompt.Show(Guide.ApproachHint(),
+		Camp.Prompt.Show(Camp.Career.bActive && !Attempt.Line ? TEXT("Choose a route in the guide") : Guide.ApproachHint(),
 			FRouteBook::OnStand().GetLocation() + FVector(0., 0., 25.), Eye, 8.);
 		return;
 	}
@@ -923,7 +960,13 @@ void AClimbingPawn::Tick(float Dt)
 		FClimbInput MenuHands[] = {Input[0], Input[1]};
 		if (!bVR)
 			for (auto& Hand : MenuHands) Hand.Trigger = FMath::Max(Hand.Trigger, Hand.Squeeze);
+		const bool bCareer = Camp.Career.bActive;
 		PendingScene = Camp.Update(Motion.Origin + Head, Look, Motion, MenuHands, Gear, bSelect, bBack, Dt);
+		if (bCareer != Camp.Career.bActive)
+		{
+			LoadBelays();
+			Camp.RefreshGuides();
+		}
 		if (PendingScene)
 		{
 			StartTransition(*PC, EClimbTransition::ReturnToBase);
@@ -946,6 +989,8 @@ void AClimbingPawn::Tick(float Dt)
 		Gear.Read(Motion, Head, Input, Shortcut);
 		if (bClimbing) Rope.Read(Motion, Gear, Head, Input);
 	}
+	if (bClimbing && Camp.Career.bActive && !Attempt.Line && Wall->GetClimbLevel() != EClimbLevel::BirchTutorial)
+		for (auto& Sample : Input) Sample.bUsingGear = true;
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
 	const bool bWasAtBase = Motion.CanWalk() && !Motion.bOnLedge && !Motion.bOnTop && !Motion.IsMantling();
 	const bool bWasResting = Motion.IsRestingOnFeet();
@@ -973,6 +1018,46 @@ void AClimbingPawn::Tick(float Dt)
 	if (bClimbing) Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
 	if (bClimbing)
 	{
+		if (Camp.Career.bActive && Attempt.Line && !Attempt.bFinished)
+		{
+			auto& C = Camp.Career;
+			bFell |= Motion.IsFalling() || Rope.bHanging;
+			if (bFell && IsElCap(Attempt.Line->Level) && Attempt.Belay != INDEX_NONE)
+			{
+				const int32 Side = Attempt.Line->Level == EClimbLevel::Freerider ? 1 : 0;
+				if (Attempt.Belay == C.Belays[Side] && !C.BelayFalls[Side])
+				{
+					C.BelayFalls[Side] = true;
+					C.bDirty = true;
+				}
+			}
+			if (!Motion.HasFooting() && !Motion.IsMantling())
+			{
+				const uint32 Bit = 1u << Attempt.Line->Id;
+				if (!(C.Tried & Bit))
+				{
+					C.Tried |= Bit;
+					C.bDirty = true;
+					C.Save();
+				}
+				Exposure += Dt;
+				if (Exposure >= 1.f)
+				{
+					Exposure -= 1.f;
+					C.bDirty = true;
+					if (++C.XP % 30 == 0) C.Save();
+				}
+				for (const auto& Piece : Gear.Pieces)
+				{
+					if (Piece.Location != Protection::ELocation::Placed || Piece.Fit.Grade() < Protection::EGrade::Good) continue;
+					const FVector P = Piece.Head.GetLocation();
+					if (GoodPlacements.ContainsByPredicate([&](const FVector& Q){ return FVector::DistSquared(P,Q) < 2500.; })) continue;
+					GoodPlacements.Add(P);
+					C.XP += 12;
+					C.bDirty = true;
+				}
+			}
+		}
 		UpdateRouteTitle(bWasAtBase, Dt);
 		TrackRoute(PreviousBelay, Head, Dt);
 	}

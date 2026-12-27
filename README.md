@@ -9,7 +9,22 @@ Walk with the left stick and turn with the right. Reach towards an object with e
 - **Climbing 101** lies flat beside the mug on the kitchen counter. Pull the trigger to open it, release, then select **Yes** on the right page. **No** or **B** closes the book.
 - **Topo books** on the left let you choose a crag. Select the shelf to bring all four guides in front of you. Hold a hand in front of a book to open it and inspect the cliff. Select the book to start there, or press **B** to put the books back.
 - **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Select the van’s sliding door to save and go inside. The game loads that rack each time you choose a crag, even after restarting.
-- The **fingerboard** above the side door has no training controls yet.
+- Open the **Gear catalog** between the kettle and Climbing 101 to switch between Sandbox and Career. Each mode keeps its own rack, route history and belays. Sandbox starts with unlimited protection, an 80 m rope and 13 slots per side.
+- In Career, select the **fingerboard** above the side door to spend XP. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds.
+
+## Career
+
+Start with a 20 m rope, one nut of each size and five slots per side. Buy more protection in the catalog, including duplicates. Grey rows in the guides show the longest pitch or how many more cams you need to own. Select a route at the guide before leaving the ground. On Highway to Hell, use the three belay ledges to split the 60 m climb into 10, 15, 20 and 15 m pitches.
+
+Earn 1 XP per second off the ground and 12 XP per good or perfect placement at least 50 cm from previous rewarded placements on this attempt. Falls and unfinished attempts keep their XP. Each skill has five upgrades costing 90, 165, 240, 315 and 390 XP.
+
+| Finish | Birch Slab | Raven's Edge | Hallinden | El Capitan |
+| --- | ---: | ---: | ---: | ---: |
+| Gold check, clean first attempt | $60 | $100 | $200 | $480 |
+| Red check, clean retry | $45 | $75 | $150 | $360 |
+| Blue GO and check, one or more falls | $30 | $50 | $100 | $240 |
+
+Only a better finish pays the difference. Resuming a saved belay carries forward falls and rules out an onsight. Each nut costs $12 and each cam costs $36. Rope tiers cost $60, $150, $300 and $450 for 30, 40, 60 and 80 m. Harness tiers cost $120 and $320 for 9 and 13 slots per side. Upgrading credits the full price of the previous tier. After the last page of purchases, you can return unracked protection for a full refund.
 
 ## Climbing 101
 
@@ -28,7 +43,7 @@ The **route guide** is on the stand beside the gear mat. Reach for the cover wit
 
 Hold your hand just above a row or move the **right stick** up and down. The left page highlights the corresponding crack and shows its height. Pull the trigger over a row or press **A** to start with your current rack. **B** puts the guide back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 
-Your first grab at a named start briefly shows the route and grade, even if you walked there. You can climb anywhere else without a title. The guide still controls which route you’re tracking for a check mark.
+Your first grab at a named start briefly shows the route and grade, even if you walked there. In Sandbox you can climb anywhere else without a title. The guide still controls which route you’re tracking for a check mark.
 
 | Crag | Height in game | Routes in guide order |
 | --- | ---: | --- |
@@ -95,9 +110,9 @@ The outer starts are about 94 m apart. Choose a line in the guide to move straig
 
 At the approach, look left for the rope mat on the granite boulder beside the guide. When you jump to a route start, turn around to find the mat on a folding table behind you. It stays there while you climb.
 
-The front row holds 12 cams and the back row holds 11 nuts. Reach for a piece to see its width. **Hold the grip**, move the piece to either hip and release when it glows green. The mat always has another of the same size.
+The front row holds 12 cams and the back row holds 11 nuts. Reach for a piece to see its width. **Hold the grip**, move the piece to either hip and release when it glows green. Sandbox supplies unlimited copies. In Career, the count shows how many are left on the mat.
 
-Grip a piece on your harness and release it over the mat to put it back, or over the opposite loop to move it. Each side holds at most **10 pieces**, including gear in use. A full loop rejects the transfer. Each loop shortens as you take gear off, down to the length for four pieces. Changes at a crag last through respawns on that climb. Only the van door saves a new standard rack.
+Grip a piece on your harness and release it over the mat to put it back, or over the opposite loop to move it. Each side holds **5, 9 or 13 pieces** depending on the harness, including gear in use. A full loop rejects the transfer. Each loop shortens as you take gear off, down to the length for four pieces. Changes at a crag last through respawns on that climb. Only the van door saves a new standard rack.
 
 To try the ends of the size range, swap pieces at the mat before starting.
 

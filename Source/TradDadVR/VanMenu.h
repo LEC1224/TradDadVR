@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ProtectionRack.h"
+#include "Career.h"
 
 enum class EPlayScene : uint8 { Cabin, Table, Crag };
 
@@ -58,7 +58,7 @@ struct FVanMenu
 	// Frame the guide beside the rack and the centre seam on arrival.
 	inline static const FVector Approach{-405., 0., 0.};
 
-	enum class ETarget { None, Shelf, Harness, Door, Book, Tutorial, Yes, No, Continue, Start };
+	enum class ETarget { None, Catalog, Board, Shelf, Harness, Door, Book, Tutorial, Yes, No, Continue, Start };
 	EPlayScene Scene = EPlayScene::Cabin;
 	EClimbLevel Destination = Destinations[0].Level;
 	// A new climb starts at the approach unless the reader chose a belay.
@@ -68,7 +68,14 @@ struct FVanMenu
 	Protection::FLoadout Standard = Protection::FLoadout::Starter();
 	Protection::FModel Van, Harness, Bulbs;
 	FTopoBook Books[UE_ARRAY_COUNT(Destinations)];
-	FTopoBook Guide;
+	FTopoBook Guide, Catalog;
+	FCareer Career;
+	inline static const FVector Store{-58., -61., 92.58};
+	int32 Page = 0, Focus = INDEX_NONE;
+	bool bShopping = false, bTraining = false;
+	void PrintCatalog();
+	void RefreshGuides();
+	void ChangeMode();
 	FCampLabel Prompt;
 	ETarget Hover = ETarget::None;
 	int32 BookIndex = INDEX_NONE;

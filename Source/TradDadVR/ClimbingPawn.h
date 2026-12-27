@@ -121,6 +121,11 @@ private:
 	FVanMenu Camp;
 	FRouteBook Guide;
 	ClimbRoutes::FAttempt Attempt;
+	bool bFirstTry = false, bFell = false;
+	float Exposure = 0.f;
+	TArray<FVector> GoodPlacements;
+	FString Receipt;
+	void LoadBelays();
 	ClimbRoutes::FLogbook Logbook;
 	TOptional<int32> PendingRoute;
 	int32 FreeBelay = INDEX_NONE;

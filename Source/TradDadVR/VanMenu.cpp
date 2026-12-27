@@ -112,10 +112,31 @@ void FVanMenu::SetElCapBelay(int32 Belay)
 		Books[ElCapBook].HighlightChoice(FTopoBook::EChoice::None, SavedBelay);
 }
 
+void FVanMenu::ChangeMode()
+{
+	SaveSlot = Career.bActive ? TEXT("CareerRack") : TEXT("StandardRack");
+	Standard = Protection::FLoadout::Starter();
+	if (Career.bActive)
+	{
+		Standard = {};
+		for (int32 I = 0; I < 10; ++I) Standard.Add(I, I % 2);
+	}
+	LoadStandard();
+	Standard.LoopLimit = Career.Limit();
+}
+
 void FVanMenu::LoadStandard()
 {
 	const FRackSave Saved(SaveSlot);
-	if (Saved.bLoaded) Standard = Saved.Kit;
+	if (!Saved.bLoaded) return;
+	if (Career.bActive)
+	{
+		auto Remaining = Career.Owned;
+		for (int32 I = 0; I < Protection::FLoadout::Capacity; ++I)
+			if (Saved.Kit[I].Size != INDEX_NONE && --Remaining[Saved.Kit[I].Size] < 0) return;
+		for (int32 Side : {0,1}) if (Saved.Kit.Count(Side) > Career.Limit()) return;
+	}
+	Standard = Saved.Kit;
 }
 
 bool FVanMenu::SaveStandard(const Protection::FLoadout& Kit)
@@ -127,7 +148,11 @@ bool FVanMenu::SaveStandard(const Protection::FLoadout& Kit)
 
 void FVanMenu::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath)
 {
-	LoadStandard();
+	// Automated climbs must never consume the player's first attempts.
+	if (!FString(FCommandLine::Get()).Contains(TEXT("Automation RunTests"))) Career.Load();
+	ChangeMode();
+	Catalog.Bind(Owner, Surface, FTransform(FRotator(-90., -94., 0.), Store, FVector(1.45)) * Site, 0x123e40);
+	PrintCatalog();
 	BuildVan(Owner, Surface, Trim, Sheath);
 	Prompt.Initialize(Owner);
 	Guide.Initialize(Owner, Surface, FTopoBook::Tutorial, Kitchen);
@@ -150,6 +175,14 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	const bool bInside = Scene == EPlayScene::Cabin;
 	if (bVan) ResumeBelay = INDEX_NONE;
 	if (bInside) Books[ElCapBook].HighlightChoice(FTopoBook::EChoice::None, SavedBelay);
+	bShopping = bTraining = false;
+	Catalog.Open = 0.f;
+	Catalog.Draw(Catalog.Home, bInside);
+	if (bInside)
+	{
+		PrintCatalog();
+		if (Career.bActive) RefreshGuides();
+	}
 	Guide.Draw(Guide.Home, bVan);
 	Guide.HighlightChoice(FTopoBook::EChoice::None);
 	for (auto* Part : {&Van, &Harness, &Bulbs})
@@ -161,6 +194,14 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	}
 	Harness.Highlight(FLinearColor::Transparent);
 	Gear.Loadout = Standard;
+	const bool bLimited = Career.bActive && (bVan || Destination != EClimbLevel::BirchTutorial);
+	Gear.Mat.Owned = bLimited ? Career.Owned : TArray<int32>();
+	Gear.Mat.Available = Gear.Mat.Owned;
+	if (bLimited)
+		for (int32 J = 0; J < Protection::FLoadout::Capacity; ++J)
+			if (Standard[J].Size != INDEX_NONE) --Gear.Mat.Available[Standard[J].Size];
+	Motion.GripDuration = bLimited ? 1.f + .14f * Career.Strength : 1.f;
+	Motion.SetBoldness(bLimited ? 1.f + .2f * Career.Boldness : 1.f);
 	if (Gear.Belt.Mesh.IsValid()) Gear.Belt.Mesh->SetVisibility(!bInside);
 	for (auto& Model : Gear.Models) Model.Mesh->SetVisibility(false);
 	if (bInside) Gear.Mat.Hide();
@@ -228,6 +269,57 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	const bool bCancel = bBack && !bClosing;
 	bSelecting = bSelect;
 	bClosing = bBack;
+	if (bShopping)
+	{
+		int32 Row = INDEX_NONE;
+		bool bAction = false;
+		for (int32 I : {0,1})
+		{
+			const bool Click = !bPressed[I] && Input[I].Trigger >= .56f;
+			bPressed[I] = Input[I].Trigger >= (bPressed[I] ? .26f : .56f);
+			if (!Input[I].bTracked) continue;
+			const FVector P = Catalog.Pose.InverseTransformPosition(Motion.Origin + Input[I].Palm);
+			if (P.X < -16. || P.X > 5. || FMath::Abs(P.Y) > 8.5) continue;
+			const int32 N = FMath::FloorToInt((260. - P.Z / FTopoBook::CmPerPixel) / 75.);
+			if (N < 0 || N > 7 || (!Click && Row != INDEX_NONE)) continue;
+			Row = N;
+			bAction = Click || bAccept;
+			if (Click) break;
+		}
+		if (bCancel || (bAction && Row == 7))
+		{
+			bShopping = bTraining = false;
+			Catalog.Open = 0.f;
+			Catalog.Draw(Catalog.Home, true);
+			return {};
+		}
+		if (bAction)
+		{
+			if (bTraining)
+			{
+				if (Row == 1 || Row == 4) Career.Train(Row == 1);
+			}
+			else if (Row == 0 && Page >= 6) Page = 0;
+			else if (Row == 0)
+			{
+				Career.bActive = !Career.bActive;
+				Career.bDirty = true;
+				ChangeMode();
+				Page = 0;
+			}
+			else if (Career.bActive && Row == 6) Page = (Page + 1) % 11;
+			else if (Page >= 6) Career.ReturnPiece((Page - 6) * 5 + Row - 1, Standard);
+			else if (Career.Buy(Page * 5 + Row - 1)) Standard.LoopLimit = Career.Limit();
+			Career.Save();
+			RefreshGuides();
+		}
+		if (bAction || Focus != Row)
+		{
+			Focus = Row;
+			PrintCatalog();
+		}
+		return {};
+	}
 	const ETarget Last = Hover;
 	const int32 Previous = BookIndex;
 	Hover = ETarget::None;
@@ -279,7 +371,9 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		}
 		else if (bCabin)
 		{
-			if (FBox::BuildAABB(Kitchen + FVector(0., 0., 6.), {16., 20., 12.}).IsInside(Local))
+			if (Career.bActive && FBox::BuildAABB({9.,84.,191.}, {39.,15.,14.}).IsInside(Local)) Target = ETarget::Board;
+			else if (FBox::BuildAABB(Store + FVector(0.,0.,6.), {17.,20.,12.}).IsInside(Local)) Target = ETarget::Catalog;
+			else if (FBox::BuildAABB(Kitchen + FVector(0., 0., 6.), {16., 20., 12.}).IsInside(Local))
 				Target = ETarget::Tutorial;
 			else if (FBox::BuildAABB(Shelf, {43., 30., 41.}).IsInside(Local)) Target = ETarget::Shelf;
 			else if (HarnessReach.IsInside(Local))
@@ -301,7 +395,11 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		Books[ElCapBook].HighlightChoice(Hover == ETarget::Continue ? FTopoBook::EChoice::Yes :
 			Hover == ETarget::Start ? FTopoBook::EChoice::No : FTopoBook::EChoice::None, SavedBelay);
 	Harness.Highlight(Hover == ETarget::Harness ? FLinearColor(.25f, .17f, .055f, .13f) : FLinearColor::Transparent);
-	if (Hover == ETarget::Tutorial)
+	if (Hover == ETarget::Catalog)
+		Prompt.Show(TEXT("Gear catalog and game mode"), Site.TransformPosition(Store + FVector(0.,0.,25.)), Eye);
+	else if (Hover == ETarget::Board)
+		Prompt.Show(TEXT("Train strength or boldness"), Site.TransformPosition({9.,75.,166.}), Eye);
+	else if (Hover == ETarget::Tutorial)
 		Prompt.Show(TEXT("Open Climbing 101"), Site.TransformPosition(Kitchen + FVector(0., 0., 22.)), Eye);
 	else if (Hover == ETarget::Shelf)
 		Prompt.Show(TEXT("Pick your climbing destination"), Site.TransformPosition(Shelf + FVector(0., 20., 25.)), Eye);
@@ -324,6 +422,22 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	{
 		switch (Hover)
 		{
+		case ETarget::Catalog:
+		case ETarget::Board:
+		{
+			bTraining = Hover == ETarget::Board;
+			bShopping = true;
+			Focus = INDEX_NONE;
+			Page = 0;
+			PrintCatalog();
+			Catalog.Open = 1.f;
+			const FRotator Yaw(0., Look.Rotator().Yaw, 0.);
+			const FVector Goal = Site.InverseTransformPosition(Eye + Yaw.RotateVector({49.,11.,-16.}));
+			Catalog.Draw(FTransform(FRotator(-19., Yaw.Yaw, 0.),
+				Site.TransformPosition(Goal.BoundToBox({-88., -54., 122.}, {58., 68., 191.})), FVector(1.45)), true);
+			Prompt.Hide();
+			break;
+		}
 		case ETarget::Tutorial:
 		{
 			bReadingGuide = true;
@@ -360,6 +474,13 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 			// The spine, margins and opening animation are never a
 			// choice between starting over and continuing at height.
 			if (Hover == ETarget::Book && BookIndex == ElCapBook && SavedBelay != INDEX_NONE) break;
+			if (Career.bActive)
+			{
+				bool bOpen = false;
+				for (const auto& R : ClimbRoutes::For(Destinations[BookIndex].Level))
+					bOpen |= Career.Lock(R).IsEmpty();
+				if (!bOpen) break;
+			}
 			ResumeBelay = Hover == ETarget::Continue ? SavedBelay : INDEX_NONE;
 			Destination = Destinations[BookIndex].Level;
 			return EPlayScene::Crag;

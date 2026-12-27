@@ -2158,7 +2158,17 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	};
 	const FVector Board = FVanMenu::Site.TransformPosition({9., 85., 191.});
 	Reach(Board, 0.f);
-	TestTrue(TEXT("Fingerboard has no action or prompt"), !Reach(Board, 1.f) && Camp.Hover == FVanMenu::ETarget::None);
+	TestTrue(TEXT("Sandbox has no training costs"), !Reach(Board, 1.f) && Camp.Hover == FVanMenu::ETarget::None);
+	Camp.Career.bActive = true;
+	Reach(Board, 0.f);
+	TestTrue(TEXT("Fingerboard opens training in Career"), !Reach(Board, 1.f) && Camp.bTraining && Camp.bShopping);
+	Reach(Board, 0.f, true);
+	TestFalse(TEXT("Back closes training"), Camp.bShopping);
+	Camp.Career.bActive = false;
+	const FVector Catalog = FVanMenu::Site.TransformPosition(FVanMenu::Store);
+	Reach(Catalog, 0.f);
+	TestTrue(TEXT("Catalog available in Sandbox"), !Reach(Catalog, 1.f) && Camp.bShopping && !Camp.bTraining);
+	Reach(Catalog, 0.f, true);
 	const FVector Shelf = FVanMenu::Site.TransformPosition(FVanMenu::Shelf);
 	Reach(Shelf, 0.f);
 	Input[1].Squeeze = 1.f;

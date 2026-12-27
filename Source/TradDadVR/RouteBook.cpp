@@ -108,7 +108,7 @@ struct FPrint
 	void List(const FSpread& Spread)
 	{
 		const auto Routes = ClimbRoutes::For(Spread.Level);
-		Text(25, 45, TEXT("Choose a route"), 35, Ink, 330);
+		Text(25, 45, Spread.bShelf ? ClimbRoutes::CragName(Spread.Level) : TEXT("Choose a route"), 35, Ink, 330);
 		Text(475, 45, FString::Printf(TEXT("%d / %d"), FMath::CountBits(Spread.Completed), Routes.Num()),
 			23, Tick, 80, 1.f);
 		Line({{365, 46}, {375, 56}, {392, 34}}, Tick, 6);
@@ -124,7 +124,9 @@ struct FPrint
 			const float Mid = Top + H * .5f;
 			const float Offset = FMath::Min(38.f, H * .205f);
 			Box(21, Top, 458, 2, Border);
-			if (bSelected) Box(21, Top + 2, 458, H - 2, Gold);
+			const bool bLocked = !Row.Lock.IsEmpty();
+			if (bLocked) Box(21, Top + 2, 458, H - 2, FLinearColor(.52f,.52f,.52f));
+			else if (bSelected) Box(21, Top + 2, 458, H - 2, Gold);
 			++Layer;
 			if (bContinue)
 			{
@@ -139,20 +141,35 @@ struct FPrint
 			else if (IsElCap(Route.Level))
 				Detail = FString::Printf(TEXT("%s   •   %d pitches from base"), Route.Grade, ElCap::PitchCount);
 			else Detail = Route.Description();
-			Text(97, Mid - Offset, Title, H >= 130.f ? 34 : 28, Ink, bTicked ? 312 : 365);
-			Text(97, Mid + Offset, Detail, H >= 130.f ? 26 : 22, Green, bTicked ? 312 : 365);
-			if (bTicked) Line({{422, Mid}, {435, Mid + 13}, {460, Mid - 16}}, Tick, 7);
+			if (bLocked) Detail = Row.Lock;
+			const FLinearColor Gray(.14f,.14f,.14f);
+			Text(97, Mid - Offset, Title, H >= 130.f ? 34 : 28, bLocked ? Gray : Ink, bTicked ? 300 : 365);
+			Text(97, Mid + Offset, Detail, H >= 130.f ? 26 : 22, bLocked ? Gray : Green, bTicked ? 288 : 365);
+			if (!bContinue)
+			{
+				Line({{418, Mid-21}, {462, Mid-21}, {462, Mid+21}, {418, Mid+21}, {418, Mid-21}}, Gray, 2);
+				using R = FCareer::EResult;
+				const auto Blue = FCampMesh::Paint(0x1548af, 1.f);
+				if (Row.Result == R::Go)
+				{
+					Line({{382,Mid+8},{376,Mid+4},{367,Mid+11},{364,Mid+25},{370,Mid+30},{380,Mid+26},{382,Mid+18},{374,Mid+19}}, Blue, 4);
+					Line({{397,Mid+3},{389,Mid+8},{386,Mid+22},{391,Mid+27},{400,Mid+22},{403,Mid+9},{397,Mid+3}}, Blue, 4);
+				}
+				if (bTicked) Line({{422, Mid}, {435, Mid + 13}, {466, Mid - 21}},
+					Row.Result == R::Onsight ? FCampMesh::Paint(0xe19700, 1.f) :
+					Row.Result == R::Redpoint ? Red : Row.Result == R::Go ? Blue : Tick, 7);
+			}
 		}
 		Box(21, End, 458, 2, Border);
 		const TCHAR* Hint = !Spread.Controls.bVR ? TEXT("Up / Down     Enter to select     Esc to close") :
 			Spread.Controls.bClickToSelect ? TEXT("Trigger or click to select     Left menu to close") :
 			TEXT("Trigger or A to select     B to close");
-		Text(250, 660, Hint, 21, Ink, 457, .5f);
+		Text(250, 660, Spread.bShelf ? TEXT("Select a route at the crag") : Hint, 21, Ink, 457, .5f);
 	}
 
 	// Fit the map to the playable lines. The wall shoulders continue beyond
 	// the page, and the guide numbers stay next to the correct start points.
-	void SmallCrag(TConstArrayView<FRoute> Routes, int32 Selected)
+	void SmallCrag(TConstArrayView<FRoute> Routes, int32 Selected, const FSpread& Spread)
 	{
 		const auto& Route = Routes[Selected];
 		constexpr int32 Steps = 112;
@@ -215,8 +232,10 @@ struct FPrint
 				Line(Points, Paper, 17);
 				++Layer;
 			}
-			Line(MoveTemp(Points), bSelected ? Red : Ink, bSelected ? 9 : 4);
-			Box(Lip.X - 9, Lip.Y - 9, 18, 18, bSelected ? Red : Ink, true);
+			const auto Color = !Spread.Rows[&R - Routes.GetData()].Lock.IsEmpty() ?
+				FLinearColor(.32f,.32f,.32f) : bSelected ? Red : Ink;
+			Line(MoveTemp(Points), Color, bSelected ? 9 : 4);
+			Box(Lip.X - 9, Lip.Y - 9, 18, 18, Color, true);
 		};
 		for (int32 I = 0; I < Routes.Num(); ++I)
 			if (I != Selected) Trace(Routes[I], false);
@@ -324,12 +343,12 @@ struct FPrint
 			FString::Printf(TEXT("%.0f m"), Metres), 25, Green, 112, 1.f);
 		Box(24, 82, 452, 4, Green);
 		if (bYosemite) BigWall(Route, Row.Belay);
-		else SmallCrag(Routes, Row.Route);
+		else SmallCrag(Routes, Row.Route, Spread);
 		Box(24, End, 452, 2, Border);
 		const FString Rule = bYosemite ? FString(TEXT("Clip both draws at each belay")) :
 			Route.HasMiddleBelay() ? FString(TEXT("Clip both draws on the ledge at 20 m")) :
 			FString::Printf(TEXT("Climb all %d sections to the rim"), Route.SectionCount());
-		Text(250, 660, Rule, 22, Ink, 454, .5f);
+		Text(250, 660, Row.Lock.IsEmpty() ? Rule : Row.Lock, 22, Ink, 454, .5f);
 	}
 };
 
@@ -429,7 +448,7 @@ void FRouteBook::Hide()
 }
 
 void FRouteBook::Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask, bool bVR,
-	int32 NoseBelay, int32 FreeBelay)
+	int32 NoseBelay, int32 FreeBelay, const FCareer* Career)
 {
 	Hide();
 	const auto Routes = ClimbRoutes::For(Level);
@@ -443,9 +462,14 @@ void FRouteBook::Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask
 	{
 		if (I == ActiveRoute) InitialRow = Spread.Rows.Num();
 		Spread.Rows.Add({I});
+		if (Career && Career->bActive)
+		{
+			Spread.Rows.Last().Lock = Career->Lock(Routes[I]);
+			Spread.Rows.Last().Result = Career->Best[Routes[I].Id];
+		}
 		if (!IsElCap(Level)) continue;
 		const int32 Belay = Routes[I].Level == EClimbLevel::Freerider ? FreeBelay : NoseBelay;
-		if (Belay >= 0 && Belay < ElCap::PitchCount - 1) Spread.Rows.Add({I, Belay});
+		if (Belay >= 0 && Belay < ElCap::PitchCount - 1) Spread.Rows.Add({I, Belay, Spread.Rows.Last().Lock});
 	}
 	Spread.Selection = InitialRow;
 	if (Stand.Mesh.IsValid())
@@ -566,6 +590,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 		if (Click != INDEX_NONE || (bFresh && !bStep))
 		{
 			const auto& Row = Spread.Rows[Spread.Selection];
+			if (!Row.Lock.IsEmpty()) return INDEX_NONE;
 			Result = Row.Route;
 			bResume = Row.Belay != INDEX_NONE;
 			bReading = false;
@@ -582,4 +607,149 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 		Book.Draw(Travel > 0.f ? Frame : Book.Home, true);
 	}
 	return Result;
+}
+
+namespace RouteGuide
+{
+class SCatalogPage : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SCatalogPage) {}
+	SLATE_END_ARGS()
+	TArray<FString> Rows;
+	int32 Focus = INDEX_NONE;
+	FString Heading;
+
+	void Construct(const FArguments&, FString Title, TArray<FString> Lines, int32 Highlight)
+	{
+		Rows = MoveTemp(Lines);
+		Heading = MoveTemp(Title);
+		Focus = Highlight;
+	}
+	virtual FVector2D ComputeDesiredSize(float) const override { return {500.,700.}; }
+	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&,
+		FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+	{
+		FPrint P{Geo, Out, Layer};
+		P.Box(0,0,500,700,Paper);
+		P.Box(0,0,500,84,Green);
+		++P.Layer;
+		P.Text(250,42,Heading,32,Paper,450,.5f);
+		for (int32 I = 0; I < Rows.Num(); ++I)
+		{
+			const float Y = 90 + I * 75;
+			if (Focus == I) P.Box(15,Y,470,73,Gold);
+			P.Box(24,Y+73,452,2,Border);
+			++P.Layer;
+			P.Text(30,Y+36,Rows[I],26,Ink,440);
+		}
+		return P.Layer;
+	}
+};
+}
+
+void FVanMenu::PrintCatalog()
+{
+	if (!Catalog.Title.IsValid()) return;
+	using SPage = RouteGuide::SCatalogPage;
+	const auto& C = Career;
+	TArray<FString> Stats = {
+		C.bActive ? TEXT("Career") : TEXT("Sandbox"),
+		FString::Printf(TEXT("%d m rope"), C.Length()),
+		FString::Printf(TEXT("%d pieces per side"), C.Limit())
+	};
+	if (C.bActive)
+	{
+		Stats.Add(FString::Printf(TEXT("$%d     /     %d XP"), C.Cash, C.XP));
+		Stats.Add(FString::Printf(TEXT("Strength    %d / 5"), C.Strength));
+		Stats.Add(FString::Printf(TEXT("Boldness   %d / 5"), C.Boldness));
+		Stats.Add(TEXT("Train at the fingerboard"));
+	}
+	else
+	{
+		Stats.Add(TEXT("Unlimited nuts and cams"));
+		Stats.Add(TEXT("Open to switch to Career"));
+	}
+	if (C.bDirty) Stats.Add(TEXT("Save failed"));
+	FTopoBook::Print(*Catalog.Title, SNew(SPage, TEXT("Gear catalog"), Stats, INDEX_NONE));
+	FTopoBook::Print(*Catalog.Notes, SNew(SPage, TEXT("Climber"), Stats, INDEX_NONE));
+	TArray<FString> Rows;
+	Rows.SetNum(8);
+	Rows[7] = TEXT("Close");
+	FString Title = TEXT("Gear catalog");
+	if (bTraining)
+	{
+		Title = FString::Printf(TEXT("Training    /    %d XP"), C.XP);
+		auto Training = [](int32 Level)
+		{
+			return Level >= FCareer::MaxLevel ? FString(TEXT("Max level")) :
+				FString::Printf(TEXT("Level %d    %d XP"), Level + 1, FCareer::Cost(Level));
+		};
+		Rows[1] = TEXT("Strength    /    ") + Training(C.Strength);
+		Rows[2] = TEXT("Hold on longer");
+		Rows[4] = TEXT("Boldness    /    ") + Training(C.Boldness);
+		Rows[5] = TEXT("Stay calmer above your last piece");
+	}
+	else
+	{
+		Rows[0] = C.bActive ? TEXT("Switch to Sandbox") : TEXT("Switch to Career");
+		if (Page >= 6)
+		{
+			Title = FString::Printf(TEXT("Returns    %d / 5      $%d"), Page-5, C.Cash);
+			Rows[0] = TEXT("Back to purchases");
+			for (int32 I = 0; I < 5; ++I)
+			{
+				const int32 J = (Page - 6) * 5 + I;
+				if (!C.Owned.IsValidIndex(J)) continue;
+				const auto& Size = Protection::Catalogue()[J];
+				const FString Action = C.CanReturn(J, Standard) ? FString::Printf(TEXT("Return +$%d"), C.Price(J+6)) :
+					C.Owned[J] > int32(!Size.bCam) ? FString(TEXT("Unrack first")) : FString(TEXT("None to return"));
+				Rows[I+1] = FString::Printf(TEXT("%s   %.1f mm    /    %s"), Size.bCam ? TEXT("Cam") : TEXT("Nut"), Size.Width*10., *Action);
+			}
+			Rows[6] = Page == 10 ? TEXT("Back to purchases") : TEXT("Next page  >");
+		}
+		else if (C.bActive)
+		{
+			Title = FString::Printf(TEXT("Gear    %d / 6      $%d"), Page+1, C.Cash);
+			for (int32 I = 0; I < 5; ++I)
+			{
+				const int32 Item = 5 * Page + I;
+				FString Name;
+				if (Item < 4) Name = FString::Printf(TEXT("%d m rope"), FCareer::Ropes[Item+1]);
+				else if (Item < 6) Name = FString::Printf(TEXT("Harness   %d per side"), 9 + 4*(Item-4));
+				else
+				{
+					const int32 J = Item - 6;
+					if (!C.Owned.IsValidIndex(J)) continue;
+					const auto& Size = Protection::Catalogue()[J];
+					Name = FString::Printf(TEXT("%s   %.1f mm    x%d"), Size.bCam ? TEXT("Cam") : TEXT("Nut"), Size.Width*10., C.Owned[J]);
+				}
+				const int32 Price = C.Price(Item);
+				Rows[I+1] = Name + (Price ? FString::Printf(TEXT("    /    %s $%d"), Price > C.Cash ? TEXT("Need") : TEXT("Buy"), Price) : FString(TEXT("    /    Owned")));
+			}
+			Rows[6] = Page == 5 ? TEXT("Return unused gear  >") : TEXT("Next page  >");
+		}
+		else Rows[2] = TEXT("Career saves separately");
+	}
+	FTopoBook::Print(*Catalog.Topo, SNew(SPage, Title, Rows, Focus));
+}
+
+void FVanMenu::RefreshGuides()
+{
+	for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
+	{
+		if (!Books[J].Notes.IsValid()) continue;
+		FRouteBook::FSpread State;
+		State.Level = Destinations[J].Level;
+		State.Selection = INDEX_NONE;
+		State.bShelf = true;
+		for (const auto& R : ClimbRoutes::For(State.Level))
+		{
+			const int32 I = State.Rows.Num();
+			const auto Result = Career.bActive ? Career.Best[R.Id] : FCareer::EResult::None;
+			State.Rows.Add({I, INDEX_NONE, Career.Lock(R), Result});
+			if (Result != FCareer::EResult::None) State.Completed |= 1u << I;
+		}
+		FTopoBook::Print(*Books[J].Notes, SNew(RouteGuide::SRoutePage, State, RouteGuide::ELeaf::List));
+	}
 }
