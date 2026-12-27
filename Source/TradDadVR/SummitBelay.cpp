@@ -68,10 +68,13 @@ void AClimbingCrag::BuildFinishes(UMaterialInterface* Material)
 	{
 		FRandomStream Random(7213 + Seed);
 		const FVector Rim = RimAt(Y);
-		FVector Base = Rim + FVector(Random.FRandRange(206.f, 230.f), 0., 0.);
+		// El Cap's summit trail leaves the crack to the right. Seat the
+		// block on the left shoulder so the exit stays walkable.
+		const double Side = IsElCap(ClimbLevel) ? -48. : 0.;
+		FVector Base = Rim + FVector(Random.FRandRange(206.f, 230.f), Side, 0.);
 		// Some caps have a raised seam or a tree immediately behind the
 		// landing. Keep the locker reachable from the near side of it.
-		FVector Feet = Rim + FVector(110., 0., 0.);
+		FVector Feet = Rim + FVector(110., Side, 0.);
 		double Floor;
 		while (Feet.X < Base.X - 46.)
 		{
