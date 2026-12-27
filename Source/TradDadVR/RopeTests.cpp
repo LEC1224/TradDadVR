@@ -673,6 +673,8 @@ bool FHallindenCornerTest::RunTest(const FString& Parameters)
 			Wall->StandingBase(Index) + FVector(0., Side ? 18. : -18., 143.)) < 60.);
 		Rig.ClipAt(Side, Draw.Gate());
 		TestEqual(TEXT("Only both draws commit the pitch"), Rope.Belay, Side ? INDEX_NONE : Index);
+		TestTrue(TEXT("Both anchor gates have their own click, including the changeover"),
+			Rig.Rack.Sounds.Num() == 1 && Rig.Rack.Sounds[0].Type == Protection::EGearSound::RopeClip);
 	}
 	TestTrue(TEXT("Fresh pitch starts on anchor"), Rope.OnBelayDraw() && Rope.Clips.Num() == 1);
 	return true;
@@ -811,7 +813,8 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Basket carries both sides of the rope"), Rope.Spans[0].Nodes.Last().P.Equals(Rope.Anchor) &&
 		Rope.Anchor.Equals(Draw.Basket(), 1.) && Rope.Spans[16].Nodes[0].P.Equals(Draw.Basket(), 1.));
 	TestTrue(TEXT("Clipping frees the hand and clicks once"), !Rope.Hands[0].IsHolding() &&
-		Rig.Rack.Pieces[15].bClipped && Rig.Rack.Sounds.Num() == 1);
+		Rig.Rack.Pieces[15].bClipped && Rig.Rack.Sounds.Num() == 1 &&
+		Rig.Rack.Sounds[0].Type == Protection::EGearSound::RopeClip);
 	Rig.Grip(0, Draw.Gate(), 0.f);
 	Rig.Update();
 	Rig.Grip(0, Draw.Top);
@@ -1246,6 +1249,7 @@ bool FClimbRappelTest::RunTest(const FString& Parameters)
 		Device.Hand == 1 && Rig.Input[1].bUsingGear && Rig.Input[1].Squeeze == 0.f);
 	Reach(1, Knot, 0.f);
 	TestTrue(TEXT("No overhead protection returns the device to the loop"), !Device.bMounted && Device.Hand == INDEX_NONE);
+	TestTrue(TEXT("Failed threading makes no clip sound"), Rig.Rack.Sounds.IsEmpty());
 
 	Rig.Lead(655., -85.);
 	for (int32 J = 0; J < 180; ++J) Rig.Update(true);
@@ -1255,6 +1259,8 @@ bool FClimbRappelTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Reach the loaded rope with the device"), bHanging && Device.bReady);
 	Reach(0, Knot, 0.f);
 	if (!TestTrue(TEXT("Release threads the device"), Device.bMounted && Device.Hand == INDEX_NONE)) return false;
+	TestTrue(TEXT("Threading the rappel device produces one gate snap"),
+		Rig.Rack.Sounds.Num() == 1 && Rig.Rack.Sounds[0].Type == Protection::EGearSound::Clip);
 	TestTrue(TEXT("The visible lead exits the forward aperture"), Rope.Spans[0].Nodes[0].P.Equals(
 		Rig.Motion.Origin + Rig.Head + Front + FRappelDevice::Outlet, .001));
 	const double Start = Rig.Motion.Origin.Z;

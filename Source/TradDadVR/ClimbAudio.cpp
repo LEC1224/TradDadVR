@@ -272,6 +272,7 @@ void UClimbAudioComponent::Voice(USoundWave* Sound, float Volume, float Pitch)
 {
 	if (Vocal.IsValid()) Vocal->FadeOut(.065f, 0.f);
 	Vocal.Reset();
+	VoiceLevel = Volume;
 	if (Sound) Vocal = UGameplayStatics::SpawnSound2D(this, Sound, Volume, Pitch);
 }
 
@@ -297,6 +298,18 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 {
 	if (!GEngine || !GEngine->UseSound()) return;
 	SetPaused(false);
+	// All hardware is operated within arm's reach. Keep the positive gate
+	// confirmation in both ears, even when looking away or beginning a fall.
+	// The two ElevenLabs takes have 115 and 80 ms of lead-in respectively.
+	GateTime = FMath::Max(0.f, GateTime - Dt);
+	for (const auto& Sound : Gear.Sounds)
+	{
+		const bool bRope = Sound.Type == Protection::EGearSound::RopeClip;
+		if (!bRope && Sound.Type != Protection::EGearSound::Clip) continue;
+		Gate = UGameplayStatics::SpawnSound2D(this, bRope ? RopeClip.Get() : Clip.Get(),
+			bRope ? 1.16f : 1.06f, FMath::FRandRange(.97f, 1.03f), bRope ? .060f : .095f);
+		GateTime = .32f;
+	}
 	if (Motion.IsFalling())
 	{
 		Flight(Motion.FallSpeed, bLanding);
@@ -315,6 +328,8 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 		PeakFallSpeed = 0.;
 		PauseBackground(false);
 	}
+	// Make room for the second gate strike, then ease the background back.
+	const float Bed = 1.f - .63f * FMath::SmoothStep(0.f, .16f, GateTime);
 	const float Target = ClimbAudio::BreathingTarget(Motion, PreviousGrip);
 	// A slipping hand needs an immediate response. Let the climber catch
 	// their breath gradually after they find another hold or step onto a ledge.
@@ -336,12 +351,14 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 	}
 	const float Pitch = .89f + .23f * Intensity;
 	const float BreathLevel = (.08f + .42f * Intensity) * (Vocal.IsValid() && Vocal->IsPlaying() ? .42f : 1.f);
-	ClimbAudio::Loop(this, BreathLoop, Breaths[Stage], BreathLevel, Pitch);
+	if (Vocal.IsValid() && !FMath::IsNearlyEqual(Vocal->VolumeMultiplier, Bed * VoiceLevel))
+		Vocal->SetVolumeMultiplier(Bed * VoiceLevel);
+	ClimbAudio::Loop(this, BreathLoop, Breaths[Stage], Bed * BreathLevel, Pitch);
 
 	// Birds recede below the climber while exposed rock picks up more wind.
 	const float Height = FMath::SmoothStep(0.f, 2100.f, float(Motion.Origin.Z));
-	ClimbAudio::Loop(this, ForestLoop, Woods, bIndoors ? .14f : FMath::Lerp(.52f, .085f, Height));
-	ClimbAudio::Loop(this, WindLoop, Wind, bIndoors ? .012f : FMath::Lerp(.05f, .19f, Height));
+	ClimbAudio::Loop(this, ForestLoop, Woods, Bed * (bIndoors ? .14f : FMath::Lerp(.52f, .085f, Height)));
+	ClimbAudio::Loop(this, WindLoop, Wind, Bed * (bIndoors ? .012f : FMath::Lerp(.05f, .19f, Height)));
 	if (!bIndoors) AmbientTimer -= Dt;
 	if (AmbientTimer <= 0.f)
 	{
@@ -358,11 +375,11 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 	{
 		switch (Sound.Type)
 		{
-		case Protection::EGearSound::CamContact: At(CamRock, Sound.Position, .48f); break;
-		case Protection::EGearSound::NutContact: At(NutRock, Sound.Position, .34f); break;
-		case Protection::EGearSound::Retract: At(Trigger, Sound.Position, .21f); break;
-		case Protection::EGearSound::Clip: At(Clip, Sound.Position, .68f); break;
-		case Protection::EGearSound::RopeClip: At(RopeClip, Sound.Position, .95f); break;
+		case Protection::EGearSound::CamContact: At(CamRock, Sound.Position, Bed * .48f); break;
+		case Protection::EGearSound::NutContact: At(NutRock, Sound.Position, Bed * .34f); break;
+		case Protection::EGearSound::Retract: At(Trigger, Sound.Position, Bed * .21f); break;
+		case Protection::EGearSound::Clip:
+		case Protection::EGearSound::RopeClip: break; // already played above
 		}
 	}
 }
@@ -372,6 +389,7 @@ void UClimbAudioComponent::SetPaused(bool bPause)
 	if (bPaused == bPause) return;
 	bPaused = bPause;
 	if (Vocal.IsValid()) Vocal->SetPaused(bPause);
+	if (Gate.IsValid()) Gate->SetPaused(bPause);
 	PauseBackground(bPause || PeakFallSpeed > 0.);
 }
 
@@ -383,7 +401,7 @@ void UClimbAudioComponent::PauseBackground(bool bPause)
 
 void UClimbAudioComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
-	for (auto Source : {ForestLoop, WindLoop, BreathLoop, Ambient, Vocal})
+	for (auto Source : {ForestLoop, WindLoop, BreathLoop, Ambient, Vocal, Gate})
 		if (Source.IsValid()) Source->Stop();
 	Super::EndPlay(Reason);
 }
@@ -510,6 +528,20 @@ bool FClimbSoundscapeTest::RunTest(const FString& Parameters)
 		Motion.Place(false);
 		Update();
 		TestTrue(TEXT("Listener resumes on landing"), Audio->ForestLoop.IsValid() && !Audio->ForestLoop->bIsPaused);
+		const float WoodsLevel = Audio->ForestLoop->VolumeMultiplier;
+		Gear.Sounds.Add({Protection::EGearSound::Clip, Motion.Origin});
+		Update();
+		TestTrue(TEXT("Racking and rappel clicks are heard above the woods"), Audio->Gate.IsValid() &&
+			Audio->Gate->Sound == Sounds->Clip && Audio->ForestLoop->VolumeMultiplier < .5f * WoodsLevel);
+		Gear.Sounds.Reset();
+		Update();
+		TestTrue(TEXT("Gate leaves the woods mix intact after the click"),
+			FMath::IsNearlyEqual(Audio->ForestLoop->VolumeMultiplier, WoodsLevel));
+		Motion.FallSpeed = 75.;
+		Gear.Sounds.Add({Protection::EGearSound::RopeClip, Motion.Origin});
+		Update();
+		TestTrue(TEXT("A gear or anchor clip survives a simultaneous slip"),
+			Audio->Gate.IsValid() && Audio->Gate->Sound == Sounds->RopeClip);
 		Probe->Destroy();
 	}
 	return true;

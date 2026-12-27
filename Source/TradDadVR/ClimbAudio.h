@@ -84,7 +84,9 @@ private:
 	TObjectPtr<USoundWave> Songbirds;
 
 	TWeakObjectPtr<UAudioComponent> ForestLoop, WindLoop, BreathLoop;
-	TWeakObjectPtr<UAudioComponent> Vocal, Ambient;
+	TWeakObjectPtr<UAudioComponent> Vocal, Ambient, Gate;
+	float GateTime = 0.f;
+	float VoiceLevel = 0.f;
 	int32 BreathStage = 0;
 	float Intensity = 0.f;
 	float AmbientTimer = 7.f;
