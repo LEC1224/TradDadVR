@@ -177,6 +177,9 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 			for (int32 J = 1; J < N; ++J)
 			{
 				FVector& Point = P[J].P;
+				// Interpolation can cut a corner on the centimetre grid.
+				// Recheck the final position and its links against the rock.
+				if (Stick > 0.) Point = FMath::Lerp(Point, Previous[J], Stick);
 				Predicted[J] = Point;
 				if (Point.Z < 450. || (Wall.GetClimbLevel() == EClimbLevel::Hallinden &&
 					Point.Y > 0. && Point.Z < Hallinden::CornerBase + 12.))
@@ -198,10 +201,16 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 				}
 				else
 				{
-					// Never move a hand, knot or carabiner, or amplify an
-					// obstruction right at a pin into a large impulse.
+					// A basket may itself overlap the conservative grid. No
+					// movement of its neighbour can clear that pin. Fade this
+					// residual correction with the free motion so it cannot
+					// accumulate after the line has settled. Still resolve
+					// any excess intrusion along the link.
 					const double Weight = J ? 1. - T : T;
-					P[J ? J : 1].P.X -= Push / FMath::Max(.5, Weight);
+					const FVector& Pin = P[J ? N : 0].P;
+					const double Residual = Stick > 0. ? FMath::Clamp(Pin.X + .55 - Wall.RockFront(Pin), 0., Push) : 0.;
+					const double Correction = Push - Stick * Residual;
+					P[J ? J : 1].P.X -= Correction / FMath::Max(.5, Weight);
 				}
 			}
 			bool bDraped = false;
@@ -210,14 +219,9 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 				// Neither pushing a particle clear nor lifting it out of
 				// the floor is a physical impulse. Keep its free tangential
 				// motion with contact friction and no normal restitution.
-				FVector Velocity = (Predicted[J] - Previous[J]) * ((1. - Stick) / H);
+				FVector Velocity = (Predicted[J] - Previous[J]) / H;
 				const bool bWall = P[J].P.X < Predicted[J].X - .0001;
 				const bool bFloor = P[J].P.Z > Predicted[J].Z + .0001;
-				// Blend two collision-resolved positions. A draw can sit just
-				// inside the conservative front grid. Applying its unresolved
-				// clearance *after* friction would move the next particle out
-				// again every frame, even when the strand is completely stuck.
-				if (Stick > 0.) P[J].P = FMath::Lerp(P[J].P, Previous[J], Stick);
 				if (bWall) Velocity.X = FMath::Min(Velocity.X, 0.);
 				if (bFloor) Velocity.Z = FMath::Max(Velocity.Z, 0.);
 				Contact[J] = bWall || bFloor;
