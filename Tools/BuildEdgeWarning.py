@@ -39,13 +39,19 @@ else:
         configure(ue.CollectionScalarParameter(), parameter_name=name) for name in ("EdgeWarning", "LedgeHeight")])
     assert assets.save_loaded_asset(collection, False)
 
-for name in ("M_Granite", "M_Stone", "M_Foliage", "M_Daylight"):
+# The mat, hardware and rope are separate primitives. Apply the same
+# world-space deformation to each vertex, including long rope segments
+# spanning the drop. Keep the hardware's flash and gear colours intact.
+gear = ("M_Camper", "M_Protection", "M_Rope", "M_Belay")
+scenery = ("M_Granite", "M_Stone", "M_Foliage", "M_Daylight")
+targets = gear if "-GearOnly" in ue.SystemLibrary.get_command_line() else scenery + gear
+for name in targets:
     material = assets.load_asset(folder + "/" + name)
     strength = next((e for e in ue.ObjectIterator(ue.MaterialExpressionCollectionParameter)
                      if e.get_outer() == material and str(e.get_editor_property("parameter_name")) == "EdgeWarning"), None)
     if not strength:
         strength = node("CollectionParameter", -850, -720, collection=collection, parameter_name="EdgeWarning")
-    for i, channel in enumerate((prop.MP_BASE_COLOR, prop.MP_EMISSIVE_COLOR)):
+    for i, channel in enumerate(() if name in gear else (prop.MP_BASE_COLOR, prop.MP_EMISSIVE_COLOR)):
         source = edit.get_material_property_input_node(material, channel)
         if not source or isinstance(source, ue.MaterialExpressionDesaturation):
             continue
