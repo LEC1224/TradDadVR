@@ -177,7 +177,6 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 			for (int32 J = 1; J < N; ++J)
 			{
 				FVector& Point = P[J].P;
-				if (Stick > 0.) Point = FMath::Lerp(Point, Previous[J], Stick);
 				Predicted[J] = Point;
 				if (Point.Z < 450. || (Wall.GetClimbLevel() == EClimbLevel::Hallinden &&
 					Point.Y > 0. && Point.Z < Hallinden::CornerBase + 12.))
@@ -211,9 +210,14 @@ void FRopeSpan::Simulate(TConstArrayView<FVector> Guides, double Length, const A
 				// Neither pushing a particle clear nor lifting it out of
 				// the floor is a physical impulse. Keep its free tangential
 				// motion with contact friction and no normal restitution.
-				FVector Velocity = (Predicted[J] - Previous[J]) / H;
+				FVector Velocity = (Predicted[J] - Previous[J]) * ((1. - Stick) / H);
 				const bool bWall = P[J].P.X < Predicted[J].X - .0001;
 				const bool bFloor = P[J].P.Z > Predicted[J].Z + .0001;
+				// Blend two collision-resolved positions. A draw can sit just
+				// inside the conservative front grid. Applying its unresolved
+				// clearance *after* friction would move the next particle out
+				// again every frame, even when the strand is completely stuck.
+				if (Stick > 0.) P[J].P = FMath::Lerp(P[J].P, Previous[J], Stick);
 				if (bWall) Velocity.X = FMath::Min(Velocity.X, 0.);
 				if (bFloor) Velocity.Z = FMath::Max(Velocity.Z, 0.);
 				Contact[J] = bWall || bFloor;
