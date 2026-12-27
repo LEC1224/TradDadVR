@@ -1,14 +1,37 @@
 # Trad Dad VR
 
-Point either controller at **New career**, **New sandbox** or a saved game. The climbing brush extends to the item. Pull that controller’s trigger to select it. Point at **Next** or **Previous** to browse more saves. On desktop use the arrow keys and **Enter**. Create as many games in either mode as you like. Each has its own rack, route history and belays. Saves show creation time and completed climbs. Careers also show lifetime XP, Strength, Boldness and cash. Progress from before the menu appears as **Original save**.
+Trad Dad VR is a single-player traditional climbing game for **Steam Frame**. Wedge a hand into a crack, pull yourself up and use your free hand to place a nut or cam. Do you stop to clip the rope while your grip holds, or reach for a better handhold and risk a longer fall?
 
-Press **Menu** on the right Frame controller in the van with the books closed to return to the save list (**M** or **Esc** on desktop). Sandbox gives you unlimited protection, an 80 m rope and 13 pieces per side.
+The game’s **17 routes across four crags** range from short practice cracks on Birch Slab to two 900 m climbs on El Capitan. Play directly on the headset, stream from a Windows PC or try the desktop controls with a keyboard and mouse.
 
-You start in a converted camper van. The van, hands, cliffs, surrounding hills and woodland are generated when play starts, so the level looks empty in the editor until you press Play.
+[First climb](#first-climb) · [Routes](#choose-a-route-at-the-crag) · [Hand techniques](#climb) · [Gear](#place-protection) · [Build from source](#set-up-the-project) · [Steam Frame](#run-on-steam-frame-without-a-pc) · [Desktop controls](#desktop-testing)
+
+![One hand jammed in a crack above a two-bolt belay, with the rope and gear rack in view](Docs/Screenshots/nose-belay.jpg)
+
+*Leaving the 665 m belay on The Nose, El Capitan. Captured during a [simulated climb](#el-capitan-endurance-tests) in the desktop game.*
+
+## First climb
+
+Choose **New sandbox** or **New career**, then open [Climbing 101](#climbing-101) beside the mug in the camper van. Blue hands show you how to carry gear, protect the climb and pull over the rim. For your first recorded ascent, return to the van, take the **Birch Slab** book from the shelf and choose **First Step** in the guide at the cliff.
+
+| The camper van | Hallinden’s Main Wall |
+| --- | --- |
+| ![Four destination books above the sink and a harness on the passenger seat](Docs/Screenshots/van.jpg) | ![Hallinden’s granite cracks and wooded terrace seen from the field](Docs/Screenshots/hallinden.jpg) |
+
+Each hand tires separately. Shake one out while the other holds, or find a ledge where you can rest both. Climbing far above your gear [narrows your vision](#grip-stamina-and-fear) and drains stamina faster. On El Capitan, clip both draws at a belay to save your progress and come back for the next pitch.
+
+### Choose a save
+
+- **New sandbox** gives you all 17 routes, unlimited copies of 11 nut sizes and 12 cam sizes, an 80 m rope and 13 slots per hip.
+- **New career** starts you with nuts and a 20 m rope. Earn cash for better finishes, buy gear to unlock routes and spend XP on Strength and Boldness in the gym. See [Career](#career) for prices and rewards.
+
+Point either controller at a new game or a save. The climbing brush extends to the item. Pull that controller’s trigger to select it. Use **Next** and **Previous** to browse. On desktop, use the arrow keys and **Enter**.
+
+Each save keeps its own rack, route history and belays. The list shows creation time and completed climbs, plus lifetime XP, Strength, Boldness and cash for each career. Progress from before the save menu was introduced appears as **Original save**. To switch saves, close any open book in the van and press **Menu** on the right Frame controller (**M** or **Esc** on desktop).
 
 ## In the van
 
-Walk with the left stick and turn with the right. Reach towards an object with either hand and pull that hand’s **index trigger** to select it. You can also press **A**. Use the grips to handle gear.
+Walk with the left stick and turn with the right. To select the harness or sliding door, reach for it and pull that hand’s **index trigger** or press **A**. Use the grips to handle gear.
 
 Reach for a book until its cover has a yellow outline. Squeeze the **grip or trigger** to open it, then release. Your hand points as it approaches the open pages. Move your index fingertip over a choice until it turns yellow, then squeeze the grip or trigger on that hand to select it. To put the book back, select the **X** below it, press **Menu**, move both hands away or open another book.
 
@@ -20,17 +43,32 @@ Reach for a book until its cover has a yellow outline. Squeeze the **grip or tri
 
 ## Career
 
-Start with a 20 m rope, one nut of each size and room for five pieces per side. Four nuts start on the harness and the rest are on the mat. Buy more protection in the catalog, including duplicates. Grey rows in the guides show the longest pitch or how many more cams you need to own. Select a route at the guide before leaving the ground. On Highway to Hell, use the three belay ledges to split the 60 m climb into 10, 15, 20 and 15 m pitches.
+You start with one nut of each size and room for five pieces per hip. Four nuts are on the harness and the rest are on the mat. Buy more protection, including duplicates, in the van’s catalog.
 
-Earn 1 XP per second off the ground and 12 XP per good or perfect placement at least 50 cm from previous rewarded placements on this attempt. Falls and unfinished attempts keep their XP. Each skill has five upgrades costing 90, 165, 240, 315 and 390 XP.
+In Career, the guide checks the longest pitch against your rope length and counts the cams you own, including those on the mat. Grey rows show what you’re missing.
+
+| Routes | Cams required | Shortest rope you can use |
+| --- | ---: | ---: |
+| First Step, Switchback, Silver Birch, Double Take, Split Feather, Pinion and Needlepoint | 0 | 20 m |
+| Bell Mouth, Updraft and Black Wing | 1 | 20 m |
+| Highway to Hell | 2 | 20 m |
+| I Andra Hand | 2 | 40 m |
+| Tangoläraren, Prismaster and Ettan | 2 | 60 m |
+| The Nose and Free Rider | 4 | 60 m |
+
+Highway to Hell is 60 m tall, but its three belay ledges split the climb into pitches of 10, 15, 20 and 15 m.
+
+While you’re off the ground on a selected route, you earn **1 XP per second** and **12 XP** for each good or perfect placement at least 50 cm from all previously rewarded placements on this attempt. XP pauses while you pull over a lip or stand on a ledge. You keep XP even if you fall or leave early. Each skill has five upgrades costing 90, 165, 240, 315 and 390 XP.
 
 | Finish | Birch Slab | Raven's Edge | Hallinden | El Capitan |
 | --- | ---: | ---: | ---: | ---: |
-| Gold check, clean first attempt | $60 | $100 | $200 | $480 |
-| Red check, clean retry | $45 | $75 | $150 | $360 |
-| Blue GO and check, one or more falls | $30 | $50 | $100 | $240 |
+| Gold check · Onsight (clean first attempt) | $60 | $100 | $200 | $480 |
+| Red check · Redpoint (clean retry) | $45 | $75 | $150 | $360 |
+| Blue check · GO (fall or hang on the rope) | $30 | $50 | $100 | $240 |
 
-Only a better finish pays the difference. Resuming a saved belay carries forward falls and rules out an onsight. Each nut costs $12 and each cam costs $36. Rope tiers cost $60, $150, $300 and $450 for 30, 40, 60 and 80 m. Harness tiers cost $120 and $320 for 9 and 13 slots per side. Upgrading credits the full price of the previous tier. Select **Returns** on the nut or cam pages to return an unracked purchase for a full refund. Select **Shop** to buy again.
+After the first payout, improving your best finish pays only the difference. For example, a GO followed by a redpoint on the same Birch Slab route pays $30 and then $15. Resuming a saved belay carries forward falls and rules out an onsight.
+
+Each nut costs $12 and each cam costs $36. Rope tiers cost $60, $150, $300 and $450 for 30, 40, 60 and 80 m. Harness tiers cost $120 and $320 for 9 and 13 slots per side. Upgrading credits the full price of the previous tier. Select **Returns** on the nut or cam pages to return an unracked purchase for a full refund. Select **Shop** to buy again.
 
 ## Climbing 101
 
@@ -41,7 +79,7 @@ The tutorial starts at the gear mat on **Birch Slab** with empty practice loops.
 3. Grip a jug and pull down. Follow the crack through hand jams, fists and a finger lock. Keep your fingers in the slot, twist your forearm about 25° either way, then lower your wrist a few centimetres and squeeze.
 4. Pull the rim below your chest to finish. Open the pause menu and choose **Return to van** to leave.
 
-Clip the summit anchor to restart the lesson at the mat. The Birch Slab topo still opens the regular climb with your standard rack.
+Clip the summit anchor to restart the lesson at the mat. The lesson gives no route credit. The Birch Slab topo opens the regular crag with your standard rack.
 
 ## Choose a route at the crag
 
@@ -49,7 +87,7 @@ The **route guide** is on the stand beside the gear mat. Reach for the cover wit
 
 Move your index fingertip over a route on the right page. The left page highlights the corresponding crack and shows its height. Squeeze the grip or trigger to start with your current rack. Select the **X** below the guide, move both hands away or press **Menu** to put it back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 
-Look for the chalked name and grade beside each starting crack. In Sandbox you can climb anywhere on the wall. The guide still controls which route you’re tracking for a check mark.
+Look for the chalked name and grade beside each starting crack. **First Step**, **Switchback** and **Double Take** at Birch Slab are marked as beginner climbs. Both El Capitan routes are marked as expert climbs.
 
 | Crag | Height in game | Routes in guide order |
 | --- | ---: | --- |
@@ -60,7 +98,9 @@ Look for the chalked name and grade beside each starting crack. In Sandbox you c
 
 On the three smaller crags, the breaks in the red line divide the route into **sections** up to 5 m high. Catch a hold in each section, working upwards, then pull over the rim at the end of the line. Face holds within a metre of the crack count when your route is the nearest one.
 
-Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. A successful top-out adds a permanent check mark in the guide. You can also skip the guide and explore these walls freely.
+Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. In **Sandbox** you can skip the guide and explore the three smaller crags without recording an ascent. In **Career** you need to choose a route there before you can grab the wall.
+
+When you pull over the rim, the game scores **the route you selected**. Walking across the top won’t change the result. Clip the [summit anchor](#finish-a-climb) to return to the start.
 
 Hallinden's stepped granite, wooded terrace and five lines draw on [TheTopo's Main Wall](https://thetopo.com/topos/hallinden-bohuslan/spots/sector-1-4275) and [Sverigeföraren's Hallinden guide](https://nicemd.github.io/Sverigeforaren/html/Hallinden.html). Hallinden and [El Capitan](https://publications.americanalpineclub.org/articles/13201217429) use the grades of the real free climbs. The cracks, hand placements, ledges and graphics are designed for the game. Birch Slab and Raven's Edge are original crags with estimated game grades.
 
@@ -68,7 +108,7 @@ Hallinden's stepped granite, wooded terrace and five lines draw on [TheTopo's Ma
 
 Choose the fourth book in the van. The walk-up starts on **The Nose**. To climb **Free Rider**, start at the base and open the route guide there. Each route loads its own 34.8 m wide climbable face with eight crack systems. Both rise **900 m in 20 pitches** of 33–55 m.
 
-**The Nose** follows the prow past the Stovelegs, Great Roof and Changing Corners. On pitch 16, follow the crack to the underside of the Great Roof. Turn your palms up and traverse right along the lip for nearly four metres. Two single draws protect the traverse. Look for the exit crack above the far end. The line draws on [Google’s Street View tour](https://www.google.com/maps/about/behind-the-scenes/streetview/treks/yosemite/) and [Lynn Hill and Nina Caprez on The Nose](https://www.petzl.com/GB/en/Sport/News/2018-11-13/Lynn-Hill-and-Nina-Caprez-team-up-to-free-the-Nose-on-the-25th-Anniversary).
+**The Nose** follows the prow past the Stovelegs, Great Roof and Changing Corners. On pitch 16, follow the crack to the underside of the Great Roof. Turn your palms up and traverse right along the lip for nearly four metres. Two single draws protect the traverse. Look for the exit crack above the far end. See the real traverse in [Google’s Yosemite Street View tour](https://www.google.com/maps/about/behind-the-scenes/streetview/treks/yosemite/).
 
 **Free Rider** opens with a short slab, a wide crack and a thin seam. Traverse left under a roof just above the first belay. On pitches 2 and 3, follow the bolts up the leaning slabs on small crimps. Higher up, look for the Hollow Flake, the Monster Offwidth, three bolts at the Boulder Problem, the Enduro Corner and the jug traverse to Round Table.
 
@@ -81,7 +121,7 @@ Pull onto each ledge and **clip both fixed draws** to save the belay and get you
 - **Left stick** walks forward, backward or sideways relative to where you're looking. Push lightly to make small adjustments. Full speed is 1.5 m/s.
 - Flick the **right stick** left or right to turn 15° around your headset. Let the stick return to center before turning again.
 - Explore the approach and woodland up to 60 m from the base. The ground follows the terrain. You can also walk on the summit and take slower steps on standing ledges. On the summit and the raised terrace you can walk over the edge. A short lean gives a warning. Stepping out or leaning more than 23 cm past the lip starts a fall.
-- Grabbing the rock or losing your footing stops both sticks. While carrying gear, that hand's stick changes size and the other stick still works. Center the sticks after a pause or handoff before moving again.
+- Grabbing the rock or losing your footing disables walking and snap turns. While carrying gear, that hand's stick changes size and the other stick still works. Center the sticks after a pause or handoff before moving again.
 
 ## Pause or change level
 
@@ -110,6 +150,12 @@ The outer starts are about 94 m apart. Choose a line in the guide to move straig
 - **Prismaster** starts 24.4 m left of centre. Follow the flake into a shallow corner. The line bends another 10 m left and passes the small roof on its left side.
 - **Ettan** starts 12.4 m right of centre on the lower part of the sloping shelf. Both cracks beside the blocks count. Expect mostly fist jams with hand-sized constrictions and short offwidths. From about 30 to 34 m, move onto small edges where the cracks close.
 - **I Andra Hand** starts 49.2 m right of centre on the upper part of the shelf. Step left to the crack and climb past the chockstone. At **20 m**, pull onto the broad ledge and **clip both draws**. Follow the left crack for the final **35 m**. The belay is required for the check mark and gives you a respawn point until you leave the climb.
+
+| First hold on Highway to Hell | Rappel device on the harness |
+| --- | --- |
+| ![Hands on either side of the starting crack beside the chalked name and grade 6b](Docs/Screenshots/highway-to-hell.jpg) | ![Looking down at the orange rope threaded through the teal device between the two gear loops](Docs/Screenshots/rappel.jpg) |
+
+*Desktop gameplay with simulated grips. The cuff marks show each hand’s remaining grip strength.*
 
 ## Rack at a climb
 
@@ -140,6 +186,8 @@ Look down at your hips. Nuts and cams hang in order of head width, with the larg
 - **Horizontal cracks** — Turn the axle along the seam so the cam opens against the floor and roof. Aim the stem out over the lower lip. Slide a nut in from a wider pocket, pull outward into the narrowing and push back in to free it.
 - **Thin seams** — Look for short cracks that taper to a hairline at both ends. Try the smallest nuts just above the middle. At Hallinden there's one around chest height about 1.6 m left of the starting crack.
 
+A metal tap means the piece touched rock. The carabiner clicks when the piece seats, including when a nut settles after sliding. Use the flash to judge the fit.
+
 The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. Respawning or changing levels clears your placements. When you respawn at a belay, the rope starts on the outgoing draw.
 
 ## Clip the rope
@@ -150,7 +198,7 @@ Bring the held rope to the gate or basket of the **lower carabiner**. A sharp do
 
 A **single fixed quickdraw** is ready to clip. Put the rope through its lower carabiner for a white flash and bomber protection. It uses no rack space and leaves your pitch and checkpoint unchanged. Look for these draws on Free Rider, The Nose, Switchback, Updraft and Needlepoint. The guide and pause panel show bolt counts for El Cap pitches.
 
-Every clipped piece holds in this version, including red placements. The belayer feeds rope as you climb and takes in loose loops. If you fall with your knot 1.5 m above your highest clipped draw, expect to pass it and hang roughly 1.5 m below it, plus slack and stretch. Hitting a ledge or the ground first still counts as a landing.
+In this game, even a red placement can catch a fall while it’s seated and clipped. If you’re moving a piece, the rope relies on the highest clip still seated in the rock. The belayer feeds rope as you climb and takes in loose loops. If you fall with your knot 1.5 m above your highest clipped draw, expect to pass it and hang roughly 1.5 m below it, plus slack and stretch. Hitting a ledge or the ground first still counts as a landing.
 
 When the rope catches you, press a free hand into the wall to push yourself away. No squeeze is needed. A light pulse marks contact. A quicker push gives you more clearance.
 
@@ -162,7 +210,7 @@ Once caught, **grip the rope and pull down**. Slide your hand up or regrip highe
 
 On the three standing ledges of Highway to Hell, the changeover on I Andra Hand and El Capitan’s 19 intermediate ledges, look for two quickdraws hanging from bolts on the back wall. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
 
-The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. All your nuts and cams return to the harness, and you have a full rope for the next pitch. You can also rest on the ledge without changing pitches.
+The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. Your nuts and cams return to the harness. You can rest without clipping, but you need both clips for route credit on I Andra Hand and at every intermediate belay on El Capitan. On Highway to Hell the changeovers are optional.
 
 The rope already runs through the left quickdraw. If you fall before clipping another piece, you’ll swing out past the ledge and the belay will catch you. With only that draw clipped, you can fall about twice as far as you climbed above it, plus slack and stretch. Pull up on the rope or grab the rock to get back on route.
 
@@ -174,9 +222,7 @@ The rope already runs through the left quickdraw. If you fall before clipping an
 4. To climb back up, grip the rope above the device and pull down. Reach higher and repeat with either hand. After touching down, you can still pull up on the strand above your knot while it remains clipped overhead. Grabbing the rope stops payout. Center the stick before lowering again.
 5. To stow the device, grip it and pull it sideways. The figure eight returns. A controlled landing on the ground also stows the device.
 
-These are assisted game controls. The placement grades, catches and automatic brake are for play only.
-
-A metal tap means the piece touched rock. The carabiner clicks when the piece seats, including when a nut settles after sliding. Use the flash to judge the fit.
+The placement grades, catches and automatic brake are game mechanics. Do not use these controls as real climbing instructions.
 
 ## Climb
 
@@ -187,24 +233,44 @@ A metal tap means the piece touched rock. The carabiner clicks when the piece se
 - Slide your hand along the rock before squeezing. At least two finger pads must curl over the edge. The hand can flex slightly around your wrist to help them catch. A light tick signals a resting grip or fingers entering a thin crack. Wait for the stronger pulse before pulling.
 - For an undercling, look for a hollow with an overhanging lip that slopes back into the wall above it. Reach under it with your palm up. Ordinary shelves only take grips from above. For a sidepull or gaston, reach sideways and curl your fingers around a flake or the inside edge of a crack. Pushing outward in a gaston tires that arm faster than a sidepull.
 - Plant your palm on a broad, upward-sloping patch and squeeze. Pressure straight into the rock gives the most friction. A flat wall or the side of your hand against a crack gives no support. If your wrist flattens to about 20° from the surface, you slip off. Release and squeeze again to replant.
+
+### Finger locks and jams
+
 - In cracks below 3.4 cm, slide your fingers in with the thumb up or down. A light tick marks insertion. Roll the controller about 25° in either direction until you feel a second tick. Lower your wrist a few centimetres below the fingers and squeeze. You can also squeeze throughout the move. Wait for the stronger pulse and sound before pulling.
-- More fingers and deeper insertion give a better lock. In the starting crack, try four fingers in the 2 cm sections near 1.15 and 7.65 m, or two in the 1.5 cm section near 4.4 m.
+- More fingers and deeper insertion give a better lock. On Highway to Hell, try four fingers in the 2 cm sections near 1.15 and 7.65 m, or two in the 1.5 cm section near 4.4 m.
 - For a thumbs-up hand jam, face your right palm left or your left palm right. Reverse those directions for thumbs down. A hand fits from 3.4 cm and works best around 4.5 cm. Bury the base of your thumb when the rock allows. Squeeze to tuck your thumb toward your pinky and press your fingertips and knuckles against opposite faces.
 - From 6 cm, you can also turn your palm toward the rock for a thumbs-up fist or toward yourself for a thumbs-down fist. A fist fits best at 8 cm. In wider flares, the thumb moves outside the fist to span the gap. This thumb-fist stack works best around 9 cm and costs more effort.
 - Some splits take gear even when your hand cannot span them. Beyond 10.5 cm even a stacked fist is too narrow. Try the lip, the face beside it or a second crack.
 - A jam holds only when the hand presses against both faces inside the crack. A well-seated hand jam rests the arm like a jug. Fists take more effort, and finger locks tire you like crimps.
 - In horizontal cracks, line your fingers up with the opening and twist and lower your wrist to lock them. In wider sections you can wedge your whole hand. Curl over the bottom lip for a shallow crimp or a deeper jug, or turn your palm up to pull on the underside of the top lip.
 - Your free hand follows the controller all the way overhead. The grip on the rock determines how far you can pull yourself up. On a normal edge, pulling the controller more than 45 cm below your starting eye height gives no extra lift. Thumbs-down hand and fist jams stop at 36 cm and save stamina on a straight arm. Finger locks allow 52 cm either way up. Thumbs-up hand and fist jams and underclings allow 58 cm. Once the higher hand is secure, release the lower one to keep climbing.
+
+### Grip, stamina and fear
+
 - The five marks on each cuff show **grip strength** for that hand. A crimp tires the hand quickly. Share your weight or switch to a jug for relief. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
 - **Shake out the pump** to recover five times faster. Release the tired hand, lower it beside your hip and shake the controller back and forth in small strokes. A light tick confirms the boost and a longer one signals full grip. You can keep climbing with the other hand.
 - The blue bar above the marks shows **stamina** for the whole climb. It turns orange at 20%. Extend your arms, move smoothly and seek good holds. Hanging close to your chest, pulling explosively and climbing overhangs drain the bar faster. A slab costs less than a vertical wall. Low stamina shortens your grip time, even on good holds. Let go with both hands at the base or on a standing ledge to refill it. See [how stamina works](Docs/Stamina.md).
 - **Fear** darkens your peripheral vision and makes you spend stamina faster. Clip the rope through a solid placement before climbing too far above it. On long runouts your vision narrows further, breathing gets louder and your grip can fail in Career even when you move quickly. A nearby, well-seated backup below a weak piece also helps. Moving a clipped piece leaves you relying on the next one down.
 - Heavy breathing follows hard pulls, fatigue and fear. A worried groan means the climber is tense. Sudden panting can also warn that a hand is about to slip. Check the grip marks to see which hand needs a rest.
+
+| Above the belay | Farther up without another clip |
+| --- | --- |
+| ![A hand in the crack, the rope leading down to the belay and the valley floor beyond](Docs/Screenshots/nose-crack.jpg) | ![Tunnel vision darkens the edges of the view around the climber’s hand and harness](Docs/Screenshots/tunnel-vision.jpg) |
+
+*In this desktop replay on The Nose, the climber leaves the 665 m belay and keeps climbing without placing protection.*
+
+### Falls and recovery
+
 - If you lose your last hold away from a ledge or lean past the limit, you have 0.32 seconds to catch a hold or get back over the ledge. During free fall you can look around and move your hands. When the rope catches you, you turn to face the rock and can grab it again. Loose gear returns to the rack.
 - Land on a standing ledge to continue from there with your placements intact. If you hit the ground, the view fades and you return to your respawn point.
-- Pull the summit rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. Walk up to the two bolts above the route. Grip the rope at your harness and bring a loop to the single carabiner below the red and white sling. The view fades to black and you return to the start, even if you have a saved belay. The guide keeps your tick and any saved belays.
+
+## Finish a climb
+
+Grip the rim or a high edge and pull it below chest height to climb onto the summit. Look for two bolts above the route. Grip the rope at your harness and bring a loop to the single carabiner below the red and white sling. The view fades to black and you return to the start, even if you have a saved belay. You keep any route credit and saved belays.
 
 ## Set up the project
+
+The game uses C++ and OpenXR in **Unreal Engine 5.9**. The van, hands, cliffs and woodland are built at runtime, so the map looks empty in the editor until you press Play. [Game structure](GAME_STRUCTURE.md) maps each feature to its source files and tests.
 
 On Windows, install Unreal Engine 5.9, Visual Studio 2022 with **Game development with C++**, and [Git LFS](https://git-lfs.com/). Maps and Unreal assets use LFS.
 
@@ -214,7 +280,9 @@ git clone https://github.com/LEC1224/TradDadVR.git
 cd TradDadVR
 ```
 
-If you already cloned the repository, run `git lfs pull` after installing LFS.
+If you already cloned the repository, run `git lfs pull` after installing LFS. For a custom engine location, set `UE_5_9_ROOT` to the directory containing the `Engine` folder.
+
+From the project directory, run `.\Play.cmd desktop` to [try the controls without a headset](#desktop-testing), `.\Play.cmd` to [stream PC VR](#stream-from-a-windows-pc) or follow the [standalone installation steps](#install-or-update-the-library-game).
 
 ## Run on Steam Frame without a PC
 
@@ -285,19 +353,21 @@ Open **Trad Dad VR** in Lepton Development. This installs a separate copy and le
 
 To face the wall, release both hands at the base and reset your view in SteamVR. Keep facing that way as you close the dashboard. Resetting keeps your walking position. Choosing a route in the guide puts its starting crack about 50 cm in front of you. During a climb, resetting turns you toward the wall without moving your holds or changing your height.
 
-The launcher looks for the standard Epic installation. For a custom location, set `UE_5_9_ROOT` to the directory containing the `Engine` folder. You can also run `Play.cmd build`, open `TradDadVR.uproject` and choose **VR Preview**.
+You can also run `.\Play.cmd build`, open `TradDadVR.uproject` and choose **VR Preview**.
 
 ## Desktop testing
 
-Use the numeric keypad with Num Lock on to walk with **8/2** and strafe with **4/6**. Tap **7/9** to turn 15° left or right. In the van, move a hand to a book cover, harness or sliding door and press that hand’s mouse button or **Enter**. Move the fingertip over a book choice and click again. Press **M** or **Esc** to close the book. At a rope mat, hold the mouse button to pick up a piece, move that hand to a hip, then release. With empty hands at the base, press **G** to open the route guide, **Up/Down** to browse and **Enter** to start.
+Run `.\Play.cmd desktop` from the project folder. Use the numeric keypad with Num Lock on to walk with **8/2** and strafe with **4/6**. Tap **7/9** to turn 15° left or right. In the van, move a hand to a book cover, harness or sliding door and press that hand’s mouse button or **Enter**. Move the fingertip over a book choice and click again. Press **M** or **Esc** to close the book. At a rope mat, hold the mouse button to pick up a piece, move that hand to a hip, then release. With empty hands at the base, press **G** to open the route guide, **Up/Down** to browse and **Enter** to start.
 
-Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
+Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
 
 For gear on your harness, hold **1–4** (nuts) or **5–9, 0** (cams) and press the mouse button for the placing hand. Shortcuts only pick sizes you have racked. Keep that button held to carry the piece. Use **G/H** for smaller/larger in the left hand and **K/L** in the right. Use the same side's **Ctrl** to pull the cam trigger, **Q/E** to turn the gear, and **Space** for fine movement. Release Ctrl to expand the cam, then release the mouse button. To retrieve a piece, grip near its stem or wire without a number key.
 
 Hold **T** to point the fingers straight into a horizontal crack or turn a held piece so its stem points outward. Hold **Y** with an empty hand to reach sideways for a gaston.
 
 Hold **V** to look down at the rope. Hold **B** and press either mouse button to pick up the device behind your waist. Release **B**, move that hand to the front belay loop and release the mouse button. Hold **NumPad 3** to lower yourself and release to brake. Grip the rope with a mouse button and move that hand down to climb back up.
+
+### Automated tests
 
 Run the climbing tests from PowerShell in the project folder. This builds the editor and runs without a headset, sound or rendering. Frame packaging runs the same suite and verifies the APK signature before installation.
 
@@ -322,7 +392,7 @@ Use `-Render` to exercise the renderer offscreen. To check for leaks during repe
 
 Each cycle visits Climbing 101, Birch Slab, Raven's Edge, Hallinden, the 850 m belay on El Capitan and Birch Slab again, returning to the van between climbs. Odd cycles visit The Nose and even cycles visit Free Rider. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse.
 
-The van captures include the save menu, training gym and illustrated catalog. Both screenshot commands print their own directory under `Saved/Automation`. The route captures include the guide and pause pages, Hallinden’s approach, the corner on Prismaster, both cracks and the face crux on Ettan, the break on I Andra Hand, Freeblast’s roof and bolted slabs, the Monster and two views of the Great Roof.
+Both screenshot commands print their output directory under `Saved/Automation`. The van test captures the cabin, save menu, training gym, gear catalog and fingertip book controls. The route test includes the guides, chalked starts, threaded rappel device, belays, summit and two views of the Great Roof.
 
 `TradDadVR.Climbing.Protection.RouteRack` tests all 23 sizes on the smaller routes using the rack, normal fit grades and gravity. `TradDadVR.Endurance.ElCapitan` tests both full climbs and reports reachable face edges and protection gaps by 300 m thirds.
 
@@ -340,13 +410,13 @@ Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure CPU work at s
 
 Run `.\Test-Climbing.ps1 -Render -Filter TradDadVR.Rendering` for four fixed views on Hallinden. Each view settles for 45 frames, then reports median draw calls and primitives over 31 frames. These are desktop renderer counters across all passes, including shadows. Compare the same camera and graphics settings between builds. Headset frame time needs a separate measurement.
 
-Run `.\\Test-Climbing.ps1 -Isolated -Filter TradDadVR.Survey.Rock` to scan every fine wall, including the tutorial and every streamed section of both El Cap climbs. The generator smooths narrow folds before indexing grips or rope contact. The survey reads the resulting triangle indices and reports the positions of remaining folds under 22° with both faces extending at least 9 mm from the edge.
+Run `.\Test-Climbing.ps1 -Isolated -Filter TradDadVR.Survey.Rock` to scan every fine wall, including the tutorial and every streamed section of both El Cap climbs. The generator smooths narrow folds before indexing grips or rope contact. The survey reads the resulting triangle indices and reports the positions of remaining folds under 22° with both faces extending at least 9 mm from the edge.
 
 The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of the smaller crags, El Capitan’s crack survey, belays and checkpoints, hands-free rests on Hallinden's ledges, the summit clip, return fade and menu controls.
 
 ### El Capitan endurance tests
 
-Run these separately from the standard suite.
+Run these separately from the standard suite. Add `-Render` to exercise the renderer offscreen during playback. The standard replay verifies the ascent without saving screenshots.
 
 ```powershell
 .\Test-Climbing.ps1 -Filter TradDadVR.Endurance
@@ -356,4 +426,4 @@ Run these separately from the standard suite.
 .\Test-Climbing.ps1 -ElCapReplayHz 45 -ElCapPitch 16
 ```
 
-The endurance suite searches for a continuous sequence of controller movements on each route, checks both clips at every ledge and verifies that the final mantle earns completion. It checks nut and cam placements separately. A replay feeds these movements through the climbing, rack and rope simulation, one sample per tick. A paced replay takes about 50 minutes. Use `-Unpaced` to remove the frame cap while keeping the same simulation time step. The replay leaves the player's save untouched and climbs without placing intermediate protection.
+The endurance suite searches for a continuous sequence of controller movements on each route, checks both clips at every ledge and verifies that the final mantle earns completion. It checks nut and cam placements separately. A replay feeds these movements through the climbing, rack and rope simulation, one sample per tick. A paced replay of a full route takes about 50 minutes. Use `-Unpaced` to remove the frame cap while keeping the same simulation time step. The replay leaves the player's save untouched and climbs without placing intermediate protection.
