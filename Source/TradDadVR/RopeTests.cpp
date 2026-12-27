@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "RackTestKit.h"
 #include "ClimbCrack.h"
+#include "ClimbRoutes.h"
 #include "ClimbMesh.h"
 #include "RopeTime.h"
 #include "Engine/Engine.h"
@@ -95,6 +96,51 @@ struct FRopeRig
 		Update(bStep);
 	}
 };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSummitClipTest, "TradDadVR.Climbing.Rope.Summit",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FSummitClipTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const EClimbLevel Original = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
+	using L = EClimbLevel;
+	for (const L Level : {L::Hallinden, L::BirchSlab, L::BirchTutorial, L::RavensEdge, L::ElCapitan, L::Freerider})
+	{
+		Wall->SetClimbLevel(Level);
+		int32 J = 0;
+		auto Check = [&](double Y, const TCHAR* Name)
+		{
+			FRopeRig Rig(*Wall);
+			const auto Gates = Wall->FinishClips();
+			if (!TestTrue(Name, Gates.IsValidIndex(J))) return;
+			const FVector Gate = Gates[J];
+			const FVector Lip = Wall->RimAt(Y);
+			Wall->UpdateDetail(Lip.Z + 163.);
+			auto& M = Rig.Motion;
+			M.Landing = Lip + FVector(110., 0., 0.);
+			M.Place(true);
+			M.Walk(*Wall, Rig.Head, FVector(Gate.X - M.Origin.X - 46., Gate.Y - M.Origin.Y, 0.));
+			TestTrue(FString::Printf(TEXT("Reach %s from %s to %s"), Name, *M.Origin.ToString(), *Gate.ToString()),
+				FVector::Dist(Gate, M.Origin + FVector(0., 0., 140.)) < 65.);
+			const int32 Side = J % 2;
+			Rig.Grip(Side, Gate);
+			Rig.Update(true);
+			TestEqual(TEXT("An empty hand does not trigger a return"), Rig.Rope.FinishIndex, INDEX_NONE);
+			Rig.ClipAt(Side, Gate);
+			TestTrue(FString::Printf(TEXT("One rope clip finishes %s"), Name),
+				Rig.Rope.FinishIndex == J && Rig.Rope.Belay == INDEX_NONE && !Rig.Rope.Hands[Side].IsHolding());
+			++J;
+		};
+		for (const auto& Line : ClimbRoutes::For(Level))
+			if (Line.Level == Level) Check(Line.Point(Line.Height()).Y, Line.Name);
+		if (Level == L::BirchTutorial) Check(Wall->CrackPoint(695.f).Y, TEXT("Climbing 101"));
+		TestEqual(TEXT("Only this face's summit clips are available"), Wall->FinishClips().Num(), J);
+	}
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbBoltTest, "TradDadVR.Climbing.Rope.FixedBolts",

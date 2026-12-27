@@ -17,7 +17,7 @@ struct FClimbControls
 // In-climb pause only. The van owns destination selection.
 struct FClimbMenu
 {
-	enum class EAction { None, Respawn, Van };
+	enum class EAction { None, Van, DesktopReset };
 	bool bOpen = false;
 	int32 Selection = 0;
 

@@ -135,6 +135,7 @@ public:
 	FVector RimAt(double Y) const;
 	static double Skyline(double Y, EClimbLevel Level);
 	FVector StandingBase(int32 Index) const;
+	TConstArrayView<FVector> FinishClips() const { return SummitGates; }
 	double LedgeOverhang(const FVector& Landing, const FVector& Position) const;
 	void UpdateDetail(double EyeZ);
 	double FaceDepth(const FVector& Position) const;
@@ -153,6 +154,9 @@ private:
 	EClimbLevel ClimbLevel = EClimbLevel::Hallinden;
 	void BuildLevel(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial, bool bKeepLandscape);
 	void BuildChalk();
+	void BuildFinishes(UMaterialInterface* Material);
+	TArray<FVector> SummitGates;
+	TArray<FBox2D> SummitBlocks;
 	void VisitStone(const FBox& Box, TFunctionRef<void(const FVector&, const FVector&, const FVector&)> Triangle) const;
 	FVector RimAt(double Y, int32 BandIndex) const;
 	EClimbGrip ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper) const;
@@ -179,6 +183,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Chalk;
+
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> SummitHardware;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> LocalGranite;

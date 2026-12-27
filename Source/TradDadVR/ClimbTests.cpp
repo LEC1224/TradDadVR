@@ -1889,7 +1889,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 	Step();
 	Samples[0].Squeeze = Samples[1].Squeeze = 1.f;
 	for (int32 Frame = 0; Frame < 92; ++Frame) Result = Step();
-	TestTrue(TEXT("Two grips restart on the summit"), Result == EClimbTransition::ReturnToBase);
+	TestTrue(TEXT("Two grips leave the player free to clip the summit"), Result == EClimbTransition::None && Motion.bOnTop);
 	Motion.Place(false);
 	TestTrue(TEXT("Restart clears summit and ledge support"), Motion.Origin.Equals(FClimbMotion::Base) &&
 		!Motion.bOnTop && !Motion.bOnLedge);
@@ -2252,6 +2252,10 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	Menu.Update(false, 0.f, false);
 	Menu.Update(true, 0.f, false);
 	TestTrue(TEXT("Resume closes without respawning"), Menu.Update(false, 0.f, true) == FClimbMenu::EAction::None && !Menu.bOpen);
+	Menu.Update(true, 0.f, false);
+	Menu.Update(false, -1.f, false);
+	TestTrue(TEXT("The only other pause action returns to the van"),
+		Menu.Update(false, 0.f, true) == FClimbMenu::EAction::Van);
 
 	UWorld* World = ClimbTestWorld();
 	if (!TestNotNull(TEXT("Run in the game world"), World)) return false;
@@ -2611,9 +2615,24 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Walking and turning stay paused in the menu"),
 			Pawn->Motion.Origin.X < FClimbMotion::Base.X && Pawn->Motion.BodyRotation.GetAxisX().Y > 0.);
 	}, 0.f));
-	auto Confirm = [this, Pawn, Press](EClimbLevel Expected)
+	// The desktop test shortcut still exercises fall and checkpoint recovery.
+	auto ResetKey = [Pawn]()
 	{
-		Press(Pawn->SelectMenu);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->GetWorld()->GetFirstPlayerController()->InputKey(
+				FInputKeyEventArgs::CreateSimulated(EKeys::R, IE_Pressed, 1.f));
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(2));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->GetWorld()->GetFirstPlayerController()->InputKey(
+				FInputKeyEventArgs::CreateSimulated(EKeys::R, IE_Released, 0.f));
+		}, 0.f));
+	};
+	auto Confirm = [this, Pawn, ResetKey](EClimbLevel Expected)
+	{
+		ResetKey();
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, Expected]()
 		{
 			TestTrue(TEXT("Back at the selected base with fresh hands"), !Pawn->MenuPanel->IsVisible() &&
@@ -2669,7 +2688,7 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		Pawn->Motion.Origin.Z += 1100.;
 		Pawn->Motion.Stamina = 23.f;
 	}, 0.f));
-	Press(Pawn->SelectMenu);
+	ResetKey();
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, AtBelay]()
 	{
 		TestTrue(TEXT("Respawn returns to the current belay with fresh hands"),

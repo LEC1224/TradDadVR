@@ -635,8 +635,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		constexpr double LeanLimit = 23.;
 		if (Feet > 0. || Lean > LeanLimit)
 		{
-			bOnTop = bOnLedge = bRestartArmed = false;
-			RestartTime = UnheldTime = 0.f;
+			bOnTop = bOnLedge = false;
+			UnheldTime = 0.f;
 			GroundZ = Wall.GroundHeight(Origin + Head);
 			// Room-scale movement has no controller delta. Let the tracked
 			// position, including any physical step, determine the drop.
@@ -649,15 +649,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		bRebaseGrips = false;
 		UpdateFear(Rope, Head, Dt);
 		UpdateEffort(Input, Head, 0.f, Dt);
-		const bool bTracked = Input[0].bTracked && Input[1].bTracked;
-		if (bTracked && Input[0].Squeeze < .26f && Input[1].Squeeze < .26f)
-		{
-			bRestartArmed = true;
-		}
-		const bool bRestart = bRestartArmed && bTracked
-			&& Input[0].Squeeze > .65f && Input[1].Squeeze > .65f;
-		RestartTime = bRestart ? RestartTime + Dt : 0.f;
-		return RestartTime >= 1.f ? EClimbTransition::ReturnToBase : EClimbTransition::None;
+		return EClimbTransition::None;
 	}
 
 	// Resolve releases on both sides before deciding which grip limits the pull.

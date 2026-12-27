@@ -270,6 +270,21 @@ void FBelayStation::Render(bool bVisible, bool bRigged)
 	bShowingSling = bRigged;
 }
 
+void FBelayStation::RenderFinishes(UProceduralMeshComponent& Mesh, TConstArrayView<FBelayStation> Stations)
+{
+	FHardware Hardware;
+	for (const auto& Station : Stations)
+	{
+		Station.BuildAnchor(Hardware, true);
+		// Both bolts carry the equalised sling. Only the master locker
+		// accepts a bight, so omit the outgoing pitch draw.
+		for (int32 Side : {0, 1})
+			Hardware.Draw(Station.Draw(Side), FLinearColor(.91f, .29f, .037f, .32f), true);
+	}
+	Hardware.UV.SetNumZeroed(Hardware.P.Num());
+	Hardware.Upload(Mesh);
+}
+
 void FModel::BuildBolt(const FVector& Stud, const FQuickdraw& Pose)
 {
 	FHardware Hardware;

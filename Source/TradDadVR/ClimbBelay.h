@@ -22,6 +22,7 @@ struct FBelayStation
 	FQuickdraw Draw(int32 Side) const;
 	FVector Master() const;
 	void Render(bool bVisible, bool bRigged);
+	static void RenderFinishes(UProceduralMeshComponent& Mesh, TConstArrayView<FBelayStation> Stations);
 
 private:
 	bool bShowingSling = false;

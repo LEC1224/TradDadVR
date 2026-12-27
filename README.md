@@ -39,7 +39,7 @@ The tutorial starts at the gear mat on **Birch Slab** with empty practice loops.
 3. Grip a jug and pull down. Follow the crack through hand jams, fists and a finger lock. Keep your fingers in the slot, twist your forearm about 25° either way, then lower your wrist a few centimetres and squeeze.
 4. Pull the rim below your chest to finish. Open the pause menu and choose **Return to van** to leave.
 
-**Respawn** restarts the lesson at the mat. The Birch Slab topo still opens the regular climb with your standard rack.
+Clip the summit anchor to restart the lesson at the mat. The Birch Slab topo still opens the regular climb with your standard rack.
 
 ## Choose a route at the crag
 
@@ -72,7 +72,7 @@ Choose the fourth book in the van. The walk-up starts on **The Nose**. To climb 
 
 The game groups [theCrag’s 32 Free Rider pitches](https://www.thecrag.com/en/climbing/united-states/yosemite-national-park/route/20684809) into 20 leads to keep existing belay saves. Two downclimbs become rising traverses. Both El Cap lines have fewer reachable edges and longer gaps between protection as you climb. The holds, distances and bolts here describe the game.
 
-Pull onto each ledge and **clip both fixed draws** to save the belay and get your gear back. Complete all 19 belays in order and mantle onto the summit for the check mark. Pause to check the pitch, elevation and respawn point. Each route keeps its own highest belay. The guide at the base offers **Continue** for either saved climb. **Continue The Nose** in the van also works with existing saves. **Start at base** preserves both high points. Moves and placements above a belay are lost when you leave.
+Pull onto each ledge and **clip both fixed draws** to save the belay and get your gear back. Complete all 19 belays in order and mantle onto the summit for the check mark. Pause to check the pitch and elevation. Each route keeps its own highest belay. The guide at the base offers **Continue** for either saved climb. **Continue The Nose** in the van also works with existing saves. **Start at base** preserves both high points. Moves and placements above a belay are lost when you leave.
 
 ## Walk around the crag
 
@@ -81,12 +81,11 @@ Pull onto each ledge and **clip both fixed draws** to save the belay and get you
 - Explore the approach and woodland up to 60 m from the base. The ground follows the terrain. You can also walk on the summit and take slower steps on standing ledges. On the summit and the raised terrace you can walk over the edge. A short lean gives a warning. Stepping out or leaning more than 23 cm past the lip starts a fall.
 - Grabbing the rock or losing your footing stops both sticks. While carrying gear, that hand's stick changes size and the other stick still works. Center the sticks after a pause or handoff before moving again.
 
-## Pause, respawn or change level
+## Pause or change level
 
 Press **B** on the right controller to pause. Move the **right stick** up or down and press **A** to select. On desktop, press **M** or **Esc**, use **Up/Down** or **W/S**, then press **Enter**.
 
 - **Resume** continues the climb. Keep squeezing your holds as you resume. Pressing the menu button again also resumes.
-- **Respawn** restores full stamina at the last completed belay of your current El Capitan or I Andra Hand attempt, or at the base otherwise.
 - **Return to van** ends your attempt. Select another topo book there to change crags.
 
 On Vive and Windows Mixed Reality controllers, use the left menu button and move and click the right trackpad or stick.
@@ -199,8 +198,8 @@ A metal tap means the piece touched rock. The carabiner clicks when the piece se
 - **Fear** darkens your peripheral vision and makes you spend stamina faster. Clip the rope through a solid placement before climbing too far above it. On long runouts your vision narrows further, breathing gets louder and your grip can fail in Career even when you move quickly. A nearby, well-seated backup below a weak piece also helps. Moving a clipped piece leaves you relying on the next one down.
 - Heavy breathing follows hard pulls, fatigue and fear. A worried groan means the climber is tense. Sudden panting can also warn that a hand is about to slip. Check the grip marks to see which hand needs a rest.
 - If you lose your last hold away from a ledge or lean past the limit, you have 0.32 seconds to catch a hold or get back over the ledge. During free fall you can look around and move your hands. When the rope catches you, you turn to face the rock and can grab it again. Loose gear returns to the rack.
-- Land on a standing ledge to continue from there with your placements intact. If you hit the ground, the view fades and you return to your respawn point. You can also choose **Respawn** in the menu during a fall.
-- Pull the summit rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. To restart there, release both hands, then squeeze both for one second.
+- Land on a standing ledge to continue from there with your placements intact. If you hit the ground, the view fades and you return to your respawn point.
+- Pull the summit rim below chest height while gripping it or a high edge to finish where you climbed, including on the lower shoulders. Walk up to the two bolts above the route. Grip the rope at your harness and bring a loop to the single carabiner below the red and white sling. The view fades to black and you return to the start, even if you have a saved belay. The guide keeps your tick and any saved belays.
 
 ## Set up the project
 
@@ -281,7 +280,7 @@ Open **Trad Dad VR** in Lepton Development. This installs a separate copy and le
 1. Connect Steam Frame to the PC, start SteamVR and make it your active OpenXR runtime.
 2. Stand facing the direction you want to climb and open **Play.cmd**. It builds the project and starts the game in VR. The first launch can take several minutes while Unreal compiles shaders.
 
-To face the wall, release both hands at the base and reset your view in SteamVR. Keep facing that way as you close the dashboard. Resetting keeps your walking position. At the base, **Respawn** puts the starting crack about 50 cm in front of you. During a climb, resetting turns you toward the wall without moving your holds or changing your height.
+To face the wall, release both hands at the base and reset your view in SteamVR. Keep facing that way as you close the dashboard. Resetting keeps your walking position. Choosing a route in the guide puts its starting crack about 50 cm in front of you. During a climb, resetting turns you toward the wall without moving your holds or changing your height.
 
 The launcher looks for the standard Epic installation. For a custom location, set `UE_5_9_ROOT` to the directory containing the `Engine` folder. You can also run `Play.cmd build`, open `TradDadVR.uproject` and choose **VR Preview**.
 
@@ -340,7 +339,7 @@ Run `.\Test-Climbing.ps1 -Render -Filter TradDadVR.Rendering` for four fixed vie
 
 Run `.\\Test-Climbing.ps1 -Isolated -Filter TradDadVR.Survey.Rock` to scan every fine wall, including the tutorial and every streamed section of both El Cap climbs. The generator smooths narrow folds before indexing grips or rope contact. The survey reads the resulting triangle indices and reports the positions of remaining folds under 22° with both faces extending at least 9 mm from the edge.
 
-The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of the smaller crags, El Capitan’s crack survey, belays and checkpoints, hands-free rests on Hallinden's ledges, the summit restart and menu controls.
+The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of the smaller crags, El Capitan’s crack survey, belays and checkpoints, hands-free rests on Hallinden's ledges, the summit clip, return fade and menu controls.
 
 ### El Capitan endurance tests
 

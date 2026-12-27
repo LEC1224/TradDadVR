@@ -1795,6 +1795,11 @@ AClimbingCrag::AClimbingCrag()
 	Chalk->SetCastShadow(false);
 	Chalk->SetCullDistance(1400.f);
 	Chalk->SetMaterial(0, ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_RouteChalk")).Object);
+	SummitHardware = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SummitBelays"));
+	SummitHardware->SetupAttachment(Rock);
+	SummitHardware->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SummitHardware->SetCastShadow(false);
+	SummitHardware->SetMaterial(0, ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Belay")).Object);
 	// Only the close trees and understory need to cast dynamic shadows.
 	Foliage = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Foliage"));
 	Foliage->SetupAttachment(Rock);
@@ -1855,6 +1860,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	{
 		BuildElCap(TerrainMaterial);
 		BuildChalk();
+		BuildFinishes(ElCapGranite);
 		return;
 	}
 
@@ -1912,6 +1918,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	if (!bKeepLandscape)
 		BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, CragOf(ClimbLevel), WalkMap, Bands);
 	BuildChalk();
+	BuildFinishes(Material);
 }
 
 void AClimbingCrag::UpdateDetail(double EyeZ)

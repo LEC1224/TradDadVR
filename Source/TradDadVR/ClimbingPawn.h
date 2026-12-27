@@ -158,7 +158,7 @@ private:
 	bool CanChooseRoute() const;
 	bool HandleGuide(APlayerController& PC, const FClimbInput (&Input)[2], const FQuat& Look,
 		bool bToggle, bool bAccept, float Axis, float Dt);
-	void StartRoute(int32 Choice, int32 Restart, bool bApproach);
+	void StartRoute(int32 Choice, int32 Restart, bool bApproach, int32 WalkUp);
 	void TrackRoute(int32 PreviousBelay, const FVector& Head, float Dt);
 	void SaveProgress();
 	void StartTransition(APlayerController& PC, EClimbTransition Next);

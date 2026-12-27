@@ -60,6 +60,7 @@ void FClimbRope::Reset(bool bKeepPlaced)
 {
 	Unload();
 	Device = {};
+	FinishIndex = INDEX_NONE;
 	if (!bKeepPlaced)
 	{
 		GroundFeed = BaseFeed;
@@ -175,7 +176,7 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 		FHand& Hand = Hands[I];
 		FClimbInput& Sample = Input[I];
 		Protection::FHand& Control = Rack.Hands[I];
-		if (!Sample.bTracked || Motion.bOnTop || Motion.Hands[I].IsHolding() ||
+		if (!Sample.bTracked || Motion.IsMantling() || Motion.Hands[I].IsHolding() ||
 			Control.IsCarrying() || Control.bWaitForRelease)
 		{
 			// A lost rope or brake grip must not catch rock when tracking resumes.
@@ -193,7 +194,7 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 		const FVector Grip = Motion.Origin + Hand.Grip;
 		if (!Hand.IsHolding())
 		{
-			if (Device.Read(I, Grip, Belt, Sample, Control, *this)) continue;
+			if (!Motion.bOnTop && Device.Read(I, Grip, Belt, Sample, Control, *this)) continue;
 			double U = 0.;
 			const int32 Near = FVector::Dist(Grip, Tie(Motion.Origin + Head, Motion.BodyRotation)) < 7. ? 0 : Find(Grip, U);
 			if (Near != INDEX_NONE && !Hand.bNear) Control.Pulse = .11f;
@@ -269,6 +270,22 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		if (!Hand.IsHolding()) continue;
 		Protection::FHand& Control = Rack.Hands[I];
 		const FVector Grip = Motion.Origin + Hand.Grip;
+		if (Motion.bOnTop)
+		{
+			// A single bight in the master locker finishes the descent.
+			// Keep it out of the pitch chain and the saved belay indices.
+			const auto Gates = Wall.FinishClips();
+			for (int32 J = 0; J < Gates.Num() && FinishIndex == INDEX_NONE; ++J)
+			{
+				const FVector& Seat = Gates[J];
+				if (FMath::PointDistToSegment(Grip, Seat, Seat + FVector(0., 2.6, 6.)) > 6.5) continue;
+				FinishIndex = J;
+				Rack.Sounds.Add({Protection::EGearSound::RopeClip, Seat});
+				Control.Pulse = .85f;
+			}
+			if (FinishIndex != INDEX_NONE || !Control.bGripping) ReleaseStrand(I);
+			continue;
+		}
 		int32 Target = INDEX_NONE;
 		double Best = 6.5;
 		auto CheckGate = [&](int32 J)
@@ -428,6 +445,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		FGuides Guides;
 		TArray<int32, TInlineAllocator<2>> Palms;
 		Guides.Add(From);
+		if (K == 0 && FinishIndex != INDEX_NONE) Guides.Add(Wall.FinishClips()[FinishIndex]);
 		const bool bLast = K == Clips.Num();
 		FVector NextFrom = FVector::ZeroVector;
 		FVector To;

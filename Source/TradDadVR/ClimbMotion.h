@@ -89,11 +89,9 @@ struct FClimbMotion
 	// Downward cm/s. Retain the impact speed through the landing fade.
 	double FallSpeed = 0.;
 	float UnheldTime = 0.f;
-	float RestartTime = 0.f;
 	bool bOnTop = false;
 	bool bOnLedge = false;
 	bool bWalked = false;
-	bool bRestartArmed = false;
 	bool bRebaseGrips = false;
 
 	// Foot support unloads the hands but never grants a standing state.

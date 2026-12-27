@@ -220,8 +220,8 @@ void FClimbTutorial::Update(const FClimbMotion& Motion, const Protection::FRack&
 		Target.Mesh->SetVisibility(false);
 		Direction.Hide();
 		const TCHAR* Text = Rope.bHanging ? TEXT("Grip the rope and pull down.\nReach up and repeat.") :
-			Step != EStep::Complete ? TEXT("Missed a step. Choose Respawn\nto try the tutorial again.") :
-			bVR ? TEXT("Tutorial complete\nPress B and choose Return to van.") : TEXT("Tutorial complete\nPress M and choose Return to van.");
+			Step != EStep::Complete ? TEXT("Missed a step. Clip the anchor\nto try again.") :
+			TEXT("Tutorial complete\nClip the anchor to return to the mat.");
 		const FVector Point = Rope.bHanging ? Eye + FVector(32., 0., 8.) : Motion.Landing + FVector(95., 0., Head.Z - 10.);
 		Label(Prompt, Text, Point, Eye);
 		return;
@@ -412,7 +412,7 @@ void FClimbTutorial::ShowClimb(const FClimbMotion& Motion, const AClimbingCrag& 
 	const bool bPulledPast = Eye.Z > Catch.Z + 63.;
 	const bool bHigh = Higher != INDEX_NONE && Catch.Z > Eye.Z + 33.;
 	const TCHAR* Text;
-	if (bPulledPast) Text = TEXT("Lower yourself to the blue hand\nor choose Respawn to retry.");
+	if (bPulledPast) Text = TEXT("Lower yourself to the blue hand\nto keep climbing.");
 	else if (bJugs) Text = TEXT("Jugs   •   Reach over a lip.\nSqueeze and pull down.");
 	else if (Move == Rim) Text = TEXT("Grip the rim. Pull it down\nbelow your chest.");
 	else if (bHigh) Text = Motion.Hands[0].IsHolding() && Motion.Hands[1].IsHolding() ?

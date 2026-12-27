@@ -44,6 +44,7 @@ struct FClimbRope
 	Protection::FBelayStation Stations[ClimbLedges::MaxStations];
 	ClimbBolts::FLine FixedGear;
 	int32 Belay = INDEX_NONE; // current pitch's lower station, or the ground
+	int32 FinishIndex = INDEX_NONE; // summit locker, separate from resumable pitch clips
 	TArray<int32> Clips; // threaded pieces and fixed draws, including any being bumped
 	int32 AnchorClip = INDEX_NONE; // highest seated draw
 	float Confidence = 0.f; // how reassuring the two highest seated clips are

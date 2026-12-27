@@ -126,6 +126,8 @@ bool AClimbingCrag::WalkHeight(const FVector& Feet, bool bSummit, double& Z) con
 	if (Feet.SizeSquared2D() > FMath::Square(FCragWalk::Radius) || WalkMap.Blocked(Feet)) return false;
 	if (bSummit)
 	{
+		for (const FBox2D& Block : SummitBlocks)
+			if (Block.IsInside(FVector2D(Feet))) return false;
 		const FVector Rim = RimAt(Feet.Y);
 		if (Feet.X < Rim.X || Feet.X > 710. || FMath::Abs(Rim.Y - Feet.Y) > 1.) return false;
 		// Bridge the slot under a shoe without following its buried floor.

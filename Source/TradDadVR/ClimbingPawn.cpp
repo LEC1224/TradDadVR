@@ -504,7 +504,7 @@ void AClimbingPawn::SaveProgress()
 		bBelaySavePending[1] = !ElCap::Save(Camp.Slot.Name(ElCap::FreeSlot), FreeBelay);
 }
 
-void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach)
+void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int32 WalkUp)
 {
 	const auto Level = Wall->GetClimbLevel();
 	if (Level == EClimbLevel::BirchTutorial)
@@ -542,15 +542,17 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach)
 	}
 	Guide.Show(Level, Choice, Ticks, bVR, Camp.ElCapBelay(), FreeBelay, &C);
 	for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
-	if (!Attempt.Line || bApproach || Motion.bOnLedge) return;
+	// An untracked walk-up returns to the clipped line without starting a scored attempt.
+	const auto* Line = !Attempt.Line && Routes.IsValidIndex(WalkUp) ? &Routes[WalkUp] : Attempt.Line;
+	if (!Line || bApproach || Motion.bOnLedge) return;
 
-	const FVector Start = Attempt.Line->Point(145.);
+	const FVector Start = Line->Point(145.);
 	Wall->UpdateDetail(Start.Z + 18.);
 	// Test the feet and the space in front of the eyes. A higher start
 	// on sloping terrain must survive the next playspace calibration.
 	for (double Back = 53.; Back <= 253.; Back += 10.)
 	{
-		FVector Feet(Start.X - Back, Start.Y, Attempt.Line->Crack().BaseZ);
+		FVector Feet(Start.X - Back, Start.Y, Line->Crack().BaseZ);
 		if (!Wall->WalkHeight(Feet, false, Feet.Z)) continue;
 		if (Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 163.)) - 25. ||
 			Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 85.)) - 20.) continue;
@@ -568,7 +570,9 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_PlacePlayer);
 	const bool bTravel = PendingScene.IsSet();
 	const int32 Choice = bTravel ? INDEX_NONE : PendingRoute.Get(Attempt.Index);
-	const int32 Restart = bTravel || PendingRoute ? Camp.ResumeBelay : Attempt.Belay;
+	const int32 WalkUp = Rope.FinishIndex;
+	const int32 Restart = bTravel || PendingRoute ? Camp.ResumeBelay :
+		Rope.FinishIndex != INDEX_NONE ? INDEX_NONE : Attempt.Belay;
 	if (Destination == EClimbTransition::ReturnToBase)
 	{
 		SaveProgress();
@@ -616,7 +620,7 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 		Rope.UseStations(Camp.Destination);
 	}
 	if (Destination == EClimbTransition::ReturnToBase && Camp.Scene == EPlayScene::Crag)
-		StartRoute(Choice, Restart, bTravel);
+		StartRoute(Choice, Restart, bTravel, WalkUp);
 	PendingRoute.Reset();
 	PulseTime[0] = PulseTime[1] = 0.f;
 	FeelCooldown[0] = FeelCooldown[1] = 0.f;
@@ -711,7 +715,7 @@ void AClimbingPawn::StartTransition(APlayerController& PC, EClimbTransition Next
 		return;
 	}
 	Transition = Next;
-	FadeTime = .16f;
+	FadeTime = Rope.FinishIndex != INDEX_NONE ? .42f : .16f;
 	PC.PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeTime, FLinearColor::Black, false, true);
 }
 
@@ -725,10 +729,10 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 	const bool bWasOpen = Menu.bOpen;
 	const int32 Previous = Menu.Selection;
 	auto Action = Menu.Update(bToggle, Axis, bAccept);
-	if (PC.WasInputKeyJustPressed(EKeys::R))
+	if (!bVR && PC.WasInputKeyJustPressed(EKeys::R))
 	{
 		Menu.bOpen = false;
-		Action = FClimbMenu::EAction::Respawn;
+		Action = FClimbMenu::EAction::DesktopReset;
 	}
 	if (Menu.bOpen != bWasOpen)
 	{
@@ -863,7 +867,7 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 		const FString Status = Attempt.bComplete ?
 			(Camp.Career.bActive ? (Camp.Career.bDirty ? FString(TEXT("Save failed")) : Receipt) : FString(Logbook.Pending() ? TEXT("Complete. Save failed") : TEXT("Route complete"))) :
 			(bBigWall || (bCorner && Attempt.Belay == INDEX_NONE) ? TEXT("Missed belay") : TEXT("Off-route finish"));
-		Camp.Prompt.Show(Status + TEXT("   /   ") + Attempt.Line->Name, Motion.Landing + FVector(135., 0., 155.), Eye, 8.);
+		Camp.Prompt.Show(Status + TEXT("   /   ") + Attempt.Line->Name, Motion.Landing + FVector(85., 0., 194.), Eye, 8.);
 		return;
 	}
 	if ((bBigWall || (bCorner && Motion.Landing.Z == ClimbLedges::CornerZ)) && Motion.bOnLedge && !Motion.IsMantling())
@@ -872,8 +876,8 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 		const FVector Label = Motion.Landing + FVector(34., 0., bVR ? 184. : 169.);
 		if ((bBigWall && Stance > Attempt.Belay + 1) || (bCorner && Attempt.NextHeight() <= ClimbLedges::CornerZ))
 		{
-			Camp.Prompt.Show(bCorner ? FString(TEXT("Missed a section on pitch 1. Respawn to retry.")) :
-				FString::Printf(TEXT("Missed belay at %.0f m. Respawn to retry."), Attempt.NextHeight() / 100.),
+			Camp.Prompt.Show(bCorner ? FString(TEXT("Missed a section on pitch 1. Return to the van to retry.")) :
+				FString::Printf(TEXT("Missed belay at %.0f m. Return to the van to retry."), Attempt.NextHeight() / 100.),
 				Label, Eye, 2.45);
 			return;
 		}
@@ -1078,7 +1082,7 @@ void AClimbingPawn::Tick(float Dt)
 	const bool bWasResting = Motion.IsRestingOnFeet();
 	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
-	const EClimbTransition Next = bClimbing ? Tracking.Climb(Motion, *Wall, Rope, Input, Look, Dt) : EClimbTransition::None;
+	EClimbTransition Next = bClimbing ? Tracking.Climb(Motion, *Wall, Rope, Input, Look, Dt) : EClimbTransition::None;
 	if (Motion.IsFalling())
 	{
 		// Free both hands for tracking. Keep placed pieces on the wall
@@ -1097,7 +1101,11 @@ void AClimbingPawn::Tick(float Dt)
 	}
 	if (Camp.Scene != EPlayScene::Cabin && Camp.Scene != EPlayScene::Gym) Gear.Update(Motion, Head, Input, *Wall, Dt);
 	const int32 PreviousBelay = Rope.Belay;
-	if (bClimbing) Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
+	if (bClimbing)
+	{
+		Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
+		if (Rope.FinishIndex != INDEX_NONE) Next = EClimbTransition::ReturnToBase;
+	}
 	if (bClimbing)
 	{
 		if (Camp.Career.bActive && Attempt.Line && !Attempt.bFinished)

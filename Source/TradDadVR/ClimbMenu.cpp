@@ -25,7 +25,7 @@ FClimbControls FClimbControls::Detect(bool bInVR)
 
 namespace
 {
-constexpr const TCHAR* Actions[] = {TEXT("Resume"), TEXT("Respawn"), TEXT("Return to van")};
+constexpr const TCHAR* Actions[] = {TEXT("Resume"), TEXT("Return to van")};
 constexpr int32 RowCount = UE_ARRAY_COUNT(Actions);
 
 // Draw once per selection change into a stereo-visible world panel.
@@ -48,7 +48,6 @@ public:
 			Height = Route->Height();
 			Sections = Route->SectionCount();
 			Climbed = FMath::Clamp(float(AltitudeCm - Route->Crack().BaseZ), 0.f, Height);
-			if (Attempt.Belay >= 0) RespawnZ = Route->HasMiddleBelay() ? Hallinden::CornerPitch : ElCap::Top(Attempt.Belay);
 			if (Attempt.bComplete) Status = TEXT("Route complete");
 			else if (Attempt.bFinished) Status = IsElCap(Current) || (Route->HasMiddleBelay() && Attempt.Belay < 0) ? TEXT("Missed belay") : TEXT("Off-route finish");
 			else if (IsElCap(Current))
@@ -76,7 +75,7 @@ public:
 	}
 
 	float ProgressSpace() const { return LineName.IsEmpty() ? 0.f : 80.f; }
-	virtual FVector2D ComputeDesiredSize(float) const override { return {960., 594. + ProgressSpace()}; }
+	virtual FVector2D ComputeDesiredSize(float) const override { return {960., 478. + ProgressSpace()}; }
 
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&,
 		FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
@@ -116,7 +115,7 @@ public:
 		};
 
 		const float Extra = ProgressSpace();
-		Box(0, 0, 960, 594 + Extra, Ink);
+		Box(0, 0, 960, 478 + Extra, Ink);
 		Box(50, 56, 13, 46, Amber);
 		Box(75, 56, 13, 46, Amber);
 		Text(113, 78, TEXT("Paused"), 44, Chalk, true);
@@ -149,17 +148,15 @@ public:
 			const float Y = 200.f + Extra + 116.f * Row;
 			Box(46, Y - 50, 868, 100, bSelected ? Amber : RowColor);
 			Text(90, Y, Actions[Row], 32, Primary, true);
-			if (Row == 1) Text(802, Y, RespawnZ > 0.f ? FString::Printf(TEXT("Belay at %.0f m"), RespawnZ / 100.f) :
-				FString(TEXT("Return to base")), 24, Detail, false, true);
-			if (Row == 2) Text(802, Y, TEXT("End this climb"), 24, Detail, false, true);
+			if (Row == 1) Text(802, Y, TEXT("End this climb"), 24, Detail, false, true);
 			if (bSelected) Line({{849, Y - 16}, {866, Y}, {849, Y + 16}}, Primary);
 		}
 		auto Hint = [&](float X, const FString& Key, const TCHAR* Action)
 		{
 			const float W = Measure->Measure(Key, FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 22)).X;
-			Box(X, 512 + Extra, W + 30, 48, RowColor);
-			Text(X + 15, 536 + Extra, Key, 22, Chalk, true);
-			Text(X + W + 45, 536 + Extra, Action, 23, Muted);
+			Box(X, 396 + Extra, W + 30, 48, RowColor);
+			Text(X + 15, 420 + Extra, Key, 22, Chalk, true);
+			Text(X + W + 45, 420 + Extra, Action, 23, Muted);
 		};
 		Hint(46, !Controls.bVR ? TEXT("Up / Down") : Controls.bTrackpad ? TEXT("Right pad") : TEXT("Right stick"), TEXT("Move"));
 		Hint(402, !Controls.bVR ? TEXT("Enter") : Controls.bClickToSelect ? TEXT("Click") : TEXT("A"), TEXT("Select"));
@@ -176,7 +173,6 @@ private:
 	float Height = 0.f;
 	int32 Sections = 0;
 	FString LineName, Status;
-	float RespawnZ = 0.f;
 };
 }
 

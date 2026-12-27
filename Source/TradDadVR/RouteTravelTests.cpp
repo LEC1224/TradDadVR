@@ -167,7 +167,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 			Player->Motion.Origin.Equals(FVanMenu::Approach));
 	}, .45f));
 	// Walk to the centre without choosing a route. Use the same input and
-	// solver as the desktop player so a preview alone cannot show a title.
+	// solver as the desktop player without selecting a page of the guide.
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
 	{
 		Player->Motion.Walk(*Player->Wall, Player->Tracking.Head, FClimbMotion::Base - Player->Motion.Origin);
@@ -211,7 +211,6 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("HallindenShelf"), L::Hallinden, 4, 0., {-235., 12., 163.}, {-496., -778., -29.});
 	Press(Player->ToggleMenu);
 	Shot(TEXT("RoutePause"));
-	Press(Player->NavigateMenu, -1.f);
 	Confirm(L::Hallinden, 1);
 	Open();
 	Shot(TEXT("GuideAtWall"));
@@ -285,11 +284,39 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("The completed mantle is recorded on the right page"), Player->Logbook.Ticks(L::BirchSlab), 4u);
 	}, 0.f));
 	Shot(TEXT("CompletedRoute"));
-	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
 	{
-		Player->PlacePlayer(EClimbTransition::ReturnToBase);
+		auto& M = Player->Motion;
+		const FVector Gate = Player->Wall->FinishClips()[2];
+		M.Walk(*Player->Wall, Player->Tracking.Head, FVector(Gate.X - M.Origin.X - 46., Gate.Y - M.Origin.Y, 0.));
+		TestTrue(TEXT("Can walk up to the summit locker"), FMath::Abs(M.Origin.X + 46. - Gate.X) < 3.);
+		Player->DesktopPalm[0] = FClimbRope::Tie(Player->Tracking.Head) -
+			FRotator(59., 0., 0.).RotateVector(FClimbingHand::RopeCentre);
+		Player->GetWorld()->GetFirstPlayerController()->InputKey(
+			FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Pressed, 1.f));
 	}, 0.f));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+	{
+		TestTrue(TEXT("Grab a bight on top"), Player->Rope.Hands[0].IsHolding());
+		Player->DesktopPalm[0] = Player->Wall->FinishClips()[2] - Player->Motion.Origin -
+			FRotator(59., 0., 0.).RotateVector(FClimbingHand::RopeCentre);
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(2));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+	{
+		TestTrue(TEXT("Clip starts a fade before moving the player"), Player->Motion.bOnTop &&
+			Player->Transition == EClimbTransition::ReturnToBase && Player->Rope.FinishIndex == 2);
+		Player->GetWorld()->GetFirstPlayerController()->InputKey(
+			FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+	{
+		TestTrue(TEXT("The fade returns to the same start with a clean rope and saved tick"),
+			Player->Attempt.Index == 2 && Player->Motion.CanWalk() && !Player->Motion.bOnTop &&
+			Player->Motion.Origin.Z < 10. && Player->Rope.FinishIndex == INDEX_NONE &&
+			Player->Rope.Clips.IsEmpty() && Player->Logbook.Ticks(L::BirchSlab) == 4u);
+	}, .8f));
 	Open();
 	Shot(TEXT("GuideTicks"));
 	Press(Player->ToggleMenu);
@@ -340,7 +367,6 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	}
 	Press(Player->ToggleMenu);
 	Shot(TEXT("FreeRiderPause"));
-	Press(Player->NavigateMenu, -1.f);
 	Confirm(L::Freerider, 1, 14);
 	Enter(L::ElCapitan);
 	Open();
