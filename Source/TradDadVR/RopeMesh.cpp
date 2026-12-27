@@ -2,10 +2,15 @@
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbMesh.h"
+#include "ElCapRoute.h"
 #include "Materials/MaterialInterface.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #endif
 
 namespace
@@ -148,6 +153,139 @@ FTailPath FreeTail(const FTransform& Belt, double Clearance)
 	return Path;
 }
 
+// The centimetre tile cache covers a pitch, not 900 m. Beyond the near
+// face use a conservative outline of the surveyed panels. Fold all the
+// seam stations into four-metre bands once per route, allowing for relief
+// between the seams. Distant rope never requests a streamed rock tile.
+struct FBrakeOutline
+{
+	static constexpr int32 Step = 400;
+	float Front[int32(ElCap::Height) / Step];
+
+	explicit FBrakeOutline(EClimbLevel Level)
+	{
+		for (float& X : Front) X = MAX_flt;
+		for (const auto& Seam : ElCap::Survey(Level))
+		for (const auto& Sample : Seam.Path)
+		{
+			const int32 I = FMath::Min(int32(Sample.Z) / Step, int32(UE_ARRAY_COUNT(Front)) - 1);
+			Front[I] = FMath::Min(Front[I], Sample.Relief - 40.f);
+		}
+	}
+
+	static const FBrakeOutline& For(EClimbLevel Level)
+	{
+		if (Level == EClimbLevel::Freerider)
+		{
+			static const FBrakeOutline West(EClimbLevel::Freerider);
+			return West;
+		}
+		static const FBrakeOutline Nose(EClimbLevel::ElCapitan);
+		return Nose;
+	}
+};
+
+// Work down from the brake side, then emit rings in the opposite order
+// so the loaded strand can continue seamlessly from the device outlet.
+// The extra rope has no particles, grip links or effect on paid-out length.
+void BrakeStrand(TArray<FVector>& Path, const FTransform& Belt, const AClimbingCrag& Wall)
+{
+	FVector Top = Belt.TransformPosition(FRappelDevice::Front + FVector(3.2, -11., -35.));
+	Top.X = FMath::Min(Top.X, Wall.RockFront(Top) - .55);
+	const EClimbLevel Level = Wall.GetClimbLevel();
+	const double Ground = Wall.GroundHeight(Top);
+	const double NearZ = IsElCap(Level) ? FMath::Max(Ground, Top.Z - 2000.) : Ground;
+	TArray<FVector, TInlineAllocator<20>> Bends;
+	Bends.Add(Top);
+	// Each protruding edge can hide earlier contacts. Keep just the
+	// outside bends, with a plumb drop below the last one.
+	auto Support = [&](const FVector& P)
+	{
+		if (P.X >= Bends.Last().X) return;
+		while (Bends.Num() > 1)
+		{
+			const FVector A = Bends.Last() - Bends.Last(1);
+			const FVector B = P - Bends.Last();
+			if (A.X * B.Z > A.Z * B.X) break;
+			Bends.Pop(EAllowShrinking::No);
+		}
+		Bends.Add(P);
+	};
+	const FVector Base(Top.X, Top.Y, NearZ);
+	double Along;
+	const double Push = Wall.RopeIntrusion(Top, Base, Along);
+	const FVector Contact = FMath::Lerp(Top, Base, Along);
+	if (Push > 0.) Support(Contact - FVector(Push + .6, 0., 0.));
+	if (NearZ > Ground)
+	{
+		const auto& Outline = FBrakeOutline::For(Level);
+		// Double the depth of each successive group. Even the summit
+		// needs only six distant guides, regardless of inventory length.
+		int32 I = FMath::Min(int32(NearZ) / Outline.Step, int32(UE_ARRAY_COUNT(Outline.Front)) - 1);
+		for (int32 Count = 5; I >= 0; Count *= 2)
+		{
+			const double Z = FMath::Min(NearZ, double((I + 1) * Outline.Step));
+			float Front = MAX_flt;
+			for (int32 J = 0; J < Count && I >= 0; ++J, --I)
+				Front = FMath::Min(Front, Outline.Front[I]);
+			Support(FVector(Front, Top.Y, Z));
+		}
+	}
+	FVector Foot = Bends.Last();
+	Foot.Z = Wall.GroundHeight(Foot);
+	while (Bends.Num() > 1 && Bends.Last().Z <= Foot.Z + 2.) Bends.Pop(EAllowShrinking::No);
+	Bends.Add(Foot);
+	// A straight chord to the largest projection can still cut through
+	// a smaller lip above it. Everything below the outermost contact is
+	// already clear, including the entire drop on an unobstructed face.
+	for (int32 I = 1; I < Bends.Num() && Bends.Num() < 18; )
+	{
+		const FVector A = Bends[I - 1], B = Bends[I];
+		if (A.Z <= Contact.Z) break;
+		const FVector End = B.Z < Contact.Z ? FMath::Lerp(A, B, (A.Z - Contact.Z) / (A.Z - B.Z)) : B;
+		const double Hit = Wall.RopeIntrusion(A, End, Along);
+		if (Hit > .01 && Along > .00001 && Along < .99999)
+			Bends.Insert(FMath::Lerp(A, End, Along) - FVector(Hit + .6, 0., 0.), I);
+		else ++I;
+	}
+	// Only the first two rings carry end tape. Round the supported bends
+	// within the extra clearance left around each contact.
+	Path.Add(Foot);
+	Path.Add(Foot + 2. * (Bends.Last(1) - Foot).GetSafeNormal());
+	for (int32 I = Bends.Num() - 2; I > 0; --I)
+	{
+		const FVector P = Bends[I];
+		const FVector A = (Path.Last() - P).GetClampedToMaxSize(3.) * .5;
+		const FVector B = (Bends[I - 1] - P).GetClampedToMaxSize(3.) * .5;
+		Path.Add(P + A);
+		Path.Add(P + (A + B) * .25);
+		Path.Add(P + B);
+	}
+	Path.Add(Top);
+	for (const FVector& Offset : {FVector(3.4, -10., -23.), FVector(3., -8., -12.), FVector(2.4, -5., -4.)})
+	{
+		FVector P = Belt.TransformPosition(FRappelDevice::Front + Offset);
+		P.X = FMath::Min(P.X, Wall.RockFront(P) - .55);
+		Path.Add(P);
+	}
+	const FTransform TubeFrame = FRappelDevice::Mount() * Belt;
+	// In through one lip, under the locking bar and back up the
+	// other lip. The incoming loaded span starts at the outlet.
+	const FVector Thread[] = {{3.1, -3.2, -.25}, {1.8, -2.8, .8}, {0., -2.6, 2.4},
+		{-1.1, -1.7, 2.5}, {-1.1, -.96, 1.5}, {-1.12, -.96, -2.6},
+		{-.77, -.96, -3.4}, {0., -.96, -3.68}, {.77, -.96, -3.4}, {1.1, -.96, -2.6}};
+	for (const FVector& Local : Thread) Path.Add(TubeFrame.TransformPosition(Local));
+}
+
+void RappelTube(FClimbMesh& Mesh, TConstArrayView<FVector> Path, const FTransform& Belt, int32 LeadRing)
+{
+	Mesh.Tube(Path, RopeRadius, FLinearColor::White, RopeSides, Belt.GetUnitAxis(EAxis::Y), 0., RepeatCm);
+	// Keep the braid at the hands precise even with 13,500 repeats
+	// between the valley and the ATC on a mobile half-precision UV.
+	const double Phase = Mesh.UV[LeadRing * (RopeSides + 1)].Y;
+	for (FVector2D& UV : Mesh.UV) UV.Y -= Phase;
+}
+
 void BuildKnot(FClimbMesh& Mesh)
 {
 	const TArray<FVector> Path = TiePath();
@@ -233,7 +371,7 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	Knot.Mesh->SetVisibility(!Device.bMounted);
 	if (!Device.bMounted) Knot.Mesh->SetWorldTransform(Belt);
 	const FVector Exit = Belt.TransformPosition(Tie(FVector::ZeroVector) + TailOffset);
-	const double Clearance = FMath::Clamp((Wall.RockFront(Exit) - Exit.X - RopeRadius - .1)
+	const double Clearance = Device.bMounted ? 0. : FMath::Clamp((Wall.RockFront(Exit) - Exit.X - RopeRadius - .1)
 		/ FMath::Max(.1, Belt.GetUnitAxis(EAxis::X).X), 0., 10.);
 	auto& Path = DrawBuffers->Path;
 	Path.Reset();
@@ -244,25 +382,8 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 		P.X = FMath::Min(P.X, Wall.RockFront(P) - .55);
 		Path.Add(P);
 	};
-	if (Device.bMounted)
-	{
-		// The brake strand hangs free when the figure eight is untied.
-		// Its final bend and both channel passes share the tube's tilt.
-		for (const FVector& Offset : {FVector(3.2, -11., -37.), FVector(3.2, -11., -35.),
-			FVector(3.4, -10., -23.), FVector(3., -8., -12.), FVector(2.4, -5., -4.)})
-			ClearRing(Belt.TransformPosition(FRappelDevice::Front + Offset));
-		const FTransform TubeFrame = FRappelDevice::Mount() * Belt;
-		// In through one lip, under the locking bar and back up the
-		// other lip. The incoming loaded span starts at the outlet.
-		const FVector Thread[] = {{3.1, -3.2, -.25}, {1.8, -2.8, .8}, {0., -2.6, 2.4},
-			{-1.1, -1.7, 2.5}, {-1.1, -.96, 1.5}, {-1.12, -.96, -2.6},
-			{-.77, -.96, -3.4}, {0., -.96, -3.68}, {.77, -.96, -3.4}, {1.1, -.96, -2.6}};
-		for (const FVector& Local : Thread)
-		{
-			const FVector P = TubeFrame.TransformPosition(Local);
-			Path.Add(P);
-		}
-	}
+	if (Device.bMounted) BrakeStrand(Path, Belt, Wall);
+	const int32 LeadRing = Path.Num();
 	for (int32 K = 0; K <= Clips.Num(); ++K)
 	{
 		const FRopeSpan& Span = Spans[K == 0 ? 0 : Clips[K - 1] + 1];
@@ -330,7 +451,7 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	Mesh.Reset();
 	if (Device.bMounted)
 	{
-		Mesh.Tube(Path, RopeRadius, FLinearColor::White, RopeSides, Belt.GetUnitAxis(EAxis::Y), 0., RepeatCm);
+		RappelTube(Mesh, Path, Belt, LeadRing);
 	}
 	else
 	{
@@ -350,6 +471,80 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbBrakeStrandTest, "TradDadVR.Climbing.Rope.BrakeStrand",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbBrakeStrandTest::RunTest(const FString& Parameters)
+{
+	AClimbingCrag* Wall = nullptr;
+	for (const auto& Context : GEngine->GetWorldContexts())
+	{
+		if (Context.WorldType != EWorldType::Game || !Context.World()) continue;
+		TActorIterator<AClimbingCrag> It(Context.World());
+		if (It) { Wall = *It; break; }
+	}
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const EClimbLevel Original = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
+	FClimbRope Rope;
+	Rope.Device.bMounted = true;
+	auto Check = [&](const FTransform& Belt, bool bShelf)
+	{
+		Wall->UpdateDetail(Belt.GetLocation().Z);
+		TArray<FVector> Path;
+		BrakeStrand(Path, Belt, *Wall);
+		const int32 Lead = Path.Num();
+		Path.Add(Rope.LeadStart(Belt.GetLocation(), Belt.GetRotation()));
+		Path.Add(Path.Last() + FVector::UpVector * 10.);
+		FClimbMesh Mesh;
+		RappelTube(Mesh, Path, Belt, Lead);
+		TestTrue(TEXT("At most 64 brake rings even at the summit"),
+			Mesh.P.Num() <= 66 * (RopeSides + 1));
+		auto Centre = [&](int32 Ring)
+		{
+			const int32 I = Ring * (RopeSides + 1);
+			return .5 * (Mesh.P[I] + Mesh.P[I + RopeSides / 2]);
+		};
+		const FVector Foot = Centre(0);
+		TestTrue(TEXT("The taped end meets the local ground and stays short"),
+			FMath::Abs(Foot.Z - Wall->GroundHeight(Foot)) < .01 &&
+			FMath::IsNearlyEqual(FVector::Dist(Foot, Centre(1)), 2., .01));
+		const FTransform Frame = FRappelDevice::Mount() * Belt;
+		TestTrue(TEXT("The sheath follows both ports and the tilted locking bar"),
+			Centre(Lead - 6).Equals(Frame.TransformPosition({-1.1, -.96, 1.5}), .001) &&
+			Centre(Lead - 3).Equals(Frame.TransformPosition({0., -.96, -3.68}), .001) &&
+			Centre(Lead).Equals(Frame.TransformPosition(FRappelDevice::Outlet), .001));
+		TestTrue(TEXT("Braid coordinates remain local to the device"), Mesh.UV[Lead * (RopeSides + 1)].Y == 0.);
+		if (!bShelf)
+		{
+			TestTrue(TEXT("The free end spans the entire mountain"), Centre(Lead).Z - Foot.Z > 89000.);
+			return;
+		}
+		const FVector Top = Centre(Lead - 14);
+		double At;
+		TestTrue(TEXT("A plumb drop would pass through the projecting shelf"),
+			Wall->RopeIntrusion(Top, FVector(Top.X, Top.Y, Foot.Z), At) > 5.);
+		double Overlap = 0.;
+		for (int32 I = 1; I <= Lead - 14; ++I)
+		{
+			const FVector A = Centre(I - 1), B = Centre(I);
+			Overlap = FMath::Max(Overlap, Wall->RopeIntrusion(A, B, At));
+			if (I > 1)
+			{
+				const FVector In = (A - Centre(I - 2)).GetSafeNormal();
+				TestTrue(TEXT("The strand rounds the lip without a kink"), (In | (B - A).GetSafeNormal()) > .5);
+			}
+		}
+		TestTrue(FString::Printf(TEXT("Brake strand clears the lip, overlap %.3f cm"), Overlap), Overlap < .1);
+	};
+	Wall->SetClimbLevel(EClimbLevel::Hallinden);
+	const FVector Base = Wall->StandingBase(ClimbLedges::CornerStation);
+	Check(FTransform(Base + FVector(-38., 28., 163.)), true);
+	Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+	Check(FTransform(FRotator(0., 20., 0.), FVector(188., 36., ElCap::Height + 80.)), false);
+	return true;
+}
+
 // Trace each strand independently from the free ends towards the eye.
 // Number crossings by first encounter in the belt's top view. Each is
 // seen twice, once from underneath (-) and once from above (+).
