@@ -42,11 +42,23 @@ else:
 # The mat, hardware and rope are separate primitives. Apply the same
 # world-space deformation to each vertex, including long rope segments
 # spanning the drop. Keep the hardware's flash and gear colours intact.
-gear = ("M_Camper", "M_Protection", "M_Rope", "M_Belay")
+# The printed route guide is a Slate widget over the physical cover.
+# Preserve Slate's texture and tint inputs, and give the page the same
+# vertex offset as the metal rest. Only the crag uses this material.
+book = "M_TopoPrint"
+if not assets.does_asset_exist(folder + "/" + book):
+    assert assets.duplicate_asset("/Engine/EngineMaterials/Widget3DPassThrough", folder + "/" + book)
+
+gear = ("M_Camper", "M_Protection", "M_Rope", "M_Belay", book)
 scenery = ("M_Granite", "M_Stone", "M_Foliage", "M_Daylight")
 targets = gear if "-GearOnly" in ue.SystemLibrary.get_command_line() else scenery + gear
+if "-BookOnly" in ue.SystemLibrary.get_command_line():
+    targets = (book,)
 for name in targets:
     material = assets.load_asset(folder + "/" + name)
+    if name == book:
+        # Also used by the rounded prompt above the book and the close button.
+        configure(material, blend_mode=ue.BlendMode.BLEND_MASKED, two_sided=False)
     strength = next((e for e in ue.ObjectIterator(ue.MaterialExpressionCollectionParameter)
                      if e.get_outer() == material and str(e.get_editor_property("parameter_name")) == "EdgeWarning"), None)
     if not strength:

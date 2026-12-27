@@ -13,6 +13,12 @@
 #include "InputAction.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
+#include "ProceduralMeshComponent.h"
+#if WITH_EDITOR
+#include "ShaderCompiler.h"
+#endif
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
 #include "Tests/AutomationCommon.h"
@@ -127,6 +133,44 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 			!Player->Menu.bOpen && !Player->Guide.IsOpen());
 	}, 0.f));
 	Shot(TEXT("Approach"));
+	if (bShots)
+	{
+		// Isolate the book and its support with one camera before and during
+		// the same displacement a climber sees from the first ledge.
+#if WITH_EDITOR
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([]()
+		{
+			// A cold shader cache can leave the widget on the checkerboard
+			// fallback for the first few frames of the comparison.
+			if (GShaderCompilingManager) GShaderCompilingManager->FinishAllCompilation();
+		}, 0.f));
+#endif
+		const auto Camera = MakeShared<FTransform>();
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
+		{
+			*Camera = Player->Eyes->GetRelativeTransform();
+			Player->SetActorTickEnabled(false);
+			const FTransform& Mat = Player->Gear.Mat.Frame;
+			const FVector Eye = Mat.TransformPosition({-260., -140., 100.});
+			const FVector Aim = Mat.TransformPosition({0., -46., -43.});
+			Player->Eyes->SetWorldLocationAndRotation(Eye, (Aim - Eye).Rotation());
+		}, 0.f));
+		Shot(TEXT("TopoRest"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+		{
+			auto* Effects = Player->GetWorld()->GetParameterCollectionInstance(Player->LedgeEffects);
+			Effects->SetScalarParameterValue(TEXT("LedgeHeight"), 1000.f);
+			Effects->SetScalarParameterValue(TEXT("EdgeWarning"), 1.f);
+		}, 0.f));
+		Shot(TEXT("TopoVertigo"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
+		{
+			Player->Eyes->SetRelativeTransform(*Camera);
+			Player->MoveRig();
+			Player->SetActorTickEnabled(true);
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	}
 	if (bShots)
 	{
 		const auto Camera = Player->Eyes->GetRelativeTransform();

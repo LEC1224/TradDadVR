@@ -428,9 +428,12 @@ const TCHAR* FRouteBook::ApproachHint() const
 	return TEXT("A   Choose route");
 }
 
-void FRouteBook::Initialize(AActor* Owner, UMaterialInterface* Surface)
+void FRouteBook::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Print)
 {
 	Book.Bind(Owner, Surface, OnStand(), RouteGuide::Binding);
+	// The mesh already follows the ledge effect. Its printed face is a
+	// separate world widget and must deform with the rest of the binding.
+	Book.Title->SetMaterial(0, Print);
 	Stand.Initialize(Owner, Surface);
 	// A folding metal rest on the bare end of the rack boulder. Its base
 	// sits outside the mat, inside the existing walking obstruction.
@@ -586,8 +589,9 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 		{
 			// A restart can put the reader closer to the wall than the length
 			// of their arm. The pause menu's material stays visible through rock.
-			bOverlay = !bAtStand || Eye.X > -115.;
-			auto* Material = bOverlay ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_ClimbMenu")) : nullptr;
+			bOverlay = !bAtStand || Eye.X > -115. || !LiftFrom.Equals(Book.Home);
+			auto* Material = bOverlay ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_ClimbMenu")) :
+				Book.Title->GetMaterial(0);
 			for (auto* Panel : {Book.Notes.Get(), Book.Topo.Get(), Book.CloseButton.Get()})
 				if ((Panel->OverrideMaterials.IsEmpty() ? nullptr : Panel->OverrideMaterials[0].Get()) != Material)
 					Panel->SetMaterial(0, Material);

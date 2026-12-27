@@ -28,7 +28,7 @@ struct FRouteBook
 
 	static FTransform OnStand();
 	const TCHAR* ApproachHint() const;
-	void Initialize(AActor* Owner, UMaterialInterface* Surface);
+	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Print);
 	void Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask, bool bVR,
 		int32 NoseBelay = INDEX_NONE, int32 FreeBelay = INDEX_NONE, const FCareer* Career = nullptr);
 	void Hide();

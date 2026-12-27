@@ -23,6 +23,11 @@ void FCampLabel::Initialize(AActor* Owner)
 	Panel = Component;
 }
 
+void FCampLabel::SetMaterial(UMaterialInterface* Material)
+{
+	if (Panel.IsValid()) Panel->SetMaterial(0, Material);
+}
+
 void FCampLabel::Show(const FString& Text, const FVector& Position, const FVector& Eye, double Height)
 {
 	if (!Panel.IsValid()) return;

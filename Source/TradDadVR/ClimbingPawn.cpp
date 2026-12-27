@@ -151,6 +151,7 @@ AClimbingPawn::AClimbingPawn()
 	GearPrints = ConstructorHelpers::FObjectFinder<UTexture2D>(TEXT("/Game/Materials/T_GearCatalog")).Object;
 	GearPreview = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_GearPreview")).Object;
 	GearMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Protection")).Object;
+	TopoPrint = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_TopoPrint")).Object;
 	CamperMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Camper")).Object;
 	BelayMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Belay")).Object;
 	RopeMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Rope")).Object;
@@ -223,7 +224,7 @@ void AClimbingPawn::BeginPlay()
 	Camp.Initialize(this, GearMaterial, CamperMaterial, RopeMaterial);
 	LoadBelays();
 	Logbook.Load();
-	Guide.Initialize(this, GearMaterial);
+	Guide.Initialize(this, GearMaterial, TopoPrint);
 	PendingScene = EPlayScene::Cabin;
 	PlacePlayer(EClimbTransition::ReturnToBase);
 	// The unattended climbing fixtures drive the default sandbox directly.
@@ -611,6 +612,8 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 			for (int32 J = 0; J < UE_ARRAY_COUNT(Destinations); ++J)
 				Camp.SandboxTicks[J] = Logbook.Ticks(Destinations[J].Level);
 		Camp.Enter(*PendingScene, Motion, Gear);
+		Camp.Prompt.SetMaterial(bClimbing ? TopoPrint.Get() : nullptr);
+		Gear.Mat.Label.SetMaterial(bClimbing ? TopoPrint.Get() : nullptr);
 		PendingScene.Reset();
 		Rope.Knot.Mesh->SetVisibility(bClimbing);
 		Rope.Tube.Mesh->SetVisibility(bClimbing);
