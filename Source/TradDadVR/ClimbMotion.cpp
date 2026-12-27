@@ -211,7 +211,8 @@ void FClimbShakeOut::Update(const FVector& Grip, const FVector& Head, float Dt)
 	Elapsed = 0.f;
 }
 
-void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet, float Endurance)
+void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet, float Endurance,
+	float Stress, float PullCost)
 {
 	// Each forearm recovers independently. Sharing weight lightens a poor hold,
 	// but a pair of small crimps will still tire both hands.
@@ -232,8 +233,14 @@ void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool b
 		// Hands steady the body once the feet take the load.
 		if (bOnFeet) Rate = .024f + .08f * Rate;
 	}
-	if (Rate < 0.f) Rate /= Endurance;
-	GripStrength = FMath::Clamp(GripStrength + Rate * Dt, 0.f, 1.f);
+	// White-knuckling a runout costs even a good jam. A released arm can
+	// still shake out, but needs protection to recover at its normal rate.
+	if (IsHolding()) Rate -= Stress * (bSharingLoad ? .17f : .25f);
+	else Rate *= 1.f - .84f * Stress;
+	float Change = Rate * Dt;
+	if (IsHolding()) Change -= PullCost;
+	if (Change < 0.f) Change /= Endurance;
+	GripStrength = FMath::Clamp(GripStrength + Change, 0.f, 1.f);
 	if (IsHolding() && GripStrength <= 0.f)
 	{
 		Grip = EClimbGrip::Free;
@@ -256,12 +263,17 @@ void FClimbMotion::SetBoldness(float Multiplier)
 void FClimbMotion::UpdateFear(const FClimbRope* Rope, const FVector& Head, float Dt)
 {
 	float Target = 0.f;
+	PanicTarget = 0.f;
 	if (!HasFooting() && !IsMantling() && !(Rope && Rope->bHanging))
 	{
 		// Near the ground a bad clip should never feel worse than no clip.
 		// Once protected, measure the runout from the harness to the same
 		// basket used for the catch, even on a pitch high above the valley.
-		Target = FMath::SmoothStep(35.f, 395.f, float(Origin.Z - GroundZ) / Boldness);
+		const float Height = float(Origin.Z - GroundZ) / Boldness;
+		Target = FMath::SmoothStep(35.f, 395.f, Height);
+		// Ordinary fear saturates before a long runout begins. Keep short
+		// introductory walls forgiving, then narrow vision over the next 4 m.
+		PanicTarget = FMath::SmoothStep(450.f, 850.f, Height);
 		if (Rope && Rope->AnchorClip != INDEX_NONE)
 		{
 			const double TieZ = FClimbRope::Tie(Origin + Head, BodyRotation).Z;
@@ -269,11 +281,14 @@ void FClimbMotion::UpdateFear(const FClimbRope* Rope, const FVector& Head, float
 			const float Doubt = (1.f - Rope->Confidence) / Boldness;
 			const float Runout = FMath::SmoothStep(10.f, 560.f - 300.f * Doubt, Above);
 			Target = FMath::Min(Target, FMath::Lerp(.48f * Doubt * Doubt, 1.f, Runout));
+			PanicTarget = FMath::Min(PanicTarget, FMath::SmoothStep(540.f - 160.f * Doubt, 940.f - 160.f * Doubt, Above));
 		}
 	}
 	// Let exposure build over a couple of moves. A clip provides faster relief.
 	const float Speed = Target > Fear ? 1.35f : 2.8f;
 	Fear = FMath::Lerp(Target, Fear, FMath::Exp(-Speed * Dt));
+	Panic = FMath::Lerp(PanicTarget, Panic, FMath::Exp(-(PanicTarget > Panic ? 1.6f : 3.6f) * Dt));
+	if (Panic < .001f && PanicTarget == 0.f) Panic = 0.f;
 	if (Fear < .001f && Target == 0.f) Fear = 0.f;
 }
 
@@ -312,7 +327,7 @@ void FClimbMotion::CheckFeet(const AClimbingCrag& Wall, const FVector& Head, flo
 	}
 }
 
-void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt)
+void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt, float Rise)
 {
 	const bool bSharing = Hands[0].IsHolding() && Hands[1].IsHolding();
 	float Load = 0.f;
@@ -336,6 +351,7 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 	}
 	Exertion = 0.f;
 	const bool bSupported = IsRestingOnFeet() || bOnLedge;
+	const float Stress = FMath::Square(Panic);
 	if (bSupported && Load > 0.f)
 	{
 		const float Rate = bOnLedge || Rest == EClimbRest::Shelf ? 6.f : Rest == EClimbRest::Corner ? 5.f : 4.f;
@@ -349,14 +365,19 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 		const float Burst = .029f * PullSpeed * FMath::SmoothStep(75.f, 185.f, PullSpeed);
 		const float Effort = Load * (bSharing ? .4f : 1.f) + Burst;
 		Exertion = FMath::Min(1.f, Effort / 2.8f);
-		const float Tension = FMath::Lerp(.62f, 2.1f, Fear * Fear);
-		Stamina = FMath::Max(0.f, Stamina - Effort * Tension * Dt);
+		const float Tension = FMath::Lerp(.62f, 2.1f, Fear * Fear) + 1.8f * Stress;
+		Stamina = FMath::Max(0.f, Stamina - (Effort * Tension + 3.f * Stress) * Dt);
 	}
 	else if (HasFooting())
 	{
 		Stamina = FMath::Min(MaxStamina, Stamina + 6.f * Dt);
 	}
-	for (FClimbAnchor& Hand : Hands) Hand.UpdateGrip(bSharing, StaminaFraction(), Dt, bSupported, GripDuration);
+	// In career, charging for the actual rise prevents rapid alternating
+	// pulls from outrunning the fear response. Downclimbing stays possible.
+	const float GripStress = bCareerExposure ? Stress * (bSupported ? .5f : 1.f) : 0.f;
+	const float PullCost = bCareerExposure ? .0024f * FMath::Square(PanicTarget) * FMath::Max(0.f, Rise) : 0.f;
+	for (FClimbAnchor& Hand : Hands)
+		Hand.UpdateGrip(bSharing, StaminaFraction(), Dt, bSupported, GripDuration, GripStress, PullCost);
 }
 
 void FClimbMotion::Place(bool bSummit)
@@ -365,10 +386,12 @@ void FClimbMotion::Place(bool bSummit)
 	const float Capacity = MaxStamina;
 	const float Duration = GripDuration;
 	const float Courage = Boldness;
+	const bool bCareer = bCareerExposure;
 	*this = FClimbMotion();
 	SetMaxStamina(Capacity);
 	SetBoldness(Courage);
 	GripDuration = Duration;
+	bCareerExposure = bCareer;
 	bOnTop = bSummit;
 	Origin = Destination;
 }
@@ -902,7 +925,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 
 	UpdateFear(Rope, Head, Dt);
 	CheckFeet(Wall, Head, Dt, (Input[0].bTracked && Hands[0].IsHolding()) || (Input[1].bTracked && Hands[1].IsHolding()));
-	UpdateEffort(Input, Head, Pullers ? PullSpeed / Pullers : 0.f, Dt);
+	UpdateEffort(Input, Head, Pullers ? PullSpeed / Pullers : 0.f, Dt, float(Origin.Z - PreviousZ));
 
 	// Start the mantle once the last pull brings the lip below chest height.
 	for (const FClimbAnchor& Hand : Hands)

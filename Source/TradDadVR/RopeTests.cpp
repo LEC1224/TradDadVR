@@ -405,6 +405,35 @@ bool FClimbFearTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Resting on a tight rope calms the climber"), Rope.bHanging && Motion.Fear < .01f);
 	Motion.Place(false);
 	TestEqual(TEXT("Respawn clears fear"), Motion.Fear, 0.f);
+	// Use a clean stance between Hallinden's first two ledges. Hold one
+	// ordinary edge at the same height with gear, without it and after training.
+	Motion.SetBoldness(1.f);
+	Motion.bCareerExposure = true;
+	Rope.Reset(false);
+	Hang(1450.);
+	Wait(90, 2);
+	const float Unprotected = Motion.Hands[0].GripStrength;
+	TestTrue(TEXT("A long unprotected runout impairs even a good edge"),
+		Motion.Panic > .95f && Unprotected > .25f && Unprotected < .85f);
+	Rope.AnchorClip = 15;
+	Rope.Anchor = Rig.Tie();
+	Rope.Confidence = .94f;
+	Wait(90, 1);
+	TestTrue(TEXT("A close clip releases tunnel vision and preserves the remaining grip"),
+		Motion.Panic < .04f && Motion.Hands[0].GripStrength > Unprotected - .08f);
+	Rope.Reset(false);
+	Motion.GripDuration = 1.7f;
+	Hang(1450.);
+	Wait(90, 2);
+	TestTrue(TEXT("Strength preserves grip under the same exposure"),
+		Motion.Hands[0].GripStrength > Unprotected + .065f);
+	Motion.SetBoldness(2.f);
+	Hang(1450.);
+	Wait(90, 2);
+	TestTrue(TEXT("Boldness delays tunnel vision on the same runout"), Motion.Panic < .8f);
+	Motion.Place(false);
+	TestTrue(TEXT("Respawn preserves training and clears panic"),
+		Motion.Panic == 0.f && Motion.GripDuration == 1.7f && Motion.bCareerExposure);
 	return true;
 }
 

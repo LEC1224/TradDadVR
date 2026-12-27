@@ -223,6 +223,19 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 		for (int32 I = 0; I < Lines.Num(); ++I)
 		{
 			RouteHolds::FRun Run(*Wall, I);
+			// A new career must be able to finish the introductory lines
+			// even before the first cam purchase or fingerboard session.
+			if (Level == EClimbLevel::BirchSlab && (I == 0 || I == 1)) Run.Rig.Motion.bCareerExposure = true;
+			if (Level == EClimbLevel::RavensEdge && Run.Line.Seam == 4)
+			{
+				// Repeat the regular catch-and-shake route below with starter
+				// stats. Sustained exposure should defeat that same hand sequence.
+				RouteHolds::FRun Solo(*Wall, I);
+				Solo.Rig.Motion.bCareerExposure = true;
+				TestFalse(TEXT("Starter career cannot free solo Black Wing"), Solo.Pitch(Solo.Line.Crack().Height));
+				TestTrue(TEXT("Black Wing solo stalls in severe exposure above the introductory moves"),
+					Solo.Rig.Motion.Origin.Z > 700. && Solo.Rig.Motion.Panic > .85f);
+			}
 			bool bPassed = true;
 			if (Level == EClimbLevel::Hallinden && Run.Line.Crack().Y == 0.f)
 			{

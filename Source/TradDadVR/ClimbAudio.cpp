@@ -335,12 +335,15 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 	// their breath gradually after they find another hold or step onto a ledge.
 	const float Speed = Target > Intensity ? 15.f : 1.15f;
 	Intensity = FMath::Lerp(Target, Intensity, FMath::Exp(-Speed * Dt));
-	VoiceCooldown -= Dt;
-	if (VoiceCooldown <= 0.f && Motion.Fear >= .5f && Motion.Exertion > 0.f)
+	// A long quiet interval chosen on easier terrain should not outlast
+	// a sudden runout. Leave enough room to finish each vocal.
+	VoiceCooldown = FMath::Min(VoiceCooldown, FMath::Lerp(18.f, 3.1f, Motion.Panic)) - Dt;
+	if (VoiceCooldown <= 0.f && Motion.Fear >= .5f && (Motion.Exertion > 0.f || Motion.Panic > .65f))
 	{
-		const bool bStraining = Motion.Exertion > .55f || Motion.StaminaFraction() < .32f;
-		Voice(bStraining ? Strain : Tension, .18f + .23f * Motion.Fear, FMath::FRandRange(.96f, 1.08f));
-		VoiceCooldown = FMath::Lerp(15.f, 6.f, Motion.Fear) * FMath::FRandRange(.86f, 1.22f);
+		const bool bStraining = Motion.Exertion > .55f || Motion.StaminaFraction() < .32f || Motion.Panic > .7f;
+		Voice(bStraining ? Strain : Tension, .18f + .23f * Motion.Fear + .15f * Motion.Panic, FMath::FRandRange(.96f, 1.08f));
+		const float Interval = FMath::Lerp(FMath::Lerp(15.f, 6.f, Motion.Fear), 2.8f, Motion.Panic);
+		VoiceCooldown = Interval * FMath::FRandRange(.86f, 1.22f);
 	}
 	const int32 Stage = ClimbAudio::BreathingStage(BreathStage, Intensity);
 	if (Stage != BreathStage)
@@ -349,8 +352,9 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 		BreathLoop.Reset();
 		BreathStage = Stage;
 	}
-	const float Pitch = .89f + .23f * Intensity;
-	const float BreathLevel = (.08f + .42f * Intensity) * (Vocal.IsValid() && Vocal->IsPlaying() ? .42f : 1.f);
+	const float Pitch = .89f + .23f * Intensity + .17f * Motion.Panic;
+	const float BreathLevel = (.08f + .42f * Intensity + .23f * Motion.Panic) *
+		(Vocal.IsValid() && Vocal->IsPlaying() ? .42f : 1.f);
 	if (Vocal.IsValid() && !FMath::IsNearlyEqual(Vocal->VolumeMultiplier, Bed * VoiceLevel))
 		Vocal->SetVolumeMultiplier(Bed * VoiceLevel);
 	ClimbAudio::Loop(this, BreathLoop, Breaths[Stage], Bed * BreathLevel, Pitch);
@@ -498,6 +502,15 @@ bool FClimbSoundscapeTest::RunTest(const FString& Parameters)
 		Audio->VoiceCooldown = 0.f;
 		Update();
 		TestTrue(TEXT("Straining under load changes the vocal"), Audio->Vocal.IsValid() && Audio->Vocal->Sound == Sounds->Strain);
+		const float FearPitch = Audio->BreathLoop->PitchMultiplier;
+		Motion.Panic = 1.f;
+		Motion.Fear = 1.f;
+		Motion.Exertion = .1f;
+		Audio->VoiceCooldown = 0.f;
+		Update();
+		TestTrue(TEXT("A severe runout speeds breathing and strains even on an easy hold"),
+			Audio->BreathLoop->PitchMultiplier > FearPitch + .1f && Audio->Vocal.IsValid() &&
+			Audio->Vocal->Sound == Sounds->Strain && Audio->Vocal->VolumeMultiplier > .5f && Audio->VoiceCooldown < 3.5f);
 		Motion.FallSpeed = 190.;
 		Update();
 		TestTrue(TEXT("Short slips start with a gasp"), Audio->Vocal.IsValid() && Audio->Vocal->Sound == Sounds->SlipGasp);

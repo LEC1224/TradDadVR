@@ -61,7 +61,8 @@ struct FClimbAnchor
 	void BeginPull(double OriginZ, double PalmAboveEyes);
 	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft,
 		EClimbLevel Level = EClimbLevel::Hallinden);
-	void UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet = false, float Endurance = 1.f);
+	void UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet = false, float Endurance = 1.f,
+		float Stress = 0.f, float PullCost = 0.f);
 };
 
 enum class EClimbTransition : uint8 { None, ReturnToBase, Stand, TopOut };
@@ -80,6 +81,8 @@ struct FClimbMotion
 	float StaminaFraction() const { return Stamina / MaxStamina; }
 	void SetMaxStamina(float Points);
 	float Fear = 0.f;
+	float Panic = 0.f;
+	bool bCareerExposure = false;
 	float Exertion = 0.f;
 	void SetBoldness(float Multiplier);
 	float EdgeWarning = 0.f;
@@ -115,13 +118,14 @@ private:
 	void Mantle(const FClimbInput (&Input)[2], float Dt);
 	float MaxStamina = Stamina;
 	float Boldness = 1.f;
+	float PanicTarget = 0.f;
 	EClimbRest Rest = EClimbRest::None;
 	float StillTime = 0.f;
 	bool bMissedStep = false;
 	FVector RestFeet = FVector::ZeroVector;
 	void CheckFeet(const AClimbingCrag& Wall, const FVector& Head, float Dt, bool bHolding);
 	void UpdateFear(const FClimbRope* Rope, const FVector& Head, float Dt);
-	void UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt);
+	void UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt, float Rise = 0.f);
 	void UpdateEdgeWarning(float Target, float Dt);
 	EClimbTransition Fall(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, double Dt);
 };
