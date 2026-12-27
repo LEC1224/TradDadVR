@@ -238,7 +238,7 @@ The rope already runs through the left quickdraw. If you fall before clipping an
 
 1. Reach behind your waist and hold either grip to take the teal device from the rear loop.
 2. Bring it to the **front belay loop**. Release when the device turns green. The carabiner clips in, the figure eight disappears and the rope threads through the device.
-3. With a clipped draw above you, let go of the rock and pull the **right thumbstick down** to descend. More tilt pays out rope faster, up to 1.35 m/s. Center the stick to brake. At a completed belay, the same control backs you over the edge of the ledge.
+3. With a clipped draw above you, let go of the rock and pull the **right thumbstick down** to descend. More tilt pays out rope faster, up to 2.7 m/s. Center the stick to brake. At a completed belay, the same control backs you over the edge of the ledge.
 4. To climb back up, grip the rope above the device and pull down. Reach higher and repeat with either hand. After touching down, you can still pull up on the strand above your knot while it remains clipped overhead. Grabbing the rope stops payout. Center the stick before lowering again.
 5. To stow the device, grip it and pull it sideways. The figure eight returns. A controlled landing on the ground also stows the device.
 

@@ -71,8 +71,10 @@ void FRappelDevice::Drive(float Axis, bool bEnabled)
 
 double FRappelDevice::Payout(double Dt)
 {
-	const double Target = bMounted ? 135. * Feed : 0.;
-	Speed = FMath::FInterpConstantTo(Speed, Target, Dt, Target < Speed ? 780. : 260.);
+	// Double the feed at every tilt, keeping the run-up time and the
+	// stopping distance of the slower brake (distance scales as v²).
+	const double Target = bMounted ? 270. * Feed : 0.;
+	Speed = FMath::FInterpConstantTo(Speed, Target, Dt, Target < Speed ? 3120. : 520.);
 	return Speed * Dt;
 }
 

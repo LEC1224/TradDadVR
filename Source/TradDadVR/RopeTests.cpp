@@ -1307,6 +1307,22 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRappelTest, "TradDadVR.Climbing.Rope.Rapp
 
 bool FClimbRappelTest::RunTest(const FString& Parameters)
 {
+	FRappelDevice Brake;
+	Brake.bMounted = true;
+	const struct { float Axis; double Expected; } Rates[] =
+		{{0.f, 0.}, {-.15f, 0.}, {-.37f, 67.5}, {-.58f, 135.}, {-.79f, 202.5}, {-1.f, 270.}};
+	for (const auto& [Axis, Expected] : Rates)
+	{
+		Brake.Drive(Axis, true);
+		for (int32 J = 0; J < 90; ++J) Brake.Payout(1. / 90.);
+		TestTrue(FString::Printf(TEXT("Stick %.2f feeds %.1f cm/s"), Axis, Expected),
+			FMath::IsNearlyEqual(Brake.Speed, Expected, .001));
+	}
+	Brake.Drive(0.f, true);
+	double Coast = 0.;
+	for (int32 J = 0; J < 90; ++J) Coast += Brake.Payout(1. / 90.);
+	TestTrue(TEXT("Centering at top speed brakes within 12 cm of payout"), Brake.Speed == 0. && Coast < 12.);
+
 	auto* Wall = RopeWall();
 	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
 	AActor* Probe = Wall->GetWorld()->SpawnActor<AActor>();
@@ -1379,7 +1395,7 @@ bool FClimbRappelTest::RunTest(const FString& Parameters)
 	const double Full = Rig.Motion.Origin.Z;
 	TestFalse(TEXT("The sticks cannot take over walking during a rappel"), Rig.Motion.CanWalk());
 	TestTrue(FString::Printf(TEXT("Analog descent %.1f then %.1f cm"), Start - Half, Half - Full),
-		Start - Half > 22. && Start - Half < 80. && Half - Full > 95. && Half - Full < 145.);
+		Start - Half > 75. && Start - Half < 150. && Half - Full > 195. && Half - Full < 285.);
 	Rig.Input[1] = {};
 	for (int32 J = 0; J < 90; ++J) Rig.Update(true);
 	const double Braked = Rig.Motion.Origin.Z;
