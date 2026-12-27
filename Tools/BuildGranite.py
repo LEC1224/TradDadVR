@@ -41,14 +41,17 @@ def shader(label, code, sources, result, x, y):
 # and the rock inside the slot. GB slopes are already signed in texture space.
 RELIEF = """
 float3 n = normalize(Surface);
+// Anchor projection weights to the interpolated mesh normal. Screen
+// derivatives of the facet can still affect lighting, but must never
+// select which set of world-space grains is visible.
+float3 w = n*n; w *= w;
+w /= max(w.x + w.y + w.z, .0001);
 // Give the chisel faces weight at sharp turns. The smoothed vertex
 // normal still carries the light across broad areas of granite.
 float3 facet = cross(ddx(Place),ddy(Place));
 facet *= rsqrt(max(dot(facet,facet),1e-14));
 facet *= sign(dot(facet,n));
 n = normalize(lerp(n,facet,.29));
-float3 w = n*n; w *= w;
-w /= max(w.x + w.y + w.z, .0001);
 float3 p = Place / 65.;
 float4 a = Texture2DSample(Rock,RockSampler,p.yz);
 float4 b = Texture2DSample(Rock,RockSampler,p.xz);
@@ -147,7 +150,10 @@ else:
 
 # The dry cliff gets its relief from the two scales of packed slopes.
 # Skip the broad specular lobe, especially at grazing angles up the wall.
-configure(material, fully_rough=True)
+# A half-precision world position at Raven's rim is quantized to 1 cm.
+# That collapses adjacent samples into the same texel and makes the mip
+# and facet derivatives jump with tiny changes of head pose.
+configure(material, fully_rough=True, float_precision_mode=ue.MaterialFloatPrecisionMode.MFPM_FULL)
 
 # Scalar slot 0 is shared by the rock and its neighbouring outcrops.
 # A phase shift makes each crag distinct without material permutations.
