@@ -514,9 +514,76 @@ void AClimbingPawn::SaveProgress()
 		bBelaySavePending[1] = !ElCap::Save(Camp.Slot.Name(ElCap::FreeSlot), FreeBelay);
 }
 
+void AClimbingPawn::SurveyStarts()
+{
+	const auto Level = Wall->GetClimbLevel();
+	if (StartLevel.IsSet() && *StartLevel == Level) return;
+	StartLevel = Level;
+	Starts.Reset();
+	const auto Routes = ClimbRoutes::For(Level);
+	// Use the same clear stance for guide arrivals and walk-ups. Keep the
+	// surface probes out of the walking loop, especially on streamed walls.
+	Wall->UpdateDetail(163.);
+	for (int32 I = 0; I < Routes.Num(); ++I)
+	{
+		const auto& Line = Routes[I];
+		if (Line.Level != Level) continue;
+		const FVector Start = Line.Point(145.);
+		for (double Back = 53.; Back <= 253.; Back += 10.)
+		{
+			FVector Feet(Start.X - Back, Start.Y, Line.Crack().BaseZ);
+			if (!Wall->WalkHeight(Feet, false, Feet.Z)) continue;
+			if (Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 163.)) - 25. ||
+				Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 85.)) - 20.) continue;
+			Starts.Add({I, Feet, Protection::FGearMat::AtStart(*Wall, Feet)});
+			break;
+		}
+	}
+}
+
+void AClimbingPawn::PlaceGear(const FRouteStart& Start)
+{
+	MatRoute = Start.Index;
+	Gear.Mat.MoveTo(Start.Mat);
+	Guide.SetStand(Start.Mat);
+	// Move the loose ground coil, but never drag an active protection chain.
+	if (Rope.Belay == INDEX_NONE && Rope.Clips.IsEmpty())
+	{
+		Rope.GroundFeed = Start.Feet + FVector(-57., 42., 0.);
+		Rope.LeadLength = 0.;
+		if (!Rope.Spans.IsEmpty()) Rope.Spans[0] = {};
+	}
+}
+
+void AClimbingPawn::FollowStart(const FVector& Head)
+{
+	if (Guide.IsOpen() || !CanApproachStart() || Wall->GetClimbLevel() == EClimbLevel::BirchTutorial) return;
+	const FVector Feet = Motion.Origin + FVector(Head.X, Head.Y, 0.);
+	const FRouteStart* Nearest = nullptr;
+	double Best = 115., Current = UE_DOUBLE_BIG_NUMBER;
+	for (const auto& Start : Starts)
+	{
+		if (FMath::Abs(Feet.Z - Start.Feet.Z) > 40.) continue;
+		const double Distance = FVector::Dist2D(Feet, Start.Feet);
+		if (Start.Index == MatRoute) Current = Distance;
+		else if (Distance < Best)
+		{
+			Nearest = &Start;
+			Best = Distance;
+		}
+	}
+	// Commit to the new line before switching. When arriving from behind
+	// the slab, wait until the player's stance clears its footprint.
+	if (!Nearest || Best + 25. >= Current ||
+		Protection::FGearMat::BlocksAt(Nearest->Mat, Motion.Origin) ||
+		Protection::FGearMat::BlocksAt(Nearest->Mat, Feet)) return;
+	PlaceGear(*Nearest);
+}
+
 void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int32 WalkUp)
 {
 	const auto Level = Wall->GetClimbLevel();
+	MatRoute = INDEX_NONE;
 	if (Level == EClimbLevel::BirchTutorial)
 	{
 		Tutorial.Start(this, GearPreview, Motion, Gear);
@@ -525,6 +592,7 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 	// Travelling from the van preserves the approach and the original
 	// walk-up start of The Nose. Selecting a page takes you to its crack.
 	if (bApproach && IsElCap(Level)) Choice = Level == EClimbLevel::Freerider ? 1 : 0;
+	SurveyStarts();
 	const auto Routes = ClimbRoutes::For(Level);
 	const bool bTwoPitch = Routes.IsValidIndex(Choice) && Routes[Choice].HasMiddleBelay() && Restart == Routes[Choice].MiddleStation();
 	if (bTwoPitch || (IsElCap(Level) && Restart >= 0 && Restart < ElCap::PitchCount - 1))
@@ -550,27 +618,19 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 			bFell = C.BelayFalls[Level == EClimbLevel::Freerider ? 1 : 0];
 		bFirstTry = Attempt.Line && Attempt.Belay == INDEX_NONE && !(C.Tried & (1u << Attempt.Line->Id));
 	}
-	Guide.Show(Level, Choice, Ticks, bVR, Camp.ElCapBelay(), FreeBelay, &C);
+	Guide.Show(Level, Choice, Ticks, bVR, Camp.ElCapBelay(), FreeBelay, &C, Gear.Mat.Frame);
 	for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
 	// An untracked walk-up returns to the clipped line without starting a scored attempt.
-	const auto* Line = !Attempt.Line && Routes.IsValidIndex(WalkUp) ? &Routes[WalkUp] : Attempt.Line;
-	if (!Line || bApproach || Motion.bOnLedge) return;
-
-	const FVector Start = Line->Point(145.);
-	Wall->UpdateDetail(Start.Z + 18.);
-	// Test the feet and the space in front of the eyes. A higher start
-	// on sloping terrain must survive the next playspace calibration.
-	for (double Back = 53.; Back <= 253.; Back += 10.)
+	const int32 Index = Attempt.Line ? Attempt.Index : WalkUp;
+	if (bApproach && !Motion.bOnLedge) return;
+	for (const auto& Start : Starts)
 	{
-		FVector Feet(Start.X - Back, Start.Y, Line->Crack().BaseZ);
-		if (!Wall->WalkHeight(Feet, false, Feet.Z)) continue;
-		if (Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 163.)) - 25. ||
-			Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 85.)) - 20.) continue;
-		Motion.Origin = Feet;
-		Motion.GroundZ = Feet.Z;
+		if (Start.Index != Index) continue;
+		PlaceGear(Start);
+		if (Motion.bOnLedge) return;
+		Motion.Origin = Start.Feet;
+		Motion.GroundZ = Start.Feet.Z;
 		Motion.bWalked = true;
-		Rope.GroundFeed = Feet + FVector(-57., 42., 0.);
-		Gear.Mat.PlaceAtStart(*Wall, Feet);
 		break;
 	}
 }
@@ -805,11 +865,15 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 	return Menu.bOpen || (bVR && bWasOpen) || Action != FClimbMenu::EAction::None;
 }
 
-bool AClimbingPawn::CanChooseRoute() const
+bool AClimbingPawn::CanApproachStart() const
 {
 	return Motion.CanWalk() && !Motion.bOnTop && !Motion.bOnLedge && !Motion.IsMantling() &&
-		!Gear.Hands[0].IsCarrying() && !Gear.Hands[1].IsCarrying() &&
 		!Rope.Hands[0].IsHolding() && !Rope.Hands[1].IsHolding() && Rope.Device.Hand == INDEX_NONE;
+}
+
+bool AClimbingPawn::CanChooseRoute() const
+{
+	return CanApproachStart() && !Gear.Hands[0].IsCarrying() && !Gear.Hands[1].IsCarrying();
 }
 
 bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input)[2], const FQuat& Look,
@@ -920,10 +984,10 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 			return;
 		}
 	}
-	if (CanChooseRoute() && FVector::DistSquared2D(Eye, FVanMenu::Approach) < FMath::Square(132.))
+	if (CanChooseRoute() && Guide.NearStand(Eye))
 	{
 		Camp.Prompt.Show(Camp.Career.bActive && !Attempt.Line ? TEXT("Choose a route in the guide") : Guide.ApproachHint(),
-			FRouteBook::OnStand().GetLocation() + FVector(0., 0., 25.), Eye, 8.);
+			Guide.Home() + FVector(0., 0., 25.), Eye, 8.);
 		return;
 	}
 	Camp.Prompt.Hide();
@@ -1092,6 +1156,7 @@ void AClimbingPawn::Tick(float Dt)
 	}
 
 	const FQuat Look = Tracking.Calibration.GetRotation() * FRotator(0., View.Yaw, 0.).Quaternion();
+	if (bClimbing) FollowStart(Head);
 	if (bClimbing && HandleGuide(*PC, Input, Look, bBack, bSelect, Axis, Dt)) return;
 	if (!bClimbing)
 	{

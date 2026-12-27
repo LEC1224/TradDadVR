@@ -179,7 +179,7 @@ The outer starts are about 94 m apart. Choose a line in the guide to move straig
 
 ## Rack at a climb
 
-At the approach, look left for the rope mat on the granite boulder beside the guide. At a route start, turn around to find it draped over a waist-high rock.
+At the approach, look left for the rope mat and route guide on the granite boulder. When you walk up to another start or choose one in the guide, turn around to find the mat, loose gear and book together behind you. Walking keeps your current route selection. Choose a line in the guide to change which ascent counts.
 
 Reach for a piece to see its width. If another piece covers the head, you can pull it out by the cable. **Hold the grip**, move the piece to either hip and release when it glows green. Sandbox supplies unlimited copies. In Career, the count shows how many are left on the mat.
 

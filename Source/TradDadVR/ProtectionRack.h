@@ -130,10 +130,12 @@ struct FGearMat
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Camper);
 	void Place(const FTransform& Location, bool bUseTable = false);
-	void PlaceAtStart(const AClimbingCrag& Wall, const FVector& Feet);
+	static FTransform AtStart(const AClimbingCrag& Wall, const FVector& Feet);
+	void MoveTo(const FTransform& Location);
 	void Hide();
 	static bool BoulderBlocks(const FVector& Feet);
 	bool Blocks(const FVector& Feet) const;
+	static bool BlocksAt(const FTransform& Location, const FVector& Feet, bool bTable = false);
 	bool Over(const FVector& Grip) const;
 	// The first copy of each size keeps its catalogue index so the
 	// tutorial can always find its demonstration pieces.
@@ -155,6 +157,7 @@ struct FGearMat
 	double SurfaceZ(double X, double Y) const;
 	void MakeCloth();
 private:
+	void SetSurface(const FTransform& Location, bool bUseTable);
 	FRandomStream Toss;
 	bool bMoving = false;
 	void TossPiece(int32 Slot, const FVector* Grip);

@@ -134,6 +134,19 @@ private:
 	void HandleSaves(APlayerController& PC, const FRotator& View, float Across, float Axis, bool bSelect, bool bBack);
 	FVanMenu Camp;
 	FRouteBook Guide;
+	// Physical starts on the loaded face are separate from the scored attempt.
+	struct FRouteStart
+	{
+		int32 Index;
+		FVector Feet;
+		FTransform Mat;
+	};
+	TArray<FRouteStart> Starts;
+	TOptional<EClimbLevel> StartLevel;
+	int32 MatRoute = INDEX_NONE;
+	void SurveyStarts();
+	void PlaceGear(const FRouteStart& Start);
+	void FollowStart(const FVector& Head);
 	ClimbRoutes::FAttempt Attempt;
 	bool bFirstTry = false, bFell = false;
 	float Exposure = 0.f;
@@ -164,6 +177,7 @@ private:
 
 	void PlacePlayer(EClimbTransition Destination);
 	bool HandleMenu(APlayerController& PC, bool bToggle, bool bAccept, float Axis);
+	bool CanApproachStart() const;
 	bool CanChooseRoute() const;
 	bool HandleGuide(APlayerController& PC, const FClimbInput (&Input)[2], const FQuat& Look,
 		bool bToggle, bool bAccept, float Axis, float Dt);

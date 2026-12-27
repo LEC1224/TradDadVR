@@ -414,10 +414,25 @@ private:
 };
 }
 
-FTransform FRouteBook::OnStand()
+FTransform FRouteBook::OnStand(const FTransform& Mat)
 {
-	return FTransform(FRotator(-19., 47., 0.), FVector(-30., -85., 39.), FVector(1.45)) *
-		Protection::FGearMat::Approach;
+	// The player approaches the original slab from the left. At the wall
+	// they turn around and approach the other end of the mat first.
+	const double Yaw = Mat.Equals(Protection::FGearMat::Approach) ? 47. : -36.;
+	return FTransform(FRotator(-19., Yaw, 0.), FVector(-30., -85., 39.), FVector(1.45)) * Mat;
+}
+
+void FRouteBook::SetStand(const FTransform& Mat)
+{
+	Book.Home = OnStand(Mat);
+	if (Stand.Mesh.IsValid())
+	{
+		const auto& Approach = Protection::FGearMat::Approach;
+		if (!Stand.Mesh->GetNumSections() || Mat.Equals(Approach) != Stand.Mesh->GetComponentTransform().Equals(Approach))
+			BuildStand(Mat);
+		Stand.Mesh->SetWorldTransform(Mat);
+	}
+	if (!IsOpen()) Book.Rest(!Spread.Rows.IsEmpty());
 }
 
 const TCHAR* FRouteBook::ApproachHint() const
@@ -435,9 +450,13 @@ void FRouteBook::Initialize(AActor* Owner, UMaterialInterface* Surface, UMateria
 	// separate world widget and must deform with the rest of the binding.
 	Book.Title->SetMaterial(0, Print);
 	Stand.Initialize(Owner, Surface);
+	Hide();
+}
+
+void FRouteBook::BuildStand(const FTransform& Mat)
+{
 	// A folding metal rest on the bare end of the rack boulder. Its base
 	// sits outside the mat, inside the existing walking obstruction.
-	const auto& Mat = Protection::FGearMat::Approach;
 	FTransform Rest = Book.Home.GetRelativeTransform(Mat);
 	Rest.SetScale3D(FVector::OneVector);
 	const auto Metal = FCampMesh::Paint(0x48545a, .72f);
@@ -458,8 +477,6 @@ void FRouteBook::Initialize(AActor* Owner, UMaterialInterface* Surface, UMateria
 			Rest.TransformPosition({-2.85, Side * 9., -15.}), .59, Brass);
 	}
 	Rack.Upload(*Stand.Mesh.Get());
-	Stand.Mesh->SetWorldTransform(Mat);
-	Hide();
 }
 
 void FRouteBook::WaitForRelease()
@@ -479,7 +496,7 @@ void FRouteBook::Hide()
 }
 
 void FRouteBook::Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask, bool bVR,
-	int32 NoseBelay, int32 FreeBelay, const FCareer* Career)
+	int32 NoseBelay, int32 FreeBelay, const FCareer* Career, const FTransform& Mat)
 {
 	Hide();
 	const auto Routes = ClimbRoutes::For(Level);
@@ -509,8 +526,7 @@ void FRouteBook::Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask
 		Stand.Mesh->SetVisibility(true);
 		Book.PrintCover(SNew(RouteGuide::SRoutePage, Spread, RouteGuide::ELeaf::Cover));
 	}
-	Book.Home = OnStand();
-	Book.Rest(true);
+	SetStand(Mat);
 }
 
 void FRouteBook::PrintSpread()
@@ -539,7 +555,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 	const bool bFresh = bAccept && !bAccepting;
 	bAccepting = bAccept;
 	const bool bReady = bAvailable && Motion.CanWalk() && !Motion.bOnLedge && !Motion.bOnTop && !Motion.IsMantling();
-	const bool bAtStand = FVector::DistSquared2D(Eye, Book.Home.GetLocation()) <= FMath::Square(240.);
+	const bool bAtStand = NearStand(Eye);
 	for (int32 I : {0, 1}) Hands[I].Read(Input[I], Motion.Origin, I == 0);
 	Book.Aim(Hands, Dt);
 	const bool bCanRead = Book.IsReady();

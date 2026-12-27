@@ -4,6 +4,7 @@
 #include "Components/WidgetComponent.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "ProceduralMeshComponent.h"
@@ -23,6 +24,18 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("Begin at the van"), Player && Player->Camp.Scene == EPlayScene::Cabin)) return false;
 	auto& Camp = Player->Camp;
 	auto& Mat = Player->Gear.Mat;
+	auto& Guide = Player->Guide;
+	auto& Motion = Player->Motion;
+	const FVector Head(0., 0., 163.);
+	auto BookOnMat = [&]()
+	{
+		const FTransform Home = FRouteBook::OnStand(Mat.Frame);
+		return Guide.Stand.Mesh->GetComponentTransform().Equals(Mat.Frame) &&
+			Guide.Book.Pose.Equals(Home) && Guide.Book.Home.Equals(Home) &&
+			Guide.Book.InReach(Home.TransformPosition({-3., 0., 0.})) &&
+			Guide.Book.Title->IsVisible() && Guide.Book.Title->GetMaterial(0) == Player->TopoPrint.Get() &&
+			FVector::Dist(Guide.Book.Title->GetComponentLocation(), Home.GetLocation()) < 4.;
+	};
 	auto& Wall = *Player->Wall;
 	const auto Destination = Camp.Destination, Original = Wall.GetClimbLevel();
 	ON_SCOPE_EXIT
@@ -38,11 +51,14 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 		Camp.Destination = Crag.Level;
 		Camp.ResumeBelay = INDEX_NONE;
 		Player->PlacePlayer(EClimbTransition::ReturnToBase);
-		TestTrue(TEXT("Approach starts with the mat beside the book"), Mat.Frame.Equals(Mat.Approach) && !Mat.bOnTable);
+		TestTrue(TEXT("Approach starts with the mat beside the book"), Mat.Frame.Equals(Mat.Approach) &&
+			!Mat.bOnTable && BookOnMat());
 		auto& Rack = Player->Gear.Loadout;
 		Rack = {};
 		Rack.Add(Protection::NutCount, 1);
 		const auto Routes = ClimbRoutes::For(Crag.Level);
+		const auto Pile = Mat.Layers;
+		const FVector2D FirstHead = Mat.Loose[Pile[0]].Head;
 		for (int32 I = 0; I < Routes.Num(); ++I)
 		{
 			const auto& Line = Routes[I];
@@ -51,6 +67,9 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			Player->PlacePlayer(EClimbTransition::ReturnToBase);
 			const FVector Feet = Player->Motion.Origin;
 			const FVector Stone = Mat.Frame.GetLocation();
+			TestTrue(FString::Printf(TEXT("Topo travels with the gear to %s"), Line.Name),
+				BookOnMat() && Mat.Layers == Pile && Mat.Loose[Pile[0]].Head == FirstHead &&
+				((Feet + Head - Guide.Home()) | Guide.Book.Home.GetUnitAxis(EAxis::X)) < 0.);
 			TestTrue(FString::Printf(TEXT("Racking boulder within reach of %s at %s, mat at %s"), Line.Name,
 				*Feet.ToString(), *Stone.ToString()),
 				Mat.bVisible && !Mat.bOnTable && !Mat.Table.Mesh->IsVisible() && Mat.Cloth.Mesh->IsVisible() &&
@@ -67,6 +86,30 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			Walk.Walk(Wall, {0., 0., 163.}, Stance - Feet);
 			TestTrue(FString::Printf(TEXT("Walk from %s to the open side"), Line.Name),
 				FVector::Dist2D(Walk.Origin, Stance) < .1 && !Mat.Blocks(Walk.Origin));
+			const FVector Reader = Mat.Frame.TransformPosition({-60., -72., -89.});
+			Walk.Walk(Wall, Head, Reader - Walk.Origin);
+			Motion = Walk;
+			Player->FollowStart(Head);
+			TestEqual(TEXT("Approaching the cover keeps the mat at this start"), Player->MatRoute, I);
+			Motion.Origin = Feet;
+			Motion.GroundZ = Feet.Z;
+			const FVector Cover = Guide.Book.Home.TransformPosition({-3., 0., 0.});
+			TestTrue(FString::Printf(TEXT("Reach the guide beside %s"), Line.Name),
+				!Mat.Blocks(Walk.Origin) && FVector::Dist(Walk.Origin + Head, Cover) < 70.);
+			FClimbInput Input[2] = {};
+			Input[0] = {Cover - Walk.Origin, 0.f, true};
+			auto Read = [&](bool bBack)
+			{
+				Guide.Update(Walk.Origin + Head, Mat.Frame.GetRotation(), Walk, Input,
+					true, false, bBack, 0.f, 1.f / 72.f);
+			};
+			Read(false);
+			Input[0].Squeeze = 1.f;
+			Read(false);
+			TestTrue(TEXT("The relocated cover opens on a grip"), Guide.IsOpen());
+			Input[0].Squeeze = 0.f;
+			Read(true);
+			TestTrue(TEXT("The closed guide returns to this mat"), !Guide.IsOpen() && BookOnMat());
 			TestTrue(TEXT("Travel keeps the edited rack"), Rack.Count(0) == 0 && Rack.Count(1) == 1 &&
 				Rack[0].Size == Protection::NutCount);
 			TestEqual(TEXT("All sizes travel"), Mat.Samples.Num(), Protection::Catalogue().Num());
@@ -93,6 +136,38 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Name and grade on the stone beside %s"), Line.Name),
 				Patch.IsValid && bGrade && bName && Patch.GetSize().Y > 40. &&
 				FVector::Dist(Patch.GetCenter(), Line.Point(145.)) < 75.);
+
+			// Walk the last part of the approach to a different line. The
+			// guide selection, rack and tracking origin must all survive.
+			if (IsElCap(Line.Level)) continue;
+			const int32 Other = (I + 1) % Routes.Num();
+			const auto* Next = Player->Starts.FindByPredicate([Other](const auto& S) { return S.Index == Other; });
+			if (!TestNotNull(TEXT("Other start on the same crag"), Next)) return false;
+			const FVector OldCover = Guide.Home();
+			Motion.Origin = Next->Mat.TransformPosition({-39., 78., -89.});
+			Motion.GroundZ = Motion.Origin.Z;
+			Player->FollowStart(Head);
+			TestEqual(TEXT("Never bring the new slab up under the player"), Player->MatRoute, I);
+			Motion.Origin = Next->Feet - FVector(33., 0., 0.);
+			Motion.GroundZ = Motion.Origin.Z;
+			Motion.bOnLedge = true;
+			Player->FollowStart(Head);
+			TestEqual(TEXT("Walking on a ledge leaves the mat alone"), Player->MatRoute, I);
+			Motion.bOnLedge = false;
+			Motion.Walk(Wall, Head, FVector(33., 0., 0.));
+			const FVector Arrived = Motion.Origin;
+			Player->Gear.Hands[0].Supply = Protection::NutCount;
+			Player->FollowStart(Head);
+			TestEqual(TEXT("A carried cam stays in hand"), Player->Gear.Hands[0].Supply, int32(Protection::NutCount));
+			Player->Gear.Hands[0].Supply = INDEX_NONE;
+			TestTrue(FString::Printf(TEXT("Walking from %s to %s moves the mat and pickup together"),
+				Line.Name, Routes[Other].Name), Player->MatRoute == Other && Mat.Frame.Equals(Next->Mat) &&
+				BookOnMat() && !Guide.Book.InReach(OldCover) && !Mat.Blocks(Arrived) &&
+				Mat.Layers == Pile && Mat.Loose[Pile[0]].Head == FirstHead &&
+				FVector::Dist2D(Player->Rope.GroundFeed, Next->Feet) < 80.);
+			TestTrue(TEXT("Walking preserves the player's position, selection and rack"),
+				Arrived.Equals(Motion.Origin) && Player->Attempt.Line == &Line &&
+				Rack.Count(1) == 1 && Rack[0].Size == Protection::NutCount);
 		}
 	}
 	return true;

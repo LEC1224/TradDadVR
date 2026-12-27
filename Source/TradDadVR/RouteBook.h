@@ -3,7 +3,7 @@
 #include "ClimbMenu.h"
 #include "VanMenu.h"
 
-// The book lives at the approach. An open spread belongs to one crag and
+// The book rests beside the gear mat. An open spread belongs to one crag and
 // keeps its own copy of the ticks and resume choices until it is put away.
 struct FRouteBook
 {
@@ -26,11 +26,15 @@ struct FRouteBook
 		FClimbControls Controls;
 	};
 
-	static FTransform OnStand();
+	static FTransform OnStand(const FTransform& Mat = Protection::FGearMat::Approach);
+	void SetStand(const FTransform& Mat);
+	FVector Home() const { return Book.Home.GetTranslation(); }
+	bool NearStand(const FVector& Eye) const { return FVector::DistSquared2D(Eye, Home()) <= FMath::Square(240.); }
 	const TCHAR* ApproachHint() const;
 	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Print);
 	void Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask, bool bVR,
-		int32 NoseBelay = INDEX_NONE, int32 FreeBelay = INDEX_NONE, const FCareer* Career = nullptr);
+		int32 NoseBelay = INDEX_NONE, int32 FreeBelay = INDEX_NONE, const FCareer* Career = nullptr,
+		const FTransform& Mat = Protection::FGearMat::Approach);
 	void Hide();
 	void WaitForRelease();
 	bool IsOpen() const { return Book.IsOut(); }
@@ -45,6 +49,7 @@ struct FRouteBook
 
 private:
 	friend class FRouteBookTest;
+	friend class FRouteStartTest;
 	friend class FRouteTravelTest;
 	FTopoBook Book;
 	Protection::FModel Stand;
@@ -56,5 +61,6 @@ private:
 	int32 Hover[2] = {INDEX_NONE, INDEX_NONE};
 
 	int32 RowAt(const FVector2D& Page, int32 Last) const;
+	void BuildStand(const FTransform& Mat);
 	void PrintSpread();
 };

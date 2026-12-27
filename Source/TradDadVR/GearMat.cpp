@@ -222,6 +222,21 @@ void FGearMat::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialI
 
 void FGearMat::Place(const FTransform& Location, bool bUseTable)
 {
+	SetSurface(Location, bUseTable);
+	Scatter();
+}
+
+void FGearMat::MoveTo(const FTransform& Location)
+{
+	if (Frame.Equals(Location)) return;
+	// Keep every loose piece in its place on the cloth, including copies
+	// returned by the player. Only the slope under each piece changes.
+	SetSurface(Location, false);
+	Settle(true);
+}
+
+void FGearMat::SetSurface(const FTransform& Location, bool bUseTable)
+{
 	Frame = Location;
 	bVisible = true;
 	bOnTable = bUseTable;
@@ -242,10 +257,9 @@ void FGearMat::Place(const FTransform& Location, bool bUseTable)
 		}
 		Boulder.Mesh->SetVisibility(bRouteStone);
 	}
-	Scatter();
 }
 
-void FGearMat::PlaceAtStart(const AClimbingCrag& Wall, const FVector& Feet)
+FTransform FGearMat::AtStart(const AClimbingCrag& Wall, const FVector& Feet)
 {
 	// Choose a waist-high slab with room for a stance on the near side.
 	// Leave the rope feed and walking lane clear of the block.
@@ -267,10 +281,9 @@ void FGearMat::PlaceAtStart(const AClimbingCrag& Wall, const FVector& Feet)
 			else Floor = FMath::Min(Floor, Z);
 		}
 		if (!bClear) continue;
-		Place(FTransform(FRotator(0., 180., 0.), FVector(Centre.X, Centre.Y, Floor + 89.)));
-		return;
+		return FTransform(FRotator(0., 180., 0.), FVector(Centre.X, Centre.Y, Floor + 89.));
 	}
-	Place(Approach);
+	return Approach;
 }
 
 void FGearMat::Hide()
@@ -292,9 +305,13 @@ bool FGearMat::BoulderBlocks(const FVector& Feet)
 
 bool FGearMat::Blocks(const FVector& Feet) const
 {
-	if (!bVisible) return false;
-	const FVector P = Frame.InverseTransformPosition(Feet);
-	return P.X > -46. && P.X < (bOnTable ? 76. : 53.) && FMath::Abs(P.Y) < 98. && P.Z < 0.;
+	return bVisible && BlocksAt(Frame, Feet, bOnTable);
+}
+
+bool FGearMat::BlocksAt(const FTransform& Location, const FVector& Feet, bool bTable)
+{
+	const FVector P = Location.InverseTransformPosition(Feet);
+	return P.X > -46. && P.X < (bTable ? 76. : 53.) && FMath::Abs(P.Y) < 98. && P.Z < 0.;
 }
 
 bool FGearMat::Over(const FVector& Grip) const

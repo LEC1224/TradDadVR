@@ -227,6 +227,9 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("A walk-up stays independent of the guide"),
 			Player->Motion.Hands[0].IsHolding() && !Player->Attempt.Line);
+		TestTrue(TEXT("Walking to the chalk brings the gear and guide together"),
+			!Player->Gear.Mat.Frame.Equals(Protection::FGearMat::Approach) &&
+			Player->Guide.Stand.Mesh->GetComponentTransform().Equals(Player->Gear.Mat.Frame));
 	}, 0.f));
 	Shot(TEXT("RouteChalk"));
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
