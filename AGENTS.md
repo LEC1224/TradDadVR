@@ -1,3 +1,7 @@
+# Game structure
+
+At the start of a new chat, skim through GAME_STRUCTURE.md to understand the game, terminology, where in the code to find what and how to devlop. If you add any new features or significant changes to the codebase that makes the game structure document outdated, you should edit it to include your changes.
+
 # Steam Frame testing
 
 For every new build intended for user testing, automatically install it on the paired Steam Frame when the headset is connected. Use the paired address saved on this PC and the project's SteamOS devkit installer.
