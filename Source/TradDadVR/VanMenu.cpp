@@ -2,6 +2,7 @@
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "CampMesh.h"
+#include "CatalogPage.h"
 #include "HAL/PlatformMemory.h"
 #include "ElCap.h"
 #include "Kismet/GameplayStatics.h"
@@ -297,13 +298,14 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 			if (!Input[I].bTracked) continue;
 			const FVector P = Catalog.Pose.InverseTransformPosition(Motion.Origin + Input[I].Palm);
 			if (P.X < -16. || P.X > 5. || FMath::Abs(P.Y) > 8.5) continue;
-			const int32 N = FMath::FloorToInt((260. - P.Z / FTopoBook::CmPerPixel) / 75.);
-			if (N < 0 || N > 7 || (!Click && Row != INDEX_NONE)) continue;
+			const int32 N = CatalogPage::Target(250. + P.Y / FTopoBook::CmPerPixel,
+				350. - P.Z / FTopoBook::CmPerPixel, Page>0 && Career.bActive);
+			if (N == INDEX_NONE || (!Click && Row != INDEX_NONE)) continue;
 			Row = N;
 			bAction = Click || bAccept;
 			if (Click) break;
 		}
-		if (bCancel || (bAction && Row == 7))
+		if (bCancel || (bAction && Row == CatalogPage::Close))
 		{
 			bShopping = false;
 			Catalog.Open = 0.f;
@@ -312,12 +314,23 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		}
 		if (bAction)
 		{
-			if (Row == 0) Page = 0;
-			else if (Career.bActive && Row == 6) Page = (Page + 1) % 11;
-			else if (Page >= 6) Career.ReturnPiece((Page - 6) * 5 + Row - 1, Standard);
-			else if (Career.Buy(Page * 5 + Row - 1)) Standard.LoopLimit = Career.Limit();
-			Career.Save();
-			RefreshGuides();
+			if (Row == CatalogPage::Prev || Row == CatalogPage::Next)
+			{
+				const int32 Count = CatalogPage::Count();
+				Page = (Page + (Row == CatalogPage::Next ? 1 : Count-1)) % Count;
+				if (!Page) bReturns = false;
+			}
+			else if (Row == CatalogPage::Toggle) bReturns = !bReturns;
+			else if (Career.bActive)
+			{
+				const int32 Item = CatalogPage::Item(Page, Row);
+				if (Item != INDEX_NONE && (bReturns ? Career.ReturnPiece(Item-6,Standard) : Career.Buy(Item)))
+				{
+					Standard.LoopLimit = Career.Limit();
+					Career.Save();
+					if (Item<4) RefreshGuides();
+				}
+			}
 		}
 		if (bAction || Focus != Row)
 		{
@@ -436,6 +449,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		case ETarget::Catalog:
 		{
 			bShopping = true;
+			bReturns = false;
 			Focus = INDEX_NONE;
 			Page = 0;
 			PrintCatalog();

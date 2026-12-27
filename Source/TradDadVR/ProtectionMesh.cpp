@@ -331,18 +331,21 @@ void FModel::BuildBelt(int32 Left, int32 Right)
 	Belt.Upload(*Mesh.Get());
 }
 
+FClimbMesh MakePreview(const FSize& Size)
+{
+	FHardware Model;
+	const FLinearColor Paint(Size.Color);
+	const double Stops[4] = {.22, .22, .22, .22};
+	if (Size.bCam) Model.Cam(Size, Stops, Paint);
+	else Model.Nut(Size, Paint);
+	return Model;
+}
+
 void FModel::Preview(int32 Index, const FTransform& Pose, float Opacity)
 {
 	if (Index != PreviewIndex)
 	{
-		const FSize& Size = Catalogue()[Index];
-		// Only the distinctive head and stem are shown in the picker.
-		FHardware Model;
-		FLinearColor Paint(Size.Color);
-		const double Stops[4] = {.22, .22, .22, .22};
-		if (Size.bCam) Model.Cam(Size, Stops, Paint);
-		else Model.Nut(Size, Paint);
-		Model.Upload(*Mesh.Get());
+		MakePreview(Catalogue()[Index]).Upload(*Mesh.Get());
 		PreviewIndex = Index;
 	}
 	Mesh->SetWorldTransform(Pose);

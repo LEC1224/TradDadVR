@@ -2,6 +2,8 @@
 #include "Hallinden.h"
 
 #include "CampMesh.h"
+#include "CatalogPage.h"
+#include "Engine/Texture2D.h"
 #include "ClimbRoutes.h"
 #include "ElCap.h"
 
@@ -620,38 +622,107 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 
 namespace RouteGuide
 {
+struct FProduct
+{
+	FString Name, Detail, Action;
+	int32 Tile = INDEX_NONE;
+	bool bEnabled = false;
+};
+
+struct FIllustrations
+{
+	TWeakObjectPtr<UTexture2D> Photos;
+	FProduct Items[CatalogPage::Rows];
+	FString Heading, Account;
+	int32 Highlight = INDEX_NONE;
+	int32 Preview = 0;
+	bool bCanReturn = false, bReturning = false;
+};
+
 class SCatalogPage : public SLeafWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SCatalogPage) {}
 	SLATE_END_ARGS()
-	TArray<FString> Rows;
-	int32 Focus = INDEX_NONE;
-	FString Heading;
+	FIllustrations Spread;
+	ELeaf Side = ELeaf::Cover;
 
-	void Construct(const FArguments&, FString Title, TArray<FString> Lines, int32 Highlight)
+	void Construct(const FArguments&, const FIllustrations& State, ELeaf Leaf)
 	{
-		Rows = MoveTemp(Lines);
-		Heading = MoveTemp(Title);
-		Focus = Highlight;
+		Spread = State;
+		Side = Leaf;
 	}
 	virtual FVector2D ComputeDesiredSize(float) const override { return {500.,700.}; }
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&,
 		FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
 	{
 		FPrint P{Geo, Out, Layer};
-		P.Box(0,0,500,700,Paper);
-		P.Box(0,0,500,84,Green);
-		++P.Layer;
-		P.Text(250,42,Heading,32,Paper,450,.5f);
-		for (int32 I = 0; I < Rows.Num(); ++I)
+		const auto Photo = [&](int32 Tile, float X, float Y, float Size)
 		{
-			const float Y = 90 + I * 75;
-			if (Focus == I) P.Box(15,Y,470,73,Gold);
-			P.Box(24,Y+73,452,2,Border);
+			if (!Spread.Photos.IsValid() || Tile == INDEX_NONE) return;
+			constexpr float Step = (2048 / 5) / 2048.f;
+			const FVector2f Start(Tile%5 * Step, Tile/5 * Step);
+			FSlateBrush Image;
+			Image.SetResourceObject(Spread.Photos.Get());
+			Image.DrawAs = ESlateBrushDrawType::Image;
+			Image.SetUVRegion(FBox2f(Start, Start + FVector2f(Step, Step)));
+			FSlateDrawElement::MakeBox(Out, ++P.Layer, Geo.ToPaintGeometry(FVector2f(Size, Size),
+				FSlateLayoutTransform(FVector2f(X,Y))), &Image, ESlateDrawEffect::None, FLinearColor::White);
+		};
+		P.Box(0,0,500,700,Paper);
+		++P.Layer;
+		if (Side == ELeaf::Cover)
+		{
+			P.Box(0,0,500,175,Green);
+			P.Box(0,610,500,90,Green);
+			P.Box(0,175,500,9,Gold);
+			P.Box(0,0,20,700,Ink);
 			++P.Layer;
-			P.Text(30,Y+36,Rows[I],26,Ink,440);
+			P.Text(255,87,TEXT("Gear catalog"),56,Paper,435,.5f);
+			Photo(0,6,205,345);
+			Photo(1,151,280,324);
+			Photo(18,282,181,160);
+			return P.Layer;
 		}
+		P.Box(0,0,500,90,Green);
+		++P.Layer;
+		if (Side == ELeaf::Map)
+		{
+			P.Text(250,45,Spread.Account,31,Paper,450,.5f);
+			const auto& Product = Spread.Items[Spread.Preview];
+			Photo(Product.Tile,54,94,392);
+			P.Box(35,490,430,3,Border);
+			P.Text(250,531,Product.Name,34,Ink,445,.5f);
+			P.Text(250,586,Product.Detail,23,Ink,450,.5f);
+			P.Text(250,647,Product.Action,29,Product.bEnabled ? RouteGuide::Tick : Ink,450,.5f);
+			return P.Layer;
+		}
+		const auto Button = [&](int32 Index, const TCHAR* Label, float X, float Y, float W)
+		{
+			const bool bFocus = Spread.Highlight==Index;
+			P.Box(X+5,Y+10,W-10,70,bFocus ? Gold : Paper,true);
+			++P.Layer;
+			P.Text(X+W*.5f,Y+45,Label,25,Ink,W-32,.5f);
+		};
+		P.Text(23,45,Spread.Heading,30,Paper,Spread.bCanReturn ? 270 : 449);
+		if (Spread.bCanReturn)
+			Button(CatalogPage::Toggle, Spread.bReturning ? TEXT("Shop") : TEXT("Returns"),306,0,186);
+		for (int32 I=0; I<CatalogPage::Rows; ++I)
+		{
+			const auto& Item = Spread.Items[I];
+			if (Item.Tile==INDEX_NONE) continue;
+			const float Y=CatalogPage::Start + I*CatalogPage::Height;
+			if (I==Spread.Highlight) P.Box(5,Y,490,CatalogPage::Height,Gold);
+			P.Box(18,Y+83,464,2,Border);
+			Photo(Item.Tile,10,Y+1,82);
+			P.Text(99,Y+41,Item.Name,23,Ink,215);
+			P.Text(480,Y+41,Item.Action,22,Item.bEnabled ? RouteGuide::Tick : Ink,158,1.f);
+		}
+		P.Box(0,CatalogPage::Footer,500,100,Green);
+		++P.Layer;
+		Button(CatalogPage::Prev,TEXT("< Prev"),5,605,150);
+		Button(CatalogPage::Close,TEXT("Close"),155,605,190);
+		Button(CatalogPage::Next,TEXT("Next >"),345,605,150);
 		return P.Layer;
 	}
 };
@@ -661,62 +732,65 @@ void FVanMenu::PrintCatalog()
 {
 	if (!Catalog.Title.IsValid()) return;
 	using SPage = RouteGuide::SCatalogPage;
-	const auto& C = Career;
-	TArray<FString> Stats = {
-		C.bActive ? TEXT("Career") : TEXT("Sandbox"),
-		FString::Printf(TEXT("%d m rope"), C.Length()),
-		FString::Printf(TEXT("%d pieces per side"), C.Limit())
-	};
-	if (C.bActive) Stats.Add(FString::Printf(TEXT("$%d"), C.Cash));
-	else Stats.Add(TEXT("Unlimited nuts and cams"));
-	if (C.bDirty) Stats.Add(TEXT("Save failed"));
-	FTopoBook::Print(*Catalog.Title, SNew(SPage, TEXT("Gear catalog"), Stats, INDEX_NONE));
-	FTopoBook::Print(*Catalog.Notes, SNew(SPage, TEXT("Climber"), Stats, INDEX_NONE));
-	TArray<FString> Rows;
-	Rows.SetNum(8);
-	Rows[7] = TEXT("Close");
-	FString Title = TEXT("Gear catalog");
+	using ELeaf = RouteGuide::ELeaf;
+	RouteGuide::FIllustrations Spread;
+	Spread.Photos = GearPrints;
+	if (!bShopping)
 	{
-		Rows[0] = TEXT("Equipment");
-		if (Page >= 6)
-		{
-			Title = FString::Printf(TEXT("Returns    %d / 5      $%d"), Page-5, C.Cash);
-			Rows[0] = TEXT("Back to purchases");
-			for (int32 I = 0; I < 5; ++I)
-			{
-				const int32 J = (Page - 6) * 5 + I;
-				if (!C.Owned.IsValidIndex(J)) continue;
-				const auto& Size = Protection::Catalogue()[J];
-				const FString Action = C.CanReturn(J, Standard) ? FString::Printf(TEXT("Return +$%d"), C.Price(J+6)) :
-					C.Owned[J] > int32(!Size.bCam) ? FString(TEXT("Unrack first")) : FString(TEXT("None to return"));
-				Rows[I+1] = FString::Printf(TEXT("%s   %.1f mm    /    %s"), Size.bCam ? TEXT("Cam") : TEXT("Nut"), Size.Width*10., *Action);
-			}
-			Rows[6] = Page == 10 ? TEXT("Back to purchases") : TEXT("Next page  >");
-		}
-		else if (C.bActive)
-		{
-			Title = FString::Printf(TEXT("Gear    %d / 6      $%d"), Page+1, C.Cash);
-			for (int32 I = 0; I < 5; ++I)
-			{
-				const int32 Item = 5 * Page + I;
-				FString Name;
-				if (Item < 4) Name = FString::Printf(TEXT("%d m rope"), FCareer::Ropes[Item+1]);
-				else if (Item < 6) Name = FString::Printf(TEXT("Harness   %d per side"), 9 + 4*(Item-4));
-				else
-				{
-					const int32 J = Item - 6;
-					if (!C.Owned.IsValidIndex(J)) continue;
-					const auto& Size = Protection::Catalogue()[J];
-					Name = FString::Printf(TEXT("%s   %.1f mm    x%d"), Size.bCam ? TEXT("Cam") : TEXT("Nut"), Size.Width*10., C.Owned[J]);
-				}
-				const int32 Price = C.Price(Item);
-				Rows[I+1] = Name + (Price ? FString::Printf(TEXT("    /    %s $%d"), Price > C.Cash ? TEXT("Need") : TEXT("Buy"), Price) : FString(TEXT("    /    Owned")));
-			}
-			Rows[6] = Page == 5 ? TEXT("Return unused gear  >") : TEXT("Next page  >");
-		}
-		else Rows[2] = TEXT("Unlimited protection");
+		FTopoBook::Print(*Catalog.Title, SNew(SPage, Spread, ELeaf::Cover));
+		return;
 	}
-	FTopoBook::Print(*Catalog.Topo, SNew(SPage, Title, Rows, Focus));
+	const auto& C = Career;
+	Spread.Highlight = Focus;
+	Spread.bCanReturn = C.bActive && Page>0;
+	Spread.bReturning = Spread.bCanReturn && bReturns;
+	const TCHAR* Section = Page==0 ? TEXT("Upgrades") : Page<CatalogPage::CamPage ? TEXT("Nuts") : TEXT("Cams");
+	Spread.Heading = FString::Printf(TEXT("%s   %d / %d"), Section, Page+1, CatalogPage::Count());
+	Spread.Account = !C.bActive ? TEXT("Sandbox") : C.bDirty ? TEXT("Save failed") :
+		FString::Printf(TEXT("%s    $%d"), Spread.bReturning ? TEXT("Returns") : TEXT("Balance"), C.Cash);
+	for (int32 I=0; I<CatalogPage::Rows; ++I)
+	{
+		const int32 Item = CatalogPage::Item(Page,I);
+		if (Item == INDEX_NONE) continue;
+		if (Focus==I) Spread.Preview=I;
+		auto& Row = Spread.Items[I];
+		if (Item < 4)
+		{
+			Row.Tile=0;
+			Row.Name=FString::Printf(TEXT("%d m rope"), FCareer::Ropes[Item+1]);
+			Row.Detail=FString::Printf(TEXT("Current rope   %d m"), C.Length());
+		}
+		else if (Item < 6)
+		{
+			Row.Tile=1;
+			Row.Name=FString::Printf(TEXT("Harness   %d / side"), 9 + 4*(Item-4));
+			Row.Detail=FString::Printf(TEXT("Current harness   %d per side"), C.Limit());
+		}
+		else
+		{
+			const int32 J = Item-6;
+			Row.Tile = J+2;
+			const auto& Size = Protection::Catalogue()[J];
+			Row.Name=FString::Printf(TEXT("%s   %.1f mm"), Size.bCam ? TEXT("Cam") : TEXT("Nut"), Size.Width*10.);
+			Row.Detail=C.bActive ? FString::Printf(TEXT("Owned   %d"), C.Owned[J]) : FString(TEXT("Unlimited"));
+		}
+		const int32 Price = C.Price(Item);
+		if (!C.bActive) Row.Action=TEXT("Included");
+		else if (Spread.bReturning)
+		{
+			Row.bEnabled = C.CanReturn(Item-6, Standard);
+			Row.Action = Row.bEnabled ? FString::Printf(TEXT("Return $%d"), Price) :
+				C.Owned[Item-6] > int32(Item-6<Protection::NutCount) ? FString(TEXT("Unrack first")) : FString(TEXT("None"));
+		}
+		else
+		{
+			Row.bEnabled = Price>0 && Price<=C.Cash;
+			Row.Action = !Price ? FString(TEXT("Owned")) :
+				FString::Printf(TEXT("%s $%d"), Row.bEnabled ? TEXT("Buy") : TEXT("Need"), Price);
+		}
+	}
+	FTopoBook::Print(*Catalog.Notes, SNew(SPage, Spread, ELeaf::Map));
+	FTopoBook::Print(*Catalog.Topo, SNew(SPage, Spread, ELeaf::List));
 }
 
 void FVanMenu::RefreshGuides()

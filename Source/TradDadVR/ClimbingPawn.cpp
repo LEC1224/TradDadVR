@@ -1,4 +1,5 @@
 #include "ClimbingPawn.h"
+#include "Engine/Texture2D.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbAudio.h"
@@ -142,6 +143,7 @@ AClimbingPawn::AClimbingPawn()
 	StickX[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftGearSize")).Object;
 	StickX[1] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_RightGearSize")).Object;
 	WalkForward = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_WalkForward")).Object;
+	GearPrints = ConstructorHelpers::FObjectFinder<UTexture2D>(TEXT("/Game/Materials/T_GearCatalog")).Object;
 	GearPreview = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_GearPreview")).Object;
 	GearMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Protection")).Object;
 	CamperMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Camper")).Object;
@@ -220,6 +222,7 @@ void AClimbingPawn::BeginPlay()
 	}
 	Gear.Initialize(this, GearMaterial, GearPreview, CamperMaterial);
 	Rope.Initialize(this, GearMaterial, RopeMaterial, BelayMaterial);
+	Camp.GearPrints = GearPrints;
 	Camp.Initialize(this, GearMaterial, CamperMaterial, RopeMaterial);
 	LoadBelays();
 	Logbook.Load();

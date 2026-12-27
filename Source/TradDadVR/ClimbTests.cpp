@@ -5,6 +5,7 @@
 #include "ClimbLedges.h"
 #include "ElCap.h"
 #include "ClimbingPawn.h"
+#include "CatalogPage.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/Engine.h"
@@ -2170,7 +2171,40 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	const FVector Catalog = FVanMenu::Site.TransformPosition(FVanMenu::Store);
 	Reach(Catalog, 0.f);
 	TestTrue(TEXT("Catalog available in Sandbox"), !Reach(Catalog, 1.f) && Camp.bShopping);
+	auto Tap = [&](double X, double Y)
+	{
+		const auto Palm = Camp.Catalog.Pose.TransformPosition({-4., (X-250.) * FTopoBook::CmPerPixel, (350.-Y) * FTopoBook::CmPerPixel});
+		Reach(Palm,0.f);
+		Reach(Palm,1.f);
+	};
+	Tap(410.,650.);
+	TestTrue(TEXT("Sandbox can browse the equipment"), Camp.Page==1 && !Camp.bReturns);
+	Tap(400.,45.);
+	TestFalse(TEXT("Sandbox has no returns"), Camp.bReturns);
+	TSet<int32> Stock;
+	for (int32 P=0; P<CatalogPage::Count(); ++P)
+		for (int32 R=0; R<CatalogPage::Rows; ++R)
+			if (const int32 Item=CatalogPage::Item(P,R); Item!=INDEX_NONE) Stock.Add(Item);
+	TestEqual(TEXT("All upgrades and all sizes are in print"), Stock.Num(), 6+Protection::Catalogue().Num());
+	const FString TestFile = TEXT("Shop_") + FGuid::NewGuid().ToString();
+	Camp.Career.Load(TestFile);
+	Camp.Career.bActive = true;
+	Camp.Career.Cash = 36;
+	Tap(80.,650.);
+	TestEqual(TEXT("Previous turns one leaf"), Camp.Page,0);
+	Tap(74.,650.);
+	TestEqual(TEXT("Previous wraps to the largest cam"), Camp.Page,CatalogPage::Count()-1);
+	const int32 Large = CatalogPage::Item(Camp.Page,5)-6;
+	Tap(225.,558.);
+	TestTrue(TEXT("Click on the illustrated cam buys the matching model"), Camp.Career.Cash==0 &&
+		Camp.Career.Owned[Large]==1 && Protection::Catalogue()[Large].Width==15.);
+	Tap(400.,45.);
+	Tap(225.,558.);
+	TestTrue(TEXT("Return a loose cam from the same row"), Camp.bReturns &&
+		Camp.Career.Cash==36 && Camp.Career.Owned[Large]==0);
 	Reach(Catalog, 0.f, true);
+	for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(TestFile+Suffix,0);
+	Camp.Career = FCareer{};
 	const FVector Shelf = FVanMenu::Site.TransformPosition(FVanMenu::Shelf);
 	Reach(Shelf, 0.f);
 	Input[1].Squeeze = 1.f;
@@ -2293,6 +2327,47 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		}, .25f));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	};
+	if (FParse::Param(FCommandLine::Get(), TEXT("VanShots")))
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->Saves.Open();
+		}, 0.f));
+		Shot(TEXT("SaveMenu"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->Saves.bOpen = false;
+			Pawn->MenuPanel->SetVisibility(false);
+			auto& C = Pawn->Camp;
+			C.Career.bActive = true;
+			C.Career.XP = 138;
+			C.Enter(EPlayScene::Gym, Pawn->Motion, Pawn->Gear);
+		}, 0.f));
+		Shot(TEXT("TrainingGym"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			auto& C = Pawn->Camp;
+			C.Enter(EPlayScene::Cabin, Pawn->Motion, Pawn->Gear);
+			C.Career.Cash = 145;
+			FClimbInput Hand[2];
+			Hand[0].bTracked=true;
+			Hand[0].Palm=FVanMenu::Site.TransformPosition(FVanMenu::Store) - Pawn->Motion.Origin;
+			for (float T : {0.f,1.f})
+			{
+				Hand[0].Trigger=T;
+				C.Update(Pawn->Motion.Origin+Pawn->Tracking.Head, Pawn->Motion.BodyRotation,
+					Pawn->Motion, Hand, Pawn->Gear, false, false, 1.f/60.f);
+			}
+			C.Page = CatalogPage::Count()-1;
+			C.PrintCatalog();
+		}, 0.f));
+		Shot(TEXT("GearCatalog"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->Camp.Career = FCareer{};
+			Pawn->Camp.Enter(EPlayScene::Cabin, Pawn->Motion, Pawn->Gear);
+		}, 0.f));
+	}
 	Shot(TEXT("VanInterior"));
 	auto Face = [Pawn](double Degrees)
 	{

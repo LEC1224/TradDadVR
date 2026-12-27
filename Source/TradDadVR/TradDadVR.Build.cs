@@ -6,7 +6,7 @@ public class TradDadVR : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore" });
-        if (target.Type == TargetType.Editor) PrivateDependencyModuleNames.Add("RHI");
+        if (target.Type == TargetType.Editor) PrivateDependencyModuleNames.AddRange(new[] { "RHI", "ImageCore" });
         PrivateDependencyModuleNames.AddRange(new[] { "EnhancedInput", "HeadMountedDisplay", "XRBase", "ProceduralMeshComponent", "Slate", "SlateCore", "UMG" });
     }
 }

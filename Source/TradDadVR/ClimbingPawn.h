@@ -15,6 +15,7 @@ namespace ElCapEndurance { class FPlayback; }
 
 class UCameraComponent;
 class UInputAction;
+class UTexture2D;
 class UMaterialParameterCollection;
 class UMotionControllerComponent;
 
@@ -86,6 +87,8 @@ private:
 	TObjectPtr<UInputAction> WalkForward;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> GearPreview;
+	UPROPERTY()
+	TObjectPtr<UTexture2D> GearPrints;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> GearMaterial;
 	UPROPERTY()

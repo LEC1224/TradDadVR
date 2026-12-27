@@ -21,6 +21,7 @@ inline constexpr FDestination Destinations[] = {
 };
 
 class SWidget;
+class UTexture2D;
 class UWidgetComponent;
 
 struct FTopoBook
@@ -73,7 +74,8 @@ struct FVanMenu
 	FCareer Career;
 	inline static const FVector Store{-58., -61., 92.58};
 	int32 Page = 0, Focus = INDEX_NONE;
-	bool bShopping = false;
+	TWeakObjectPtr<UTexture2D> GearPrints;
+	bool bShopping = false, bReturns = false;
 	FTrainingGym Gym;
 	void PrintCatalog();
 	void RefreshGuides();
