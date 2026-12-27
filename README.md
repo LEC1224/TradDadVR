@@ -47,7 +47,7 @@ The **route guide** is on the stand beside the gear mat. Reach for the cover wit
 
 Hold your hand just above a row or move the **right stick** up and down. The left page highlights the corresponding crack and shows its height. Pull the trigger over a row or press **A** to start with your current rack. **B** puts the guide back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 
-Your first grab at a named start briefly shows the route and grade, even if you walked there. In Sandbox you can climb anywhere else without a title. The guide still controls which route you’re tracking for a check mark.
+Look for the chalked name and grade beside each starting crack. In Sandbox you can climb anywhere on the wall. The guide still controls which route you’re tracking for a check mark.
 
 | Crag | Height in game | Routes in guide order |
 | --- | ---: | --- |

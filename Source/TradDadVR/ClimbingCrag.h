@@ -152,6 +152,8 @@ public:
 private:
 	EClimbLevel ClimbLevel = EClimbLevel::Hallinden;
 	void BuildLevel(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial, bool bKeepLandscape);
+	void BuildChalk();
+	void VisitStone(const FBox& Box, TFunctionRef<void(const FVector&, const FVector&, const FVector&)> Triangle) const;
 	FVector RimAt(double Y, int32 BandIndex) const;
 	EClimbGrip ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper) const;
 	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
@@ -173,6 +175,10 @@ private:
 	friend class FClimbOffRouteTest;
 	friend class FClimbBirchTravel;
 	friend class FClimbGeometryBenchmark;
+	friend class FRouteStartTest;
+
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> Chalk;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> LocalGranite;

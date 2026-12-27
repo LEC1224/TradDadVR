@@ -75,44 +75,22 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 					Mat.Stock[J].Mesh->GetComponentTransform().Equals(Mat.Samples[J]) &&
 					Mat.Nearest(Mat.Samples[J].TransformPosition({0., 0., -7.})) == J);
 
-			// Hand off while the title is up, then continue holding past
-			// expiry. Each jump should also clear any previous title.
-			auto& First = Player->Motion.Hands[I % 2];
-			auto& Other = Player->Motion.Hands[1 - I % 2];
-			TestTrue(TEXT("Travel alone never announces a climb"), !Player->RoutePanel->IsVisible() && !Player->TitledRoute);
-			First.Grip = EClimbGrip::Ledge;
-			First.Contact.Point = Line.Point(150.);
-			Player->UpdateRouteTitle(true, .2f);
-			TestTrue(FString::Printf(TEXT("First hold identifies %s and its grade"), Line.Name),
-				Player->TitledRoute == &Line && *Line.Grade && Player->RoutePanel->IsVisible());
-			Other = First;
-			Player->UpdateRouteTitle(false, 1.8f);
-			TestTrue(TEXT("Title lasts two seconds"), Player->RoutePanel->IsVisible());
-			First = {};
-			Player->UpdateRouteTitle(false, .6f);
-			TestFalse(TEXT("Hand changes do not prolong the title"), Player->RoutePanel->IsVisible());
-			Player->UpdateRouteTitle(false, .1f);
-			TestFalse(TEXT("Climbing cannot retrigger it"), Player->RoutePanel->IsVisible());
-			Other.Contact.Point = Routes[0].Point(150.) - FVector(0., 110., 0.);
-			Player->UpdateRouteTitle(true, .1f);
-			TestTrue(TEXT("An unlisted start stays climbable and silent"),
-				!Player->TitledRoute && Other.IsHolding() && Player->Attempt.Line == &Line);
-			Other.Contact.Point = Line.Point(150.);
-			Other.Contact.bOffRoute = true;
-			Player->UpdateRouteTitle(true, .1f);
-			TestFalse(TEXT("Scattered rock never names a route"), Player->RoutePanel->IsVisible());
-			Other.Contact.bOffRoute = false;
-			Other.Contact.Point = Line.Point(450.);
-			Player->UpdateRouteTitle(true, .1f);
-			TestFalse(TEXT("A higher contact is not a start"), Player->RoutePanel->IsVisible());
-			if (Line.Level == EClimbLevel::Hallinden)
+			const auto* Chalk = Wall.Chalk->GetProcMeshSection(0);
+			if (!TestTrue(TEXT("Marks share one non-colliding mesh"), Chalk && !Chalk->bEnableCollision)) return false;
+			FBox Patch(ForceInit);
+			bool bGrade = false, bName = false;
+			for (const auto& Vertex : Chalk->ProcVertexBuffer)
 			{
-				const auto& Twin = FClimbCrack::All(Line.Level)[6];
-				Other.Contact.Point = Twin.Point(Twin.BaseZ + 170.);
-				Player->UpdateRouteTitle(true, .1f);
-				TestTrue(TEXT("Ettan's right crack is recognized independently of the selected page"),
-					Player->TitledRoute == &Routes[3] && Player->Attempt.Line == &Line);
+				const FVector2D Pixel = Vertex.UV0 * FVector2D(1024., 2048.);
+				const int32 Row = FMath::FloorToInt(Pixel.Y / 192.);
+				if (2 * Row + FMath::FloorToInt(Pixel.X / 512.) != Line.Id) continue;
+				Patch += Vertex.Position;
+				bGrade |= Pixel.Y - 192. * Row > 145.;
+				bName |= Pixel.Y - 192. * Row < 72.;
 			}
+			TestTrue(FString::Printf(TEXT("Name and grade on the stone beside %s"), Line.Name),
+				Patch.IsValid && bGrade && bName && Patch.GetSize().Y > 40. &&
+				FVector::Dist(Patch.GetCenter(), Line.Point(145.)) < 75.);
 		}
 	}
 	return true;

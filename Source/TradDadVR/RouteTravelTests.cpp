@@ -66,7 +66,6 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
 		{
 			TestTrue(TEXT("Select at the base opens the guide"), Player->Guide.IsOpen() && !Player->Menu.bOpen);
-			TestFalse(TEXT("Reading the guide clears the title"), Player->RoutePanel->IsVisible());
 		}, .58f));
 	};
 	auto Confirm = [&](L Expected, int32 Choice, int32 Station = INDEX_NONE)
@@ -176,18 +175,16 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
 	{
-		TestFalse(TEXT("Arriving at the holds is silent"), Player->RoutePanel->IsVisible());
 		Player->GetWorld()->GetFirstPlayerController()->InputKey(
 			FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Pressed, 1.f));
 	}, 0.f));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
 	{
-		TestTrue(TEXT("First rock grab identifies the walk-up without selecting it"),
-			Player->Motion.Hands[0].IsHolding() && !Player->Attempt.Line && Player->RoutePanel->IsVisible() &&
-			Player->TitledRoute == &ClimbRoutes::For(L::Hallinden)[2]);
+		TestTrue(TEXT("A walk-up stays independent of the guide"),
+			Player->Motion.Hands[0].IsHolding() && !Player->Attempt.Line);
 	}, 0.f));
-	Shot(TEXT("RouteTitle"));
+	Shot(TEXT("RouteChalk"));
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
 	{
 		Player->GetWorld()->GetFirstPlayerController()->InputKey(

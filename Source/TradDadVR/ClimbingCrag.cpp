@@ -1789,6 +1789,12 @@ AClimbingCrag::AClimbingCrag()
 	Landscape->SetupAttachment(Rock);
 	Landscape->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Landscape->SetCastShadow(false);
+	Chalk = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("RouteChalk"));
+	Chalk->SetupAttachment(Rock);
+	Chalk->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Chalk->SetCastShadow(false);
+	Chalk->SetCullDistance(1400.f);
+	Chalk->SetMaterial(0, ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_RouteChalk")).Object);
 	// Only the close trees and understory need to cast dynamic shadows.
 	Foliage = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Foliage"));
 	Foliage->SetupAttachment(Rock);
@@ -1848,6 +1854,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	if (bYosemite)
 	{
 		BuildElCap(TerrainMaterial);
+		BuildChalk();
 		return;
 	}
 
@@ -1904,6 +1911,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 
 	if (!bKeepLandscape)
 		BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, CragOf(ClimbLevel), WalkMap, Bands);
+	BuildChalk();
 }
 
 void AClimbingCrag::UpdateDetail(double EyeZ)
@@ -2071,6 +2079,28 @@ void FRockFrontTile::AddTriangle(const FVector& A, const FVector& B, const FVect
 	}
 }
 
+void AClimbingCrag::VisitStone(const FBox& Box,
+	TFunctionRef<void(const FVector&, const FVector&, const FVector&)> Triangle) const
+{
+	using namespace Crag;
+	VisitFace(Bands, Box, true, [&](const auto& V, int32 Start, int32 Count, int32 PitchU)
+	{
+		for (int32 Row = 0; Row < Count; ++Row)
+		{
+			const int32 A = Start + PitchU * Row;
+			Triangle(V[A].Position, V[A + 1].Position, V[A + PitchU + 1].Position);
+			Triangle(V[A].Position, V[A + PitchU + 1].Position, V[A + PitchU].Position);
+		}
+	});
+	VisitChips(Bands, Box, [&](const auto& V, const FClimbChip& Chip)
+	{
+		ChipTriangles(V, Chip, [&](const auto& A, const auto& B, const auto& C)
+		{
+			Triangle(A.Position, B.Position, C.Position);
+		});
+	});
+}
+
 const FRockFrontTile& AClimbingCrag::FrontTile(int32 Y, int32 Z) const
 {
 	using namespace Crag;
@@ -2092,22 +2122,7 @@ const FRockFrontTile& AClimbingCrag::FrontTile(int32 Y, int32 Z) const
 	for (auto& Row : Tile.Front) for (float& X : Row) X = MAX_flt;
 	const int32 Y0 = Key.X * N, Z0 = Key.Y * N;
 	const FBox Box = FBox::BuildAABB(FVector(0., Y0 + N / 2, Z0 + N / 2), FVector(UE_BIG_NUMBER, N / 2 + .55, N / 2 + .55));
-	VisitFace(Bands, Box, true, [&](const auto& V, int32 Start, int32 Count, int32 PitchU)
-	{
-		for (int32 Row = 0; Row < Count; ++Row)
-		{
-			const int32 A = Start + PitchU * Row;
-			Tile.AddTriangle(V[A].Position, V[A + 1].Position, V[A + PitchU + 1].Position);
-			Tile.AddTriangle(V[A].Position, V[A + PitchU + 1].Position, V[A + PitchU].Position);
-		}
-	});
-	VisitChips(Bands, Box, [&](const auto& V, const FClimbChip& Chip)
-	{
-		ChipTriangles(V, Chip, [&](const auto& A, const auto& B, const auto& C)
-		{
-			Tile.AddTriangle(A.Position, B.Position, C.Position);
-		});
-	});
+	VisitStone(Box, [&](const FVector& A, const FVector& B, const FVector& C) { Tile.AddTriangle(A, B, C); });
 	if (Stream) AddDistantTriangles(Tile, Box);
 	// The face index intentionally omits the internal walls of vertical
 	// slots. Bridge only these gaps and leave the air above the rim open.

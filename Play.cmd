@@ -23,6 +23,7 @@ for %%F in (
     "%content%\Input\IA_LeftTrigger.uasset" "%content%\Input\IA_RightTrigger.uasset"
     "%content%\Input\IA_LeftGearSize.uasset" "%content%\Input\IA_RightGearSize.uasset"
     "%content%\Input\IA_WalkForward.uasset"
+    "%content%\Materials\M_RouteChalk.uasset" "%content%\Materials\T_RouteChalk.uasset"
     "%content%\Materials\M_GearPreview.uasset"
     "%content%\Materials\M_Protection.uasset" "%content%\Materials\M_Belay.uasset"
     "%content%\Materials\M_Camper.uasset" "%content%\Materials\T_Camper.uasset"

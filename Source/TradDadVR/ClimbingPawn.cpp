@@ -154,23 +154,13 @@ AClimbingPawn::AClimbingPawn()
 	SelectMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Select")).Object;
 	MenuPanel = CreateDefaultSubobject<UWidgetComponent>(TEXT("ClimbMenu"));
 	MenuPanel->SetupAttachment(RootComponent);
-	RoutePanel = CreateDefaultSubobject<UWidgetComponent>(TEXT("RouteTitle"));
-	RoutePanel->SetupAttachment(Eyes);
-	const FVector AboveCentre(120., 0., 46.);
-	RoutePanel->SetRelativeLocationAndRotation(AboveCentre, (-AboveCentre).Rotation());
-	RoutePanel->SetRelativeScale3D(FVector(.125));
-	// The eyes can be only 21 cm from the wall. Draw over it so both panels
-	// can stay at a comfortable stereo distance, even inside a corner.
-	const auto Overlay = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_ClimbMenu")).Object;
-	for (auto* Panel : {MenuPanel.Get(), RoutePanel.Get()})
-	{
-		Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Panel->SetCastShadow(false);
-		Panel->SetVisibility(false);
-		Panel->SetManuallyRedraw(true);
-		Panel->SetTickMode(ETickMode::Disabled);
-		Panel->SetMaterial(0, Overlay);
-	}
+	// Keep the menu at a comfortable stereo distance even in a corner.
+	MenuPanel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	MenuPanel->SetCastShadow(false);
+	MenuPanel->SetVisibility(false);
+	MenuPanel->SetManuallyRedraw(true);
+	MenuPanel->SetTickMode(ETickMode::Disabled);
+	MenuPanel->SetMaterial(0, ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_ClimbMenu")).Object);
 }
 
 void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
@@ -586,7 +576,6 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 		Attempt = {};
 		FinishTime = 0.f;
 	}
-	HideRouteTitle();
 	Camp.Prompt.Hide();
 	if (Destination == EClimbTransition::Stand) Motion.Stand();
 	else Motion.Place(Destination == EClimbTransition::TopOut);
@@ -753,7 +742,6 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 		{
 			// A held Resume or a grip begun while paused cannot pick up the guide.
 			Guide.WaitForRelease();
-			HideRouteTitle();
 			PeripheralMask->SetVisibility(false);
 			Tutorial.Hide();
 			if (Camp.Scene == EPlayScene::Crag) Camp.Prompt.Hide();
@@ -805,7 +793,6 @@ bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input
 		CanChooseRoute(), bAccept, bToggle, Axis, Dt, PC.WasInputKeyJustPressed(EKeys::G));
 	if (!bWasOpen && !Guide.IsOpen()) return false;
 
-	HideRouteTitle();
 	Camp.Prompt.Hide();
 	Tracking.Suspend();
 	for (int32 I : {0, 1})
@@ -1088,7 +1075,6 @@ void AClimbingPawn::Tick(float Dt)
 	if (bClimbing && Camp.Career.bActive && !Attempt.Line && Wall->GetClimbLevel() != EClimbLevel::BirchTutorial)
 		for (auto& Sample : Input) Sample.bUsingGear = true;
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
-	const bool bWasAtBase = Motion.CanWalk() && !Motion.bOnLedge && !Motion.bOnTop && !Motion.IsMantling();
 	const bool bWasResting = Motion.IsRestingOnFeet();
 	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
@@ -1154,7 +1140,6 @@ void AClimbingPawn::Tick(float Dt)
 				}
 			}
 		}
-		UpdateRouteTitle(bWasAtBase, Dt);
 		TrackRoute(PreviousBelay, Head, Dt);
 	}
 	if (Tutorial.Step != FClimbTutorial::EStep::Off) Tutorial.Update(Motion, Gear, Rope, *Wall, Head, Dt, bVR);

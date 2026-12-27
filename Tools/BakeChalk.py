@@ -1,0 +1,101 @@
+"""Draw fingertip strokes for the route book's permanent IDs. Run before BuildChalk.py."""
+from pathlib import Path
+import re
+
+import numpy as np
+from PIL import Image
+
+root = Path(__file__).resolve().parents[1]
+routes = re.findall(r'\{TEXT\("([^"]+)"\), TEXT\("([^"]+)"\), TEXT\("[^"]+"\), L::\w+, \d+, (\d+)',
+                    (root / "Source/TradDadVR/ClimbRoutes.cpp").read_text(encoding="utf-8"))
+atlas = np.zeros((2048, 1024), np.uint8)
+
+# Hand-drawn centre lines, in pairs of x/y digits. Baseline 8, x-height 3.
+# Spaces lift the finger. A and B on the y axis are descenders.
+paths = {
+    'A': '08316088 2666', 'B': '1811 01306071634515 456475684818',
+    'D': '1118 0130617375683818', 'E': '701111181878 1464',
+    'F': '1811 1170 1564', 'H': '1018 7078 1574', 'I': '1050 3138 1858',
+    'M': '0810468098', 'N': '18107770', 'P': '1811 01406173644515',
+    'R': '1811 01406173644515 3578', 'S': '71301113245667583818',
+    'T': '0180 4148', 'U': '101638587670', 'W': '0018467880',
+    'a': '6353331416284764 6368', 'b': '1018 15336466684718',
+    'c': '63331416284867', 'd': '65331416284766 7068',
+    'e': '15656453331416284867', 'f': '2814315061 0454',
+    'g': '6453331416284765 636A4B2B0A', 'h': '1018 1633546668',
+    'i': '1318 1010', 'k': '1018 631658', 'l': '201728',
+    'm': '1318 15334448 46637488', 'n': '1318 1533546668',
+    'o': '431416284867655333', 'p': '131B 15335466684717',
+    'r': '1318 163454', 's': '533314253546473818',
+    't': '21273857 0353', 'u': '13172847656368', 'v': '133863',
+    'w': '1328284444686873', 'y': '13284765 63684A2B0A', 'ä': '6353331416284764 6368 2020 5050',
+    '1': '033138', '3': '11406154345667583818', '4': '410676 5158', '5': '611114345466584818',
+    '6': '6021141728586765441525', '7': '016028', '+': '1565 3337', '.': '1818',
+}
+
+
+def letters(text):
+    shapes, advance = [], 0
+    for ch in text:
+        if ch == ' ':
+            advance += 4
+            continue
+        glyph = [np.array([(int(x), int(y, 12)) for x, y in zip(part[::2], part[1::2])], float)
+                 for part in paths[ch].split()]
+        left, right = np.min(np.vstack(glyph)[:, 0]), np.max(np.vstack(glyph)[:, 0])
+        shapes.append(([p + (advance - left, 0) for p in glyph], advance))
+        advance += right - left + 2.45
+    return shapes, advance - 2.45
+
+
+def paint(name, grade, index):
+    rng = np.random.default_rng(550 + index)
+    tile = np.zeros((192, 512), float)
+    slope = rng.uniform(-.041, .016)
+    slant = rng.uniform(.03, .23)
+
+    def stroke(points, radius):
+        # Round turns and let the width and deposit taper along each stroke.
+        for _ in range(2):
+            mid = .77 * points[:-1] + .23 * points[1:]
+            other = .23 * points[:-1] + .77 * points[1:]
+            points = np.vstack([points[0], np.stack((mid, other), 1).reshape(-1, 2), points[-1]])
+        pressure = rng.uniform(.86, 1.08)
+        for j, (a, b) in enumerate(zip(points, points[1:])):
+            width = radius * (.94 + .12 * np.sin(.8 * j)) * (1 - .18 * j / len(points))
+            x0, y0 = np.maximum(0, np.floor(np.minimum(a, b) - 10).astype(int))
+            x1, y1 = np.ceil(np.maximum(a, b) + 10).astype(int)
+            y, x = np.mgrid[y0:min(192, y1), x0:min(512, x1)]
+            dx, dy = b - a
+            t = np.clip(((x - a[0]) * dx + (y - a[1]) * dy) / max(.001, dx * dx + dy * dy), 0, 1)
+            d = np.hypot(x - a[0] - dx*t, y - a[1] - dy*t) / width
+            dab = (.85 * np.clip(1.7 - 1.34*d, 0, 1) + .17 * np.exp(-.6*d*d)) * pressure
+            patch = tile[y0:y1, x0:x1]
+            np.maximum(patch, dab, out=patch)
+
+    for label, top, size in [(name, 30, 7.7), (grade, 115, 6.6)]:
+        glyphs, length = letters(label)
+        scale = min(size, 470 / length)
+        start = 256 - scale * length / 2 + (rng.uniform(-23, 23) if label == grade else 0)
+        for glyph, offset in glyphs:
+            tilt, bounce = rng.uniform(-.08, .08), rng.uniform(-2.2, 2.2)
+            for path in glyph:
+                x, y = path.T
+                u = start + scale * (x + (8-y) * (slant + tilt))
+                v = top + scale * (y + tilt * (x-offset)) + bounce + slope * (u-256)
+                xy = np.stack((u, v), 1) + rng.normal(0, .85, path.shape)
+                stroke(xy, min(5.5, .82 * scale))
+    # Clumps and bare grains interrupt even an otherwise heavy mark.
+    dust = rng.normal(0, 1, tile.shape)
+    smudge = sum(np.roll(dust, (i, j), (0, 1)) for i in range(-2, 3) for j in range(-2, 3)) / 5
+    tile *= np.clip(.84 + .24*dust + .13*smudge, .02, 1.)
+    row, col = index // 2 * 192, index % 2 * 512
+    atlas[row:row+192, col:col+512] = np.clip(tile * 255, 0, 255).astype(np.uint8)
+
+
+assert len(routes) == len(set(r[2] for r in routes)) == 17
+for name, grade, number in routes:
+    paint(name, grade, int(number))
+target = root / 'Saved/T_RouteChalk.tga'
+target.parent.mkdir(exist_ok=True)
+Image.fromarray(atlas).convert('RGB').save(target)
