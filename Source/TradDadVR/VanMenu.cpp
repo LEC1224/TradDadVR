@@ -112,14 +112,18 @@ void FVanMenu::SetElCapBelay(int32 Belay)
 		Books[ElCapBook].HighlightChoice(FTopoBook::EChoice::None, SavedBelay);
 }
 
-void FVanMenu::ChangeMode()
+void FVanMenu::LoadClimber(FClimberSave Selected, const FCareer& Data)
 {
-	SaveSlot = Career.bActive ? TEXT("CareerRack") : TEXT("StandardRack");
+	Slot = Selected;
+	Career = Data;
+	Career.bActive = Slot.bCareer;
+	SaveSlot = Slot.RackName();
 	Standard = Protection::FLoadout::Starter();
 	if (Career.bActive)
 	{
 		Standard = {};
-		for (int32 I = 0; I < 10; ++I) Standard.Add(I, I % 2);
+		// Leave a mix of sizes for the first visit to the mat.
+		for (int32 I : {2, 5, 8, 9}) Standard.Add(I, I % 2);
 	}
 	LoadStandard();
 	Standard.LoopLimit = Career.Limit();
@@ -148,9 +152,7 @@ bool FVanMenu::SaveStandard(const Protection::FLoadout& Kit)
 
 void FVanMenu::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath)
 {
-	// Automated climbs must never consume the player's first attempts.
-	if (!FString(FCommandLine::Get()).Contains(TEXT("Automation RunTests"))) Career.Load();
-	ChangeMode();
+	LoadClimber({}, FCareer{});
 	Catalog.Bind(Owner, Surface, FTransform(FRotator(-90., -94., 0.), Store, FVector(1.45)) * Site, 0x123e40);
 	PrintCatalog();
 	BuildVan(Owner, Surface, Trim, Sheath);
@@ -181,7 +183,7 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	if (bInside)
 	{
 		PrintCatalog();
-		if (Career.bActive) RefreshGuides();
+		RefreshGuides();
 	}
 	Guide.Draw(Guide.Home, bVan);
 	Guide.HighlightChoice(FTopoBook::EChoice::None);
@@ -299,14 +301,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 			{
 				if (Row == 1 || Row == 4) Career.Train(Row == 1);
 			}
-			else if (Row == 0 && Page >= 6) Page = 0;
-			else if (Row == 0)
-			{
-				Career.bActive = !Career.bActive;
-				Career.bDirty = true;
-				ChangeMode();
-				Page = 0;
-			}
+			else if (Row == 0) Page = 0;
 			else if (Career.bActive && Row == 6) Page = (Page + 1) % 11;
 			else if (Page >= 6) Career.ReturnPiece((Page - 6) * 5 + Row - 1, Standard);
 			else if (Career.Buy(Page * 5 + Row - 1)) Standard.LoopLimit = Career.Limit();
@@ -396,7 +391,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 			Hover == ETarget::Start ? FTopoBook::EChoice::No : FTopoBook::EChoice::None, SavedBelay);
 	Harness.Highlight(Hover == ETarget::Harness ? FLinearColor(.25f, .17f, .055f, .13f) : FLinearColor::Transparent);
 	if (Hover == ETarget::Catalog)
-		Prompt.Show(TEXT("Gear catalog and game mode"), Site.TransformPosition(Store + FVector(0.,0.,25.)), Eye);
+		Prompt.Show(TEXT("Gear catalog"), Site.TransformPosition(Store + FVector(0.,0.,25.)), Eye);
 	else if (Hover == ETarget::Board)
 		Prompt.Show(TEXT("Train strength or boldness"), Site.TransformPosition({9.,75.,166.}), Eye);
 	else if (Hover == ETarget::Tutorial)

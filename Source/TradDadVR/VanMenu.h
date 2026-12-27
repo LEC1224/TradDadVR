@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Career.h"
+#include "SaveMenu.h"
 
 enum class EPlayScene : uint8 { Cabin, Table, Crag };
 
@@ -75,7 +75,10 @@ struct FVanMenu
 	bool bShopping = false, bTraining = false;
 	void PrintCatalog();
 	void RefreshGuides();
-	void ChangeMode();
+	FClimberSave Slot{};
+	void LoadClimber(FClimberSave Selected, const FCareer& Data);
+	bool CanOpenMenu() const { return Scene == EPlayScene::Cabin && !bBrowsing && !bReadingGuide && !bShopping && TravelTime == 0.f && GuideTravel == 0.f; }
+	uint32 SandboxTicks[UE_ARRAY_COUNT(Destinations)] = {};
 	FCampLabel Prompt;
 	ETarget Hover = ETarget::None;
 	int32 BookIndex = INDEX_NONE;

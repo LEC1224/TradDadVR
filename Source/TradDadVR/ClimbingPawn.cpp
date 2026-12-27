@@ -226,6 +226,8 @@ void AClimbingPawn::BeginPlay()
 	Guide.Initialize(this, GearMaterial);
 	PendingScene = EPlayScene::Cabin;
 	PlacePlayer(EClimbTransition::ReturnToBase);
+	// The unattended climbing fixtures drive the default sandbox directly.
+	if (!FString(FCommandLine::Get()).Contains(TEXT("Automation RunTests"))) Saves.Open();
 }
 
 void AClimbingPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -403,10 +405,87 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 	SetActorLocationAndRotation(Motion.Origin + Calibration.GetLocation(), Calibration.GetRotation());
 }
 
+bool AClimbingPawn::SelectClimber(int32 Entry)
+{
+	SaveProgress();
+	if (Camp.Career.bDirty || Logbook.Pending() || bBelaySavePending[0] || bBelaySavePending[1]) return false;
+	const bool bNew = Entry < 2;
+	const FClimberSave Selected = bNew ? FClimberSave::Create(Entry == 0) : Saves.Entries[Entry - 2].Game;
+	FCareer Next;
+	if (Selected.bCareer)
+	{
+		const bool bLoaded = Next.Load(Selected.CareerName());
+		if (!bLoaded && !bNew) return false;
+		// Old saves could have been last used in Sandbox.
+		Next.bActive = true;
+		Next.bDirty = !bLoaded;
+		if (!Next.Save()) return false;
+	}
+	else if (bNew)
+	{
+		// Register an empty sandbox by writing its own starting rack.
+		FVanMenu NewCamp;
+		NewCamp.LoadClimber(Selected, Next);
+		if (!NewCamp.SaveStandard(NewCamp.Standard)) return false;
+	}
+	Camp.LoadClimber(Selected, Next);
+	Logbook.Slot = Selected.Name(TEXT("RouteTicks"));
+	Logbook.Load();
+	LoadBelays();
+	Exposure = 0.f;
+	Saves.Current = Selected;
+	return true;
+}
+
+void AClimbingPawn::HandleSaves(APlayerController& PC, const FRotator& View, float Across, float Axis,
+	bool bSelect, bool bBack)
+{
+	Tracking.Suspend();
+	MoveRig();
+	Camp.Prompt.Hide();
+	ClimbSounds->SetPaused(true);
+	for (auto& Hand : Hands) Hand.SetVisible(false);
+	if (Saves.Update(Across, Axis, bSelect, bBack))
+	{
+		if (SelectClimber(Saves.Selection))
+		{
+			Saves.bOpen = false;
+			PendingScene = EPlayScene::Cabin;
+			StartTransition(PC, EClimbTransition::ReturnToBase);
+		}
+		else
+		{
+			Saves.Error = TEXT("Could not read or write save data. Select again to retry.");
+			Saves.bChanged = true;
+		}
+	}
+	if (!Saves.bOpen)
+	{
+		MenuPanel->SetVisibility(false);
+		MenuPanel->SetComponentTickEnabled(false);
+		return;
+	}
+	if (!MenuPanel->IsVisible())
+	{
+		const auto Facing = Tracking.Calibration.GetRotation() * View.Quaternion();
+		MenuPanel->SetWorldLocationAndRotation(Motion.Origin + Tracking.Head + Facing.GetAxisX() * 120.,
+			Facing * FRotator(0., 180., 0.).Quaternion());
+		int32 W, H;
+		PC.GetViewportSize(W, H);
+		MenuPanel->SetWorldScale3D(FVector(bVR ? .115 : FMath::Min(.135, .215 * H / FMath::Max(1, W))));
+		MenuPanel->SetVisibility(true);
+	}
+	if (Saves.bChanged)
+	{
+		Saves.Draw(*MenuPanel, bVR);
+		Saves.bChanged = false;
+	}
+}
+
 void AClimbingPawn::LoadBelays()
 {
-	Camp.SetElCapBelay(Camp.Career.bActive ? Camp.Career.Belays[0] : ElCap::Load(ElCap::ProgressSlot));
-	FreeBelay = Camp.Career.bActive ? Camp.Career.Belays[1] : ElCap::Load(ElCap::FreeSlot);
+	Camp.SetElCapBelay(Camp.Career.bActive ? Camp.Career.Belays[0] : ElCap::Load(Camp.Slot.Name(ElCap::ProgressSlot)));
+	FreeBelay = Camp.Career.bActive ? Camp.Career.Belays[1] : ElCap::Load(Camp.Slot.Name(ElCap::FreeSlot));
 	bBelaySavePending[0] = bBelaySavePending[1] = false;
 }
 
@@ -423,9 +502,9 @@ void AClimbingPawn::SaveProgress()
 		return;
 	}
 	if (bBelaySavePending[0])
-		bBelaySavePending[0] = !ElCap::Save(ElCap::ProgressSlot, Camp.ElCapBelay());
+		bBelaySavePending[0] = !ElCap::Save(Camp.Slot.Name(ElCap::ProgressSlot), Camp.ElCapBelay());
 	if (bBelaySavePending[1])
-		bBelaySavePending[1] = !ElCap::Save(ElCap::FreeSlot, FreeBelay);
+		bBelaySavePending[1] = !ElCap::Save(Camp.Slot.Name(ElCap::FreeSlot), FreeBelay);
 }
 
 void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach)
@@ -519,6 +598,9 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 			Wall->SetClimbLevel(Camp.Destination);
 			Rope.UseStations(Wall->GetClimbLevel());
 		}
+		if (*PendingScene == EPlayScene::Cabin)
+			for (int32 J = 0; J < UE_ARRAY_COUNT(Destinations); ++J)
+				Camp.SandboxTicks[J] = Logbook.Ticks(Destinations[J].Level);
 		Camp.Enter(*PendingScene, Motion, Gear);
 		PendingScene.Reset();
 		Rope.Knot.Mesh->SetVisibility(bClimbing);
@@ -919,6 +1001,19 @@ void AClimbingPawn::Tick(float Dt)
 		Stick.Y += int32(PC->IsInputKeyDown(EKeys::NumPadEight)) - int32(PC->IsInputKeyDown(EKeys::NumPadTwo));
 		Turn += int32(PC->IsInputKeyDown(EKeys::NumPadNine)) - int32(PC->IsInputKeyDown(EKeys::NumPadSeven));
 	}
+	const bool bOpenSaves = bBack && !bBackDown && Camp.CanOpenMenu();
+	bBackDown = bBack;
+	if (bOpenSaves && !Saves.bOpen) Saves.Open();
+	if (Saves.bOpen)
+	{
+		float Across = X[1];
+		if (PC->IsInputKeyDown(EKeys::Left)) Across = -1.f;
+		if (PC->IsInputKeyDown(EKeys::Right)) Across = 1.f;
+		const bool bPull = bVR && ((Tracked[0] && Enhanced->GetBoundActionValue(Trigger[0]).Get<float>() > .56f) ||
+			(Tracked[1] && Enhanced->GetBoundActionValue(Trigger[1]).Get<float>() > .56f));
+		HandleSaves(*PC, View, Across, Axis, bSelect || bPull, bBack);
+		return;
+	}
 	const FVector BeforeWalk = Motion.Origin;
 	if (!Guide.IsOpen())
 		Tracking.Drive(Motion, *Wall, View.Yaw, Stick, Turn, Busy[0], Busy[1], Dt, bClimbing ? nullptr : &Camp);
@@ -960,13 +1055,7 @@ void AClimbingPawn::Tick(float Dt)
 		FClimbInput MenuHands[] = {Input[0], Input[1]};
 		if (!bVR)
 			for (auto& Hand : MenuHands) Hand.Trigger = FMath::Max(Hand.Trigger, Hand.Squeeze);
-		const bool bCareer = Camp.Career.bActive;
 		PendingScene = Camp.Update(Motion.Origin + Head, Look, Motion, MenuHands, Gear, bSelect, bBack, Dt);
-		if (bCareer != Camp.Career.bActive)
-		{
-			LoadBelays();
-			Camp.RefreshGuides();
-		}
 		if (PendingScene)
 		{
 			StartTransition(*PC, EClimbTransition::ReturnToBase);

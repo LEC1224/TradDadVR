@@ -63,6 +63,7 @@ struct FLogbook
 	uint32 Ticks(EClimbLevel Level) const;
 	void Record(const FRoute& Route);
 	void Flush();
+	int32 Count() const { return FMath::CountBits(Mask); }
 	bool Pending() const { return bDirty; }
 
 	FString Slot = TEXT("RouteTicks");

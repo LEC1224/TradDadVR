@@ -118,6 +118,10 @@ private:
 	FClimbRope Rope;
 	ClimbAudio::FFall FallAudio;
 	FClimbMenu Menu;
+	FSaveMenu Saves;
+	bool bBackDown = true;
+	bool SelectClimber(int32 Entry);
+	void HandleSaves(APlayerController& PC, const FRotator& View, float Across, float Axis, bool bSelect, bool bBack);
 	FVanMenu Camp;
 	FRouteBook Guide;
 	ClimbRoutes::FAttempt Attempt;

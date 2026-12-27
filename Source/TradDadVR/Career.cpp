@@ -131,7 +131,16 @@ static FString CareerSlot(const FString& Prefix, int32 Serial)
 	return Prefix + (Serial % 2 ? TEXT("A") : TEXT("B"));
 }
 
-bool FCareer::Save(const FString& Prefix)
+int32 FCareer::EarnedXP() const
+{
+	// Training is the only XP sink. Include spent points on old saves too.
+	int32 Total = XP;
+	for (int32 Level : {Strength, Boldness})
+		for (int32 I = 0; I < Level; ++I) Total += Cost(I);
+	return Total;
+}
+
+bool FCareer::Save()
 {
 	if (!bDirty) return true;
 	++Sequence;
@@ -151,18 +160,25 @@ bool FCareer::Save(const FString& Prefix)
 	return true;
 }
 
-void FCareer::Load(const FString& Prefix)
+bool FCareer::Load(const FString& Slot)
 {
+	*this = FCareer();
+	Prefix = Slot;
 	for (int32 I : {0, 1})
 	{
 		TArray<uint8> Data;
 		if (!UGameplayStatics::LoadDataFromSlot(Data, CareerSlot(Prefix, I), 0) || Data.Num() < 4) continue;
 		FCareer Candidate;
+		Candidate.Prefix = Slot;
 		FMemoryReader Reader(Data);
 		Candidate.Serialize(Reader);
 		uint32 CRC = 0;
 		Reader << CRC;
 		if (!Reader.IsError() && Reader.AtEnd() && CRC == FCrc::MemCrc32(Data.GetData(), Data.Num() - 4)
-			&& Candidate.Sequence > Sequence) *this = Candidate;
+			&& Candidate.Sequence > Sequence && Candidate.Strength >= 0 && Candidate.Strength <= MaxLevel
+			&& Candidate.Boldness >= 0 && Candidate.Boldness <= MaxLevel && Candidate.Rope >= 0
+			&& Candidate.Rope < UE_ARRAY_COUNT(Ropes) && Candidate.Harness >= 0
+			&& Candidate.Harness < UE_ARRAY_COUNT(HarnessPrices)) *this = Candidate;
 	}
+	return Sequence > 0;
 }

@@ -1,4 +1,5 @@
 #include "Career.h"
+#include "SaveMenu.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -10,7 +11,9 @@ bool FCareerTest::RunTest(const FString& Parameters)
 {
 	using L = EClimbLevel;
 	using R = FCareer::EResult;
+	const FString Slot = TEXT("TestCareer") + FGuid::NewGuid().ToString();
 	FCareer C;
+	TestFalse(TEXT("New profile is empty"), C.Load(Slot));
 	TestTrue(TEXT("Sandbox equipment"), C.Length() == 80 && C.Limit() == 13);
 	C.bActive = true;
 	const auto Birch = ClimbRoutes::For(L::BirchSlab);
@@ -54,12 +57,12 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	C.XP = 1200;
 	for (int32 I = 0; I < 5; ++I) TestTrue(TEXT("Training"), C.Train(true));
 	TestTrue(TEXT("Level cap"), !C.Train(true) && C.XP == 0);
-	const FString Slot = TEXT("TestCareer") + FGuid::NewGuid().ToString();
-	TestTrue(TEXT("Save career"), C.Save(Slot));
+	TestEqual(TEXT("Spent XP stays in the lifetime total"), C.EarnedXP(), 1200);
+	TestTrue(TEXT("Save career"), C.Save());
 	C.Belays[1] = 9;
 	C.BelayFalls[1] = true;
 	C.bDirty = true;
-	TestTrue(TEXT("Save next belay"), C.Save(Slot));
+	TestTrue(TEXT("Save next belay"), C.Save());
 	FCareer Loaded;
 	Loaded.Load(Slot);
 	TestTrue(TEXT("Equipment, results and XP survive restart"), Loaded.bActive &&
@@ -70,6 +73,55 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	Recovered.Load(Slot);
 	TestTrue(TEXT("Interrupted write preserves last career"), Recovered.Strength == 5 && Recovered.Belays[1] == INDEX_NONE);
 	for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(Slot + Suffix, 0);
+	return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSaveSelectorTest, "TradDadVR.Climbing.Career.SaveSelector",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FSaveSelectorTest::RunTest(const FString& Parameters)
+{
+	FSaveMenu Menu;
+	TArray<FString> Files;
+	TArray<FClimberSave> Saves;
+	for (int32 I = 0; I < 15; ++I)
+	{
+		auto& S = Saves.Add_GetRef(FClimberSave::Create(I % 3 != 0));
+		if (S.bCareer)
+		{
+			FCareer C;
+			C.Load(S.CareerName());
+			C.bActive = C.bDirty = true;
+			C.Cash = I * 100;
+			C.XP = I * 300;
+			TestTrue(TEXT("Independent career created"), C.Save());
+			Files.Add(S.CareerName() + TEXT("A"));
+			Files.Add(S.CareerName() + TEXT("B"));
+		}
+		else Files.Add(S.RackName());
+	}
+	Menu.Open();
+	for (const auto& S : Saves)
+		if (S.bCareer) TestTrue(TEXT("Discovery finds new career on disk"),
+			Menu.Entries.ContainsByPredicate([&](const auto& E) { return E.Game == S; }));
+	Menu.Discover(Files);
+	TestEqual(TEXT("All saves visible exactly once"), Menu.Entries.Num(), Saves.Num());
+	TestFalse(TEXT("Held select ignored"), Menu.Update(0,0,true,false));
+	for (int32 I = 0; I < Menu.Entries.Num(); ++I)
+	{
+		const auto& E = Menu.Entries[I];
+		const int32 Original = Saves.IndexOfByKey(E.Game);
+		if (E.Game.bCareer) TestTrue(TEXT("Independent totals"), E.Cash == Original * 100 && E.Earned == Original * 300);
+		TestTrue(TEXT("Selection remains visible"), Menu.Selection == I + 2 && I >= Menu.First && I < Menu.First + Menu.VisibleRows);
+		Menu.Update(0,0,false,false);
+		Menu.Update(0,-1,false,false);
+	}
+	Menu.Update(0,0,false,false);
+	Menu.Update(1,0,false,false);
+	TestTrue(TEXT("New sandbox"), Menu.Selection == 1 && Menu.Update(0,0,true,false));
+	for (auto& S : Saves)
+		if (S.bCareer) UGameplayStatics::DeleteGameInSlot(S.CareerName() + TEXT("A"), 0);
+	TestEqual(TEXT("Original career"), FClimberSave{true}.CareerName(), FString(TEXT("Career1")));
+	TestEqual(TEXT("Original sandbox"), FClimberSave{}.RackName(), FString(TEXT("StandardRack")));
 	return true;
 }
 #endif

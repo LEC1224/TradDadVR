@@ -677,7 +677,7 @@ void FVanMenu::PrintCatalog()
 	else
 	{
 		Stats.Add(TEXT("Unlimited nuts and cams"));
-		Stats.Add(TEXT("Open to switch to Career"));
+
 	}
 	if (C.bDirty) Stats.Add(TEXT("Save failed"));
 	FTopoBook::Print(*Catalog.Title, SNew(SPage, TEXT("Gear catalog"), Stats, INDEX_NONE));
@@ -701,7 +701,7 @@ void FVanMenu::PrintCatalog()
 	}
 	else
 	{
-		Rows[0] = C.bActive ? TEXT("Switch to Sandbox") : TEXT("Switch to Career");
+		Rows[0] = TEXT("Equipment");
 		if (Page >= 6)
 		{
 			Title = FString::Printf(TEXT("Returns    %d / 5      $%d"), Page-5, C.Cash);
@@ -738,7 +738,7 @@ void FVanMenu::PrintCatalog()
 			}
 			Rows[6] = Page == 5 ? TEXT("Return unused gear  >") : TEXT("Next page  >");
 		}
-		else Rows[2] = TEXT("Career saves separately");
+		else Rows[2] = TEXT("Unlimited protection");
 	}
 	FTopoBook::Print(*Catalog.Topo, SNew(SPage, Title, Rows, Focus));
 }
@@ -752,6 +752,7 @@ void FVanMenu::RefreshGuides()
 		State.Level = Destinations[J].Level;
 		State.Selection = INDEX_NONE;
 		State.bShelf = true;
+		if (!Career.bActive) State.Completed = SandboxTicks[J];
 		for (const auto& R : ClimbRoutes::For(State.Level))
 		{
 			const int32 I = State.Rows.Num();

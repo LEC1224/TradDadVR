@@ -1,0 +1,45 @@
+#pragma once
+
+#include "Career.h"
+
+class UWidgetComponent;
+
+// Each new game gets a permanent identifier, independent of list order.
+// An empty ID addresses the original unprefixed files in that mode.
+struct FClimberSave
+{
+	bool bCareer = false;
+	FString Id;
+
+	static FClimberSave Create(bool bCareer);
+	FString CareerName() const { return Name(TEXT("Career1")); }
+	FString RackName() const { return Name(bCareer ? TEXT("CareerRack") : TEXT("StandardRack")); }
+	FString Name(const FString& Base) const { return Id.IsEmpty() ? Base : Id + TEXT("_") + Base; }
+	FString Label() const;
+	bool operator==(const FClimberSave&) const = default;
+};
+
+struct FSaveMenu
+{
+	static constexpr int32 VisibleRows = 5;
+	struct FEntry
+	{
+		FClimberSave Game;
+		int32 Climbs = 0, Earned = 0, Strength = 0, Boldness = 0, Cash = 0;
+		bool bUnreadable = false;
+	};
+	TArray<FEntry> Entries;
+	TOptional<FClimberSave> Current;
+	// The first two controls create games. Remaining controls load existing games.
+	int32 Selection = 0, First = 0;
+	bool bOpen = false, bChanged = false;
+	FString Error;
+	void Open();
+	void Discover(const TArray<FString>& Files);
+	bool Update(float Across, float Vertical, bool bSelect, bool bBack);
+	void Draw(UWidgetComponent& Panel, bool bVR) const;
+
+private:
+	bool bSelected = true, bClosing = true, bCentered = false;
+	int32 LastCreate = 0;
+};

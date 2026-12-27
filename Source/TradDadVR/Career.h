@@ -29,11 +29,13 @@ struct FCareer
 	bool ReturnPiece(int32 Size, const Protection::FLoadout& Rack);
 	bool Train(bool bPower);
 	int32 Award(const ClimbRoutes::FRoute& Route, EResult Result);
-	bool Save(const FString& Prefix = TEXT("Career1"));
-	void Load(const FString& Prefix = TEXT("Career1"));
+	int32 EarnedXP() const;
+	bool Save();
+	bool Load(const FString& Slot);
 	bool bDirty = false;
 
 private:
+	FString Prefix = TEXT("Career1");
 	int32 Sequence = 0;
 	void Serialize(FArchive& Ar);
 };
