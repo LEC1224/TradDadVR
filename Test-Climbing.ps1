@@ -180,6 +180,18 @@ if ($VanShots -or $RouteShots) {
             if ($image.Width -ne $width -or $image.Height -ne $height) {
                 throw "Unexpected size $($image.Width) x $($image.Height)"
             }
+            # A material parameter can reach 1 even when the mask is clipped.
+            # Check the rendered centre and edges on both sides of placement.
+            if ($name -in 'SummitBlack.png', 'BaseBlack.png') {
+                foreach ($x in 0, ($width / 2), ($width - 1)) {
+                    foreach ($y in 0, ($height / 2), ($height - 1)) {
+                        $pixel = $image.GetPixel($x, $y)
+                        if ($pixel.R -gt 1 -or $pixel.G -gt 1 -or $pixel.B -gt 1) {
+                            throw "Summit return still visible at ($x, $y)"
+                        }
+                    }
+                }
+            }
         } catch {
             throw "Invalid menu capture $path. $($_.Exception.Message)"
         } finally {

@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "ElCapRoute.h"
 #include "Engine/Engine.h"
@@ -14,6 +15,7 @@
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "ProceduralMeshComponent.h"
 #if WITH_EDITOR
@@ -402,17 +404,46 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
 	{
 		TestTrue(TEXT("Clip starts a fade before moving the player"), Player->Motion.bOnTop &&
-			Player->Transition == EClimbTransition::ReturnToBase && Player->Rope.FinishIndex == 2);
+			Player->Transition == EClimbTransition::ReturnToBase && Player->Rope.FinishIndex == 2 &&
+			Player->bSummitFade && Player->PeripheralMask->IsVisible());
 		Player->GetWorld()->GetFirstPlayerController()->InputKey(
 			FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
+		Player->SetActorTickEnabled(false);
 	}, 0.f));
+	// Advance the real pawn in controlled steps so even a slow screenshot
+	// cannot skip the last frame on top or the first frame back at the base.
+	auto CheckFade = [&](const TCHAR* Name, int32 Frames, float Dt, bool bTop, bool bBlack)
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([=, this]()
+		{
+			for (int32 I = 0; I < Frames; ++I) Player->Tick(Dt);
+			const float Opacity = Player->FearMaterial ?
+				Player->FearMaterial->K2_GetScalarParameterValue(TEXT("SummitFade")) : 0.f;
+			TestTrue(Name, Player->Motion.bOnTop == bTop && Player->PeripheralMask->IsVisible() &&
+				(bBlack ? Opacity == 1.f : (Opacity > .05f && Opacity < .95f)));
+		}, 0.f));
+		Shot(Name);
+	};
+	CheckFade(TEXT("SummitDarkening"), 3, .05f, true, false);
+	// Approach full black without relying on the initial input frame time.
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+	{
+		for (int32 I = 0; I < 40 && Player->FadeTime < .46f; ++I) Player->Tick(.01f);
+	}, 0.f));
+	CheckFade(TEXT("SummitBlack"), 1, .5f, true, true);
+	CheckFade(TEXT("BaseBlack"), 1, .5f, false, true);
+	CheckFade(TEXT("BaseAppearing"), 7, .05f, false, false);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
 	{
+		for (int32 I = 0; I < 30 && Player->bSummitFade; ++I) Player->Tick(1.f / 72.f);
+		Player->SetActorTickEnabled(true);
+		TestTrue(TEXT("Clear view after the summit return"), !Player->bSummitFade &&
+			!Player->PeripheralMask->IsVisible());
 		TestTrue(TEXT("The fade returns to the same start with a clean rope and saved tick"),
 			Player->Attempt.Index == 2 && Player->Motion.CanWalk() && !Player->Motion.bOnTop &&
 			Player->Motion.Origin.Z < 10. && Player->Rope.FinishIndex == INDEX_NONE &&
 			Player->Rope.Clips.IsEmpty() && Player->Logbook.Ticks(L::BirchSlab) == 4u);
-	}, .8f));
+	}, 0.f));
 	Open();
 	Shot(TEXT("GuideTicks"));
 	Press(Player->ToggleMenu);

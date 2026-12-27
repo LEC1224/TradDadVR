@@ -113,7 +113,9 @@ AClimbingPawn::AClimbingPawn()
 	PeripheralMask->SetupAttachment(Eyes);
 	PeripheralMask->SetStaticMesh(ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane")).Object);
 	PeripheralMask->SetMaterial(0, ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Fear")).Object);
-	PeripheralMask->SetRelativeLocationAndRotation(FVector(10., 0., 0.), FRotator(90., 0., 0.));
+	// Keep the full quad clear of the near plane, including runtime overrides.
+	PeripheralMask->SetRelativeLocationAndRotation(FVector(40., 0., 0.), FRotator(90., 0., 0.));
+	PeripheralMask->SetRelativeScale3D(FVector(4.));
 	PeripheralMask->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	PeripheralMask->SetGenerateOverlapEvents(false);
 	PeripheralMask->SetCastShadow(false);
@@ -400,8 +402,8 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 			IsElCap(Wall->GetClimbLevel()));
 	}
 	const bool bDim = (Motion.Fear > .02f || Motion.Panic > .02f) && Camp.Scene == EPlayScene::Crag && !Menu.bOpen && FearMaterial;
-	PeripheralMask->SetVisibility(bDim);
-	if (bDim)
+	PeripheralMask->SetVisibility(bDim || bSummitFade);
+	if (bDim || bSummitFade)
 	{
 		FearMaterial->SetScalarParameterValue(TEXT("Fear"), Motion.Fear);
 		FearMaterial->SetScalarParameterValue(TEXT("Panic"), Motion.Panic);
@@ -788,8 +790,44 @@ void AClimbingPawn::StartTransition(APlayerController& PC, EClimbTransition Next
 		return;
 	}
 	Transition = Next;
+	// Camera fades rely on post-processing that the Frame's mobile
+	// forward renderer skips. Use the existing stereo mask for the clip.
+	if (Next == EClimbTransition::ReturnToBase && Rope.FinishIndex != INDEX_NONE && FearMaterial)
+	{
+		bSummitFade = true;
+		FadeTime = 0.f;
+		return;
+	}
 	FadeTime = Rope.FinishIndex != INDEX_NONE ? .42f : .16f;
 	PC.PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeTime, FLinearColor::Black, false, true);
+}
+
+bool AClimbingPawn::AdvanceSummitFade(float Dt)
+{
+	// Keep both sides of the move black for at least one rendered frame,
+	// even when loading the base or saving progress stalls the game thread.
+	constexpr float Out = .45f, Hold = .10f, In = .55f;
+	FadeTime += FMath::Min(Dt, .05f);
+	const bool bLeaving = Transition != EClimbTransition::None;
+	const float Opacity = bLeaving ? FMath::SmoothStep(0.f, Out, FadeTime)
+		: 1.f - FMath::SmoothStep(Hold, Hold + In, FadeTime);
+	FearMaterial->SetScalarParameterValue(TEXT("SummitFade"), Opacity);
+	if (bLeaving)
+	{
+		if (FadeTime >= Out + Hold)
+		{
+			PlacePlayer(Transition);
+			Transition = EClimbTransition::None;
+			FadeTime = 0.f;
+		}
+		return true;
+	}
+	if (FadeTime >= Hold + In) bSummitFade = false;
+	// Recalibrate under black, then let the normal tick refresh the hands
+	// and rope as the base becomes visible.
+	if (FadeTime > Hold) return false;
+	MoveRig();
+	return true;
 }
 
 bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept, float Axis)
@@ -1011,7 +1049,7 @@ void AClimbingPawn::Tick(float Dt)
 		ClimbSounds->SetPaused(true);
 		return;
 	}
-	if (Transition != EClimbTransition::None)
+	if (!bSummitFade && Transition != EClimbTransition::None)
 	{
 		FadeTime -= Dt;
 		if (FadeTime > 0.f)
@@ -1061,7 +1099,7 @@ void AClimbingPawn::Tick(float Dt)
 	float Axis = bVR ? 0.f : RightStickY;
 	if (PC->IsInputKeyDown(EKeys::Up) || PC->IsInputKeyDown(EKeys::W)) Axis = 1.f;
 	if (PC->IsInputKeyDown(EKeys::Down) || PC->IsInputKeyDown(EKeys::S)) Axis = -1.f;
-	if (bClimbing && HandleMenu(*PC, bBack, bSelect, Axis))
+	if (bClimbing && !bSummitFade && HandleMenu(*PC, bBack, bSelect, Axis))
 	{
 		ClimbSounds->SetPaused(true);
 		FallAudio.Stop();
@@ -1111,6 +1149,7 @@ void AClimbingPawn::Tick(float Dt)
 		Stick.Y += int32(PC->IsInputKeyDown(EKeys::NumPadEight)) - int32(PC->IsInputKeyDown(EKeys::NumPadTwo));
 		Turn += int32(PC->IsInputKeyDown(EKeys::NumPadNine)) - int32(PC->IsInputKeyDown(EKeys::NumPadSeven));
 	}
+	if (bSummitFade && AdvanceSummitFade(Dt)) return;
 	const bool bOpenSaves = bBack && !bBackDown && Camp.CanOpenMenu();
 	bBackDown = bBack;
 	if (bOpenSaves && !Saves.bOpen) Saves.Open();
@@ -1157,7 +1196,7 @@ void AClimbingPawn::Tick(float Dt)
 
 	const FQuat Look = Tracking.Calibration.GetRotation() * FRotator(0., View.Yaw, 0.).Quaternion();
 	if (bClimbing) FollowStart(Head);
-	if (bClimbing && HandleGuide(*PC, Input, Look, bBack, bSelect, Axis, Dt)) return;
+	if (bClimbing && !bSummitFade && HandleGuide(*PC, Input, Look, bBack, bSelect, Axis, Dt)) return;
 	if (!bClimbing)
 	{
 		// Mouse clicks also select on desktop. Keep the original grips intact for racking.

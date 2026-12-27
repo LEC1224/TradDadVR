@@ -13,6 +13,7 @@ material.set_editor_property("blend_mode", ue.BlendMode.BLEND_TRANSLUCENT)
 material.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_UNLIT)
 material.set_editor_property("two_sided", True)
 material.set_editor_property("disable_depth_test", True)
+material.set_editor_property("use_translucency_vertex_fog", False)
 
 
 def node(kind, x, y, **fields):
@@ -35,6 +36,7 @@ sources = {
     "Facing": node("PixelNormalWS", -800, -80),
     "Fear": node("ScalarParameter", -800, 80, parameter_name="Fear", default_value=0.),
     "Panic": node("ScalarParameter", -800, 240, parameter_name="Panic", default_value=0.),
+    "SummitFade": node("ScalarParameter", -800, 400, parameter_name="SummitFade", default_value=0.),
 }
 inputs = []
 for pin in sources:
@@ -49,7 +51,8 @@ float offAxis = 1.0 - saturate(abs(dot(Ray, Facing)));
 float inner = lerp(lerp(0.18, 0.045, Fear), 0.015, Panic);
 float outer = lerp(0.38, 0.152, Panic);
 float rim = smoothstep(inner, outer, offAxis);
-return lerp(0.94, 1.0, Panic) * Fear * rim;
+// Full black must also cover the normally clear centre of both eyes.
+return lerp(lerp(0.94, 1.0, Panic) * Fear * rim, 1.0, SummitFade);
 """)
 for pin, source in sources.items():
     assert edit.connect_material_expressions(source, "", mask, pin)

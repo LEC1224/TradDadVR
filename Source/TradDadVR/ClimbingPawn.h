@@ -171,6 +171,7 @@ private:
 	bool bVR = false;
 	EClimbTransition Transition = EClimbTransition::None;
 	float FadeTime = 0.f;
+	bool bSummitFade = false;
 	FVector DesktopPalm[2];
 	int32 DesktopDirection[2] = {};
 	float DesktopTrigger[2] = {};
@@ -185,6 +186,7 @@ private:
 	void TrackRoute(int32 PreviousBelay, const FVector& Head, float Dt);
 	void SaveProgress();
 	void StartTransition(APlayerController& PC, EClimbTransition Next);
+	bool AdvanceSummitFade(float Dt);
 	int32 ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt);
 	void MoveRig(const FClimbInput* Input = nullptr);
 	void PoseHand(int32 I, const FClimbInput& Sample, float Dt);
