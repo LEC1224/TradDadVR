@@ -667,18 +667,8 @@ void FVanMenu::PrintCatalog()
 		FString::Printf(TEXT("%d m rope"), C.Length()),
 		FString::Printf(TEXT("%d pieces per side"), C.Limit())
 	};
-	if (C.bActive)
-	{
-		Stats.Add(FString::Printf(TEXT("$%d     /     %d XP"), C.Cash, C.XP));
-		Stats.Add(FString::Printf(TEXT("Strength    %d / 5"), C.Strength));
-		Stats.Add(FString::Printf(TEXT("Boldness   %d / 5"), C.Boldness));
-		Stats.Add(TEXT("Train at the fingerboard"));
-	}
-	else
-	{
-		Stats.Add(TEXT("Unlimited nuts and cams"));
-
-	}
+	if (C.bActive) Stats.Add(FString::Printf(TEXT("$%d"), C.Cash));
+	else Stats.Add(TEXT("Unlimited nuts and cams"));
 	if (C.bDirty) Stats.Add(TEXT("Save failed"));
 	FTopoBook::Print(*Catalog.Title, SNew(SPage, TEXT("Gear catalog"), Stats, INDEX_NONE));
 	FTopoBook::Print(*Catalog.Notes, SNew(SPage, TEXT("Climber"), Stats, INDEX_NONE));
@@ -686,20 +676,6 @@ void FVanMenu::PrintCatalog()
 	Rows.SetNum(8);
 	Rows[7] = TEXT("Close");
 	FString Title = TEXT("Gear catalog");
-	if (bTraining)
-	{
-		Title = FString::Printf(TEXT("Training    /    %d XP"), C.XP);
-		auto Training = [](int32 Level)
-		{
-			return Level >= FCareer::MaxLevel ? FString(TEXT("Max level")) :
-				FString::Printf(TEXT("Level %d    %d XP"), Level + 1, FCareer::Cost(Level));
-		};
-		Rows[1] = TEXT("Strength    /    ") + Training(C.Strength);
-		Rows[2] = TEXT("Hold on longer");
-		Rows[4] = TEXT("Boldness    /    ") + Training(C.Boldness);
-		Rows[5] = TEXT("Stay calmer above your last piece");
-	}
-	else
 	{
 		Rows[0] = TEXT("Equipment");
 		if (Page >= 6)

@@ -1008,18 +1008,18 @@ void AClimbingPawn::Tick(float Dt)
 	const bool bOpenSaves = bBack && !bBackDown && Camp.CanOpenMenu();
 	bBackDown = bBack;
 	if (bOpenSaves && !Saves.bOpen) Saves.Open();
+	float Across = X[1];
+	if (PC->IsInputKeyDown(EKeys::Left)) Across = -1.f;
+	if (PC->IsInputKeyDown(EKeys::Right)) Across = 1.f;
 	if (Saves.bOpen)
 	{
-		float Across = X[1];
-		if (PC->IsInputKeyDown(EKeys::Left)) Across = -1.f;
-		if (PC->IsInputKeyDown(EKeys::Right)) Across = 1.f;
 		const bool bPull = bVR && ((Tracked[0] && Enhanced->GetBoundActionValue(Trigger[0]).Get<float>() > .56f) ||
 			(Tracked[1] && Enhanced->GetBoundActionValue(Trigger[1]).Get<float>() > .56f));
 		HandleSaves(*PC, View, Across, Axis, bSelect || bPull, bBack);
 		return;
 	}
 	const FVector BeforeWalk = Motion.Origin;
-	if (!Guide.IsOpen())
+	if (!Guide.IsOpen() && Camp.Scene != EPlayScene::Gym && !Camp.bShopping)
 		Tracking.Drive(Motion, *Wall, View.Yaw, Stick, Turn, Busy[0], Busy[1], Dt, bClimbing ? nullptr : &Camp);
 	if (Gear.Mat.Blocks(Motion.Origin)) Motion.Origin = BeforeWalk;
 	const FVector Head = Tracking.Head;
@@ -1059,7 +1059,7 @@ void AClimbingPawn::Tick(float Dt)
 		FClimbInput MenuHands[] = {Input[0], Input[1]};
 		if (!bVR)
 			for (auto& Hand : MenuHands) Hand.Trigger = FMath::Max(Hand.Trigger, Hand.Squeeze);
-		PendingScene = Camp.Update(Motion.Origin + Head, Look, Motion, MenuHands, Gear, bSelect, bBack, Dt);
+		PendingScene = Camp.Update(Motion.Origin + Head, Look, Motion, MenuHands, Gear, bSelect, bBack, Dt, Across);
 		if (PendingScene)
 		{
 			StartTransition(*PC, EClimbTransition::ReturnToBase);
@@ -1076,7 +1076,7 @@ void AClimbingPawn::Tick(float Dt)
 		// A squeeze carried over the lip must not take gear or grab the back wall.
 		for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
 	}
-	else if (!bWasFalling && Camp.Scene != EPlayScene::Cabin)
+	else if (!bWasFalling && Camp.Scene != EPlayScene::Cabin && Camp.Scene != EPlayScene::Gym)
 	{
 		if (bClimbing) Motion.FollowHead(Look, View.Pitch, Dt);
 		Gear.Read(Motion, Head, Input, Shortcut);
@@ -1106,7 +1106,7 @@ void AClimbingPawn::Tick(float Dt)
 		FallAudio.Stop();
 		for (auto& Hand : Gear.Hands) Hand.Pulse = .42f;
 	}
-	if (Camp.Scene != EPlayScene::Cabin) Gear.Update(Motion, Head, Input, *Wall, Dt);
+	if (Camp.Scene != EPlayScene::Cabin && Camp.Scene != EPlayScene::Gym) Gear.Update(Motion, Head, Input, *Wall, Dt);
 	const int32 PreviousBelay = Rope.Belay;
 	if (bClimbing) Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
 	if (bClimbing)
@@ -1156,7 +1156,7 @@ void AClimbingPawn::Tick(float Dt)
 	}
 	if (Tutorial.Step != FClimbTutorial::EStep::Off) Tutorial.Update(Motion, Gear, Rope, *Wall, Head, Dt, bVR);
 	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt,
-		Next != EClimbTransition::None, Camp.Scene == EPlayScene::Cabin);
+		Next != EClimbTransition::None, Camp.Scene == EPlayScene::Cabin || Camp.Scene == EPlayScene::Gym);
 	if (Next != EClimbTransition::None) StartTransition(*PC, Next);
 	MoveRig(Input);
 	for (int32 I = 0; I < 2; ++I)

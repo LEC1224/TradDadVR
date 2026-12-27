@@ -156,6 +156,7 @@ void FVanMenu::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialI
 	Catalog.Bind(Owner, Surface, FTransform(FRotator(-90., -94., 0.), Store, FVector(1.45)) * Site, 0x123e40);
 	PrintCatalog();
 	BuildVan(Owner, Surface, Trim, Sheath);
+	Gym.Initialize(Owner, Trim);
 	Prompt.Initialize(Owner);
 	Guide.Initialize(Owner, Surface, FTopoBook::Tutorial, Kitchen);
 	for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
@@ -173,11 +174,14 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	BookIndex = INDEX_NONE;
 	Prompt.Hide();
 	bPressed[0] = bPressed[1] = bSelecting = bClosing = true;
-	const bool bVan = Scene != EPlayScene::Crag;
+	const bool bGym = Scene == EPlayScene::Gym;
+	Gym.Show(bGym);
+	bGripped[0] = bGripped[1] = true;
+	const bool bVan = !bGym && Scene != EPlayScene::Crag;
 	const bool bInside = Scene == EPlayScene::Cabin;
 	if (bVan) ResumeBelay = INDEX_NONE;
 	if (bInside) Books[ElCapBook].HighlightChoice(FTopoBook::EChoice::None, SavedBelay);
-	bShopping = bTraining = false;
+	bShopping = false;
 	Catalog.Open = 0.f;
 	Catalog.Draw(Catalog.Home, bInside);
 	if (bInside)
@@ -205,15 +209,20 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	Motion.bCareerExposure = bLimited;
 	Motion.GripDuration = bLimited ? 1.f + .14f * Career.Strength : 1.f;
 	Motion.SetBoldness(bLimited ? 1.f + .2f * Career.Boldness : 1.f);
-	if (Gear.Belt.Mesh.IsValid()) Gear.Belt.Mesh->SetVisibility(!bInside);
+	if (Gear.Belt.Mesh.IsValid()) Gear.Belt.Mesh->SetVisibility(!bInside && !bGym);
 	for (auto& Model : Gear.Models) Model.Mesh->SetVisibility(false);
-	if (bInside) Gear.Mat.Hide();
+	if (bInside || bGym) Gear.Mat.Hide();
 	else if (bVan) Gear.Mat.Place(FTransform(FVector(64., 197., 45.)) * Site, true);
 	else Gear.Mat.Place(Protection::FGearMat::Approach);
 	if (bVan)
 	{
 		Motion.Origin = Site.TransformPosition(bInside ? FVector(-64., 0., 0.) : FVector(4., 197., -44.));
 		Motion.BodyRotation = Site.GetRotation();
+	}
+	else if (bGym)
+	{
+		Motion.Origin = Gym.Site.GetLocation();
+		Motion.BodyRotation = Gym.Site.GetRotation();
 	}
 	else Motion.Origin = Approach;
 	Motion.GroundZ = Motion.Origin.Z;
@@ -263,7 +272,7 @@ void FVanMenu::DrawBooks(float Dt)
 }
 
 TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
-	const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt)
+	const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt, float Across)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Van);
 	const bool bCabin = Scene == EPlayScene::Cabin;
@@ -272,6 +281,11 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	const bool bCancel = bBack && !bClosing;
 	bSelecting = bSelect;
 	bClosing = bBack;
+	if (Scene == EPlayScene::Gym)
+	{
+		if (Gym.Update(Career, Eye, Input, bAccept, bCancel, Across)) return EPlayScene::Cabin;
+		return {};
+	}
 	if (bShopping)
 	{
 		int32 Row = INDEX_NONE;
@@ -291,18 +305,14 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		}
 		if (bCancel || (bAction && Row == 7))
 		{
-			bShopping = bTraining = false;
+			bShopping = false;
 			Catalog.Open = 0.f;
 			Catalog.Draw(Catalog.Home, true);
 			return {};
 		}
 		if (bAction)
 		{
-			if (bTraining)
-			{
-				if (Row == 1 || Row == 4) Career.Train(Row == 1);
-			}
-			else if (Row == 0) Page = 0;
+			if (Row == 0) Page = 0;
 			else if (Career.bActive && Row == 6) Page = (Page + 1) % 11;
 			else if (Page >= 6) Career.ReturnPiece((Page - 6) * 5 + Row - 1, Standard);
 			else if (Career.Buy(Page * 5 + Row - 1)) Standard.LoopLimit = Career.Limit();
@@ -326,7 +336,9 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	{
 		const auto& Sample = Input[I];
 		if (!Sample.bTracked) continue;
-		const bool bClick = Sample.Trigger >= .56f && !bPressed[I];
+		bool bClick = Sample.Trigger >= .56f && !bPressed[I];
+		const bool bGrip = Sample.Squeeze >= .56f && !bGripped[I];
+		bGripped[I] = Sample.Squeeze >= (bGripped[I] ? .26f : .56f);
 		bPressed[I] = Sample.Trigger >= (bPressed[I] ? .26f : .56f);
 		if (Gear.Hands[I].IsCarrying()) continue;
 		const FVector Palm = Motion.Origin + Sample.Palm;
@@ -376,6 +388,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 				Target = ETarget::Harness;
 		}
 		else if (FBox::BuildAABB(Door, {64., 22., 97.}).IsInside(Local) && !Gear.Mat.Over(Palm)) Target = ETarget::Door;
+		if (Target == ETarget::Board && bGrip) bClick = true;
 		if (Target == ETarget::None || (Hover != ETarget::None && !bClick)) continue;
 		Hover = Target;
 		BookIndex = Index;
@@ -418,10 +431,10 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	{
 		switch (Hover)
 		{
-		case ETarget::Catalog:
 		case ETarget::Board:
+			return EPlayScene::Gym;
+		case ETarget::Catalog:
 		{
-			bTraining = Hover == ETarget::Board;
 			bShopping = true;
 			Focus = INDEX_NONE;
 			Page = 0;

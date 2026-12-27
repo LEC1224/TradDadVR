@@ -1,8 +1,9 @@
 #pragma once
 
 #include "SaveMenu.h"
+#include "TrainingGym.h"
 
-enum class EPlayScene : uint8 { Cabin, Table, Crag };
+enum class EPlayScene : uint8 { Cabin, Table, Crag, Gym };
 
 struct FDestination
 {
@@ -72,7 +73,8 @@ struct FVanMenu
 	FCareer Career;
 	inline static const FVector Store{-58., -61., 92.58};
 	int32 Page = 0, Focus = INDEX_NONE;
-	bool bShopping = false, bTraining = false;
+	bool bShopping = false;
+	FTrainingGym Gym;
 	void PrintCatalog();
 	void RefreshGuides();
 	FClimberSave Slot{};
@@ -89,7 +91,7 @@ struct FVanMenu
 	void Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& Gear);
 	void Walk(FClimbMotion& Motion, const FVector& Travel) const;
 	TOptional<EPlayScene> Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
-		const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt);
+		const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt, float Across = 0.f);
 	void LoadStandard();
 	bool SaveStandard(const Protection::FLoadout& Kit);
 
@@ -103,7 +105,7 @@ private:
 	float GuideTravel = 0.f;
 	FTransform GuideReading = FTransform::Identity;
 	FTransform Reading = FTransform::Identity;
-	bool bPressed[2] = {};
+	bool bPressed[2] = {}, bGripped[2] = {};
 	bool bSelecting = false;
 	bool bClosing = false;
 
