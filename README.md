@@ -120,7 +120,7 @@ Pull onto each ledge and **clip both fixed draws** to save the belay and get you
 
 ## Walk around the crag
 
-- **Left stick** walks forward, backward or sideways relative to where you're looking. Push lightly to make small adjustments. Full speed is 1.5 m/s.
+- **Left stick** walks forward, backward or sideways relative to where you're looking. Push lightly to make small adjustments. Full speed is 2.25 m/s.
 - Flick the **right stick** left or right to turn 15° around your headset. Let the stick return to center before turning again.
 - Explore the approach and woodland up to 60 m from the base. The ground follows the terrain. You can also walk on the summit and take slower steps on standing ledges. On the summit and the raised terrace you can walk over the edge. A short lean gives a warning. Stepping out or leaning more than 23 cm past the lip starts a fall.
 - Grabbing the rock or losing your footing disables walking and snap turns. While carrying gear, that hand's stick changes size and the other stick still works. Center the sticks after a pause or handoff before moving again.

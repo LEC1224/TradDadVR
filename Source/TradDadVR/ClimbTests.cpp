@@ -455,8 +455,8 @@ bool FClimbWalkTest::RunTest(const FString& Parameters)
 		for (int32 I = 0; I < Hz; ++I)
 			Tracking.Drive(Motion, **Wall, -37., {1., -1.}, 0., false, false, 1.f / Hz);
 		const FVector Delta = Motion.Origin - FClimbMotion::Base;
-		TestTrue(TEXT("A diagonal metre and a half follows the calibrated view without a speed boost"),
-			FMath::IsNearlyEqual(Delta.Size(), 150., .001) && FMath::IsNearlyEqual(Delta.X, -Delta.Y, .001));
+		TestTrue(TEXT("Full diagonal input follows the calibrated view at 2.25 m/s"),
+			FMath::IsNearlyEqual(Delta.Size2D(), 225., .001) && FMath::IsNearlyEqual(Delta.X, -Delta.Y, .001));
 		const FVector Lean = Raw + FVector(18., 22., -7.);
 		Tracking.Update(Motion, true, Lean, -37.);
 		const FVector Eye = Motion.Origin + Tracking.Head;
@@ -482,7 +482,7 @@ bool FClimbWalkTest::RunTest(const FString& Parameters)
 		Tracking.Drive(Motion, **Wall, -37., {}, 0., false, false, Dt);
 		Tracking.Drive(Motion, **Wall, -37., {0., 1.}, 1., false, false, .1f);
 		TestTrue(TEXT("Walking on the snap follows the new heading"),
-			(Motion.Origin + Tracking.Head).Equals(Eye + Snap.GetAxisX() * 15., .001));
+			(Motion.Origin + Tracking.Head).Equals(Eye + Snap.GetAxisX() * 22.5, .001));
 	}
 
 	FClimbMotion Motion;
@@ -494,9 +494,19 @@ bool FClimbWalkTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Drift and size selection cannot move the player even on gear release"),
 		Motion.Origin.Equals(FClimbMotion::Base) && Motion.BodyRotation.IsIdentity());
 	Tracking.Drive(Motion, **Wall, 0., {}, 0., false, false, Dt);
-	Tracking.Drive(Motion, **Wall, 90., {0., .5}, 0., false, false, .1f);
-	TestTrue(FString::Printf(TEXT("Head-relative half stick moves sideways, got %s"), *Motion.Origin.ToString()),
-		FMath::IsNearlyEqual(Motion.Origin.X, -50., .001) && Motion.Origin.Y > 0. && Motion.Origin.Y < 7.5);
+	// Sample the existing response curve over 100 ms, including the dead zone.
+	auto CheckTravel = [&](double Stick, double ExpectedCm)
+	{
+		const FVector Start = Motion.Origin;
+		Tracking.Drive(Motion, **Wall, 90., {0., Stick}, 0., false, false, .1f);
+		TestTrue(FString::Printf(TEXT("%.2f stick moves %.3f cm along the view"), Stick, ExpectedCm),
+			(Motion.Origin - Start).Equals(FVector(0., ExpectedCm, 0.), .001));
+	};
+	CheckTravel(.18, 0.);
+	CheckTravel(.25, 1.130);
+	CheckTravel(.5, 6.371);
+	CheckTravel(.75, 13.494);
+	CheckTravel(1., 22.5);
 	Motion.Place(false);
 	for (int32 I = 0; I < 60; ++I)
 		Tracking.Drive(Motion, **Wall, 0., {0., 1.}, 0., false, false, Dt);
@@ -527,6 +537,10 @@ bool FClimbWalkTest::RunTest(const FString& Parameters)
 	Motion.Place(false);
 	Motion.Landing = Wall->StandingBase(0);
 	Motion.Stand();
+	Tracking.Drive(Motion, **Wall, 0., {}, 0., false, false, Dt);
+	Tracking.Drive(Motion, **Wall, 0., {0., -1.}, 0., false, false, .1f);
+	TestTrue(TEXT("Full stick on a ledge moves at 67.5 cm/s"),
+		(Motion.Origin - Motion.Landing).Equals(FVector(-6.75, 0., 0.), .001));
 	for (int32 I = 0; I < 150; ++I)
 	{
 		Motion.Walk(**Wall, Head, FVector(-.5, 0., 0.));

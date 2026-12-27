@@ -320,7 +320,7 @@ void FClimbTracking::Drive(FClimbMotion& Motion, const AClimbingCrag& Wall, doub
 	{
 		const double Heading = Calibration.Rotator().Yaw + ViewYaw;
 		const FVector Direction = FRotator(0., Heading, 0.).RotateVector(FVector(Stick.Y, Stick.X, 0.) / Amount);
-		const double Speed = Motion.bOnLedge ? 45. : 150.;
+		const double Speed = Motion.bOnLedge ? 67.5 : 225.; // cm/s at full stick
 		const double Linear = FMath::Clamp((Amount - DeadZone) / (1. - DeadZone), 0., 1.);
 		const double Response = Linear * (.55 + .45 * Linear);
 		const FVector Travel = Direction * (Speed * Response * FMath::Min(double(Dt), .1));
