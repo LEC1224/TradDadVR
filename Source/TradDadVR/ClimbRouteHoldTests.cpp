@@ -95,6 +95,7 @@ struct FRun
 				Hand.Palm.Z -= 4.;
 				if (Step() != EClimbTransition::None) return false;
 			}
+			if (Line.Level == EClimbLevel::Greggered && Hold.Grip != EClimbGrip::Ledge) return false;
 			if (!Hold.IsHolding() || !Line.OnLine(Hold.Contact.Point) ||
 				(!M.HasFooting() && !M.Hands[1 - I].IsHolding())) return false;
 			++Attached;
@@ -183,20 +184,24 @@ struct FRun
 			return false;
 		}
 
-		for (double Up : {173., 178., 168., 182., 165., 187., 160., 192., 155.})
+		// On Hyllan, leave the seam free for wires throughout the climb.
+		if (Line.Level != EClimbLevel::Greggered)
 		{
-			const double Z = Start.Z + Up;
-			const auto& Seam = SideStep(Z) > .5 ? FClimbCrack::All(Line.Level)[Line.Partner] : Line.Crack();
-			if (Z > Top - 9. || !Seam.IsOpen(Z)) continue;
-			const FVector P = Seam.Point(Z);
-			const auto Edges = Seam.Section(P.X + 1.5, Z);
-			const bool bThin = Edges.Y - Edges.X < FClimbContact::HandWidthCm;
-			const bool bWide = Edges.Y - Edges.X >= FClimbContact::FistWidthCm;
-			const FQuat Tilt = FRotationMatrix::MakeFromXZ(FVector::ForwardVector, Seam.Point(Z + 4.) - Seam.Point(Z - 4.)).ToQuat();
-			for (const FQuat& Axis : {FQuat::Identity, Tilt})
+			for (double Up : {173., 178., 168., 182., 165., 187., 160., 192., 155.})
 			{
-				const FRotator Pose = bWide ? FRotator(73., 0., 0.) : FRotator(bThin ? 0. : 19., 0., Side * 90.);
-				if (Try(P + FVector(bThin ? -6. : 7., 0., 0.), Axis * Pose.Quaternion())) return true;
+				const double Z = Start.Z + Up;
+				const auto& Seam = SideStep(Z) > .5 ? FClimbCrack::All(Line.Level)[Line.Partner] : Line.Crack();
+				if (Z > Top - 9. || !Seam.IsOpen(Z)) continue;
+				const FVector P = Seam.Point(Z);
+				const auto Edges = Seam.Section(P.X + 1.5, Z);
+				const bool bThin = Edges.Y - Edges.X < FClimbContact::HandWidthCm;
+				const bool bWide = Edges.Y - Edges.X >= FClimbContact::FistWidthCm;
+				const FQuat Tilt = FRotationMatrix::MakeFromXZ(FVector::ForwardVector, Seam.Point(Z + 4.) - Seam.Point(Z - 4.)).ToQuat();
+				for (const FQuat& Axis : {FQuat::Identity, Tilt})
+				{
+					const FRotator Pose = bWide ? FRotator(73., 0., 0.) : FRotator(bThin ? 0. : 19., 0., Side * 90.);
+					if (Try(P + FVector(bThin ? -6. : 7., 0., 0.), Axis * Pose.Quaternion())) return true;
+				}
 			}
 		}
 
@@ -262,7 +267,7 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 	const auto Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
 	int32 Ticks = 0;
-	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Haller})
+	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Haller, EClimbLevel::Greggered})
 	{
 		Wall->SetClimbLevel(Level);
 		const auto Lines = ClimbRoutes::For(Level);
@@ -315,6 +320,6 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 				Run.Tried, Run.Attached, M.Hands[0].GripStrength, M.Hands[1].GripStrength, .01 * Run.Attempt.NextHeight()));
 		}
 	}
-	return TestEqual(TEXT("All 22 local routes finish on their own rims"), Ticks, 22);
+	return TestEqual(TEXT("All 27 local routes finish on their own rims"), Ticks, 27);
 }
 #endif

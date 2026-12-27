@@ -164,7 +164,10 @@ struct FPrint
 				else
 				{
 					Box(97, Mid + Gap - 10, 6, 20, Color);
-					Text(110, Mid + Gap, Route.IsExpert() ? TEXT("Expert Climb") : TEXT("Beginner Climb"), 19, Color, Width - 13);
+					const FString Tag = Route.Level == EClimbLevel::Greggered ?
+						FString::Printf(TEXT("Beginner   •   %.0f m"), Route.Height() / 100.) :
+						FString(Route.IsExpert() ? TEXT("Expert Climb") : TEXT("Beginner Climb"));
+					Text(110, Mid + Gap, Tag, 19, Color, Width - 13);
 				}
 			}
 			if (!bContinue)
@@ -220,7 +223,7 @@ struct FPrint
 		++Layer;
 		Box(bMainWall ? 76 : 365, 120, 72, 72, Gold, true);
 		++Layer;
-		const auto Granite = FCampMesh::Paint(bHaller ? 0xc49983 : 0xc3ac91, 1.f);
+		const auto Granite = FCampMesh::Paint(bHaller ? 0xc49983 : Route.Level == EClimbLevel::Greggered ? 0xb9b8b0 : 0xc3ac91, 1.f);
 		for (int32 X = 24; X < 476; X += 2)
 		{
 			const double Y = Min + (X - 77.) / Scale;

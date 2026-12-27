@@ -2462,6 +2462,8 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		const double Left = IntoVan.TransformPosition({0., -9.1, 0.}).X;
 		const double Right = IntoVan.TransformPosition({0., 8.7, 0.}).X;
 		TestTrue(TEXT("Each binding clears its neighbours and the uprights"), Left > PreviousEdge && Right < 78.5);
+		const double Bottom = IntoVan.TransformPosition({1.35, 0., -12.15}).Z;
+		TestTrue(TEXT("Each closed book rests on the shelf"), FMath::IsWithinInclusive(Bottom, 120.35, 120.55));
 		PreviousEdge = Right;
 	}
 	const auto* Bundle = Cabin.Van.Mesh->GetProcMeshSection(1);

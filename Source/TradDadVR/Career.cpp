@@ -134,7 +134,7 @@ int32 FCareer::Award(const ClimbRoutes::FRoute& Route, EResult Result)
 	auto& Previous = Best[Route.Id];
 	if (!bActive || Result <= Previous) return 0;
 	const int32 Base = IsElCap(Route.Level) ? 240 : IsBohusRoute(Route) ? 100 :
-		Route.Level == EClimbLevel::BirchSlab ? 30 : 50;
+		(Route.Level == EClimbLevel::BirchSlab || Route.Level == EClimbLevel::Greggered) ? 30 : 50;
 	auto Value = [Base](EResult Style)
 	{
 		return Style == EResult::None ? 0 : Base * (1 + int32(Style)) / 2;

@@ -51,8 +51,17 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 		{TEXT("Mallorol"), TEXT("6a"), TEXT("Left-facing flake"), L::Haller, 6, 22},
 		{TEXT("Canapé"), TEXT("7a"), TEXT("Slab to cracks"), L::Haller, 7, 23}
 	};
+	// Hyllan, in topo order. Adapt the short trad lines to a longer practice wall.
+	static constexpr FRoute Hyllan[] = {
+		{TEXT("Pepparkakshuset"), TEXT("4"), TEXT("Jugs and nut slots"), L::Greggered, 0, 24},
+		{TEXT("Den fula ankungen"), TEXT("5"), TEXT("Left-leaning edges"), L::Greggered, 2, 25},
+		{TEXT("Mormor"), TEXT("4+"), TEXT("Slab and flakes"), L::Greggered, 4, 26},
+		{TEXT("Hans"), TEXT("5"), TEXT("Stepped corner"), L::Greggered, 5, 27},
+		{TEXT("Tre små grisar"), TEXT("5"), TEXT("Three horizontal breaks"), L::Greggered, 7, 28}
+	};
 	switch (Level)
 	{
+	case L::Greggered: return Hyllan;
 	case L::Hallinden: return MainWall;
 	case L::BirchSlab: return Birch;
 	case L::RavensEdge: return Raven;

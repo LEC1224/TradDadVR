@@ -199,7 +199,8 @@ void Scatter(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level)
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Scatter);
 	// A rotated triangular lattice gives fewer dead spots than random
 	// darts. Jitter in world space, independently of band or load order.
-	const bool bSmall = CragOf(Level) == EClimbLevel::BirchSlab || Level == EClimbLevel::RavensEdge;
+	const bool bSmall = CragOf(Level) == EClimbLevel::BirchSlab || Level == EClimbLevel::RavensEdge ||
+		Level == EClimbLevel::Greggered;
 	const double Step = bSmall ? 110. : 119., HeightStep = Step * .8660254;
 	const FVector2D U(.9701425, .2425356), V(-U.Y, U.X);
 	FBox2D Limits(ForceInit);

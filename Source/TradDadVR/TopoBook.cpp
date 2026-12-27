@@ -134,6 +134,7 @@ public:
 		const auto& Crag = bGuide ? Guidebook : Destinations[Index];
 		const bool bElCap = Crag.Level == EClimbLevel::ElCapitan;
 		const bool bHaller = Crag.Level == EClimbLevel::Haller;
+		const bool bGreggered = Crag.Level == EClimbLevel::Greggered;
 		const double Height = bElCap ? ElCap::Height : bHaller ? Haller::HighPoint : FClimbCrack::Nearest(0., Crag.Level).Height;
 		auto Dye = [](uint32 RGB) { return FCampMesh::Paint(RGB, 1.f); };
 		const auto Paper = Dye(0xffefd0), Ink = Dye(0x152e34), Binding = Dye(Crag.Ink);
@@ -309,9 +310,15 @@ public:
 		Box(0, 0, 9, 700, Ink);
 		Box(16, 0, 2, 700, bPage ? Dye(0xe4c491) : Paper);
 		Box(37, 76, 434, 3, TextColor);
-		Print(bElCap ? FString(TEXT("YOSEMITE VALLEY")) : FString::Printf(TEXT("TOPO   /   %02d"), Index + 1),
-			37, 42, 23, TextColor, 0.f);
-		Print(FString::Printf(TEXT("%.0f m"), Height / 100.), 470, 42, 24, TextColor, 1.f);
+		const FString Region = bElCap ? FString(TEXT("YOSEMITE VALLEY")) :
+			bGreggered ? FString(TEXT("GOTHENBURG")) : FString::Printf(TEXT("TOPO   /   %02d"), Index + 1);
+		double Shortest = Height;
+		if (bGreggered)
+			for (const auto& Route : Routes) Shortest = FMath::Min(Shortest, Route.Height());
+		const FString Metres = Shortest < Height ? FString::Printf(TEXT("%.0f–%.0f m"), Shortest / 100., Height / 100.) :
+			FString::Printf(TEXT("%.0f m"), Height / 100.);
+		Print(Region, 37, 42, 23, TextColor, 0.f);
+		Print(Metres, 470, 42, 24, TextColor, 1.f);
 		Print(Crag.Name, 254, 133, 56, TextColor, .5f);
 		constexpr float Start = VisitLeft, Width = VisitWidth, Base = 586.f;
 		if (bPage)
@@ -334,7 +341,7 @@ public:
 			Box(Sun - R, 265.f + J, 2.f * R, 1.1f, Dye(0xf9aa44));
 		}
 		++Layer;
-		const float Relief = Index == 1 ? 210.f : Index == 2 ? 288.f : 344.f;
+		const float Relief = Index == 1 ? 210.f : Index == 2 ? 288.f : bGreggered ? 267.f : 344.f;
 		const double LeftY = bHaller ? Haller::WestEnd : Crag.Level == EClimbLevel::Hallinden ? Hallinden::WestEnd : -1740.;
 		const double RightY = bHaller ? Haller::EastEnd : Crag.Level == EClimbLevel::Hallinden ? Hallinden::EastEnd : 1740.;
 		auto Map = [&](double Y, double Z)
@@ -343,6 +350,8 @@ public:
 		};
 		// Thin vertical strokes follow the change in depth along the rim.
 		// Broad, quiet planes behind the small dark joints keep them legible.
+		const auto Shadow = bPage ? Dye(bHaller ? 0x68423a : bGreggered ? 0x4f5656 : 0x665f57) : Ink;
+		const auto Highlight = bPage ? Dye(bHaller ? 0xe7b197 : bGreggered ? 0xc5c4ba : 0xc3b192) : Binding;
 		if (bElCap) ElCapPlate(Box);
 		else for (int32 X = 0; X < int32(Width); X += 2)
 		{
@@ -350,8 +359,7 @@ public:
 			const float Z = Map(Y, AClimbingCrag::Skyline(Y, Crag.Level)).Y;
 			const float Facet = FMath::PerlinNoise1D(X * .046f + 32.f * Index);
 			const float Shade = .47f + .045f * FMath::FloorToFloat(8.f * Facet);
-			const auto Face = FMath::Lerp(bPage ? Dye(bHaller ? 0x68423a : 0x665f57) : Ink,
-				bPage ? Dye(bHaller ? 0xe7b197 : 0xc3b192) : Binding, Shade);
+			const auto Face = FMath::Lerp(Shadow, Highlight, Shade);
 			// Stagger the facets along dipping bands in the granite.
 			float Top = Z;
 			for (int32 Band = 1; Band <= 5; ++Band)
@@ -439,14 +447,17 @@ FVanMenu::FVanMenu()
 {
 	Guide.Home = FTransform(FRotator(-90., -84., 0.), Kitchen, FVector(1.45)) * Site;
 	Catalog.Home = FTransform(FRotator(-90., -94., 0.), Store, FVector(1.45)) * Site;
-	// Five closed bindings share the 75 cm shelf. OpenBook lifts each
-	// volume to the same full reading size as the guide at the crag.
+	// Fit the closed bindings between the uprights, allowing space for
+	// the spine and a gap. OpenBook still lifts each to full reading size.
 	constexpr double Spacing = 75. / UE_ARRAY_COUNT(Destinations);
+	constexpr double Scale = Spacing / (PageWidth + 1.75);
+	constexpr double HalfHeight = .5 * PageHeight + .35; // tilted bottom edge and cover
 	for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
 	{
 		const double Offset = J - .5 * (UE_ARRAY_COUNT(Books) - 1);
 		Books[J].PageIndex = J;
-		Books[J].Home = FTransform(FRotator(-6., -90., 0.), Shelf + FVector(Spacing * Offset, 4., 0.), FVector(.8)) * Site;
+		const FVector Centre = Shelf + FVector(Spacing * Offset, 0., HalfHeight * Scale);
+		Books[J].Home = FTransform(FRotator(-6., -90., 0.), Centre, FVector(Scale)) * Site;
 	}
 }
 

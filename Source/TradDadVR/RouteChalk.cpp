@@ -53,9 +53,9 @@ void TrimChalk(FChalkPolygon& Poly, int32 Axis, double Limit, double Sign)
 
 void AClimbingCrag::BuildChalk()
 {
-	// BakeChalk.py packs two 512 x 168 labels per row. Keep the same
+	// BakeChalk.py packs two 512 x 136 labels per row. Keep the same
 	// 44 cm writing width and derive the height from the cell aspect.
-	constexpr double CellHeight = 168., Width = 44., Height = Width * CellHeight / 512.;
+	constexpr double CellHeight = 136., Width = 44., Height = Width * CellHeight / 512.;
 	Chalk->ClearAllMeshSections();
 	FProcMeshSection Mesh;
 	for (const auto& Line : ClimbRoutes::For(ClimbLevel))

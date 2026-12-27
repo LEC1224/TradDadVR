@@ -110,7 +110,7 @@ bool FSummitClipTest::RunTest(const FString& Parameters)
 	const EClimbLevel Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
 	using L = EClimbLevel;
-	for (const L Level : {L::Hallinden, L::BirchSlab, L::BirchTutorial, L::RavensEdge, L::ElCapitan, L::Freerider})
+	for (const L Level : {L::Hallinden, L::BirchSlab, L::BirchTutorial, L::RavensEdge, L::Greggered, L::ElCapitan, L::Freerider})
 	{
 		Wall->SetClimbLevel(Level);
 		int32 J = 0;

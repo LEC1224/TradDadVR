@@ -120,7 +120,8 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 
 			const auto* Chalk = Wall.Chalk->GetProcMeshSection(0);
 			if (!TestTrue(TEXT("Marks share one non-colliding mesh"), Chalk && !Chalk->bEnableCollision)) return false;
-			constexpr double CellHeight = 168.;
+			// Check the physical lettering against the 15 rows in BakeChalk.py.
+			constexpr double CellHeight = 136.;
 			FBox Patch(ForceInit);
 			bool bGrade = false, bName = false;
 			for (const auto& Vertex : Chalk->ProcVertexBuffer)

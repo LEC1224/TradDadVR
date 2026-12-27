@@ -139,7 +139,7 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("One tick per mantle"), Attempt.Finish(Top));
 		}
 	}
-	TestEqual(TEXT("All permanent IDs accounted for"), Ids, (1u << 24) - 1u);
+	TestEqual(TEXT("All permanent IDs accounted for"), Ids, (1u << 29) - 1u);
 	return true;
 }
 
@@ -178,13 +178,14 @@ bool FRouteTicksTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("All earlier IDs are still in use"), Book.Count() == 17 &&
 		Book.Ticks(EClimbLevel::ElCapitan) == 3u && !Book.Ticks(EClimbLevel::Haller));
 	Book.Record(For(EClimbLevel::Haller)[6]);
+	TestEqual(TEXT("Old ticks leave the new Hyllan page blank"), Book.Ticks(EClimbLevel::Greggered), 0u);
 	Book.Load();
 	TestEqual(TEXT("Canapé uses the seventh tick on the page"), Book.Ticks(EClimbLevel::Haller), 64u);
 	TestEqual(TEXT("Häller ticks preserve earlier ascents"), Book.Ticks(EClimbLevel::Hallinden), 31u);
 	for (const auto& Crag : Destinations)
 		for (const auto& Route : For(Crag.Level)) Book.Record(Route);
 	Book.Load();
-	TestEqual(TEXT("All 24 routes have independent ticks"), Book.Count(), 24);
+	TestEqual(TEXT("All 29 routes have independent ticks"), Book.Count(), 29);
 	for (const auto& Crag : Destinations)
 		TestEqual(TEXT("All ticks survive reloading"), Book.Ticks(Crag.Level), (1u << For(Crag.Level).Num()) - 1u);
 	return true;

@@ -18,7 +18,8 @@ inline constexpr FDestination Destinations[] = {
 	{EClimbLevel::BirchSlab, TEXT("Birch Slab"), TEXT("Hand jams"), 0x16645a},
 	{EClimbLevel::RavensEdge, TEXT("Raven's Edge"), TEXT("Hands and fists"), 0x304966},
 	{EClimbLevel::ElCapitan, TEXT("El Capitan"), TEXT("20 pitches"), 0x57374d},
-	{EClimbLevel::Haller, TEXT("Häller"), TEXT("Steep granite"), 0x855026}
+	{EClimbLevel::Haller, TEXT("Häller"), TEXT("Steep granite"), 0x855026},
+	{EClimbLevel::Greggered, TEXT("Greggered"), TEXT("Nut placements"), 0x506829}
 };
 
 class SWidget;
@@ -86,7 +87,7 @@ private:
 struct FVanMenu
 {
 	inline static const FTransform Site{FRotator(0., 180., 0.), FVector(-365., 0., 44.)};
-	inline static const FVector Shelf{41., -76., 130.3};
+	inline static const FVector Shelf{41., -72., 120.35};
 	static constexpr int32 ElCapBook = 3;
 	static_assert(Destinations[ElCapBook].Level == EClimbLevel::ElCapitan);
 	inline static const FVector Kitchen{-25., -61., 92.58};

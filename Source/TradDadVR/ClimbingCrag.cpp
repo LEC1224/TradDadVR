@@ -10,6 +10,7 @@
 #include "RockWeather.h"
 #include "ElCapRoute.h"
 #include "Hallinden.h"
+#include "Greggered.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -81,6 +82,8 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 	const bool bMainWall = Level == EClimbLevel::Hallinden;
 	auto MakeColumn = [Level](const FClimbCrack& Joint, int32 Offset, float Y) -> FColumn
 	{
+		if (Level == EClimbLevel::Greggered)
+			return {&Joint, Offset, Y, Joint.X, Height, Greggered::Rim(Y)};
 		if (Level == EClimbLevel::Haller)
 			return {&Joint, Offset, Y, Joint.X, Height, Haller::Rim(Y)};
 		if (Level == EClimbLevel::Hallinden)
@@ -287,6 +290,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	const float Y = Column.Y;
 	const float Z = Joints[Layer];
 	const bool bBoundary = Layer == 0 || Layer == Joints.Num() - 1;
+	if (Level == EClimbLevel::Greggered) return Greggered::Joint(Column, Joints, Layer);
 	if (Level == EClimbLevel::Haller) return Haller::Joint(Column, Joints, Layer);
 	if (bBoundary) return {Z, 0, 0, 0};
 	float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
@@ -679,6 +683,12 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 			Projection = FMath::Lerp(Projection, (bBack ? -.42f : .58f) * Upper.Roof, Cut);
 			Recess = bBack ? .67f * Cut : 0.f;
 		}
+	}
+
+	if (Level == EClimbLevel::Greggered)
+	{
+		Greggered::SetPoint(Mesh, Vertex, Column, Z, Projection, Recess);
+		return;
 	}
 
 	if (Level == EClimbLevel::Haller)
@@ -1754,7 +1764,7 @@ void Scree(FSurface& Mesh, const FVector& Origin, float Size, FRandomStream& Ran
 void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap)
 {
 	RackBoulder(Mesh);
-	if (Level == EClimbLevel::Haller) return;
+	if (Level == EClimbLevel::Haller || Level == EClimbLevel::Greggered) return;
 	const bool bHallinden = Level == EClimbLevel::Hallinden;
 	FRandomStream Random(271 + 103 * int32(Level));
 	for (int32 I = 0; I < 295; ++I)
@@ -1902,6 +1912,11 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 
 	FRandomStream Random(319 + 93 * int32(ClimbLevel));
 	TArray<float> Joints(Levels, UE_ARRAY_COUNT(Levels));
+	if (ClimbLevel == EClimbLevel::Greggered)
+	{
+		Ends[0] = Greggered::HighPoint;
+		Greggered::Beds(Joints);
+	}
 	for (int32 I = 0; I < Ends.Num(); ++I)
 	{
 		if (I > 0) UpperJoints(Joints, ClimbLevel, Ends[I - 1], Ends[I], Random);
@@ -1993,6 +2008,7 @@ FVector AClimbingCrag::CrackPoint(float Z) const
 // two more high-detail walls in the headset.
 double AClimbingCrag::Skyline(double Y, EClimbLevel Level)
 {
+	if (Level == EClimbLevel::Greggered) return Greggered::Rim(Y);
 	if (Level == EClimbLevel::Haller) return Haller::Rim(Y);
 	if (IsElCap(Level)) return ElCap::Height;
 	if (Level == EClimbLevel::Hallinden)

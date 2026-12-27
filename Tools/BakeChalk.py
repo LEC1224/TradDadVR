@@ -9,9 +9,9 @@ root = Path(__file__).resolve().parents[1]
 routes = re.findall(r'\{TEXT\("([^"]+)"\), TEXT\("([^"]+)"\), TEXT\("[^"]+"\), L::\w+, \d+, (\d+)',
                     (root / "Source/TradDadVR/ClimbRoutes.cpp").read_text(encoding="utf-8"))
 atlas = np.zeros((2048, 1024), np.uint8)
-# Twelve rows of two marks fit the same mobile texture. Keep the fingertip
+# Fifteen rows of two marks fit the same mobile texture. Keep the fingertip
 # scale and tighten the space between name and grade (see RouteChalk.cpp).
-cell_height = 168
+cell_height = 136
 
 # Hand-drawn centre lines, in pairs of x/y digits. Baseline 8, x-height 3.
 # Spaces lift the finger. A and B on the y axis are descenders.
@@ -33,6 +33,7 @@ paths = {
     'r': '1318 163454', 's': '533314253546473818',
     't': '21273857 0353', 'u': '13172847656368', 'v': '133863',
     'w': '1328284444686873', 'y': '13284765 63684A2B0A', 'ä': '6353331416284764 6368 2020 5050',
+    'å': '6353331416284764 3041322130',
     '1': '033138', '3': '11406154345667583818', '4': '410676 5158', '5': '611114345466584818',
     '6': '6021141728586765441525', '7': '016028', '+': '1565 3337', '.': '1818',
 }
@@ -55,7 +56,7 @@ def letters(text):
 def paint(name, grade, index):
     rng = np.random.default_rng(550 + index)
     tile = np.zeros((cell_height, 512), float)
-    slope = rng.uniform(-.041, .016)
+    slope = rng.uniform(-.018, .013)
     slant = rng.uniform(.03, .23)
 
     def stroke(points, radius):
@@ -77,7 +78,7 @@ def paint(name, grade, index):
             patch = tile[y0:y1, x0:x1]
             np.maximum(patch, dab, out=patch)
 
-    for label, top, size in [(name, 22, 7.7), (grade, 99, 6.1)]:
+    for label, top, size in [(name, 20, 6.4), (grade, 82, 4.8)]:
         glyphs, length = letters(label)
         scale = min(size, 460 / length)
         start = 256 - scale * length / 2 + (rng.uniform(-23, 23) if label == grade else 0)
@@ -100,7 +101,7 @@ def paint(name, grade, index):
     atlas[row:row+cell_height, col:col+512] = mark
 
 
-assert sorted(int(r[2]) for r in routes) == list(range(24))
+assert sorted(int(r[2]) for r in routes) == list(range(29))
 assert len(routes) <= 2 * (atlas.shape[0] // cell_height)
 for name, grade, number in routes:
     paint(name, grade, int(number))

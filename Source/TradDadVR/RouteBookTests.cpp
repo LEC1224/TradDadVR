@@ -19,11 +19,13 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 		if (R.IsBeginner())
 		{
 			++Beginner;
-			TestTrue(R.Name, R.Height() < 700. && Starter.Lock(R).IsEmpty());
+			const bool bShort = R.Level == EClimbLevel::Greggered ? FMath::IsWithinInclusive(R.Height(), 1200., 1700.) :
+				R.Level == EClimbLevel::BirchSlab && R.Height() < 700.;
+			TestTrue(R.Name, bShort && Starter.Lock(R).IsEmpty());
 		}
 		if (R.IsExpert()) ++Expert;
 	}
-	TestEqual(TEXT("Short starter lines"), Beginner, 3);
+	TestEqual(TEXT("Three Birch Slab and five Greggered starter lines"), Beginner, 8);
 	TestEqual(TEXT("Both big walls and two hard Häller lines"), Expert, 4);
 	FRouteBook Guide;
 	FClimbMotion Motion;
@@ -90,7 +92,7 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 			++Picked;
 		}
 	}
-	TestEqual(TEXT("All routes are reachable with the controllers"), Picked, 24);
+	TestEqual(TEXT("All routes are reachable with the controllers"), Picked, 29);
 
 	Guide.Show(EClimbLevel::BirchSlab, 2, 0, true);
 	Input[0] = {Cover - Motion.Origin, 0.f, true};

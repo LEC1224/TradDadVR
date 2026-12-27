@@ -317,7 +317,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 
 	// Every base should be walkable, on the correct side of the wall and
 	// aligned with the actual grip-height start rather than a slot's datum.
-	for (const auto Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller})
+	for (const auto Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller, L::Greggered})
 	{
 		Enter(Level);
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Level]()
@@ -454,6 +454,15 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Shot(TEXT("GuideRaven"));
 	Press(Player->ToggleMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.44f));
+	Enter(L::Greggered);
+	Open();
+	Shot(TEXT("GuideGreggered"));
+	Confirm(L::Greggered, 2);
+	Detail(TEXT("Greggered"), L::Greggered, 2, 0., {-2050., -370., 550.}, {35., 0., 720.});
+	Detail(TEXT("Hyllan"), L::Greggered, 2, 0., {-1110., 1260., 242.}, {105., 155., 694.});
+	Detail(TEXT("GreggeredView"), L::Greggered, 2, 1500., {-240., 200., 90.}, {-6500., -1000., -1500.});
+	Detail(TEXT("Mormor"), L::Greggered, 2, 135., {-178., -42., 28.}, {0., 6., 89.});
+	Detail(TEXT("GreggeredNuts"), L::Greggered, 0, 347., {-65., 27., -20.}, {0., 0., 2.});
 	Enter(L::Haller);
 	Open();
 	Shot(TEXT("GuideHaller"));

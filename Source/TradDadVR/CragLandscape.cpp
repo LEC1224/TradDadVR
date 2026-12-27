@@ -1,7 +1,9 @@
-#include "CragSurface.h"
+#include "CragWall.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ClimbForest.h"
 #include "ClimbingCrag.h"
+#include "Greggered.h"
+#include "GreggeredLandscape.h"
 #include "Haller.h"
 #include "HallerLandscape.h"
 #include "Hallinden.h"
@@ -22,11 +24,13 @@ struct FValley
 	float Cos, Sin;
 	bool bCoast;
 	bool bHaller;
+	bool bHyllan;
 
 	explicit FValley(EClimbLevel Level)
 	{
 		bHaller = Level == EClimbLevel::Haller;
-		const float Angle = CragOf(Level) == EClimbLevel::BirchSlab ? .69f : bHaller ? .065f : 0.f;
+		bHyllan = Level == EClimbLevel::Greggered;
+		const float Angle = CragOf(Level) == EClimbLevel::BirchSlab ? .69f : bHaller ? .065f : bHyllan ? -.37f : 0.f;
 		Cos = FMath::Cos(Angle);
 		Sin = FMath::Sin(Angle);
 		bCoast = Level == EClimbLevel::RavensEdge;
@@ -67,6 +71,13 @@ struct FValley
 			const float End = 529.f + 19.f * Noise(.009f * U, .2f) - .00024f * U * U;
 			return FMath::Max3(FMath::Abs(U) - Width, V - End, 63.f - V) + Rock;
 		}
+		if (bHyllan)
+		{
+			// A narrow ribbon of hayfields winds between the wooded hills.
+			const float Bend = 48.f * FMath::Sin(.019f * V);
+			const float Width = 235.f - .0016f * FMath::Square(V - 170.f);
+			return FMath::Max3(FMath::Abs(U - Bend) - Width, V - 343.f, 42.f - V) + Rock;
+		}
 		const float Width = 439.f - .00094f * FMath::Square(V - 159.f);
 		const float End = 459.f + 22.f * Noise(U * .009f, .7f) - .00027f * U * U;
 		return FMath::Max3(FMath::Abs(U) - Width, V - End, 14.f - V) + Rock;
@@ -93,7 +104,8 @@ float Ground(float X, float Y, EClimbLevel Level)
 	const float Rise = CragOf(Level) == EClimbLevel::BirchSlab ? .64f : Level == EClimbLevel::RavensEdge ? 1.21f : 1.f;
 	const float R = FMath::Sqrt(X * X + Y * Y);
 	const bool bHaller = Level == EClimbLevel::Haller;
-	float Near = bHaller ? Haller::Valley::Apron(X, Y) : Rise * Approach(X, Y, R);
+	float Near = bHaller ? Haller::Valley::Apron(X, Y) :
+		Level == EClimbLevel::Greggered ? Greggered::Valley::Apron(X, Y) : Rise * Approach(X, Y, R);
 	if (Level == EClimbLevel::Hallinden)
 	{
 		// The eastern apron has its own rock face and walkable tread.
@@ -117,6 +129,11 @@ float Ground(float X, float Y, EClimbLevel Level)
 		Elevation = SeaLevel - 1250.f + FMath::SmoothStep(-25.f, 74.f, D) * (Crest * .84f + 810.f);
 	}
 	const float Far = 6900.f + 5770.f * Noise(.0031f * U, .0039f * V) + 1880.f * Divide;
+	if (Valley.bHyllan)
+	{
+		const float Hills = FMath::Lerp(Elevation, Far, FMath::SmoothStep(41000.f, 87500.f, R));
+		return FMath::Lerp(Near, .63f * (Hills + 1040.f) - 1040.f, FMath::SmoothStep(6600.f, 9600.f, R));
+	}
 	if (bHaller)
 	{
 		// Brodalen runs out to a long, low wooded plateau. Keep the
@@ -172,6 +189,7 @@ void Countryside(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level)
 	FRandomStream Roots(9176);
 	for (const FFarm& Yard : Farms)
 	{
+		if (Basin.bHyllan && Basin.Margin(Yard.U, Yard.V) > -38.f) continue;
 		FVector Base = Basin.Site(Yard.U, Yard.V, -1040.f);
 		if (Basin.bHaller) Base.Z = Ground(Base.X, Base.Y, Level);
 		const float Yaw = UE_HALF_PI + FMath::Atan2(Basin.Sin, Basin.Cos) + Yard.Angle;
@@ -200,6 +218,7 @@ void Countryside(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level)
 			const float X = U - 2.4f * FMath::Sin(.025f * U) + Roots.FRandRange(-1.3f, 1.3f);
 			const float Size = Roots.FRandRange(2.4f, 6.6f) + (Roots.FRand() < .23f ? 5.f : 0.f);
 			const FVector P = Basin.Site(X,V,-1040.f);
+			if (Basin.bHyllan && Basin.Margin(X, V) > -12.f) continue;
 			if (Basin.bHaller && P.X > -8200.) continue;
 			Add(Woods, Roots, EPlant::Birch, P, Size * 100.f, 0);
 			HorizonTree(Woods, Roots, P, Size * 48.f, true);
@@ -239,6 +258,8 @@ void Valley(FSurface& Mesh, EClimbLevel Level)
 		FLinearColor Cover = FMath::Lerp(Soil * Shade, Hills, FMath::SmoothStep(196.f, 1020.f, Radius + 272.f * Grove));
 		if (Basin.bHaller && Radius < 15900.f)
 			Cover = Haller::Valley::Pasture(X, Y, Grove, Cover);
+		if (Basin.bHyllan && Radius < 6600.f)
+			Cover = Greggered::Valley::Clearing(X, Y, Grove, Cover);
 		if (Level == EClimbLevel::Hallinden && Radius < 9300.f)
 		{
 			// Two wheel tracks cross the hayfield and become a single
@@ -326,6 +347,14 @@ TConstArrayView<FProfile> Profile(EClimbLevel Level)
 		{1160,180,1580}, {1790,-310,1332}, {2040,-597,1200}, {2970,-430,738},
 		{3820,320,577}, {4750,220,650}, {6510,1980,-800}
 	};
+	// The playable slab ends at two low notches. A broken wall curls
+	// forward through the trees on the west side of Hyllan.
+	static constexpr FProfile Hyllan[] = {
+		{-6650,1850,-660}, {-5370,780,430}, {-4420,130,670}, {-3650,-365,940},
+		{-3100,-670,1100}, {-2600,-340,870}, {-2180,85,530}, {-1740,540,252},
+		{1740,540,252}, {2210,60,412}, {2600,-155,645}, {3070,130,705},
+		{3660,520,960}, {4240,510,805}, {5080,920,513}, {6380,2380,-690}
+	};
 	// West of Minaret a deep notch opens to the camping farm. The
 	// columns rise behind Rätt Lätt and Offline, then the rim descends
 	// in broken steps to the separate, lower wall beyond Mallorol.
@@ -341,13 +370,16 @@ TConstArrayView<FProfile> Profile(EClimbLevel Level)
 		{8160,591,1830}, {9480,2180,1610}, {10900,2650,1420}, {13400,4120,-690}
 	};
 	if (Level == EClimbLevel::Haller) return HallerWall;
+	if (Level == EClimbLevel::Greggered) return Hyllan;
 	if (Level == EClimbLevel::BirchSlab) return Birch;
 	if (Level == EClimbLevel::RavensEdge) return Raven;
 	return MainWall;
 }
 
-FProfile Station(TConstArrayView<FProfile> Path, float Y)
+FProfile Station(TConstArrayView<FProfile> Path, float Y, EClimbLevel Level)
 {
+	if (Level == EClimbLevel::Greggered && FMath::Abs(Y) <= ExtentY)
+		return {Y, 540.f, Greggered::Rim(Y) - 28.f};
 	int32 I = 1;
 	while (I + 1 < Path.Num() && Y > Path[I].Y) ++I;
 	const auto& A = Path[I - 1];
@@ -361,9 +393,9 @@ FProfile Station(TConstArrayView<FProfile> Path, float Y)
 double MeetRidge(const FVector& P, float Along, EClimbLevel Level)
 {
 	if (Level == EClimbLevel::Haller) return P.Z; // linked directly in BackLedge
-	const float Limit = Level == EClimbLevel::Hallinden ? 5030.f : 680.f;
+	const float Limit = Level == EClimbLevel::Hallinden ? 5030.f : Level == EClimbLevel::Greggered ? ExtentY + 130.f : 680.f;
 	if (Along < 126.f || FMath::Abs(P.Y) > Limit) return P.Z;
-	const FProfile Rock = Station(Profile(Level), P.Y);
+	const FProfile Rock = Station(Profile(Level), P.Y, Level);
 	// The right-hand headwall is several storeys taller than the
 	// accessible rim. Break up its return with slanting vertical joints.
 	const float Slant = Level == EClimbLevel::Hallinden ?
@@ -438,11 +470,12 @@ struct FRidge
 
 	FVector Point(float Y, float T, float& Shade, float& Moss) const
 	{
-		const FProfile StationAtY = Station(Path, Y);
+		const FProfile StationAtY = Station(Path, Y, Level);
 		if (Level == EClimbLevel::Haller)
 			return Haller::Valley::Buttress(Y, StationAtY.Front, StationAtY.Crest, T, Depth, Shade, Moss);
 		if (Level == EClimbLevel::Hallinden) return MainWall(StationAtY, T, Shade, Moss);
-		const float Wing = FMath::SmoothStep(650.f, 1510.f, FMath::Abs(Y));
+		const float Wing = Level == EClimbLevel::Greggered ? FMath::SmoothStep(ExtentY, 2410.f, FMath::Abs(Y))
+			: FMath::SmoothStep(650.f, 1510.f, FMath::Abs(Y));
 		const float Key = 17.f * int32(Level);
 		const float Dip = Noise(.00064f * Y, Key + .24f);
 		const float Base = Ground(StationAtY.Front, Y, Level) - 420.f;
@@ -486,12 +519,14 @@ struct FRidge
 
 FRidge Spine(EClimbLevel Level)
 {
+	if (Level == EClimbLevel::Greggered) return {Level, 3670.f, .47f, Profile(Level)};
 	const float Scale = Level == EClimbLevel::Hallinden ? 1.f : Level == EClimbLevel::BirchSlab ? .42f : .76f;
 	return {Level, 7500.f * Scale, Scale, Profile(Level)};
 }
 
 FLinearColor RockColor(EClimbLevel Level)
 {
+	if (Level == EClimbLevel::Greggered) return FLinearColor(.262f, .241f, .218f);
 	if (Level == EClimbLevel::BirchSlab) return Granite * FLinearColor(1.23f, 1.38f, 1.2f);
 	if (Level == EClimbLevel::RavensEdge) return Granite * FLinearColor(.57f, .8f, 1.03f);
 	return Granite;
@@ -590,6 +625,15 @@ static void Bluff(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level, fl
 
 void Foothills(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level, FCragWalk& Walk)
 {
+	if (Level == EClimbLevel::Greggered)
+	{
+		// Low outcrops flank the grass shelf and the path down to the trees.
+		Knoll(Mesh, Level, {-410, -2070}, {360, 470}, 152, .12f, 35, 14);
+		Knoll(Mesh, Level, {-240, 2180}, {490, 570}, 249, -.31f, 39, 19);
+		Knoll(Mesh, Level, {-1510, 935}, {198, 332}, 67, -.15f, 25, 12);
+		Knoll(Mesh, Level, {-1810, -1260}, {331, 232}, 116, .42f, 26, 13);
+		return;
+	}
 	FRandomStream Random(222 + int32(Level) * 461);
 	if (Level == EClimbLevel::Hallinden)
 	{
@@ -672,7 +716,9 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 	FRandomStream Sites(7013 + 253 * int32(Level));
 	FRandomStream Twigs(819 + 515 * int32(Level));
 	const bool bHaller = Level == EClimbLevel::Haller;
-	const float Birch = Level == EClimbLevel::BirchSlab ? .75f : Level == EClimbLevel::Hallinden ? .24f : bHaller ? .34f : .07f;
+	const bool bHyllan = Level == EClimbLevel::Greggered;
+	const float Birch = bHyllan ? .54f : Level == EClimbLevel::BirchSlab ? .75f :
+		Level == EClimbLevel::Hallinden ? .24f : bHaller ? .34f : .07f;
 	auto& GroundV = ValleyMesh.Section.ProcVertexBuffer;
 	FRandomStream Roots(1002 + int32(Level));
 	auto ShadeSoil = [](FProcMeshVertex& Vertex, float Amount)
@@ -722,6 +768,7 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 			if (A.X > -500. && FMath::Abs(A.Y) < 9100.) continue;
 			const float R = A.Size2D();
 			if (R < 1850.f) continue;
+			if (bHyllan && Greggered::Valley::OpenSlope(A.X, A.Y) > .3f) continue;
 			if (Level == EClimbLevel::Hallinden && (FMath::Abs(A.Y) < 280. || Hallinden::Meadow(A.X, A.Y) > .44f)) continue;
 			// A belt of young deciduous trees runs along the foot of the
 			// cliff. Leave the pasture and the west farmyard in the open.
@@ -836,6 +883,7 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 		for (int32 Col = 8; Col < HillStride - 8; Col += Sites.RandRange(3, 10))
 		{
 			const FVector P = Outcrop[(Hill.FaceRows() + Row) * HillStride + Col].Position;
+			if (bHyllan && P.X < 1010. && FMath::Abs(P.Y) < ExtentY + 215.f) continue;
 			const double Clear = Level == EClimbLevel::Hallinden ? 5110. : bHaller ? 7630. : 620.;
 			if (P.Z < 165. || (Row == 0 && FMath::Abs(P.Y) < Clear)) continue;
 			if (Row < 4 && Sites.FRand() < .46f)
@@ -891,6 +939,12 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 		if (Sites.FRand() > .35f)
 			Add(Woods, Twigs, EPlant::Juniper, P, Sites.FRandRange(54.f, 141.f), 1);
 		else Stand(P, Sites.FRandRange(228.f, 638.f), 1, .2f);
+	}
+
+	if (bHyllan)
+	{
+		Greggered::Valley::Glade(NearTrees, WalkMap);
+		return;
 	}
 
 	// Individual stems beside the trail. Keep every crown back from the

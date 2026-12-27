@@ -4,10 +4,13 @@
 #include "ClimbLedges.h"
 #include "ElCapRoute.h"
 #include "Hallinden.h"
+#include "Greggered.h"
+#include "GreggeredNuts.h"
 
 TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 {
 	if (Level == EClimbLevel::Haller) return Haller::Survey();
+	if (Level == EClimbLevel::Greggered) return Greggered::Survey();
 	if (IsElCap(Level)) return ElCap::Survey(Level);
 
 	// Survey stations in cm give height, lateral offset and aperture just
@@ -484,7 +487,8 @@ double FClimbCrack::CenterY(float H, float Offset) const
 		// On the upper prow the crack sweeps sideways. Keep its smaller
 		// bends gentle enough for a fist to bear against both faces.
 		const float T = Profile == EProfile::Arete && H > 1300.f ? 1300.f + .3f * (H - 1300.f) : H;
-		Offset += 2.4f * FMath::PerlinNoise1D(T * .029f + Y) + .73f * FMath::PerlinNoise1D(T * .102f);
+		const float Grain = Profile == EProfile::Greggered ? .3f : 1.f;
+		Offset += Grain * (2.4f * FMath::PerlinNoise1D(T * .029f + Y) + .73f * FMath::PerlinNoise1D(T * .102f));
 	}
 	if (Profile == EProfile::Branch)
 	{
@@ -532,6 +536,7 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	const double Center = CenterY(float(Z) - BaseZ, S.Offset);
 	const float Exposed = Exposure(Z);
 	Z -= BaseZ;
+	if (Profile == EProfile::Greggered) return Greggered::NutSection(Center, float(Z), Y, Recess, S.Width, Exposed);
 	for (const FOpening& Run : Hairlines)
 	{
 		if (Z < Run.Start || Z > Run.Finish) continue;

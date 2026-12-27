@@ -33,7 +33,11 @@ struct FRoute
 	int32 FixedDraws(int32 Pitch = 0) const;
 	// First Step and Double Take have low nut constrictions. Switchback
 	// also has a fixed draw at the first constriction.
-	bool IsBeginner() const { return Level == EClimbLevel::BirchSlab && (Seam == 0 || Seam == 2 || Seam == 5); }
+	bool IsBeginner() const
+	{
+		return Level == EClimbLevel::Greggered ||
+			(Level == EClimbLevel::BirchSlab && (Seam == 0 || Seam == 2 || Seam == 5));
+	}
 	bool IsExpert() const;
 };
 

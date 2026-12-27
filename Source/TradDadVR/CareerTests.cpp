@@ -53,18 +53,18 @@ bool FCareerBudgetTest::RunTest(const FString& Parameters)
 	// expensive cam choice. Don't borrow rewards from locked routes.
 	auto FinishOpenRoutes = [&]()
 	{
-		for (L Level : {L::BirchSlab, L::RavensEdge, L::Hallinden, L::Haller})
+		for (L Level : {L::BirchSlab, L::RavensEdge, L::Hallinden, L::Haller, L::Greggered})
 			for (const auto& Route : ClimbRoutes::For(Level))
 				if (C.Lock(Route).IsEmpty()) C.Award(Route, FCareer::EResult::Go);
 	};
 	constexpr int32 LargeCam = 6 + 20;
 	FinishOpenRoutes();
-	TestTrue(TEXT("Nuts alone fund two cams"), C.Cash == 270 && C.Buy(LargeCam) && C.Buy(LargeCam));
+	TestTrue(TEXT("Nuts alone fund two cams"), C.Cash == 420 && C.Buy(LargeCam) && C.Buy(LargeCam));
 	FinishOpenRoutes();
 	TestTrue(TEXT("Short pitches fund the longest rope"), C.Buy(3));
 	FinishOpenRoutes();
 	TestTrue(TEXT("All smaller crags fund the best harness and two more cams"),
-		C.Buy(5) && C.Buy(LargeCam) && C.Buy(LargeCam) && C.Cash == 70);
+		C.Buy(5) && C.Buy(LargeCam) && C.Buy(LargeCam) && C.Cash == 220);
 	for (const auto& Route : ClimbRoutes::For(L::ElCapitan))
 		TestTrue(TEXT("Both big walls open without a single clean ascent"), C.Lock(Route).IsEmpty());
 	return true;
@@ -90,6 +90,10 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Minaret starts on the ledge"), C.Pitch(HallerRoutes[0]), 20);
 	TestEqual(TEXT("Tor Line requires the longer second pitch"), C.Pitch(HallerRoutes[3]), 33);
 	TestEqual(TEXT("Canapé splits at the bolted ledge"), C.Pitch(HallerRoutes[6]), 20);
+	for (const auto& Route : ClimbRoutes::For(L::Greggered))
+		TestTrue(TEXT("Every Hyllan line opens on the starter rope and nuts"),
+			Route.IsBeginner() && C.Lock(Route).IsEmpty() && Route.FixedDraws() == 0 &&
+			C.Pitch(Route) >= 12 && C.Pitch(Route) <= 17);
 	TestFalse(TEXT("Nuts alone do not open Häller"), C.Lock(HallerRoutes[0]).IsEmpty());
 	TestTrue(TEXT("Nuts only"), C.Length() == 20 && C.Limit() == 5 && C.Owned[10] == 1 && C.Owned[11] == 0);
 	TestEqual(TEXT("Highway uses all three ledges"), C.Pitch(Main[2]), 20);
