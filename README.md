@@ -242,6 +242,8 @@ The rope already runs through the left quickdraw. If you fall before clipping an
 4. To climb back up, grip the rope above the device and pull down. Reach higher and repeat with either hand. After touching down, you can still pull up on the strand above your knot while it remains clipped overhead. Grabbing the rope stops payout. Center the stick before lowering again.
 5. To stow the device, grip it and pull it sideways. The figure eight returns. A controlled landing on the ground also stows the device.
 
+On a vertical wall, your legs automatically keep you about a meter from the rock. Once you clear an overhang, you settle directly below the last point where the rope touches rock, or below the draw if the rope hangs clear.
+
 The placement grades, catches and automatic brake are game mechanics. Do not use these controls as real climbing instructions.
 
 ## Climb

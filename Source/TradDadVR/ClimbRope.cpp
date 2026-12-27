@@ -455,6 +455,8 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	}
 	if (AnchorClip != Previous)
 	{
+		RappelBend.Reset();
+		RappelReach.Reset();
 		if (AnchorClip == INDEX_NONE) Unload();
 		LeadLength = bLoaded ? FVector::Dist(Lead, Anchor) : 0.;
 	}
@@ -499,6 +501,9 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 			const FVector Next = I == First && Other.Span == Index ? Motion.Origin + Other.Grip : To;
 			GuideThroughPalm(Guides, Palms, Motion.Origin + Hands[I].Grip, Input[I].Rotation, Hands[I].bReverse, Next);
 		}
+		if (K == 0 && !bLooseLead && bLoaded && Device.bMounted && RappelBend && Guides.Num() == 1 &&
+			RappelBend->Z > From.Z && RappelBend->Z < To.Z)
+			Guides.Add(*RappelBend);
 		if (K == 0 && !bLooseLead && bLoaded && OnBelayDraw())
 		{
 			if (const auto Bend = BelayBend(Guides.Last(), To, Wall.StandingBase(Belay))) Guides.Add(*Bend);

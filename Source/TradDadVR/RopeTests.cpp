@@ -5,6 +5,7 @@
 #include "ClimbCrack.h"
 #include "ClimbRoutes.h"
 #include "ClimbMesh.h"
+#include "ElCapRoute.h"
 #include "RopeTime.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -1390,6 +1391,9 @@ bool FClimbRappelTest::RunTest(const FString& Parameters)
 	Rig.RightStickY = -.58f;
 	for (int32 J = 0; J < 90; ++J) Rig.Update(true);
 	const double Half = Rig.Motion.Origin.Z;
+	const FVector Eyes = Rig.Motion.Origin + Rig.Head;
+	const double Gap = Wall->RockFront(Rope.LeadStart(Eyes, Rig.Motion.BodyRotation)) - Eyes.X;
+	TestTrue(FString::Printf(TEXT("Legs keep the climber %.1f cm off the face"), Gap), Gap > 82. && Gap < 118.);
 	Rig.RightStickY = -1.f;
 	for (int32 J = 0; J < 90; ++J) Rig.Update(true);
 	const double Full = Rig.Motion.Origin.Z;
@@ -1476,6 +1480,97 @@ bool FClimbRappelTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("A belay rappel clears the ledge, descends %.1f cm and brakes"), Base.Z - Stop),
 		!bFell && Shelf.Rope.bHanging && Shelf.Rope.OnBelayDraw() && Stop < Base.Z - 100. &&
 		FMath::Abs(Shelf.Motion.Origin.Z - Stop) < 2.);
+	const FVector ShelfEye = Shelf.Motion.Origin + Shelf.Head;
+	const double ShelfGap = Wall->RockFront(Shelf.Rope.LeadStart(ShelfEye, Shelf.Motion.BodyRotation)) - ShelfEye.X;
+	TestTrue(FString::Printf(TEXT("Legs extend below a station, gap %.1f cm"), ShelfGap),
+		ShelfGap > 82. && ShelfGap < 118.);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRappelRoofTest, "TradDadVR.Climbing.Rope.RappelRoof",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRappelRoofTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const EClimbLevel Original = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
+	Wall->SetClimbLevel(EClimbLevel::ElCapitan);
+	const auto& Roof = ElCap::GreatRoof;
+	Wall->UpdateDetail(Roof.Z);
+	const double Y = .5 * (Roof.FromY + Roof.ToY);
+	FRopeRig Rig(*Wall);
+	auto& Rope = Rig.Rope;
+	Rope.bLoaded = Rope.bHanging = Rope.Device.bMounted = true;
+	Rope.Anchor = {0., Y, Roof.Z + 480.};
+	Rope.Anchor.X = Wall->RockFront(Rope.Anchor) - 7.;
+	Rig.Motion.BodyRotation = FRotator(0., 25., 0.).Quaternion();
+	auto Outlet = [&]() { return Rope.LeadStart(Rig.Motion.Origin + Rig.Head, Rig.Motion.BodyRotation); };
+	const FVector Start(0., Y, Roof.Z + 158.);
+	Rig.Motion.Origin = Start - Outlet() + FVector(Wall->RockFront(Start) - 23., 0., 0.);
+	// The panel above the head can project farther than the rock at
+	// harness height. Start with both the ATC and eyes in clear air.
+	const FVector Eye = Rig.Motion.Origin + Rig.Head;
+	Rig.Motion.Origin.X -= FMath::Max(0., Eye.X + 24. - Wall->RockFront(Eye));
+	Rope.LeadLength = FVector::Dist(Rope.Anchor, Outlet());
+	double MaxShift = 0.;
+	FVector AtShift = Start;
+	auto Run = [&](float Axis, int32 Frames)
+	{
+		Rope.Device.Drive(Axis, true);
+		for (int32 J = 0; J < Frames; ++J)
+		{
+			const FVector Before = Outlet();
+			Rope.Advance(Rig.Motion, *Wall, Rig.Input, Rig.Head, Rig.Dt);
+			if (FMath::Abs(Outlet().X - Before.X) > MaxShift)
+			{
+				MaxShift = FMath::Abs(Outlet().X - Before.X);
+				AtShift = Before;
+			}
+		}
+	};
+	Run(0.f, 90);
+	const double Gap = Wall->RockFront(Outlet()) - Outlet().X;
+	TestTrue(FString::Printf(TEXT("Brace above the roof with %.1f cm of reach"), Gap),
+		Gap > 78. && Gap < 96. && FMath::Abs(Outlet().Z - Start.Z) < 12.);
+	const double Locked = Outlet().Z;
+	Rig.Motion.BodyRotation = FRotator(0., -25., 0.).Quaternion();
+	Run(0.f, 90);
+	TestTrue(TEXT("Turning on the brake preserves height"), FMath::Abs(Outlet().Z - Locked) < 1.);
+	Run(-1.f, 135);
+	Run(0.f, 150);
+	const FVector Below = Outlet();
+	double T;
+	const double Push = Wall->RopeIntrusion(Rope.Anchor, FVector(Rope.Anchor.X, Y, Below.Z), T);
+	const double Plumb = Rope.Anchor.X - Push;
+	TestTrue(TEXT("A projecting lip separates the basket and unsupported drop"),
+		Below.Z < Roof.Z && Push > 20. && Wall->RockFront(Below) - Plumb > 110.);
+	TestTrue(FString::Printf(TEXT("Hang below the lip at X %.1f, outlet %.1f, largest frame shift %.2f cm at %s"),
+		Plumb, Below.X, MaxShift, *AtShift.ToString()), FMath::Abs(Below.X - Plumb) < 3. &&
+		FMath::Abs(Below.Y - Y) < 1. && MaxShift < 2.);
+	Run(0.f, 90);
+	TestTrue(TEXT("No creep after braking in free space"), Below.Equals(Outlet(), .5));
+
+	// Route the actual grippable strand to the same basket. A vertical
+	// harness position alone would still allow the mesh to cut the lip.
+	auto& Piece = Rig.Rack.Pieces[15];
+	Piece.Seat();
+	Piece.bClipped = true;
+	Piece.Head.AddToTranslation(Rope.Anchor - Piece.Draw().Pin(1.));
+	Rope.AnchorClip = 15;
+	Rope.Clips.Add(15);
+	Rope.Update(Rig.Motion, Rig.Rack, *Wall, Rig.Head, Rig.Input, Rig.Dt);
+	double Drift = 0., Overlap = 0.;
+	const auto& Strand = Rope.Spans[0].Nodes;
+	for (int32 I = 1; I < Strand.Num(); ++I)
+	{
+		const FVector P = Strand[I].P;
+		if (P.Z < Roof.Z) Drift = FMath::Max(Drift, FVector::Dist2D(P, Below));
+		Overlap = FMath::Max(Overlap, Wall->RopeIntrusion(Strand[I - 1].P, P, T));
+	}
+	TestTrue(FString::Printf(TEXT("Strand hangs plumb (%.2f cm drift), clears roof (%.2f cm intrusion)"),
+		Drift, Overlap), Strand.Num() > 2 && Drift < 3. && Overlap < 1.);
 	return true;
 }
 #endif

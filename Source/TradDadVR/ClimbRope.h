@@ -91,6 +91,8 @@ struct FClimbRope
 		const FVector& Head, const FClimbInput (&Input)[2], float Dt);
 
 private:
+	TOptional<FVector> RappelBend; // First support above the ATC, shared with the visible strand.
+	TOptional<double> RappelReach; // Length beyond the vertical drop during assisted descent.
 	TOptional<EClimbLevel> StationLevel;
 	TWeakObjectPtr<AActor> StationOwner;
 	TWeakObjectPtr<UMaterialInterface> StationMaterial;

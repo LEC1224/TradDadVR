@@ -8,7 +8,7 @@ namespace
 // Shortest loaded path round projecting rock. When the line is straight
 // the constraint acts toward the basket. Behind a lip it acts toward the
 // first bend, with the remaining rope committed to the other side.
-FVector LoadDirection(const FVector& Tie, const FVector& Basket, const AClimbingCrag& Wall, double& Distance)
+FVector LoadContact(const FVector& Tie, const FVector& Basket, const AClimbingCrag& Wall, double& Distance)
 {
 	// A taut line bridges hollows. Split only at a projecting edge, then
 	// check each new leg. Bound the work even on a long irregular pitch.
@@ -29,7 +29,26 @@ FVector LoadDirection(const FVector& Tie, const FVector& Basket, const AClimbing
 	}
 	Distance = 0.;
 	for (int32 J = 1; J <= Last; ++J) Distance += FVector::Dist(Bends[J - 1], Bends[J]);
-	return (Bends[1] - Tie).GetSafeNormal();
+	return Bends[1];
+}
+
+// Extend the legs against reachable rock. Once it recedes behind a lip,
+// the outlet settles directly below the last support instead. Damping
+// keeps small changes in the rock from moving the headset abruptly.
+void RappelStance(const FVector& Outlet, const FVector& Contact, const AClimbingCrag& Wall,
+	FVector& Velocity, double H)
+{
+	constexpr double Reach = 87.; // The ATC is another 13 cm in front of the eyes.
+	const double WallX = Wall.RockFront(Outlet);
+	const double TargetX = FMath::Min(WallX - Reach, Contact.X);
+	auto Settle = [H](double Speed, double Offset)
+	{
+		constexpr double Rate = 7.;
+		const double Accel = Rate * (Rate * Offset - 2. * Speed);
+		return FMath::Clamp(Speed + H * FMath::Clamp(Accel, -600., 600.), -145., 145.);
+	};
+	Velocity.X = Settle(Velocity.X, TargetX - Outlet.X);
+	Velocity.Y = Settle(Velocity.Y, Contact.Y - Outlet.Y);
 }
 }
 
@@ -49,6 +68,8 @@ TOptional<FVector> FClimbRope::BelayBend(const FVector& From, const FVector& Bas
 
 void FClimbRope::Unload()
 {
+	RappelBend.Reset();
+	RappelReach.Reset();
 	bLoaded = bHanging = false;
 	SwingTime = 0.;
 	Device.Speed = 0.;
@@ -93,6 +114,12 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 	const EClimbLevel Level = Wall.GetClimbLevel();
 	const auto Ledges = ClimbLedges::For(Level);
 	EClimbTransition Result = EClimbTransition::None;
+	RappelBend.Reset();
+	// Reuse a rappel's rock contacts for all 180 Hz steps of this frame.
+	// Only the short leg from the last contact to the device changes.
+	FVector Support = FVector::ZeroVector;
+	double AboveSupport = 0.;
+	bool bRouted = false;
 	const int32 Steps = RopeTime::Substeps(Dt, RopeTime::LoadHz);
 	for (int32 Step = 0; Step < Steps; ++Step)
 	{
@@ -133,14 +160,40 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 			LeadLength = FMath::Min(LeadLength, FMath::Max(12., ToGround - Reserve));
 		}
 		double Distance = 0.;
+		const bool bRappel = Device.bMounted && bHanging && Anchor.Z > KnotEnd.Z;
+		const bool bAssist = bRappel && !Hands[0].IsHolding() && !Hands[1].IsHolding() && SwingTime <= 0.;
 		FVector Inward;
-		if (bDirect)
+		if (bRappel)
+		{
+			if (!bRouted)
+			{
+				const FVector Upper = bDirect ? BelayBend(KnotEnd, Anchor, ShelfBase).Get(Anchor) : Anchor;
+				Support = LoadContact(KnotEnd, Upper, Wall, Distance);
+				AboveSupport = Distance - FVector::Dist(KnotEnd, Support) + FVector::Dist(Upper, Anchor);
+				if (Support != Upper) RappelBend = Support;
+				bRouted = true;
+			}
+			Distance = AboveSupport + FVector::Dist(KnotEnd, Support);
+			Inward = (Support - KnotEnd).GetSafeNormal();
+		}
+		else if (bDirect)
 		{
 			const FVector Pivot = BelayBend(KnotEnd, Anchor, ShelfBase).Get(Anchor);
 			Distance = FVector::Dist(KnotEnd, Pivot) + FVector::Dist(Pivot, Anchor);
 			Inward = (Pivot - KnotEnd).GetSafeNormal();
 		}
-		else Inward = LoadDirection(KnotEnd, Anchor, Wall, Distance);
+		else Inward = (LoadContact(KnotEnd, Anchor, Wall, Distance) - KnotEnd).GetSafeNormal();
+		if (bAssist)
+		{
+			// Balance lateral tension and feed only the change in diagonal
+			// reach. Extending the legs or turning while braked must not
+			// lift or drop the player. Keep vertical stretch on the spring.
+			const double Reach = Distance - (Anchor.Z - KnotEnd.Z);
+			LeadLength = FMath::Max(12., LeadLength + (Reach - RappelReach.Get(Reach)));
+			RappelReach = Reach;
+			Inward = FVector::UpVector;
+		}
+		else RappelReach.Reset();
 		// Treat the climber as the massive end of the chain. Solve its
 		// series compliance once for the whole loaded length so retessellating
 		// a long run doesn't change arrest distance. Never push on slack.
@@ -151,11 +204,12 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		{
 			const double Omega = FMath::Clamp(245. / FMath::Sqrt(LeadLength + 36.), MinOmega, 23.);
 			const double Damping = FMath::SmoothStep(0., 8., Stretch) * 1.46 * Omega;
-			const double Tension = FMath::Max(0., Omega * Omega * Stretch + Damping * OutSpeed);
+			const double ExtensionRate = bRappel ? OutSpeed - Device.Speed : OutSpeed;
+			const double Tension = FMath::Max(0., Omega * Omega * Stretch + Damping * ExtensionRate);
 			const FVector Tangent = Velocity + OutSpeed * Inward;
 			// Keep the normal arrest damping. After a deliberate sideways
 			// push let only the lateral tangent carry through the swing.
-			FVector Drag = 3.2 * Tangent;
+			FVector Drag = bAssist ? FVector::ZeroVector : 3.2 * Tangent;
 			if (SwingTime > 0.)
 			{
 				const FVector Side = FVector::VectorPlaneProject(FVector::RightVector, Inward).GetSafeNormal();
@@ -164,10 +218,14 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 			Velocity += H * (Tension * Inward - Drag);
 			if (KnotEnd.Z < Anchor.Z && Velocity.Z > -55.) bHanging = true;
 		}
+		if (bAssist) RappelStance(KnotEnd, Support, Wall, Velocity, H);
 		SwingTime = FMath::Max(0., SwingTime - H);
 		const FVector Before = Motion.Origin;
 		Motion.Origin += Velocity * H;
-		double Limit = Wall.FaceDepth(Motion.Origin + Head) - Head.X - 21.;
+		// At a roof a nearby crack can be on a different panel. Keep
+		// headset clearance on the same rock grid as the loaded strand.
+		const FVector NewEye = Motion.Origin + Head;
+		double Limit = (bRappel ? Wall.RockFront(NewEye) : Wall.FaceDepth(NewEye)) - Head.X - 21.;
 		if (bDirect && Motion.Origin.Z < ShelfBase.Z)
 		{
 			// Slide over the tread on short slips. Once over the edge the
@@ -177,7 +235,8 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 				Motion.Origin.Z = ShelfBase.Z;
 				Velocity.Z = 0.;
 			}
-			else Limit = FMath::Min(Limit, ClearX);
+			else if (!bRappel || Motion.Origin.Z + Head.Z >= ShelfBase.Z)
+				Limit = FMath::Min(Limit, ClearX);
 		}
 		if (Motion.Origin.X > Limit)
 		{
