@@ -60,7 +60,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 {
 	constexpr double Gravity = 981.;
 	constexpr double MinOmega = 7.;
-	const bool bDirect = OnBelayDraw() && !Device.bMounted;
+	const bool bDirect = OnBelayDraw();
 	const FVector ShelfBase = bDirect ? Wall.StandingBase(Belay) : FVector::ZeroVector;
 	const double ClearX = ShelfBase.X - ClimbLedges::Inset - 21. - Head.X;
 	// Freeze payout at loss of support, including any loop still in hand.
@@ -68,9 +68,10 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 	if (!bLoaded)
 	{
 		bLoaded = true;
-		bHanging = Device.bMounted && Anchor.Z > Tie(Motion.Origin + Head, Motion.BodyRotation).Z;
+		bHanging = Device.bMounted && ((bDirect && Motion.Origin.Z == ShelfBase.Z) ||
+			Anchor.Z > LeadStart(Motion.Origin + Head, Motion.BodyRotation).Z);
 		Velocity = bHanging ? FVector::ZeroVector : FVector(-36., 0., -Motion.FallSpeed);
-		if (bDirect && Motion.Origin.Z >= ShelfBase.Z)
+		if (bDirect && !bHanging && Motion.Origin.Z >= ShelfBase.Z)
 		{
 			// A leader falling directly onto the belay clears the stance.
 			// Travel out to the nose during the drop, before the rope loads.
@@ -99,9 +100,19 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		// after the loss-of-grip grace period in the last step.
 		const double H = Step + 1 == Steps ? Dt : 1. / RopeTime::LoadHz;
 		Dt -= H;
+		// Lower off a station without a jump or a free-fall impulse. Until
+		// the feet clear the lip, pay out only the extra horizontal reach.
+		if (bDirect && bHanging && Motion.Origin.Z == ShelfBase.Z && Motion.Origin.X > ClearX)
+		{
+			const double Speed = Device.bMounted ? 70. * Device.Feed : 70.;
+			Motion.Origin.X = FMath::Max(ClearX, Motion.Origin.X - Speed * H);
+			LeadLength = FVector::Dist(LeadStart(Motion.Origin + Head, Motion.BodyRotation), Anchor);
+			Velocity = FVector::ZeroVector;
+			continue;
+		}
 		const FVector Eye = Motion.Origin + Head;
 		if (bHanging) LeadLength += Device.Payout(H);
-		const FVector KnotEnd = Tie(Eye, Motion.BodyRotation);
+		const FVector KnotEnd = LeadStart(Eye, Motion.BodyRotation);
 		if (bDirect && KnotEnd.Z < Anchor.Z && !bHanging)
 		{
 			// A runout longer than the entire first pitch would deck even
@@ -161,7 +172,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		{
 			// Slide over the tread on short slips. Once over the edge the
 			// loaded rope must not pull the lower body back into granite.
-			if (Before.Z >= ShelfBase.Z && Motion.Origin.X > ClearX)
+			if (!bHanging && Before.Z >= ShelfBase.Z && Motion.Origin.X > ClearX)
 			{
 				Motion.Origin.Z = ShelfBase.Z;
 				Velocity.Z = 0.;
@@ -177,6 +188,13 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		if (Motion.Origin.Z <= Ground)
 		{
 			Motion.Origin.Z = Ground;
+			// The first pull from the ground tensions the rope before it
+			// lifts the feet. Keep taking in rope without a second landing.
+			if (IsLifting())
+			{
+				Velocity = FVector::ZeroVector;
+				break;
+			}
 			if (Device.bMounted && bHanging)
 			{
 				Motion.FallSpeed = 0.;

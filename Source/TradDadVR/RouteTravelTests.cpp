@@ -191,6 +191,41 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 			FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
 	}, 0.f));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	if (bShots)
+	{
+		// Exercise the real desktop grip path and capture the threaded loop
+		// through the player's camera, including both ends of the rope.
+		const FVector Original = Player->DesktopPalm[1];
+		auto Reach = [Player](bool bRear, bool bGrip)
+		{
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, bRear, bGrip]()
+			{
+				auto* PC = Player->GetWorld()->GetFirstPlayerController();
+				if (bRear) PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::V, IE_Pressed, 1.f));
+				if (!bRear) Player->DesktopPalm[1] = Player->Tracking.Head + FRappelDevice::Loop;
+				PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::B, bRear ? IE_Pressed : IE_Released, bRear ? 1.f : 0.f));
+				PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::RightMouseButton,
+					bGrip ? IE_Pressed : IE_Released, bGrip ? 1.f : 0.f));
+			}, 0.f));
+			ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+		};
+		Reach(true, true);
+		Reach(false, true);
+		Reach(false, false);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+		{
+			TestTrue(TEXT("Mount from the rear loop using desktop grips"), Player->Rope.Device.bMounted);
+			Player->DesktopPalm[1] = FVector(22., 42., 115.);
+		}, 0.f));
+		Shot(TEXT("RappelLoop"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Original]()
+		{
+			Player->GetWorld()->GetFirstPlayerController()->InputKey(
+				FInputKeyEventArgs::CreateSimulated(EKeys::V, IE_Released, 0.f));
+			Player->DesktopPalm[1] = Original;
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	}
 	Open();
 	Press(Player->NavigateMenu, 1.f);
 	Confirm(L::Hallinden, 1);

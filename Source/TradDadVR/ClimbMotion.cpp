@@ -941,7 +941,15 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			return EClimbTransition::TopOut;
 		}
 	}
-	if (Hands[0].IsHolding() || Hands[1].IsHolding() || HasFooting())
+	// A completed station can take the player's weight directly. Start
+	// backing out only at this pitch's own ledge, with both hands free.
+	if (bOnLedge && Rope && Rope->OnBelayDraw() && Rope->Device.Feed > 0. &&
+		!Hands[0].IsHolding() && !Hands[1].IsHolding() && Ledges[Rope->Belay] == Landing.Z)
+	{
+		bOnLedge = false;
+		return Airborne(Dt);
+	}
+	if (Hands[0].IsHolding() || Hands[1].IsHolding() || (HasFooting() && !(Rope && Rope->IsLifting())))
 	{
 		// A chip used while hanging is a temporary brace. Keep the same
 		// loaded length and let a sideways stroke feed the pendulum on

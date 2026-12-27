@@ -166,11 +166,13 @@ int32 FClimbRope::Find(const FVector& Grip, double& Along) const
 	return Found;
 }
 
-void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head, FClimbInput (&Input)[2])
+void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head,
+	FClimbInput (&Input)[2], float RightStickY)
 {
 	double TakeIn = 0.;
 	const FTransform Belt(Motion.BodyRotation, Motion.Origin + Head);
-	Device.Feed = 0.;
+	const bool bWasMounted = Device.bMounted;
+	const FVector Start = LeadStart(Belt.GetLocation(), Motion.BodyRotation);
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FHand& Hand = Hands[I];
@@ -194,14 +196,19 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 		const FVector Grip = Motion.Origin + Hand.Grip;
 		if (!Hand.IsHolding())
 		{
-			if (!Motion.bOnTop && Device.Read(I, Grip, Belt, Sample, Control, *this)) continue;
+			if (!Motion.bOnTop && Device.Read(I, Grip, Belt, Sample, Control)) continue;
 			double U = 0.;
-			const int32 Near = FVector::Dist(Grip, Tie(Motion.Origin + Head, Motion.BodyRotation)) < 7. ? 0 : Find(Grip, U);
+			const int32 Near = FVector::Dist(Grip, Start) < 7. ? 0 : Find(Grip, U);
 			if (Near != INDEX_NONE && !Hand.bNear) Control.Pulse = .11f;
 			Hand.bNear = Near != INDEX_NONE;
 			if (!Hand.bNear || !Control.bPressed) continue;
 			Hand.Span = Near;
 			Hand.Along = U;
+			// A fresh grip above the tie-in can lift off again after a
+			// rappel. A bight taken at the knot stays free for clipping.
+			Hand.bLiftFromGround = Near == 0 && !bLoaded && Motion.CanWalk() &&
+				!Motion.bOnTop && !Motion.bOnLedge && AnchorClip != INDEX_NONE &&
+				Grip.Z > Start.Z + 12. && Anchor.Z > Grip.Z;
 			// Select entry and exit once. A wrist roll must turn the
 			// strand with the hand instead of swapping the two ends.
 			FVector Direction = FVector::DownVector;
@@ -215,20 +222,38 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 			Hand.PullFrom = Hand.Grip.Z;
 			Control.Pulse = .26f;
 		}
-		if (bHanging && Control.bGripping && !Motion.bRebaseGrips)
+		if (!Motion.CanWalk() || AnchorClip == INDEX_NONE) Hand.bLiftFromGround = false;
+		if ((bHanging || Hand.bLiftFromGround) && Control.bGripping && !Motion.bRebaseGrips)
 		{
 			// A downward stroke takes rope in. Sliding a hand back up
 			// resets its stroke. Ignore grip jitter and tracking jumps.
 			const double Travel = Hand.PullFrom - Hand.Grip.Z;
-			if (Travel > .4 && Travel < 30.)
+			const double Threshold = bHanging ? .4 : 3.;
+			if (Travel > Threshold && Travel < 30.)
 				TakeIn = FMath::Max(TakeIn, Travel);
-			if (Travel > .4 || Travel < -2.) Hand.PullFrom = Hand.Grip.Z;
+			if (Travel > Threshold || Travel < -2.) Hand.PullFrom = Hand.Grip.Z;
 		}
 		else Hand.PullFrom = Hand.Grip.Z;
 		Sample.bUsingGear = true;
 		Sample.Squeeze = 0.f;
 	}
-	if (TakeIn > 0.) LeadLength = FMath::Max(12., LeadLength - TakeIn);
+	if (bWasMounted != Device.bMounted && bLoaded)
+	{
+		// Moving the load point from knot to tube must not drop the player.
+		const FVector Exit = LeadStart(Belt.GetLocation(), Motion.BodyRotation);
+		LeadLength = FMath::Max(12., LeadLength + FVector::Dist(Exit, Anchor) - FVector::Dist(Start, Anchor));
+	}
+	Device.Drive(RightStickY, Input[1].bTracked && !Motion.bRebaseGrips && !Motion.IsFalling() &&
+		Device.Hand == INDEX_NONE && !Hands[0].IsHolding() && !Hands[1].IsHolding() && bWasMounted);
+	if (TakeIn > 0. && AnchorClip != INDEX_NONE)
+	{
+		if (!bHanging)
+		{
+			bLoaded = bHanging = true;
+			LeadLength = FVector::Dist(LeadStart(Belt.GetLocation(), Motion.BodyRotation), Anchor);
+		}
+		LeadLength = FMath::Max(12., LeadLength - TakeIn);
+	}
 }
 
 void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const AClimbingCrag& Wall,
@@ -251,7 +276,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		if (!Stations[J].Place(Wall, J)) continue;
 		if (Motion.bOnLedge && J > Belay && Motion.Landing.Z == Ledges[J]) Ledge = J;
 	}
-	const FVector KnotEnd = Tie(Eye, Motion.BodyRotation);
+	const FVector Lead = LeadStart(Eye, Motion.BodyRotation);
 	auto DrawAt = [&](int32 J)
 	{
 		if (J >= BoltDraw(0)) return FixedGear.Bolts[J - BoltDraw(0)].Draw;
@@ -325,7 +350,9 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 				Clips.Contains(FixedDraw(Ledge, 1));
 			if (bComplete)
 			{
+				const bool bMounted = Device.bMounted;
 				StartPitch(Wall, Ledge);
+				Device.bMounted = bMounted;
 				Rack.Reset(false);
 				for (auto& GripHand : Rack.Hands) GripHand.bWaitForRelease = true;
 				Rack.Update(Motion, Head, Input, Wall, 0.f);
@@ -429,15 +456,15 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	if (AnchorClip != Previous)
 	{
 		if (AnchorClip == INDEX_NONE) Unload();
-		LeadLength = bLoaded ? FVector::Dist(KnotEnd, Anchor) : 0.;
+		LeadLength = bLoaded ? FVector::Dist(Lead, Anchor) : 0.;
 	}
 	const bool bLooseLead = !Clips.IsEmpty() && Clips[0] != AnchorClip;
 	if (bLooseLead && !bLoaded && AnchorClip != INDEX_NONE)
-		LeadLength = FVector::Dist(KnotEnd, Anchor) + 6.;
+		LeadLength = FVector::Dist(Lead, Anchor) + 6.;
 
 	// Start at the harness, cross the inside of each basket, then feed
 	// to the pitch's master point or the ground. Grip order survives crossed hands.
-	FVector From = Device.bMounted ? Belt.TransformPosition(FRappelDevice::Front + FRappelDevice::Outlet) : KnotEnd;
+	FVector From = Lead;
 	for (int32 K = 0; K <= Clips.Num(); ++K)
 	{
 		const int32 Index = K == 0 ? 0 : Clips[K - 1] + 1;
@@ -472,7 +499,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 			const FVector Next = I == First && Other.Span == Index ? Motion.Origin + Other.Grip : To;
 			GuideThroughPalm(Guides, Palms, Motion.Origin + Hands[I].Grip, Input[I].Rotation, Hands[I].bReverse, Next);
 		}
-		if (K == 0 && !bLooseLead && bLoaded && OnBelayDraw() && !Device.bMounted)
+		if (K == 0 && !bLooseLead && bLoaded && OnBelayDraw())
 		{
 			if (const auto Bend = BelayBend(Guides.Last(), To, Wall.StandingBase(Belay))) Guides.Add(*Bend);
 		}
@@ -485,12 +512,12 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		}
 		Guides.Add(To);
 		const double Path = PathLength(Guides);
-		const double Desired = K == 0 && Device.bMounted ? FVector::Dist(KnotEnd, Anchor) : Path + (K ? 1.5 : 6.);
+		const bool bRappel = K == 0 && Device.bMounted && AnchorClip != INDEX_NONE && !bLooseLead && Anchor.Z > Lead.Z;
+		const double Desired = bRappel ? FVector::Dist(Lead, Anchor) : Path + (K ? 1.5 : 6.);
 		double& Length = K || bLooseLead ? Span.Rest : LeadLength;
 		// Pay out freely but let released slack fall before taking it in.
 		if (K || bLooseLead || !bLoaded) Length = FMath::Max(Desired, Length - 155. * Dt);
-		const double Offset = K == 0 && Device.bMounted ? FVector::Distance(KnotEnd, Anchor) - FVector::Distance(From, Anchor) : 0.;
-		Span.Simulate(Guides, Length - Offset, Wall, Dt, Palms);
+		Span.Simulate(Guides, Length, Wall, Dt, Palms);
 		From = NextFrom;
 	}
 	Draw(Belt, Wall);

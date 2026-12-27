@@ -32,6 +32,7 @@ struct FClimbRope
 		double Along = 0.;
 		FVector Grip = FVector::ZeroVector;
 		double PullFrom = 0.;
+		bool bLiftFromGround = false;
 		bool bReverse = false;
 		bool bNear = false;
 		bool IsHolding() const { return Span != INDEX_NONE; }
@@ -62,12 +63,18 @@ struct FClimbRope
 	{
 		return Eye + Body.RotateVector(FVector(19., 0., -55.));
 	}
+	FVector LeadStart(const FVector& Eye, const FQuat& Body) const
+	{
+		return Device.bMounted ? Eye + Body.RotateVector(FRappelDevice::Mount().TransformPosition(FRappelDevice::Outlet))
+			: Tie(Eye, Body);
+	}
 	static bool Accessible(const Protection::FQuickdraw& Draw, const AClimbingCrag& Wall);
 	// Keep rack pieces, paired belays and running protection in separate
 	// ranges. Recycling a visible bolt mesh must never renumber its clip.
 	static int32 FixedDraw(int32 Ledge, int32 Side) { return Protection::FLoadout::Capacity + 2 * Ledge + Side; }
 	static int32 BoltDraw(int32 Index) { return FixedDraw(ClimbLedges::MaxStations, 0) + Index; }
 	bool OnBelayDraw() const { return Belay != INDEX_NONE && AnchorClip == FixedDraw(Belay, 0); }
+	bool IsLifting() const { return bHanging && (Hands[0].bLiftFromGround || Hands[1].bLiftFromGround); }
 
 	void Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath, UMaterialInterface* BelaySurface);
 	void Reset(bool bKeepPlaced);
@@ -78,7 +85,8 @@ struct FClimbRope
 	void Unload();
 	EClimbTransition Advance(FClimbMotion& Motion, const AClimbingCrag& Wall,
 		const FClimbInput (&Input)[2], const FVector& Head, double Dt);
-	void Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head, FClimbInput (&Input)[2]);
+	void Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head, FClimbInput (&Input)[2],
+		float RightStickY = 0.f);
 	void Update(FClimbMotion& Motion, Protection::FRack& Rack, const AClimbingCrag& Wall,
 		const FVector& Head, const FClimbInput (&Input)[2], float Dt);
 

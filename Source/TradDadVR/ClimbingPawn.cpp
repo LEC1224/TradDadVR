@@ -948,7 +948,8 @@ void AClimbingPawn::Tick(float Dt)
 	const bool bSelect = PC->IsInputKeyDown(EKeys::Enter) || Enhanced->GetBoundActionValue(SelectMenu).Get<bool>();
 	const bool bBack = PC->IsInputKeyDown(EKeys::M) || PC->IsInputKeyDown(EKeys::Escape)
 		|| Enhanced->GetBoundActionValue(ToggleMenu).Get<bool>();
-	float Axis = Enhanced->GetBoundActionValue(NavigateMenu).Get<float>();
+	const float RightStickY = Enhanced->GetBoundActionValue(NavigateMenu).Get<float>();
+	float Axis = RightStickY;
 	if (PC->IsInputKeyDown(EKeys::Up) || PC->IsInputKeyDown(EKeys::W)) Axis = 1.f;
 	if (PC->IsInputKeyDown(EKeys::Down) || PC->IsInputKeyDown(EKeys::S)) Axis = -1.f;
 	if (bClimbing && HandleMenu(*PC, bBack, bSelect, Axis))
@@ -1074,7 +1075,11 @@ void AClimbingPawn::Tick(float Dt)
 	{
 		if (bClimbing) Motion.FollowHead(Look, View.Pitch, Dt);
 		Gear.Read(Motion, Head, Input, Shortcut);
-		if (bClimbing) Rope.Read(Motion, Gear, Head, Input);
+		if (bClimbing)
+		{
+			const float Rappel = !bVR && PC->IsInputKeyDown(EKeys::NumPadThree) ? -1.f : RightStickY;
+			Rope.Read(Motion, Gear, Head, Input, Rappel);
+		}
 	}
 	if (bClimbing && Camp.Career.bActive && !Attempt.Line && Wall->GetClimbLevel() != EClimbLevel::BirchTutorial)
 		for (auto& Sample : Input) Sample.bUsingGear = true;

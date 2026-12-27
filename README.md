@@ -166,10 +166,11 @@ The rope already runs through the left quickdraw. If you fall before clipping an
 
 ## Rappel
 
-1. With a clipped draw above your harness, reach behind your waist and **hold the grip** to take the teal device from the rear loop.
-2. Bring it to the rope just above the knot. Release the grip when the device lights up green. It sits at the front of the harness.
-3. While hanging, **grip the device and squeeze that hand’s trigger** to lower yourself. More trigger gives a faster descent. Release the trigger or grip to brake.
-4. To put it away, take a fresh grip on the device and pull it sideways without squeezing the trigger. Reaching the ground also returns it to the loop.
+1. Reach behind your waist and hold either grip to take the teal device from the rear loop.
+2. Bring it to the **front belay loop**. Release when the device turns green. The carabiner clips in, the figure eight disappears and the rope threads through the device.
+3. With a clipped draw above you, let go of the rock and pull the **right thumbstick down** to descend. More tilt pays out rope faster, up to 1.35 m/s. Center the stick to brake. At a completed belay, the same control backs you over the edge of the ledge.
+4. To climb back up, grip the rope above the device and pull down. Reach higher and repeat with either hand. After touching down, you can still pull up on the strand above your knot while it remains clipped overhead. Grabbing the rope stops payout. Center the stick before lowering again.
+5. To stow the device, grip it and pull it sideways. The figure eight returns. A controlled landing on the ground also stows the device.
 
 These are assisted game controls. The placement grades, catches and automatic brake are for play only.
 
@@ -294,7 +295,7 @@ For gear on your harness, hold **1–4** (nuts) or **5–9, 0** (cams) and press
 
 Hold **T** to point the fingers straight into a horizontal crack or turn a held piece so its stem points outward. Hold **Y** with an empty hand to reach sideways for a gaston.
 
-Hold **V** to look down at the rope. For the rear loop, hold **B**, press either mouse button to pick up the device, then release B while keeping that mouse button held. Move the device to the strand and release. Use the same mouse button and **Ctrl** at the mounted device to rappel.
+Hold **V** to look down at the rope. Hold **B** and press either mouse button to pick up the device behind your waist. Release **B**, move that hand to the front belay loop and release the mouse button. Hold **NumPad 3** to lower yourself and release to brake. Grip the rope with a mouse button and move that hand down to climb back up.
 
 Run the climbing tests from PowerShell in the project folder. This builds the editor and runs without a headset, sound or rendering. Frame packaging runs the same suite and verifies the APK signature before installation.
 

@@ -1,12 +1,11 @@
 #include "RappelDevice.h"
 
-#include "ClimbRope.h"
 #include "ClimbMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
 bool FRappelDevice::Read(int32 I, const FVector& Grip, const FTransform& Belt, FClimbInput& Sample,
-	Protection::FHand& Control, const FClimbRope& Rope)
+	Protection::FHand& Control)
 {
 	const FVector Local = Belt.InverseTransformPosition(Grip);
 	if (Hand != I)
@@ -17,7 +16,6 @@ bool FRappelDevice::Read(int32 I, const FVector& Grip, const FTransform& Belt, F
 		if (!bClose || !Control.bPressed) return false;
 		Hand = I;
 		Control.Pulse = .3f;
-		bFeeding = false;
 	}
 
 	Sample.bUsingGear = true;
@@ -25,9 +23,7 @@ bool FRappelDevice::Read(int32 I, const FVector& Grip, const FTransform& Belt, F
 	if (!bMounted)
 	{
 		Carry = FTransform(Sample.Rotation, Grip);
-		double Gap = 7.;
-		if (!Rope.Spans.IsEmpty()) Rope.Spans[0].Nearest(Grip, Gap);
-		const bool bFits = Rope.AnchorClip != INDEX_NONE && Rope.Anchor.Z > Belt.GetLocation().Z + Front.Z + 2. && Gap < 7.;
+		const bool bFits = FMath::PointDistToSegment(Local, Loop, Front) < 8.;
 		if (bFits && !bReady) Control.Pulse = .22f;
 		bReady = bFits;
 		if (!Control.bGripping)
@@ -40,11 +36,7 @@ bool FRappelDevice::Read(int32 I, const FVector& Grip, const FTransform& Belt, F
 	}
 	else
 	{
-		Feed = Control.bGripping ? FMath::SmoothStep(.08, .98, double(Sample.Trigger)) : 0.;
-		bFeeding |= Feed > 0.;
-		// Once the player starts feeding rope, allow free hand movement
-		// until the grip is released. Stowing takes a separate side pull.
-		if (!bFeeding && FMath::Abs(Local.Y - Front.Y) > 18.)
+		if (FMath::Abs(Local.Y - Front.Y) > 18.)
 		{
 			bMounted = false;
 			bClicked = true;
@@ -62,11 +54,24 @@ bool FRappelDevice::Read(int32 I, const FVector& Grip, const FTransform& Belt, F
 	return true;
 }
 
+void FRappelDevice::Drive(float Axis, bool bEnabled)
+{
+	// Never inherit a downward menu selection or a held stick after a
+	// tracking dropout. Taking the rope in hand overrides descent.
+	constexpr double DeadZone = .16;
+	if (!bMounted || !bEnabled)
+	{
+		bCenterStick = true;
+		Feed = Speed = 0.;
+		return;
+	}
+	if (FMath::Abs(Axis) <= DeadZone) bCenterStick = false;
+	Feed = bCenterStick ? 0. : FMath::Clamp((-Axis - DeadZone) / (1. - DeadZone), 0., 1.);
+}
+
 double FRappelDevice::Payout(double Dt)
 {
-	// An assisted brake for play. Letting go or losing tracking always
-	// stops the feed even if the last trigger sample was fully squeezed.
-	const double Target = bMounted && Hand != INDEX_NONE ? 135. * Feed : 0.;
+	const double Target = bMounted ? 135. * Feed : 0.;
 	Speed = FMath::FInterpConstantTo(Speed, Target, Dt, Target < Speed ? 780. : 260.);
 	return Speed * Dt;
 }
@@ -75,7 +80,7 @@ void FRappelDevice::Render(const FTransform& Belt, Protection::FModel& Model) co
 {
 	if (!Model.Mesh.IsValid()) return;
 	const FTransform RearPose(FRotator(0., 0., 180.), Rear);
-	const FTransform Pose = bMounted ? FTransform(Front) * Belt : Hand == INDEX_NONE ? RearPose * Belt : Carry;
+	const FTransform Pose = bMounted || bReady ? Mount() * Belt : Hand == INDEX_NONE ? RearPose * Belt : Carry;
 	Model.Mesh->SetWorldTransform(Pose);
 	const FLinearColor Highlight = bReady ? FLinearColor(.07f, .52f, .22f, .28f) :
 		Hand == INDEX_NONE && (bNear[0] || bNear[1]) ? FLinearColor(.18f, .25f, .18f, .16f) :

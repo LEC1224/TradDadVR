@@ -36,6 +36,7 @@ struct FRopeRig
 	FVector Head{0., 0., 163.};
 	FClimbInput Input[2];
 	float Dt = 1.f / 90.f;
+	float RightStickY = 0.f;
 
 	explicit FRopeRig(const AClimbingCrag& InWall) : Wall(InWall) {}
 	FVector Tie() const { return Rope.Tie(Motion.Origin + Head, Motion.BodyRotation); }
@@ -61,7 +62,7 @@ struct FRopeRig
 		if (!Motion.IsFalling())
 		{
 			Rack.Read(Motion, Head, Input);
-			Rope.Read(Motion, Rack, Head, Input);
+			Rope.Read(Motion, Rack, Head, Input, RightStickY);
 		}
 		const auto Next = bStep ? Motion.Step(Wall, Input, Head, Dt, &Rope) : EClimbTransition::None;
 		Rack.Update(Motion, Head, Input, Wall, Dt);
@@ -1308,8 +1309,18 @@ bool FClimbRappelTest::RunTest(const FString& Parameters)
 {
 	auto* Wall = RopeWall();
 	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	AActor* Probe = Wall->GetWorld()->SpawnActor<AActor>();
+	if (!TestNotNull(TEXT("Rope mesh owner"), Probe)) return false;
+	ON_SCOPE_EXIT { Probe->Destroy(); };
+	auto* Root = NewObject<USceneComponent>(Probe);
+	Probe->SetRootComponent(Root);
+	Root->RegisterComponent();
+	auto* Metal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection"));
+	auto* Sheath = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Rope.M_Rope"));
+	auto* Bolt = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Belay.M_Belay"));
 	FRopeRig Rig(*Wall);
 	auto& Rope = Rig.Rope;
+	Rope.Initialize(Probe, Metal, Sheath, Bolt);
 	auto& Device = Rope.Device;
 	auto Reach = [&](int32 I, FVector Offset, float Squeeze, float Trigger = 0.f)
 	{
@@ -1318,56 +1329,137 @@ bool FClimbRappelTest::RunTest(const FString& Parameters)
 	};
 	const FVector Rear = FRappelDevice::Rear;
 	const FVector Front = FRappelDevice::Front;
-	const FVector Knot(19., 0., -55.);
+	const FVector Loop = FRappelDevice::Loop;
 	Reach(1, Rear, 1.f);
 	TestTrue(TEXT("Right grip takes the device from behind the harness"),
 		Device.Hand == 1 && Rig.Input[1].bUsingGear && Rig.Input[1].Squeeze == 0.f);
-	Reach(1, Knot, 0.f);
-	TestTrue(TEXT("No overhead protection returns the device to the loop"), !Device.bMounted && Device.Hand == INDEX_NONE);
+	Reach(1, {33., 3., -65.}, 0.f);
+	TestTrue(TEXT("Releasing away from the loop stows the device"), !Device.bMounted && Device.Hand == INDEX_NONE);
 	TestTrue(TEXT("Failed threading makes no clip sound"), Rig.Rack.Sounds.IsEmpty());
+
+	// The webbing accepts the locker even before protection is placed.
+	Reach(1, Rear, 1.f);
+	Reach(1, Loop, 0.f);
+	TestTrue(TEXT("The brake replaces the figure eight without requiring a strand hit"),
+		Device.bMounted && !Rope.Knot.Mesh->IsVisible() && Rope.Line.Mesh->IsVisible());
+	const FVector Seat = Rope.Tube.Mesh->GetComponentTransform().TransformPosition(FRappelDevice::Basket);
+	TestTrue(TEXT("The lower bar passes inside the upright harness loop"),
+		Seat.Equals(Rig.Motion.Origin + Rig.Head + FVector(8., 0., -56.6), .01));
+	Reach(1, Front, 1.f);
+	Reach(1, Front + FVector(0., 25., 0.), 1.f);
+	Reach(1, Front, 0.f);
+	TestTrue(TEXT("Stowing re-ties the figure eight"), !Device.bMounted && Rope.Knot.Mesh->IsVisible());
 
 	Rig.Lead(655., -85.);
 	for (int32 J = 0; J < 180; ++J) Rig.Update(true);
 	const bool bHanging = Rope.bHanging;
 	Reach(0, Rear, 1.f);
-	Reach(0, Knot, 1.f);
-	TestTrue(TEXT("Reach the loaded rope with the device"), bHanging && Device.bReady);
-	Reach(0, Knot, 0.f);
+	Reach(0, Loop, 1.f);
+	TestTrue(TEXT("The mounting preview snaps to the front"), bHanging && Device.bReady &&
+		Rope.Tube.Mesh->GetComponentLocation().Equals(Rig.Motion.Origin + Rig.Head + Front, .001));
+	Rig.RightStickY = -1.f;
+	Reach(0, Loop, 0.f);
 	if (!TestTrue(TEXT("Release threads the device"), Device.bMounted && Device.Hand == INDEX_NONE)) return false;
 	TestTrue(TEXT("Threading the rappel device produces one gate snap"),
 		Rig.Rack.Sounds.Num() == 1 && Rig.Rack.Sounds[0].Type == Protection::EGearSound::Clip);
 	TestTrue(TEXT("The visible lead exits the forward aperture"), Rope.Spans[0].Nodes[0].P.Equals(
-		Rig.Motion.Origin + Rig.Head + Front + FRappelDevice::Outlet, .001));
+		Rope.Tube.Mesh->GetComponentTransform().TransformPosition(FRappelDevice::Outlet), .001));
+	for (int32 J = 0; J < 30; ++J) Rig.Update(true);
+	TestEqual(TEXT("An already deflected stick cannot lower the climber"), Device.Speed, 0.);
+	Rig.RightStickY = 0.f;
+	Reach(1, Front, 1.f, 1.f);
+	TestEqual(TEXT("The old trigger input no longer pays out rope"), Device.Feed, 0.);
+	Reach(1, Front, 0.f);
 	const double Start = Rig.Motion.Origin.Z;
-	for (int32 J = 0; J < 90; ++J) Reach(1, Front, 1.f, .5f);
+	Rig.RightStickY = -.58f;
+	for (int32 J = 0; J < 90; ++J) Rig.Update(true);
 	const double Half = Rig.Motion.Origin.Z;
-	for (int32 J = 0; J < 90; ++J) Reach(1, Front, 1.f, 1.f);
+	Rig.RightStickY = -1.f;
+	for (int32 J = 0; J < 90; ++J) Rig.Update(true);
 	const double Full = Rig.Motion.Origin.Z;
-	TestFalse(TEXT("The sticks cannot take over during a rappel"), Rig.Motion.CanWalk());
+	TestFalse(TEXT("The sticks cannot take over walking during a rappel"), Rig.Motion.CanWalk());
 	TestTrue(FString::Printf(TEXT("Analog descent %.1f then %.1f cm"), Start - Half, Half - Full),
 		Start - Half > 22. && Start - Half < 80. && Half - Full > 95. && Half - Full < 145.);
 	Rig.Input[1] = {};
 	for (int32 J = 0; J < 90; ++J) Rig.Update(true);
 	const double Braked = Rig.Motion.Origin.Z;
+	Reach(1, Front, 0.f);
 	for (int32 J = 0; J < 90; ++J) Rig.Update(true);
-	TestTrue(TEXT("Tracking loss stops payout and leaves the loaded device mounted"),
+	TestTrue(TEXT("Tracking loss stops payout until the stick is centred"),
 		Device.bMounted && Device.Speed == 0. && Full - Braked < 32. &&
 		FMath::Abs(Rig.Motion.Origin.Z - Braked) < 1.);
-	Reach(1, Front, 0.f);
+	Rig.RightStickY = 0.f;
+	Rig.Update(true);
+	const auto& Nodes = Rope.Spans[0].Nodes;
+	const FVector High = Nodes[Nodes.Num() / 4].P - Rig.Motion.Origin;
+	for (int32 J = 0; J <= 38; ++J)
+	{
+		Rig.RightStickY = -1.f;
+		Rig.Grip(0, Rig.Motion.Origin + High - FVector(0., 0., J));
+		Rig.Update(true);
+	}
+	TestTrue(TEXT("Pulling the threaded strand climbs against a deflected stick"),
+		Rope.Hands[0].IsHolding() && Device.Feed == 0. && Rig.Motion.Origin.Z > Braked + 21.);
+	Rig.RightStickY = 0.f;
+	Reach(0, Front, 0.f);
 	Reach(1, Front, 1.f);
 	Reach(1, Front + FVector(0., 25., 0.), 1.f);
 	TestTrue(TEXT("A separate sideways grip stows it without dropping the climber"),
 		!Device.bMounted && Device.Hand == INDEX_NONE && Rope.bHanging);
 	Reach(1, Front, 0.f);
 	Reach(1, Rear, 1.f);
-	Reach(1, Knot, 0.f);
+	Reach(1, Loop, 0.f);
+	Rig.Update(true);
+	Rig.RightStickY = -1.f;
 	EClimbTransition Landing = EClimbTransition::None;
 	for (int32 J = 0; J < 450 && Landing == EClimbTransition::None && Rig.Motion.Origin.Z > .01; ++J)
-		Landing = Reach(1, Front, 1.f, 1.f);
+		Landing = Rig.Update(true);
 	TestTrue(TEXT("A controlled landing preserves the route and avoids a fall reset"),
 		Rig.Motion.Origin.Z <= .01 && Landing == EClimbTransition::None &&
 		!Device.bMounted && !Rope.bLoaded && !Rig.Motion.IsFalling() && Rope.Clips.Num() == 1);
 	TestTrue(TEXT("Walking resumes after touching down"), Rig.Motion.CanWalk());
+	for (int32 J = 0; J < 30; ++J) Rig.Update(true);
+	const auto& Lead = Rope.Spans[0].Nodes;
+	const FVector ReachUp = Lead[Lead.Num() / 12].P - Rig.Motion.Origin;
+	for (int32 J = 0; J <= 48; ++J)
+	{
+		Rig.Grip(0, Rig.Motion.Origin + ReachUp - FVector(0., 0., J));
+		if (!TestTrue(TEXT("A pull at the base cannot trigger a fall reset"),
+			Rig.Update(true) == EClimbTransition::None)) return false;
+	}
+	TestTrue(FString::Printf(TEXT("Pulling the overhead strand lifts %.1f cm after touchdown"), Rig.Motion.Origin.Z),
+		Rope.bHanging && Rig.Motion.Origin.Z > 20. && !Rig.Motion.CanWalk());
+
+	// Lower directly off the outgoing belay. The player should never have
+	// to fall, or lean in room space, to get over the edge of a stance.
+	FRopeRig Shelf(*Wall);
+	Shelf.StandAt(0);
+	if (!TestTrue(TEXT("Outgoing draw on the first stance"), Shelf.Rope.StartPitch(*Wall, 0))) return false;
+	const FVector Base = Shelf.Motion.Origin;
+	Shelf.Grip(1, Base + Shelf.Head + Rear);
+	Shelf.Update(true);
+	Shelf.Grip(1, Base + Shelf.Head + Loop, 0.f);
+	Shelf.Update(true);
+	Shelf.Update(true);
+	Shelf.RightStickY = -1.f;
+	for (int32 J = 0; J < 24; ++J) Shelf.Update(true);
+	Shelf.RightStickY = 0.f;
+	for (int32 J = 0; J < 30; ++J) Shelf.Update(true);
+	TestTrue(TEXT("Centering partway across the stance stops on the ledge"),
+		Shelf.Motion.bOnLedge && Shelf.Motion.Origin.X < Base.X - 10. && Shelf.Motion.Origin.Z == Base.Z);
+	Shelf.RightStickY = -1.f;
+	bool bFell = false;
+	for (int32 J = 0; J < 200; ++J)
+	{
+		bFell |= Shelf.Update(true) != EClimbTransition::None || Shelf.Motion.IsFalling();
+	}
+	Shelf.RightStickY = 0.f;
+	for (int32 J = 0; J < 90; ++J) Shelf.Update(true);
+	const double Stop = Shelf.Motion.Origin.Z;
+	for (int32 J = 0; J < 90; ++J) Shelf.Update(true);
+	TestTrue(FString::Printf(TEXT("A belay rappel clears the ledge, descends %.1f cm and brakes"), Base.Z - Stop),
+		!bFell && Shelf.Rope.bHanging && Shelf.Rope.OnBelayDraw() && Stop < Base.Z - 100. &&
+		FMath::Abs(Shelf.Motion.Origin.Z - Stop) < 2.);
 	return true;
 }
 #endif

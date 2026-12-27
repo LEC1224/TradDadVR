@@ -230,7 +230,8 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_RopeMesh);
 	if (!Line.Mesh.IsValid()) return;
 	const FVector Eye = Belt.GetLocation();
-	Knot.Mesh->SetWorldTransform(Belt);
+	Knot.Mesh->SetVisibility(!Device.bMounted);
+	if (!Device.bMounted) Knot.Mesh->SetWorldTransform(Belt);
 	const FVector Exit = Belt.TransformPosition(Tie(FVector::ZeroVector) + TailOffset);
 	const double Clearance = FMath::Clamp((Wall.RockFront(Exit) - Exit.X - RopeRadius - .1)
 		/ FMath::Max(.1, Belt.GetUnitAxis(EAxis::X).X), 0., 10.);
@@ -245,15 +246,20 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	};
 	if (Device.bMounted)
 	{
-		Path.Add(Tie(Eye, Belt.GetRotation()));
+		// The brake strand hangs free when the figure eight is untied.
+		// Its final bend and both channel passes share the tube's tilt.
+		for (const FVector& Offset : {FVector(3.2, -11., -37.), FVector(3.2, -11., -35.),
+			FVector(3.4, -10., -23.), FVector(3., -8., -12.), FVector(2.4, -5., -4.)})
+			ClearRing(Belt.TransformPosition(FRappelDevice::Front + Offset));
+		const FTransform TubeFrame = FRappelDevice::Mount() * Belt;
 		// In through one lip, under the locking bar and back up the
 		// other lip. The incoming loaded span starts at the outlet.
-		const FVector Thread[] = {{2.8, -2.7, -4.}, {1.8, -2.8, .8}, {0., -2.6, 2.4},
+		const FVector Thread[] = {{3.1, -3.2, -.25}, {1.8, -2.8, .8}, {0., -2.6, 2.4},
 			{-1.1, -1.7, 2.5}, {-1.1, -.96, 1.5}, {-1.12, -.96, -2.6},
 			{-.77, -.96, -3.4}, {0., -.96, -3.68}, {.77, -.96, -3.4}, {1.1, -.96, -2.6}};
 		for (const FVector& Local : Thread)
 		{
-			const FVector P = Belt.TransformPosition(FRappelDevice::Front + Local);
+			const FVector P = TubeFrame.TransformPosition(Local);
 			Path.Add(P);
 		}
 	}
@@ -320,16 +326,24 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	}
 	// The textured seam adds one vertex per ring. Six near samples
 	// replace nine since tracer detail no longer needs extra geometry.
-	auto Tail = FreeTail(Belt, Clearance);
-	for (int32 I = 1; I < Tail.Num(); ++I)
-		Tail[I].X = FMath::Min(Tail[I].X, Wall.RockFront(Tail[I]) - .55);
 	auto& Mesh = DrawBuffers->Mesh;
 	Mesh.Reset();
-	// Keep both exposed ends in the same dynamic mesh and draw call.
-	const FProcMeshSection& TieIn = *Knot.Mesh->GetProcMeshSection(0);
-	JoinStrand(Mesh, Path, Belt, TieIn, false);
-	JoinStrand(Mesh, Tail, Belt, TieIn, true);
-	for (int32 I = Mesh.P.Num() - 2 * (RopeSides + 1); I < Mesh.P.Num(); ++I)
+	if (Device.bMounted)
+	{
+		Mesh.Tube(Path, RopeRadius, FLinearColor::White, RopeSides, Belt.GetUnitAxis(EAxis::Y), 0., RepeatCm);
+	}
+	else
+	{
+		auto Tail = FreeTail(Belt, Clearance);
+		for (int32 I = 1; I < Tail.Num(); ++I)
+			Tail[I].X = FMath::Min(Tail[I].X, Wall.RockFront(Tail[I]) - .55);
+		const FProcMeshSection& TieIn = *Knot.Mesh->GetProcMeshSection(0);
+		JoinStrand(Mesh, Path, Belt, TieIn, false);
+		JoinStrand(Mesh, Tail, Belt, TieIn, true);
+	}
+	const int32 Tape = 2 * (RopeSides + 1);
+	const int32 First = Device.bMounted ? 0 : Mesh.P.Num() - Tape;
+	for (int32 I = First; I < First + Tape; ++I)
 		Mesh.Colors[I] = FColor(26, 34, 45);
 	Mesh.Upload(*Line.Mesh.Get());
 	Line.Mesh->SetVisibility(true);
