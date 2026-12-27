@@ -25,6 +25,10 @@ struct FRoute
 	double OffsetFrom(const FVector& P) const;
 	bool OnLine(const FVector& Hold) const;
 	int32 FixedDraws(int32 Pitch = 0) const;
+	// First Step and Double Take have low nut constrictions. Switchback
+	// also has a fixed draw at the first constriction.
+	bool IsBeginner() const { return Level == EClimbLevel::BirchSlab && (Seam == 0 || Seam == 2 || Seam == 5); }
+	bool IsExpert() const { return IsElCap(Level); }
 	bool HasMiddleBelay() const { return Level == EClimbLevel::Hallinden && Seam == 7; }
 };
 

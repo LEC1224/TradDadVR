@@ -10,6 +10,21 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRouteBookTest, "TradDadVR.Climbing.RouteBook",
 
 bool FRouteBookTest::RunTest(const FString& Parameters)
 {
+	FCareer Starter;
+	Starter.bActive = true;
+	int32 Beginner = 0, Expert = 0;
+	for (const auto& Crag : Destinations)
+	for (const auto& R : ClimbRoutes::For(Crag.Level))
+	{
+		if (R.IsBeginner())
+		{
+			++Beginner;
+			TestTrue(R.Name, R.Height() < 700. && Starter.Lock(R).IsEmpty());
+		}
+		if (R.IsExpert()) ++Expert;
+	}
+	TestEqual(TEXT("Short starter lines"), Beginner, 3);
+	TestEqual(TEXT("Both big walls"), Expert, 2);
 	FRouteBook Guide;
 	FClimbMotion Motion;
 	FClimbInput Input[2];

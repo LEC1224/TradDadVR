@@ -143,8 +143,17 @@ struct FPrint
 			else Detail = Route.Description();
 			if (bLocked) Detail = Row.Lock;
 			const FLinearColor Gray(.14f,.14f,.14f);
-			Text(97, Mid - Offset, Title, H >= 130.f ? 34 : 28, bLocked ? Gray : Ink, bTicked ? 300 : 365);
-			Text(97, Mid + Offset, Detail, H >= 130.f ? 26 : 22, bLocked ? Gray : Green, bTicked ? 288 : 365);
+			const bool bTagged = !bContinue && (Route.IsBeginner() || Route.IsExpert());
+			const float Width = bContinue ? 365.f : Row.Result == FCareer::EResult::Go ? 259.f : 308.f;
+			const float Gap = FMath::Min(48.f, H * .307f);
+			Text(97, Mid - (bTagged ? Gap : Offset), Title, H >= 130.f ? 32 : 25, bLocked ? Gray : Ink, Width);
+			Text(97, Mid + (bTagged ? 0.f : Offset), Detail, H >= 130.f ? 24 : 20, bLocked ? Gray : Green, Width);
+			if (bTagged)
+			{
+				const auto Color = bLocked ? Gray : Route.IsExpert() ? Red : Tick;
+				Box(97, Mid + Gap - 10, 6, 20, Color);
+				Text(110, Mid + Gap, Route.IsExpert() ? TEXT("Expert Climb") : TEXT("Beginner Climb"), 19, Color, Width - 13);
+			}
 			if (!bContinue)
 			{
 				Line({{418, Mid-21}, {462, Mid-21}, {462, Mid+21}, {418, Mid+21}, {418, Mid-21}}, Gray, 2);
