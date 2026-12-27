@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "GearTestPlacement.h"
+#include "Haller.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -66,7 +67,7 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 	const auto Sizes = Catalogue();
 	TArray<int32> Counts;
 	Counts.Init(0, Sizes.Num());
-	for (L Level : {L::Hallinden, L::BirchSlab, L::RavensEdge})
+	for (L Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller})
 	for (const auto& Route : ClimbRoutes::For(Level))
 	{
 		// Check the line a climber actually selects, excluding the many
@@ -87,7 +88,7 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 				if (Level == L::Hallinden && Route.Seam == 5 && Id == 20 && Here <= 10.5) continue;
 				// Stop after the first example for this size on each line
 				// unless a second distinct placement is still needed.
-				if (Last[Id] > 0. && (Counts[Id] >= 2 || Z - Last[Id] < 60.)) continue;
+				if (Last[Id] > 0. && (Level == L::Haller || Counts[Id] >= 2 || Z - Last[Id] < 60.)) continue;
 				const auto& Size = Sizes[Id];
 				bool bWide = false;
 				if (Size.bCam)
@@ -105,13 +106,37 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 				if (!Place(Crack, Size, Z, bWide, Piece, &Insertion) || Piece.Fit.Grade() < EGrade::Good) continue;
 				const auto P = Piece.Head.GetLocation();
 				if (&Wall->CrackAt(P) != &Crack || !Route.OnLine(P) || !SeatFromRack(*Wall, Id, Insertion)) continue;
-				++Counts[Id];
+				// Extra seats on the new crag must not hide a regression in
+				// catalogue coverage on the three established small crags.
+				if (Level != L::Haller) ++Counts[Id];
 				Last[Id] = P.Z;
 				Found += FString::Printf(TEXT(" %d@%.2fm"), Id, (P.Z - Crack.BaseZ) / 100.);
 			}
 			Below = Here;
 		}
 		AddInfo(FString::Printf(TEXT("%s good or better by catalogue ID and height:%s"), Route.Name, *Found));
+		if (Level == L::Haller)
+		{
+			TestTrue(FString::Printf(TEXT("An on-route placement is reachable on %s"), Route.Name),
+				Last.ContainsByPredicate([](double Z) { return Z > 0.; }));
+			if (Route.Seam == Haller::Minaret)
+			{
+				double Open = 0., Runout = 0., Longest = 0.;
+				for (double Z = Crack.BaseZ; Z < Crack.Height; Z += 10.)
+				{
+					if (Crack.IsOpen(Z)) { Open += 10.; Runout = 0.; }
+					else Runout += 10.;
+					Longest = FMath::Max(Longest, Runout);
+				}
+				TestTrue(TEXT("Minaret's isolated slots leave long stretches of unbroken rock"),
+					Open < .4 * Route.Height() && Longest >= 350.);
+			}
+			if (Route.Seam == Haller::Tor)
+				TestTrue(TEXT("A hand-size cam fits on the first pitch of Tor Line"),
+					(Last[15] > 0. && Last[15] < Haller::TorBelay) || (Last[16] > 0. && Last[16] < Haller::TorBelay));
+			if (Route.Seam == Haller::Offline)
+				TestTrue(TEXT("A large cam fits the offwidth on Offline"), Last[18] > 0. || Last[19] > 0. || Last[20] > 0.);
+		}
 		if (Level == L::Hallinden && Route.Seam == 5)
 			for (int32 Id : {18, 19, 20})
 				TestTrue(FString::Printf(TEXT("Ettan takes the %.1f cm cam"), Sizes[Id].Width), Last[Id] > 0.);

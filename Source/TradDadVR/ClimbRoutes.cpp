@@ -3,6 +3,7 @@
 #include "ClimbBolts.h"
 #include "ClimbLedges.h"
 #include "ElCap.h"
+#include "Haller.h"
 #include "Kismet/GameplayStatics.h"
 #include "VanMenu.h"
 
@@ -39,15 +40,75 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 		{TEXT("The Nose"), TEXT("5.14a"), TEXT("Traverse right under the Great Roof"), L::ElCapitan, 4, 15},
 		{TEXT("Free Rider"), TEXT("5.13a"), TEXT("Bolted slabs, offwidths and corners"), L::Freerider, 4, 16}
 	};
+	// Häller, left to right across Klart Svår, Main Wall and Mallorol.
+	// Keep the earlier logbook bits intact, including both El Cap faces.
+	static constexpr FRoute HallerWall[] = {
+		{TEXT("Minaret"), TEXT("7c+"), TEXT("Runout from ledge"), L::Haller, 0, 17},
+		{TEXT("Rätt Lätt"), TEXT("7c+"), TEXT("Low crux, runout"), L::Haller, 1, 18},
+		{TEXT("Trampoline"), TEXT("6c+"), TEXT("Bulge to traverse"), L::Haller, 2, 19},
+		{TEXT("Tor Line"), TEXT("6c+"), TEXT("Hand jam roof"), L::Haller, 4, 20},
+		{TEXT("Offline"), TEXT("7a"), TEXT("Steep offwidth"), L::Haller, 5, 21},
+		{TEXT("Mallorol"), TEXT("6a"), TEXT("Left-facing flake"), L::Haller, 6, 22},
+		{TEXT("Canapé"), TEXT("7a"), TEXT("Slab to cracks"), L::Haller, 7, 23}
+	};
 	switch (Level)
 	{
 	case L::Hallinden: return MainWall;
 	case L::BirchSlab: return Birch;
 	case L::RavensEdge: return Raven;
+	case L::Haller: return HallerWall;
 	case L::ElCapitan:
 	case L::Freerider: return Yosemite;
 	default: return {};
 	}
+}
+
+bool FRoute::IsExpert() const
+{
+	return IsElCap(Level) || (Level == EClimbLevel::Haller && (Seam == Haller::Minaret || Seam == Haller::Ratt));
+}
+
+int32 FRoute::MiddleStation() const
+{
+	if (Level == EClimbLevel::Hallinden && Seam == 7) return ClimbLedges::CornerStation;
+	if (Level == EClimbLevel::Haller)
+	{
+		if (Seam == Haller::Tor) return ClimbLedges::TorStation;
+		if (Seam == Haller::Canape) return ClimbLedges::CanapeStation;
+	}
+	return INDEX_NONE;
+}
+
+double FRoute::MiddleHeight() const
+{
+	return ClimbLedges::For(Level)[MiddleStation()];
+}
+
+static int32 SectionsFor(double Rise)
+{
+	return FMath::CeilToInt(Rise / 500.);
+}
+
+int32 FRoute::SectionCount() const
+{
+	if (IsElCap(Level)) return 0;
+	if (!HasMiddleBelay()) return FMath::Max(2, SectionsFor(Height()));
+	const double First = FirstPitch();
+	return SectionsFor(First) + SectionsFor(Height() - First);
+}
+
+double FRoute::SectionHeight(int32 Completed) const
+{
+	const int32 Count = SectionCount();
+	if (Completed <= 0) return 0.;
+	if (Completed >= Count) return Height();
+	if (!HasMiddleBelay()) return Height() * Completed / Count;
+	// Tor Line's 22 m ledge would otherwise fall inside a 5 m section.
+	// Never require a hold below a ledge when resuming above it.
+	const double First = FirstPitch();
+	const int32 Lower = SectionsFor(First);
+	return Completed <= Lower ? First * Completed / Lower :
+		First + (Height() - First) * (Completed - Lower) / (Count - Lower);
 }
 
 const TCHAR* CragName(EClimbLevel Level)
@@ -100,10 +161,10 @@ void FAttempt::Start(EClimbLevel Level, int32 Choice, int32 Station)
 	Index = Choice;
 	Sections = Line->SectionCount();
 	if (IsElCap(Line->Level) && Station >= 0 && Station < ElCap::PitchCount - 1) Belay = Station;
-	if (Line->HasMiddleBelay() && Station == ClimbLedges::CornerStation)
+	if (Line->HasMiddleBelay() && Station == Line->MiddleStation())
 	{
 		Belay = Station;
-		while (Passed < Sections && NextHeight() <= ClimbLedges::CornerZ) ++Passed;
+		Passed = SectionsFor(Line->FirstPitch());
 	}
 }
 
@@ -111,13 +172,13 @@ double FAttempt::NextHeight() const
 {
 	if (!Line) return 0.;
 	if (IsElCap(Line->Level)) return ElCap::Top(Belay + 1);
-	return Line->Crack().BaseZ + Line->Height() * FMath::Min(Passed + 1, Sections) / Sections;
+	return Line->Crack().BaseZ + Line->SectionHeight(Passed + 1);
 }
 
 void FAttempt::Catch(const FVector& Hold)
 {
 	if (Passed >= Sections || bFinished) return;
-	const double Bottom = Line->Crack().BaseZ + Line->Height() * Passed / Sections;
+	const double Bottom = Line->Crack().BaseZ + Line->SectionHeight(Passed);
 	if (Hold.Z >= Bottom && Hold.Z < NextHeight() && Line->OnLine(Hold)) ++Passed;
 }
 
@@ -126,7 +187,7 @@ bool FAttempt::Clip(int32 Station)
 	if (bFinished || !Line) return false;
 	if (Line->HasMiddleBelay())
 	{
-		if (Station != ClimbLedges::CornerStation || Belay != INDEX_NONE || NextHeight() <= ClimbLedges::CornerZ) return false;
+		if (Station != Line->MiddleStation() || Belay != INDEX_NONE || NextHeight() <= Line->MiddleHeight()) return false;
 	}
 	else if (!IsElCap(Line->Level) || Station != Belay + 1 || Station >= ElCap::PitchCount - 1) return false;
 	Belay = Station;
@@ -143,7 +204,7 @@ bool FAttempt::Finish(const FVector& Landing)
 	// shoulder can be close in plan while still missing the route's exit.
 	bComplete = FMath::Abs(Landing.Z - Line->Crack().Height) <= 100. &&
 		(IsElCap(Line->Level) ? Belay == ElCap::PitchCount - 2 :
-			Passed == Sections && (!Line->HasMiddleBelay() || Belay == ClimbLedges::CornerStation) && Line->OnLine(Landing));
+			Passed == Sections && (!Line->HasMiddleBelay() || Belay == Line->MiddleStation()) && Line->OnLine(Landing));
 	return bComplete;
 }
 

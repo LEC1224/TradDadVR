@@ -81,6 +81,8 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 	const bool bMainWall = Level == EClimbLevel::Hallinden;
 	auto MakeColumn = [Level](const FClimbCrack& Joint, int32 Offset, float Y) -> FColumn
 	{
+		if (Level == EClimbLevel::Haller)
+			return {&Joint, Offset, Y, Joint.X, Height, Haller::Rim(Y)};
 		if (Level == EClimbLevel::Hallinden)
 		{
 			const auto Site = Hallinden::SectionAt(Y);
@@ -90,7 +92,8 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 		return {&Joint, Offset, Y, float(Slab.X), float(Slab.Z)};
 	};
 	int32 Left = -HalfColumns;
-	float LeftY = bMainWall ? Hallinden::WestEnd : -ExtentY;
+	const bool bHaller = Level == EClimbLevel::Haller;
+	float LeftY = bHaller ? Haller::WestEnd : bMainWall ? Hallinden::WestEnd : -ExtentY;
 	for (int32 I = 0; I <= Cracks.Num(); ++I)
 	{
 		const bool bEnd = I == Cracks.Num();
@@ -99,7 +102,7 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 		const float Fan = bCentral ? StartY : 22.f;
 		const float Extent = Fan + Pitch * (Radius - FirstColumn);
 		const int32 Right = bEnd ? HalfColumns : Layout[I] - Radius;
-		const float RightY = bEnd ? (bMainWall ? Hallinden::EastEnd : ExtentY) : Cracks[I].Y - Extent;
+		const float RightY = bEnd ? (bHaller ? Haller::EastEnd : bMainWall ? Hallinden::EastEnd : ExtentY) : Cracks[I].Y - Extent;
 		if (bEnd || Column < Right)
 		{
 			// Sample the twenty-centimetre strips at each lip densely.
@@ -120,7 +123,7 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 				Pin(69, 502.f);
 			}
 			float T = float(Column - A) / (B - A);
-			if (bMainWall && High - Low > 540.f)
+			if ((bMainWall || bHaller) && High - Low > 540.f)
 				T = FMath::Lerp(T, FMath::SmoothStep(0.f, 1.f, T), .91f);
 			const float Y = FMath::Lerp(Low, High, T);
 			const FClimbCrack& Crack = FClimbCrack::Nearest(Y, Level);
@@ -193,6 +196,8 @@ void UpperJoints(TArray<float>& Joints, EClimbLevel Level, float Start, float En
 		for (const FEdge& Edge : Crossings)
 			if (Edge.Z > Start && Edge.Z < End) FillTo(Edge.Z);
 	}
+	if (Level == EClimbLevel::Haller && Start < Haller::TorBelay && End > Haller::TorBelay)
+		FillTo(Haller::TorBelay);
 	FillTo(End);
 }
 
@@ -281,7 +286,9 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 {
 	const float Y = Column.Y;
 	const float Z = Joints[Layer];
-	if (Layer == 0 || Layer == Joints.Num() - 1) return {Z, 0, 0, 0};
+	const bool bBoundary = Layer == 0 || Layer == Joints.Num() - 1;
+	if (Level == EClimbLevel::Haller) return Haller::Joint(Column, Z, bBoundary);
+	if (bBoundary) return {Z, 0, 0, 0};
 	float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
 	if (Level == EClimbLevel::Hallinden) Exposed *= 1.f - OpenSlab(Column, Z);
 	if (IsElCap(Level)) return ElCap::Joint(Level, Y, Z, Exposed, Joints[0], Joints.Last());
@@ -674,6 +681,20 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		}
 	}
 
+	if (Level == EClimbLevel::Haller)
+	{
+		// Form the tread and the back of each recess on separate rows.
+		if (Step <= 3 && Distance < 142.f &&
+			((Lower.Z == Haller::TorBelay && &Crack == &Haller::Survey()[Haller::Tor]) ||
+			(Lower.Z == Haller::CanapeBelay && &Crack == &Haller::Survey()[Haller::Canape])))
+		{
+			constexpr float Rise[] = {0.f, .28f, 1.16f, 2.f};
+			Z = Lower.Z + Rise[Step];
+		}
+		Haller::SetPoint(Mesh, Vertex, Column, Z, Projection, Recess);
+		return;
+	}
+
 	if (IsElCap(Level))
 	{
 		// In the sealed panel above the Great Roof, keep the full-width
@@ -890,6 +911,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 
 bool IsLedge(EClimbLevel Level, float Z)
 {
+	if (Level == EClimbLevel::Haller) return false; // Both treads lie inside a band.
 	if (Level == EClimbLevel::Hallinden) return MakeConstArrayView(ClimbLedges::Heights).Contains(Z);
 	return ClimbLedges::For(Level).Contains(Z);
 }
@@ -1314,6 +1336,8 @@ struct FDistantColumns
 	}
 };
 constexpr FDistantColumns DistantColumns(EClimbLevel::BirchSlab);
+constexpr FDistantColumns HallerColumns(EClimbLevel::Haller);
+static_assert(HallerColumns.Count == DistantColumns.Count);
 constexpr FDistantColumns MainWallColumns(EClimbLevel::Hallinden);
 static_assert(MainWallColumns.Count == DistantColumns.Count);
 static_assert(DistantColumns.U[0] == 0 && DistantColumns.U[DistantColumns.Count - 1] == Stride - 1);
@@ -1325,7 +1349,7 @@ constexpr int32 DistantTopStart(int32 Rows)
 
 void DistantWall(FSurface& Far, const FProcMeshSection& Fine, int32 Rows, const FWallSides& Sides, EClimbLevel Level)
 {
-	const auto& Layout = Level == EClimbLevel::Hallinden ? MainWallColumns : DistantColumns;
+	const auto& Layout = Level == EClimbLevel::Haller ? HallerColumns : Level == EClimbLevel::Hallinden ? MainWallColumns : DistantColumns;
 	auto& Coarse = Far.Section;
 	Coarse.SectionLocalBox = Fine.SectionLocalBox;
 	const int32 FarRows = DistantRows(Rows);
@@ -1730,6 +1754,7 @@ void Scree(FSurface& Mesh, const FVector& Origin, float Size, FRandomStream& Ran
 void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap)
 {
 	RackBoulder(Mesh);
+	if (Level == EClimbLevel::Haller) return;
 	const bool bHallinden = Level == EClimbLevel::Hallinden;
 	FRandomStream Random(271 + 103 * int32(Level));
 	for (int32 I = 0; I < 295; ++I)
@@ -1850,10 +1875,11 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	RemoveTiles(PitchFaces);
 	// Preserve the forest crags' material for the next level change.
 	LocalGranite = Material;
-	if (ClimbLevel == EClimbLevel::Hallinden) Material = HallindenGranite;
+	if (ClimbLevel == EClimbLevel::Hallinden || ClimbLevel == EClimbLevel::Haller) Material = HallindenGranite;
 	const bool bYosemite = IsElCap(ClimbLevel);
 	// The eastern buttress recedes well behind the back of the summit
 	// slab. Keep the whole 24 m of ground behind the base of the Nose.
+	WalkMap.Reach = ClimbLevel == EClimbLevel::Haller ? 8200. : FCragWalk::Radius;
 	WalkMap.MaxX = bYosemite ? 2400. : 800.;
 	SetAtmosphere(bYosemite);
 	if (bYosemite)
@@ -1869,6 +1895,8 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	TArray<float> Ends{Height};
 	if (ClimbLevel == EClimbLevel::Hallinden)
 		Ends.Append({1750.f, ClimbLedges::Heights[1], 3490.f, 3850.f, ClimbLedges::Heights[2], 5250.f, Hallinden::HighPoint});
+	else if (ClimbLevel == EClimbLevel::Haller)
+		Ends.Append({1750.f, 2600.f, 3400.f, 4200.f, 4900.f, Haller::HighPoint});
 	else if (ClimbLevel == EClimbLevel::RavensEdge)
 		Ends.Add(Height + 700.f);
 
@@ -1938,6 +1966,11 @@ void AClimbingCrag::UpdateDetail(double EyeZ)
 
 FVector AClimbingCrag::StandingBase(int32 Index) const
 {
+	if (ClimbLevel == EClimbLevel::Haller)
+	{
+		const auto& Slot = Haller::Survey()[Index == ClimbLedges::CanapeStation ? Haller::Canape : Haller::Tor];
+		return GetActorTransform().TransformPosition(Slot.Point(ClimbLedges::HallerWall[Index]) + FVector(ClimbLedges::Inset, 0., 0.));
+	}
 	const float Y = ClimbLevel == EClimbLevel::Hallinden && Index == ClimbLedges::CornerStation ? Hallinden::Corner : 0.f;
 	const FVector Lip = FClimbCrack::Nearest(Y, ClimbLevel).Point(ClimbLedges::For(ClimbLevel)[Index]);
 	return GetActorTransform().TransformPosition(Lip) + FVector(ClimbLedges::Inset, 0., 0.);
@@ -1960,6 +1993,7 @@ FVector AClimbingCrag::CrackPoint(float Z) const
 // two more high-detail walls in the headset.
 double AClimbingCrag::Skyline(double Y, EClimbLevel Level)
 {
+	if (Level == EClimbLevel::Haller) return Haller::Rim(Y);
 	if (IsElCap(Level)) return ElCap::Height;
 	if (Level == EClimbLevel::Hallinden)
 	{
@@ -2010,7 +2044,8 @@ FVector AClimbingCrag::RimAt(double Y, int32 BandIndex) const
 // measure diagonally around an end so corners don't grant two allowances.
 double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Position) const
 {
-	const bool bCorner = ClimbLevel == EClimbLevel::Hallinden && Landing.Z == ClimbLedges::CornerZ;
+	const bool bCorner = ClimbLevel == EClimbLevel::Haller ||
+		(ClimbLevel == EClimbLevel::Hallinden && Landing.Z == ClimbLedges::CornerZ);
 	const int32 Index = Bands.IndexOfByPredicate([&](const FClimbBand& Band)
 	{
 		return Band.LipStride && Band.Top == Landing.Z;
@@ -2648,7 +2683,7 @@ static bool TestDistantBand(FAutomationTestBase& Test, const FClimbBand& Band, E
 	{
 		if (I < Stride) return {I, 0};
 		if (I >= Top) return {I - Top, Rows};
-		const auto& Layout = Level == EClimbLevel::Hallinden ? MainWallColumns : DistantColumns;
+		const auto& Layout = Level == EClimbLevel::Haller ? HallerColumns : Level == EClimbLevel::Hallinden ? MainWallColumns : DistantColumns;
 		return {Layout.U[(I - Stride) % DistantColumns.Count], 1 + (I - Stride) / DistantColumns.Count};
 	};
 	int32 Area = 0;

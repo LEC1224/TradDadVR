@@ -24,7 +24,7 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 		if (R.IsExpert()) ++Expert;
 	}
 	TestEqual(TEXT("Short starter lines"), Beginner, 3);
-	TestEqual(TEXT("Both big walls"), Expert, 2);
+	TestEqual(TEXT("Both big walls and two hard Häller lines"), Expert, 4);
 	FRouteBook Guide;
 	FClimbMotion Motion;
 	FClimbInput Input[2];
@@ -60,9 +60,9 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 	for (const auto& Piece : Mat.Samples)
 		TestFalse(TEXT("Racking from the mat cannot pick up the book"), Guide.Book.InReach(Piece.GetLocation()));
 	int32 Picked = 0;
-	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge,
-		EClimbLevel::ElCapitan})
+	for (const auto& Crag : Destinations)
 	{
+		const auto Level = Crag.Level;
 		const auto Routes = ClimbRoutes::For(Level);
 		for (int32 I = 0; I < Routes.Num(); ++I)
 		{
@@ -77,7 +77,8 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("A fresh page has one row per line and retains its ticks"),
 				Guide.Spread.Rows.Num() == Routes.Num() && Guide.Spread.Completed == (1u << I));
 			// Aim at the printed rows using their physical heights in cm.
-			Reach(Hand, IsElCap(Level) ? 4.4 - I * 9. : 7.1 - I * 3.64);
+			const double Centre = 88. + (I + .5) * 535. / Routes.Num();
+			Reach(Hand, (350. - Centre) * FTopoBook::CmPerPixel);
 			TestTrue(TEXT("Holding the pickup control previews without choosing"),
 				Frame() == INDEX_NONE && Guide.Spread.Selection == I && Guide.IsPointing(Hand) && Guide.Spread.bHighlight);
 			Input[Hand].Trigger = Input[Hand].Squeeze = 0.f;
@@ -89,7 +90,7 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 			++Picked;
 		}
 	}
-	TestEqual(TEXT("All routes are reachable with the controllers"), Picked, 17);
+	TestEqual(TEXT("All routes are reachable with the controllers"), Picked, 24);
 
 	Guide.Show(EClimbLevel::BirchSlab, 2, 0, true);
 	Input[0] = {Cover - Motion.Origin, 0.f, true};

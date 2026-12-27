@@ -77,16 +77,18 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 
 			const auto* Chalk = Wall.Chalk->GetProcMeshSection(0);
 			if (!TestTrue(TEXT("Marks share one non-colliding mesh"), Chalk && !Chalk->bEnableCollision)) return false;
+			constexpr double CellHeight = 168.;
 			FBox Patch(ForceInit);
 			bool bGrade = false, bName = false;
 			for (const auto& Vertex : Chalk->ProcVertexBuffer)
 			{
 				const FVector2D Pixel = Vertex.UV0 * FVector2D(1024., 2048.);
-				const int32 Row = FMath::FloorToInt(Pixel.Y / 192.);
+				const int32 Row = FMath::FloorToInt(Pixel.Y / CellHeight);
 				if (2 * Row + FMath::FloorToInt(Pixel.X / 512.) != Line.Id) continue;
 				Patch += Vertex.Position;
-				bGrade |= Pixel.Y - 192. * Row > 145.;
-				bName |= Pixel.Y - 192. * Row < 72.;
+				const double V = Pixel.Y / CellHeight - Row;
+				bGrade |= V > .75;
+				bName |= V < .375;
 			}
 			TestTrue(FString::Printf(TEXT("Name and grade on the stone beside %s"), Line.Name),
 				Patch.IsValid && bGrade && bName && Patch.GetSize().Y > 40. &&

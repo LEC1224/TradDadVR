@@ -67,7 +67,7 @@ public:
 			}
 			else if (Attempt.MissedSection(Args._Eye.Z))
 				Status = FString::Printf(TEXT("Catch a hold below %.1f m"), (Attempt.NextHeight() - Route->Crack().BaseZ) / 100.);
-			else if (Route->HasMiddleBelay() && Attempt.Belay < 0 && Climbed >= Hallinden::CornerPitch - 5.f)
+			else if (Route->HasMiddleBelay() && Attempt.Belay < 0 && Climbed >= Route->FirstPitch() - 5.f)
 				Status = TEXT("Clip both draws at 20 m");
 			else if (Climbed <= 5.) Status = Route->Description();
 			else

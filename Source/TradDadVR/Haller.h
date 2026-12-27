@@ -1,0 +1,29 @@
+#pragma once
+
+#include "ClimbCrack.h"
+
+namespace Crag { struct FSurface; struct FJoint; struct FColumn; }
+struct FCragWalk;
+struct FProcMeshVertex;
+
+// The toe of Tor Line is the local origin. World Z and the offsets along
+// the cliff are centimetres. The exterior shoulders are scenery.
+namespace Haller
+{
+inline constexpr float WestEnd = -7800.f;
+inline constexpr float EastEnd = 5650.f;
+inline constexpr float HighPoint = 5500.f;
+inline constexpr float Terrace = 1200.f;
+inline constexpr float CanapeBelay = 2000.f;
+inline constexpr float TorBelay = 2200.f;
+inline constexpr int32 Minaret = 0, Ratt = 1, Trampoline = 2, Tor = 4, Offline = 5, Mallorol = 6, Canape = 7;
+
+TConstArrayView<FClimbCrack> Survey();
+float Foot(float Y);
+float Rim(float Y);
+FLinearColor Granite(float Y, float Z);
+Crag::FJoint Joint(const Crag::FColumn& C, float Z, bool bBoundary);
+void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::FColumn& C,
+	float Z, float Projection, float Recess);
+void BuildTerrace(Crag::FSurface& Terrain, FCragWalk& Walk);
+}

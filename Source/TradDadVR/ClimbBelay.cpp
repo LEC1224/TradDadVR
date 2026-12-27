@@ -37,7 +37,7 @@ static bool SurveyHallinden(const AClimbingCrag& Wall, const FVector& Base, int3
 bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 {
 	if (IsPlaced()) return true;
-	// Hallinden has irregular panels. El Cap has a setback with a smooth
+	// Hallinden has irregular panels. El Cap and Häller have a setback with a smooth
 	// panel on each side of the crack. The eye hangs 3.5 cm left of the
 	// stud and the rope gate is a further 25 cm below the stud.
 	static constexpr double Sites[][2][2] = {
@@ -46,17 +46,17 @@ bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 		{{-14., 158.}, {20., 164.}},
 		{{-26., 150.}, {30., 154.}}
 	};
-	static constexpr double ElCapSites[][2] = {{-21., 152.}, {28., 156.}};
+	static constexpr double RecessedSites[][2] = {{-21., 152.}, {28., 156.}};
 	static_assert(UE_ARRAY_COUNT(Sites) == UE_ARRAY_COUNT(ClimbLedges::MainWall));
-	const bool bElCap = IsElCap(Wall.GetClimbLevel());
+	const bool bRecessed = IsElCap(Wall.GetClimbLevel()) || Wall.GetClimbLevel() == EClimbLevel::Haller;
 	const FVector Base = Wall.StandingBase(Ledge);
 	FVector Survey[2];
 	for (int32 Side : {0, 1})
 	{
-		const double* Site = bElCap ? ElCapSites[Side] : Sites[Ledge][Side];
+		const double* Site = bRecessed ? RecessedSites[Side] : Sites[Ledge][Side];
 		FVector& Bolt = Survey[Side];
 		Bolt = Base + FVector(0., Site[0], Site[1]);
-		if (!bElCap && Ledge > 0)
+		if (!bRecessed && Ledge > 0)
 		{
 			if (!SurveyHallinden(Wall, Base, Side, Bolt)) return false;
 		}
@@ -72,7 +72,7 @@ bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 	Bolts[0] = Survey[0];
 	Bolts[1] = Survey[1];
 	MasterClearance = 2.;
-	if (!bElCap && Ledge > 0)
+	if (!bRecessed && Ledge > 0)
 	{
 		// The panel below the slings can project beyond both studs. Leave
 		// room behind the locker for the strand passing around its spine.

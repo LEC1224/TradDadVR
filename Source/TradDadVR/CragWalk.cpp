@@ -30,8 +30,8 @@ void FCragWalk::Index(const FProcMeshSection& Mesh, ESurface Layer, int32 First,
 	{
 		FBox Bounds(ForceInit);
 		for (int32 J = 0; J < 3; ++J) Bounds += V[Indices[I + J]].Position;
-		if (Bounds.Min.X > MaxX || Bounds.Max.X < -Radius ||
-			Bounds.Min.Y > Radius || Bounds.Max.Y < -Radius) continue;
+		if (Bounds.Min.X > MaxX || Bounds.Max.X < -Reach ||
+			Bounds.Min.Y > Reach || Bounds.Max.Y < -Reach) continue;
 		// Distant scenery and the steep upper face don't meet the approach.
 		if (Layer == Hills && Bounds.Min.Z > 450.) continue;
 		Cover(Bounds, [&](FIntPoint Cell) { Cells.FindOrAdd(Cell).Triangles[Layer].Add(I); });
@@ -40,7 +40,7 @@ void FCragWalk::Index(const FProcMeshSection& Mesh, ESurface Layer, int32 First,
 
 void FCragWalk::Block(const FVector& Base, float RadiusCm)
 {
-	if (Base.SizeSquared2D() > FMath::Square(Radius + RadiusCm)) return;
+	if (Base.SizeSquared2D() > FMath::Square(Reach + RadiusCm)) return;
 	Cover(FBox::BuildAABB(Base, FVector(RadiusCm)), [&](FIntPoint Cell)
 	{
 		Cells.FindOrAdd(Cell).Obstacles.Emplace(Base.X, Base.Y, Base.Z, RadiusCm);
@@ -86,7 +86,8 @@ bool FCragWalk::Height(const FProcMeshSection& Mesh, ESurface Layer, const FVect
 
 double AClimbingCrag::GroundHeight(const FVector& Position) const
 {
-	if (ClimbLevel == EClimbLevel::Hallinden && Position.Y > 480.)
+	if ((ClimbLevel == EClimbLevel::Hallinden && Position.Y > 480.) ||
+		(ClimbLevel == EClimbLevel::Haller && Position.Y < -5100.))
 	{
 		double Shelf;
 		if (WalkMap.Height(*Landscape->GetProcMeshSection(1), FCragWalk::Terrace, Position, Shelf))
@@ -123,7 +124,7 @@ double AClimbingCrag::EdgeOverhang(const FVector& Feet, bool bSummit) const
 
 bool AClimbingCrag::WalkHeight(const FVector& Feet, bool bSummit, double& Z) const
 {
-	if (Feet.SizeSquared2D() > FMath::Square(FCragWalk::Radius) || WalkMap.Blocked(Feet)) return false;
+	if (Feet.SizeSquared2D() > FMath::Square(WalkMap.Reach) || WalkMap.Blocked(Feet)) return false;
 	if (bSummit)
 	{
 		for (const FBox2D& Block : SummitBlocks)

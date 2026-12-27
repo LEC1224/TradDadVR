@@ -34,10 +34,15 @@ int32 FCareer::Pitch(const ClimbRoutes::FRoute& Route)
 	}
 	else if (Route.HasMiddleBelay())
 	{
-		const double First = ClimbLedges::CornerZ - Route.Crack().BaseZ;
+		const double First = Route.FirstPitch();
 		Rise = FMath::Max(First, Rise - First);
 	}
 	return FMath::CeilToInt(Rise / 100.);
+}
+
+static bool IsBohusRoute(const ClimbRoutes::FRoute& Route)
+{
+	return Route.Level == EClimbLevel::Hallinden || Route.Level == EClimbLevel::Haller;
 }
 
 FString FCareer::Lock(const ClimbRoutes::FRoute& Route) const
@@ -45,7 +50,7 @@ FString FCareer::Lock(const ClimbRoutes::FRoute& Route) const
 	if (!bActive) return {};
 	if (Pitch(Route) > Length()) return FString::Printf(TEXT("Longest pitch  %d m"), Pitch(Route));
 	// Wider jams introduce cams before the long routes.
-	int32 Required = IsElCap(Route.Level) ? 4 : Route.Level == EClimbLevel::Hallinden ? 2 :
+	int32 Required = IsElCap(Route.Level) ? 4 : IsBohusRoute(Route) ? 2 :
 		(Route.Id == 9 || Route.Id == 11 || Route.Id == 12) ? 1 : 0;
 	for (int32 I = Protection::NutCount; I < Owned.Num(); ++I) Required -= Owned[I];
 	return Required > 0 ? FString::Printf(TEXT("Need %d more cam%s"), Required, Required == 1 ? TEXT("") : TEXT("s")) : FString();
@@ -104,7 +109,7 @@ int32 FCareer::Award(const ClimbRoutes::FRoute& Route, EResult Result)
 {
 	auto& Previous = Best[Route.Id];
 	if (!bActive || Result <= Previous) return 0;
-	const int32 Base = IsElCap(Route.Level) ? 240 : Route.Level == EClimbLevel::Hallinden ? 100 :
+	const int32 Base = IsElCap(Route.Level) ? 240 : IsBohusRoute(Route) ? 100 :
 		Route.Level == EClimbLevel::BirchSlab ? 30 : 50;
 	auto Value = [Base](EResult Style)
 	{

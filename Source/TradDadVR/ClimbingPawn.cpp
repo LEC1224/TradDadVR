@@ -525,8 +525,8 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 	// walk-up start of The Nose. Selecting a page takes you to its crack.
 	if (bApproach && IsElCap(Level)) Choice = Level == EClimbLevel::Freerider ? 1 : 0;
 	const auto Routes = ClimbRoutes::For(Level);
-	const bool bCorner = Routes.IsValidIndex(Choice) && Routes[Choice].HasMiddleBelay() && Restart == ClimbLedges::CornerStation;
-	if (bCorner || (IsElCap(Level) && Restart >= 0 && Restart < ElCap::PitchCount - 1))
+	const bool bTwoPitch = Routes.IsValidIndex(Choice) && Routes[Choice].HasMiddleBelay() && Restart == Routes[Choice].MiddleStation();
+	if (bTwoPitch || (IsElCap(Level) && Restart >= 0 && Restart < ElCap::PitchCount - 1))
 	{
 		Wall->UpdateDetail(ClimbLedges::For(Level)[Restart] + 163.);
 		if (Rope.StartPitch(*Wall, Restart))
@@ -848,7 +848,7 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 	const FVector Eye = Motion.Origin + Head;
 	const bool bBigWall = IsElCap(Level);
 	const int32 Side = Level == EClimbLevel::Freerider ? 1 : 0;
-	const bool bCorner = Attempt.Line && Attempt.Line->HasMiddleBelay();
+	const bool bTwoPitch = Attempt.Line && Attempt.Line->HasMiddleBelay();
 	if (Rope.Belay > PreviousBelay && Attempt.Clip(Rope.Belay) && bBigWall)
 	{
 		const int32 Best = Side ? FreeBelay : Camp.ElCapBelay();
@@ -888,17 +888,17 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 	{
 		const FString Status = Attempt.bComplete ?
 			(Camp.Career.bActive ? (Camp.Career.bDirty ? FString(TEXT("Save failed")) : Receipt) : FString(Logbook.Pending() ? TEXT("Complete. Save failed") : TEXT("Route complete"))) :
-			(bBigWall || (bCorner && Attempt.Belay == INDEX_NONE) ? TEXT("Missed belay") : TEXT("Off-route finish"));
+			(bBigWall || (bTwoPitch && Attempt.Belay == INDEX_NONE) ? TEXT("Missed belay") : TEXT("Off-route finish"));
 		Camp.Prompt.Show(Status + TEXT("   /   ") + Attempt.Line->Name, Motion.Landing + FVector(85., 0., 194.), Eye, 8.);
 		return;
 	}
-	if ((bBigWall || (bCorner && Motion.Landing.Z == ClimbLedges::CornerZ)) && Motion.bOnLedge && !Motion.IsMantling())
+	if ((bBigWall || (bTwoPitch && Motion.Landing.Z == Attempt.Line->MiddleHeight())) && Motion.bOnLedge && !Motion.IsMantling())
 	{
-		const int32 Stance = bCorner ? ClimbLedges::CornerStation : ElCap::PitchAt(Motion.Landing.Z) - 1;
+		const int32 Stance = bTwoPitch ? Attempt.Line->MiddleStation() : ElCap::PitchAt(Motion.Landing.Z) - 1;
 		const FVector Label = Motion.Landing + FVector(34., 0., bVR ? 184. : 169.);
-		if ((bBigWall && Stance > Attempt.Belay + 1) || (bCorner && Attempt.NextHeight() <= ClimbLedges::CornerZ))
+		if ((bBigWall && Stance > Attempt.Belay + 1) || (bTwoPitch && Attempt.NextHeight() <= Attempt.Line->MiddleHeight()))
 		{
-			Camp.Prompt.Show(bCorner ? FString(TEXT("Missed a section on pitch 1. Return to the van to retry.")) :
+			Camp.Prompt.Show(bTwoPitch ? FString(TEXT("Missed a section on pitch 1. Return to the van to retry.")) :
 				FString::Printf(TEXT("Missed belay at %.0f m. Return to the van to retry."), Attempt.NextHeight() / 100.),
 				Label, Eye, 2.45);
 			return;

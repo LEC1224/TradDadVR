@@ -18,7 +18,7 @@ struct FRouteBook
 	struct FSpread
 	{
 		EClimbLevel Level = EClimbLevel::Hallinden;
-		TArray<FRow, TInlineAllocator<5>> Rows;
+		TArray<FRow, TInlineAllocator<7>> Rows;
 		int32 Selection = 0;
 		uint32 Completed = 0;
 		bool bShelf = false;

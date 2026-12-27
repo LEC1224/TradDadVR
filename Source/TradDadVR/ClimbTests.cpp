@@ -2225,9 +2225,9 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Reaching does not open a book"), Camp.CanOpenMenu() && Camp.Hover == FVanMenu::ETarget::Book);
 	Input[1].Squeeze = 1.f;
 	for (int32 I = 0; I < 40; ++I) Reach(Shelf, 0.f);
-	TestTrue(TEXT("Grip lifts only the Birch book"), Camp.Books[1].IsReady() &&
-		Camp.Books[0].Pose.Equals(Camp.Books[0].Home) && Camp.Books[2].Pose.Equals(Camp.Books[2].Home) &&
-		Camp.Books[3].Pose.Equals(Camp.Books[3].Home));
+	TestTrue(TEXT("Grip lifts the Birch book"), Camp.Books[1].IsReady());
+	for (const auto& Book : Camp.Books)
+		if (&Book != &Camp.Books[1]) TestTrue(TEXT("Other volumes remain on the shelf"), Book.Pose.Equals(Book.Home));
 	const FVector Map = Camp.Books[1].Pose.TransformPosition({-2., 0., 0.}) - Finger;
 	TestTrue(TEXT("Holding the opening grip previews without travelling"), !Reach(Map, 0.f) &&
 		Camp.IsPointing(1) && Camp.Books[1].Highlighted == FTopoBook::EChoice::Visit);
@@ -2440,13 +2440,15 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Play starts inside the van"), Pawn->Camp.Scene == EPlayScene::Cabin &&
 		Pawn->Camp.Van.Mesh->IsVisible() && !Pawn->Gear.Mat.bVisible && !Pawn->Rope.Knot.Mesh->IsVisible());
 	const auto& Cabin = Pawn->Camp;
+	double PreviousEdge = 3.5;
 	for (const FTopoBook& Book : Cabin.Books)
 	{
 		const auto IntoVan = Book.Home.GetRelativeTransform(FVanMenu::Site);
 		// Shelf uprights have inner faces at 3.5 and 78.5 cm.
-		TestTrue(TEXT("All four bindings fit between the uprights"),
-			IntoVan.TransformPosition({0., -9.1, 0.}).X > 3.5 &&
-			IntoVan.TransformPosition({0., 8.7, 0.}).X < 78.5);
+		const double Left = IntoVan.TransformPosition({0., -9.1, 0.}).X;
+		const double Right = IntoVan.TransformPosition({0., 8.7, 0.}).X;
+		TestTrue(TEXT("Each binding clears its neighbours and the uprights"), Left > PreviousEdge && Right < 78.5);
+		PreviousEdge = Right;
 	}
 	const auto* Bundle = Cabin.Van.Mesh->GetProcMeshSection(1);
 	TestTrue(TEXT("The hanging rope uses the live lead's woven sheath"), Bundle &&
@@ -2888,9 +2890,9 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		Press(Pawn->SelectMenu);
 		ChooseBook(J, Belay);
 	};
-	for (int32 J : {1, 2, 3}) SwitchBook(J);
+	for (int32 J = 1; J < UE_ARRAY_COUNT(Destinations); ++J) SwitchBook(J);
 	constexpr int32 Checkpoint = 12;
-	SwitchBook(3, Checkpoint);
+	SwitchBook(FVanMenu::ElCapBook, Checkpoint);
 	Press(Pawn->ToggleMenu);
 	Press(Pawn->NavigateMenu, -1.f);
 	Shot(TEXT("ElCapPause"));

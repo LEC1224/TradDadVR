@@ -100,12 +100,6 @@ struct FRackSave
 };
 }
 
-namespace
-{
-constexpr int32 ElCapBook = 3;
-static_assert(Destinations[ElCapBook].Level == EClimbLevel::ElCapitan);
-}
-
 void FVanMenu::SetElCapBelay(int32 Belay)
 {
 	SavedBelay = Belay >= 0 && Belay < ElCap::PitchCount - 1 ? Belay : INDEX_NONE;

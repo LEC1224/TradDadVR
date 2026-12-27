@@ -20,16 +20,21 @@ struct FRoute
 	const FClimbCrack& Crack() const { return FClimbCrack::All(Level)[Seam]; }
 	double Height() const { return Crack().Height - Crack().BaseZ; }
 	FVector Point(double Z) const { return Crack().Point(Crack().BaseZ + Z); }
-	// Big walls use fixed belays. A small route has at least two sections.
-	int32 SectionCount() const { return IsElCap(Level) ? 0 : FMath::Max(2, FMath::CeilToInt(Height() / 500.)); }
+	// Each small route has at least two sections. Count from the toe, with
+	// an exact break at the ledge on a two-pitch line. El Cap uses belays.
+	int32 SectionCount() const;
+	double SectionHeight(int32 Completed) const;
+	int32 MiddleStation() const;
+	bool HasMiddleBelay() const { return MiddleStation() != INDEX_NONE; }
+	double MiddleHeight() const; // world Z, only on two-pitch lines
+	double FirstPitch() const { return MiddleHeight() - Crack().BaseZ; }
 	double OffsetFrom(const FVector& P) const;
 	bool OnLine(const FVector& Hold) const;
 	int32 FixedDraws(int32 Pitch = 0) const;
 	// First Step and Double Take have low nut constrictions. Switchback
 	// also has a fixed draw at the first constriction.
 	bool IsBeginner() const { return Level == EClimbLevel::BirchSlab && (Seam == 0 || Seam == 2 || Seam == 5); }
-	bool IsExpert() const { return IsElCap(Level); }
-	bool HasMiddleBelay() const { return Level == EClimbLevel::Hallinden && Seam == 7; }
+	bool IsExpert() const;
 };
 
 TConstArrayView<FRoute> For(EClimbLevel Level);

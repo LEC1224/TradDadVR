@@ -3,6 +3,7 @@
 #include "ClimbCrack.h"
 #include "ElCap.h"
 #include "Hallinden.h"
+#include "Haller.h"
 
 // Hallinden's three breaks in the central crack, in centimetres.
 namespace ClimbLedges
@@ -12,6 +13,8 @@ inline constexpr float Heights[] = {1000.f, 2500.f, 4500.f};
 inline constexpr int32 CornerStation = UE_ARRAY_COUNT(Heights);
 inline constexpr float CornerZ = Hallinden::CornerBase + Hallinden::CornerPitch;
 inline constexpr float MainWall[] = {Heights[0], Heights[1], Heights[2], CornerZ};
+inline constexpr int32 CanapeStation = 0, TorStation = 1;
+inline constexpr float HallerWall[] = {Haller::CanapeBelay, Haller::TorBelay};
 inline constexpr double HalfWidth = 80.;
 inline constexpr double Depth = 90.;
 inline constexpr double Inset = 40.;
@@ -23,6 +26,7 @@ static_assert(MaxStations >= UE_ARRAY_COUNT(MainWall));
 inline TConstArrayView<float> For(EClimbLevel Level)
 {
 	if (Level == EClimbLevel::Hallinden) return MainWall;
+	if (Level == EClimbLevel::Haller) return HallerWall;
 	if (IsElCap(Level)) return ElCap::Belays;
 	return {};
 }

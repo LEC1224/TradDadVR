@@ -27,8 +27,10 @@ constexpr int32 Seams[] = {-177, -133, -91, -58, 0, 74, 120, 166};
 // More of the same 505 columns go into the approaches to the outlying
 // lines. The close pair on Ettan only needs a short block between slots.
 constexpr int32 MainWallSeams[] = {-216, -166, -118, -58, 0, 98, 132, 217};
+constexpr int32 HallerSeams[] = {-216, -166, -118, -58, 0, 68, 135, 208};
 constexpr const auto& SeamColumns(EClimbLevel Level)
 {
+	if (Level == EClimbLevel::Haller) return HallerSeams;
 	return Level == EClimbLevel::Hallinden ? MainWallSeams : Seams;
 }
 

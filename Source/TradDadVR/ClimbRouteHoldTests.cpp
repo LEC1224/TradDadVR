@@ -34,7 +34,7 @@ struct FRun
 	ClimbRoutes::FAttempt Attempt;
 	FRig Rig;
 	int32 Moves = 0, Jams = 0, Tried = 0, Attached = 0;
-	int32 Fists = 0, TwinJams = 0, CruxEdges = 0;
+	int32 Fists = 0, TwinJams = 0, CruxEdges = 0, RoofJams = 0, Stacks = 0;
 
 	FRun(const AClimbingCrag& InWall, int32 Choice)
 		: Wall(InWall), Line(ClimbRoutes::For(Wall.GetClimbLevel())[Choice])
@@ -119,6 +119,8 @@ struct FRun
 			Attempt.Catch(Contact);
 			++Moves;
 			if (IsJam(Hold.Grip)) ++Jams;
+			if (Hold.Grip == EClimbGrip::HandJam && Contact.Z >= 1460. && Contact.Z <= 1550.) ++RoofJams;
+			if (Hold.Grip == EClimbGrip::ThumbFistStack) ++Stacks;
 			if (IsFist(Hold.Grip)) ++Fists;
 			if (Line.Partner != INDEX_NONE)
 			{
@@ -216,7 +218,7 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 	const auto Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
 	int32 Ticks = 0;
-	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge})
+	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Haller})
 	{
 		Wall->SetClimbLevel(Level);
 		const auto Lines = ClimbRoutes::For(Level);
@@ -243,10 +245,14 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 					if (!Run.Pitch(Top)) { bPassed = false; break; }
 			}
 			else if (Run.Line.HasMiddleBelay())
-				bPassed = Run.Pitch(ClimbLedges::CornerZ) && Run.Attempt.Clip(ClimbLedges::CornerStation);
+				bPassed = Run.Pitch(Run.Line.MiddleHeight()) && Run.Attempt.Clip(Run.Line.MiddleStation());
 			if (bPassed && Run.Pitch(Run.Line.Crack().Height))
 			{
 				++Ticks;
+				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Tor)
+					TestTrue(TEXT("Jam by hand through the underside of Tor Line"), Run.RoofJams >= 2);
+				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Offline)
+					TestTrue(TEXT("Stack through the wide crack on Offline"), Run.Stacks >= 3);
 				if (Run.Line.Partner != INDEX_NONE)
 				{
 					AddInfo(FString::Printf(TEXT("Ettan used %d fist moves, %d second-crack jams and %d crux edges"),
@@ -265,6 +271,6 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 				Run.Tried, Run.Attached, M.Hands[0].GripStrength, M.Hands[1].GripStrength, .01 * Run.Attempt.NextHeight()));
 		}
 	}
-	return TestEqual(TEXT("All fifteen smaller routes finish on their own rims"), Ticks, 15);
+	return TestEqual(TEXT("All 22 local routes finish on their own rims"), Ticks, 22);
 }
 #endif

@@ -3,6 +3,7 @@
 #include "Algo/BinarySearch.h"
 #include "ClimbBelay.h"
 #include "ElCapRoute.h"
+#include "Haller.h"
 #include "ProceduralMeshComponent.h"
 
 namespace ClimbBolts
@@ -50,9 +51,14 @@ TConstArrayView<FSite> Survey(EClimbLevel Level)
 	// Needlepoint's fine seam thins out to less than a centimetre.
 	static constexpr FSite Birch[] = {{2, 258, 22}};
 	static constexpr FSite Raven[] = {{2, 234, -18}, {7, 792, 20}, {7, 1020, -22}};
-	static_assert(Fits(FreeRider) && Fits(Nose) && Fits(Birch) && Fits(Raven));
+	static constexpr FSite Canape[] = {
+		{Haller::Canape, 370, -24}, {Haller::Canape, 650, 22},
+		{Haller::Canape, 935, -18}, {Haller::Canape, 1310, 20}
+	};
+	static_assert(Fits(Canape) && Fits(FreeRider) && Fits(Nose) && Fits(Birch) && Fits(Raven));
 	switch (Level)
 	{
+	case EClimbLevel::Haller: return Canape;
 	case EClimbLevel::Freerider: return FreeRider;
 	case EClimbLevel::ElCapitan: return Nose;
 	case EClimbLevel::BirchSlab: return Birch;

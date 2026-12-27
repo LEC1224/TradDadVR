@@ -3,6 +3,7 @@
 #include "ClimbLedges.h"
 #include "ClimbRoutes.h"
 #include "ElCap.h"
+#include "Haller.h"
 #include "Hallinden.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -132,7 +133,8 @@ public:
 		const bool bGuide = Index == FTopoBook::Tutorial;
 		const auto& Crag = bGuide ? Guidebook : Destinations[Index];
 		const bool bElCap = Crag.Level == EClimbLevel::ElCapitan;
-		const double Height = bElCap ? ElCap::Height : FClimbCrack::Nearest(0., Crag.Level).Height;
+		const bool bHaller = Crag.Level == EClimbLevel::Haller;
+		const double Height = bElCap ? ElCap::Height : bHaller ? Haller::HighPoint : FClimbCrack::Nearest(0., Crag.Level).Height;
 		auto Dye = [](uint32 RGB) { return FCampMesh::Paint(RGB, 1.f); };
 		const auto Paper = Dye(0xffefd0), Ink = Dye(0x152e34), Binding = Dye(Crag.Ink);
 		const bool bPage = PrintSide != EPrint::Title;
@@ -299,6 +301,7 @@ public:
 			Mark(Height, TEXT("Top"));
 			if (Crag.Level == EClimbLevel::Hallinden)
 				for (float Z : ClimbLedges::Heights) Mark(Z, TEXT("Belay"));
+			if (bHaller) Mark(Haller::TorBelay, TEXT("Belay"));
 			if (Crag.Level == EClimbLevel::RavensEdge)
 				for (float Z : {400.f, 800.f, 1600.f}) Mark(Z, TEXT("Fists"));
 			return Layer;
@@ -332,8 +335,8 @@ public:
 		}
 		++Layer;
 		const float Relief = Index == 1 ? 210.f : Index == 2 ? 288.f : 344.f;
-		const double LeftY = Crag.Level == EClimbLevel::Hallinden ? Hallinden::WestEnd : -1740.;
-		const double RightY = Crag.Level == EClimbLevel::Hallinden ? Hallinden::EastEnd : 1740.;
+		const double LeftY = bHaller ? Haller::WestEnd : Crag.Level == EClimbLevel::Hallinden ? Hallinden::WestEnd : -1740.;
+		const double RightY = bHaller ? Haller::EastEnd : Crag.Level == EClimbLevel::Hallinden ? Hallinden::EastEnd : 1740.;
 		auto Map = [&](double Y, double Z)
 		{
 			return FVector2f(Start + Width * float((Y - LeftY) / (RightY - LeftY)), Base - Relief * float(Z / (Crag.Level == EClimbLevel::Hallinden ? 7850. : Height)));
@@ -347,7 +350,8 @@ public:
 			const float Z = Map(Y, AClimbingCrag::Skyline(Y, Crag.Level)).Y;
 			const float Facet = FMath::PerlinNoise1D(X * .046f + 32.f * Index);
 			const float Shade = .47f + .045f * FMath::FloorToFloat(8.f * Facet);
-			const auto Face = FMath::Lerp(bPage ? Dye(0x665f57) : Ink, bPage ? Dye(0xc3b192) : Binding, Shade);
+			const auto Face = FMath::Lerp(bPage ? Dye(bHaller ? 0x68423a : 0x665f57) : Ink,
+				bPage ? Dye(bHaller ? 0xe7b197 : 0xc3b192) : Binding, Shade);
 			// Stagger the facets along dipping bands in the granite.
 			float Top = Z;
 			for (int32 Band = 1; Band <= 5; ++Band)
@@ -358,6 +362,11 @@ public:
 				const float Light = 1.27f - .105f * Band + .17f * FMath::PerlinNoise1D((X + Band * 31) * .056f);
 				Box(Start + X, Top, 2.2f, Cut - Top + .35f, FLinearColor(Face.R * Light, Face.G * Light, Face.B * Light));
 				Top = Cut;
+			}
+			if (bHaller)
+			{
+				const float Toe = Map(Y, Haller::Foot(Y)).Y;
+				if (Toe < Base) Box(Start + X, Toe, 2.2f, Base - Toe, bPage ? Dye(0x799361) : Ink);
 			}
 		}
 		++Layer;
@@ -430,11 +439,14 @@ FVanMenu::FVanMenu()
 {
 	Guide.Home = FTransform(FRotator(-90., -84., 0.), Kitchen, FVector(1.45)) * Site;
 	Catalog.Home = FTransform(FRotator(-90., -94., 0.), Store, FVector(1.45)) * Site;
+	// Five closed bindings share the 75 cm shelf. OpenBook lifts each
+	// volume to the same full reading size as the guide at the crag.
+	constexpr double Spacing = 75. / UE_ARRAY_COUNT(Destinations);
 	for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
 	{
 		const double Offset = J - .5 * (UE_ARRAY_COUNT(Books) - 1);
 		Books[J].PageIndex = J;
-		Books[J].Home = FTransform(FRotator(-6., -90., 0.), Shelf + FVector(18.5 * Offset, 4., 0.)) * Site;
+		Books[J].Home = FTransform(FRotator(-6., -90., 0.), Shelf + FVector(Spacing * Offset, 4., 0.), FVector(.8)) * Site;
 	}
 }
 

@@ -2,7 +2,7 @@
 
 Trad Dad VR is a single-player traditional climbing game for **Steam Frame**. Wedge a hand into a crack, pull yourself up and use your free hand to place a nut or cam. Do you stop to clip the rope while your grip holds, or reach for a better handhold and risk a longer fall?
 
-The game’s **17 routes across four crags** range from short practice cracks on Birch Slab to two 900 m climbs on El Capitan. Play directly on the headset, stream from a Windows PC or try the desktop controls with a keyboard and mouse.
+The game’s **24 routes across five crags** range from short practice cracks on Birch Slab to two 900 m climbs on El Capitan. Play directly on the headset, stream from a Windows PC or try the desktop controls with a keyboard and mouse.
 
 [First climb](#first-climb) · [Routes](#choose-a-route-at-the-crag) · [Hand techniques](#climb) · [Gear](#place-protection) · [Build from source](#set-up-the-project) · [Steam Frame](#run-on-steam-frame-without-a-pc) · [Desktop controls](#desktop-testing)
 
@@ -16,13 +16,13 @@ Choose **New sandbox** or **New career**, then open [Climbing 101](#climbing-101
 
 | The camper van | Hallinden’s Main Wall |
 | --- | --- |
-| ![Four destination books above the sink and a harness on the passenger seat](Docs/Screenshots/van.jpg) | ![Hallinden’s granite cracks and wooded terrace seen from the field](Docs/Screenshots/hallinden.jpg) |
+| ![Destination books above the sink and a harness on the passenger seat](Docs/Screenshots/van.jpg) | ![Hallinden’s granite cracks and wooded terrace seen from the field](Docs/Screenshots/hallinden.jpg) |
 
 Each hand tires separately. Shake one out while the other holds, or find a ledge where you can rest both. Climbing far above your gear [narrows your vision](#grip-stamina-and-fear) and drains stamina faster. On El Capitan, clip both draws at a belay to save your progress and come back for the next pitch.
 
 ### Choose a save
 
-- **New sandbox** gives you all 17 routes, unlimited copies of 11 nut sizes and 12 cam sizes, an 80 m rope and 13 slots per hip.
+- **New sandbox** gives you all 24 routes, unlimited copies of 11 nut sizes and 12 cam sizes, an 80 m rope and 13 slots per hip.
 - **New career** starts you with nuts and a 20 m rope. Earn cash for better finishes, buy gear to unlock routes and spend XP on Strength and Boldness in the gym. See [Career](#career) for prices and rewards.
 
 Point either controller at a new game or a save. The climbing brush extends to the item. Pull that controller’s trigger to select it. Use **Next** and **Previous** to browse. On desktop, use the arrow keys and **Enter**.
@@ -51,8 +51,9 @@ In Career, the guide checks the longest pitch against your rope length and count
 | --- | ---: | ---: |
 | First Step, Switchback, Silver Birch, Double Take, Split Feather, Pinion and Needlepoint | 0 | 20 m |
 | Bell Mouth, Updraft and Black Wing | 1 | 20 m |
-| Highway to Hell | 2 | 20 m |
-| I Andra Hand | 2 | 40 m |
+| Highway to Hell, Minaret, Offline and Canapé | 2 | 20 m |
+| Rätt Lätt | 2 | 30 m |
+| I Andra Hand, Tor Line, Trampoline and Mallorol | 2 | 40 m |
 | Tangoläraren, Prismaster and Ettan | 2 | 60 m |
 | The Nose and Free Rider | 4 | 60 m |
 
@@ -60,7 +61,7 @@ Highway to Hell is 60 m tall, but its three belay ledges split the climb into pi
 
 While you’re off the ground on a selected route, you earn **1 XP per second** and **12 XP** for each good or perfect placement at least 50 cm from all previously rewarded placements on this attempt. XP pauses while you pull over a lip or stand on a ledge. You keep XP even if you fall or leave early. Each skill has five upgrades costing 90, 165, 240, 315 and 390 XP.
 
-| Finish | Birch Slab | Raven's Edge | Hallinden | El Capitan |
+| Finish | Birch Slab | Raven's Edge | Hallinden and Häller | El Capitan |
 | --- | ---: | ---: | ---: | ---: |
 | Gold check · Onsight (clean first attempt) | $60 | $100 | $200 | $480 |
 | Red check · Redpoint (clean retry) | $45 | $75 | $150 | $360 |
@@ -94,11 +95,12 @@ Look for the chalked name and grade beside each starting crack. **First Step**, 
 | Hallinden | 55–60 m | Tangoläraren, Prismaster, Highway to Hell, Ettan, I Andra Hand |
 | Birch Slab | 5.2–7 m | First Step, Switchback, Silver Birch, Double Take, Bell Mouth |
 | Raven's Edge | 15.9–20 m | Split Feather, Updraft, Black Wing, Pinion, Needlepoint |
+| Häller | 20–55 m | Minaret, Rätt Lätt, Trampoline, Tor Line, Offline, Mallorol, Canapé |
 | El Capitan | 900 m each | The Nose, Free Rider |
 
-On the three smaller crags, the breaks in the red line divide the route into **sections** up to 5 m high. Catch a hold in each section, working upwards, then pull over the rim at the end of the line. Face holds within a metre of the crack count when your route is the nearest one.
+On the four smaller crags, the breaks in the red line divide the route into **sections** up to 5 m high. Catch a hold in each section, working upwards, then pull over the rim at the end of the line. Face holds within a metre of the crack count when your route is the nearest one.
 
-Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. In **Sandbox** you can skip the guide and explore the three smaller crags without recording an ascent. In **Career** you need to choose a route there before you can grab the wall.
+Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. In **Sandbox** you can skip the guide and explore the four smaller crags without recording an ascent. In **Career** you need to choose a route there before you can grab the wall.
 
 When you pull over the rim, the game scores **the route you selected**. Walking across the top won’t change the result. Clip the [summit anchor](#finish-a-climb) to return to the start.
 
@@ -131,6 +133,24 @@ Press **Menu** on the right Frame controller to pause. Point the brush at a choi
 - **Return to van** ends your attempt. Select another topo book there to change crags.
 
 On Oculus Touch, Vive and Windows Mixed Reality, use the left menu button. On Valve Index, click the left stick.
+
+## Find a line at Häller
+
+The seven lines follow [TheTopo’s Häller guide](https://thetopo.com/topos/haller/routelist) and the shape of the cliff in local climbing and drone footage. Distances, protection and belays below describe the game.
+
+| Häller from the fields | Tor Line, looking up at the hand crack |
+| --- | --- |
+| ![The main buttresses above the farmhouse and tree line](Docs/Screenshots/haller.jpg) | ![The crack turns out beneath the first-pitch roof and continues above the lip](Docs/Screenshots/tor-line.jpg) |
+
+| Left to right | Grade | Height | What to look for |
+| --- | --- | ---: | --- |
+| Minaret | 7c+ | 20 m | Start on the high ledge and follow small edges up the arête. The first opening for gear is 9 m above the ledge. |
+| Rätt Lätt | 7c+ | 25 m | A steep face crux low down, then a broken corner that trends right. |
+| Trampoline | 6c+ | 35 m | Cross the bulge into a finger crack. Traverse right and come back left. |
+| Tor Line | 6c+ | 55 m | Jam through the roof on pitch one. Change over at 22 m and follow the upper corner left. |
+| Offline | 7a | 20 m | Climb past the shelf into a steep offwidth. Look for face holds around the widest pods. |
+| Mallorol | 6a | 40 m | Start on the slab. Above the large shelf, follow the flake and skirt the overlap on its left. |
+| Canapé | 7a | 40 m | Clip the fixed draws on the first pitch, change over at 20 m and finish up the cracks. |
 
 ## Find a line at Hallinden
 
@@ -208,9 +228,9 @@ Once caught, **grip the rope and pull down**. Slide your hand up or regrip highe
 
 ## Start the next pitch
 
-On the three standing ledges of Highway to Hell, the changeover on I Andra Hand and El Capitan’s 19 intermediate ledges, look for two quickdraws hanging from bolts on the back wall. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
+Look for two quickdraws on the back wall of each belay ledge. Highway to Hell has three ledges. I Andra Hand, Tor Line and Canapé each have one. Both El Capitan climbs have 19. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
 
-The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. Your nuts and cams return to the harness. You can rest without clipping, but you need both clips for route credit on I Andra Hand and at every intermediate belay on El Capitan. On Highway to Hell the changeovers are optional.
+The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. Your nuts and cams return to the harness. You can rest without clipping, but you need both clips for route credit on I Andra Hand, Tor Line and Canapé and at every intermediate belay on El Capitan. On Highway to Hell the changeovers are optional.
 
 The rope already runs through the left quickdraw. If you fall before clipping another piece, you’ll swing out past the ledge and the belay will catch you. With only that draw clipped, you can fall about twice as far as you climbed above it, plus slack and stretch. Pull up on the rope or grab the rock to get back on route.
 

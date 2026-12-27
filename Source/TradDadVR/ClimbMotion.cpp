@@ -628,7 +628,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		return Rope->Advance(*this, Wall, Input, Head, Time);
 	};
 	if (IsFalling()) return Airborne(Dt);
-	if (bOnTop || (!bOnLedge && HasFooting() && Wall.GetClimbLevel() == EClimbLevel::Hallinden))
+	if (bOnTop || (!bOnLedge && HasFooting() && (Wall.GetClimbLevel() == EClimbLevel::Hallinden || Wall.GetClimbLevel() == EClimbLevel::Haller)))
 	{
 		const double Feet = Wall.EdgeOverhang(Origin, bOnTop);
 		const double Lean = Wall.EdgeOverhang(Origin + FVector(Head.X, Head.Y, 0.), bOnTop);
@@ -693,7 +693,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 
 	const EClimbLevel Level = Wall.GetClimbLevel();
 	const auto Ledges = ClimbLedges::For(Level);
-	double Limit = Level == EClimbLevel::Hallinden ? Wall.RimAt(Origin.Y + Head.Y).Z :
+	double Limit = Level == EClimbLevel::Hallinden || Level == EClimbLevel::Haller ? Wall.RimAt(Origin.Y + Head.Y).Z :
 		FClimbCrack::Nearest(0., Level).Height;
 	for (const FClimbAnchor& Hand : Hands)
 	{

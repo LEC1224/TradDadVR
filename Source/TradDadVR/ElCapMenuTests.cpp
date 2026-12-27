@@ -13,8 +13,7 @@ bool FElCapTopoTest::RunTest(const FString& Parameters)
 	FClimbMotion Motion;
 	Protection::FRack Gear;
 	constexpr int32 LastBelay = ElCap::PitchCount - 2;
-	constexpr int32 BookIndex = UE_ARRAY_COUNT(Destinations) - 1;
-	static_assert(Destinations[BookIndex].Level == EClimbLevel::ElCapitan);
+	constexpr int32 BookIndex = FVanMenu::ElCapBook;
 
 	for (const bool bDesktop : {false, true})
 	{

@@ -19,6 +19,12 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	const auto Birch = ClimbRoutes::For(L::BirchSlab);
 	const auto Main = ClimbRoutes::For(L::Hallinden);
 	const auto Wall = ClimbRoutes::For(L::ElCapitan);
+	const auto HallerRoutes = ClimbRoutes::For(L::Haller);
+	if (!TestEqual(TEXT("Häller progression entries"), HallerRoutes.Num(), 7)) return false;
+	TestEqual(TEXT("Minaret starts on the ledge"), C.Pitch(HallerRoutes[0]), 20);
+	TestEqual(TEXT("Tor Line requires the longer second pitch"), C.Pitch(HallerRoutes[3]), 33);
+	TestEqual(TEXT("Canapé splits at the bolted ledge"), C.Pitch(HallerRoutes[6]), 20);
+	TestFalse(TEXT("Nuts alone do not open Häller"), C.Lock(HallerRoutes[0]).IsEmpty());
 	TestTrue(TEXT("Nuts only"), C.Length() == 20 && C.Limit() == 5 && C.Owned[10] == 1 && C.Owned[11] == 0);
 	TestEqual(TEXT("Highway uses all three ledges"), C.Pitch(Main[2]), 20);
 	TestEqual(TEXT("Second pitch controls the whole corner"), C.Pitch(Main[4]), 35);
@@ -35,9 +41,15 @@ bool FCareerTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Raven available"), C.Lock(Route).IsEmpty());
 		C.Award(Route, R::Go);
 	}
-	TestTrue(TEXT("Duplicate cam and rope"), C.Buy(21) && C.Owned[15] == 2 && C.Buy(0));
+	TestFalse(TEXT("The first cam alone cannot open Canapé"), C.Lock(HallerRoutes[6]).IsEmpty());
+	TestTrue(TEXT("A second cam opens both short pitches on the initial rope"),
+		C.Buy(21) && C.Owned[15] == 2 && C.Lock(HallerRoutes[6]).IsEmpty() && C.Lock(HallerRoutes[0]).IsEmpty());
+	TestTrue(TEXT("30 m suffices for Rätt Lätt but not Tor Line"),
+		C.Buy(0) && C.Lock(HallerRoutes[1]).IsEmpty() && !C.Lock(HallerRoutes[3]).IsEmpty());
 	TestFalse(TEXT("30 m cannot start a 20 + 35"), C.Lock(Main[4]).IsEmpty());
 	TestTrue(TEXT("40 m opens the corner but not Tango"), C.Buy(1) && C.Lock(Main[4]).IsEmpty() && !C.Lock(Main[0]).IsEmpty());
+	for (const auto& Route : HallerRoutes)
+		TestTrue(FString::Printf(TEXT("40 m and two cams open %s"), Route.Name), C.Lock(Route).IsEmpty());
 	C.Award(Main[4], R::Go);
 	TestTrue(TEXT("Go payouts reach 60 m"), C.Buy(2));
 	for (const auto& Route : Main)
@@ -59,6 +71,12 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Level cap"), !C.Train(true) && C.XP == 0);
 	TestEqual(TEXT("Spent XP stays in the lifetime total"), C.EarnedXP(), 1200);
 	TestTrue(TEXT("Save career"), C.Save());
+	// The seven new routes use existing unused mask bits and result slots.
+	// Alternate between this older record and one with Häller progress.
+	C.Tried |= 1u << HallerRoutes[0].Id;
+	TestEqual(TEXT("Häller pays the Bohuslän base"), C.Award(HallerRoutes[0], R::Go), 100);
+	TestEqual(TEXT("Häller pays only the improvement"), C.Award(HallerRoutes[0], R::Redpoint), 50);
+	TestEqual(TEXT("The last route has an independent result"), C.Award(HallerRoutes[6], R::Onsight), 200);
 	C.Belays[1] = 9;
 	C.BelayFalls[1] = true;
 	C.bDirty = true;
@@ -68,10 +86,15 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Equipment, results and XP survive restart"), Loaded.bActive &&
 		Loaded.Owned == C.Owned && Loaded.Strength == 5 && Loaded.Cash == C.Cash &&
 		Loaded.Best[Wall[0].Id] == R::Onsight && Loaded.Belays[1] == 9 && Loaded.BelayFalls[1]);
+	TestTrue(TEXT("Häller results and attempt bits survive restart"), Loaded.Tried == C.Tried &&
+		Loaded.Best[HallerRoutes[0].Id] == R::Redpoint && Loaded.Best[HallerRoutes[6].Id] == R::Onsight);
 	UGameplayStatics::SaveDataToSlot({1}, Slot + TEXT("B"), 0);
 	FCareer Recovered;
 	Recovered.Load(Slot);
 	TestTrue(TEXT("Interrupted write preserves last career"), Recovered.Strength == 5 && Recovered.Belays[1] == INDEX_NONE);
+	TestTrue(TEXT("Recovery preserves legacy progress without granting new ascents"),
+		Recovered.Best[Wall[0].Id] == R::Onsight && !Recovered.Tried &&
+		Recovered.Best[HallerRoutes[0].Id] == R::None && Recovered.Best[HallerRoutes[6].Id] == R::None);
 	for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(Slot + Suffix, 0);
 	return true;
 }

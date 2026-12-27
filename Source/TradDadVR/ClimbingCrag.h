@@ -173,6 +173,7 @@ private:
 	void SetAtmosphere(bool bYosemite);
 	friend class FElCapRockTest;
 	friend class FElCapApproachTest;
+	friend class FHallerValleyTest;
 	friend class FElCapAscentTest;
 	friend class FClimbSloperTest;
 	friend class FRockSurvey;

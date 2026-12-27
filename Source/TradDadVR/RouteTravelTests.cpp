@@ -268,7 +268,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 
 	// Every base should be walkable, on the correct side of the wall and
 	// aligned with the actual grip-height start rather than a slot's datum.
-	for (const auto Level : {L::Hallinden, L::BirchSlab, L::RavensEdge})
+	for (const auto Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller})
 	{
 		Enter(Level);
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Level]()
@@ -293,13 +293,13 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 					!Player->Gear.Mat.Blocks(Player->Rope.GroundFeed));
 				if (Line.HasMiddleBelay())
 				{
-					for (double H = 150.; H < Hallinden::CornerPitch; H += 100.) Player->Attempt.Catch(Line.Point(H));
-					const int32 Station = ClimbLedges::CornerStation;
+					for (double H = 150.; H < Line.FirstPitch(); H += 100.) Player->Attempt.Catch(Line.Point(H));
+					const int32 Station = Line.MiddleStation();
 					TestTrue(TEXT("Rig the second pitch"), Player->Rope.StartPitch(*Player->Wall, Station));
 					Player->TrackRoute(INDEX_NONE, FVector(0., 0., 163.), .01f);
 					Player->PlacePlayer(EClimbTransition::ReturnToBase);
-					TestTrue(TEXT("Respawn at the active I Andra Hand changeover"),
-						Player->Attempt.Line == &Line && Player->Attempt.SectionsClimbed() == 4 &&
+					TestTrue(FString::Printf(TEXT("Respawn at the active %s changeover"), Line.Name),
+						Player->Attempt.Line == &Line && Line.SectionHeight(Player->Attempt.SectionsClimbed()) == Line.FirstPitch() &&
 						Player->Rope.OnBelayDraw() && Player->Motion.bOnLedge &&
 						Player->Motion.Origin.Equals(Player->Wall->StandingBase(Station), .01));
 				}
@@ -376,6 +376,21 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Shot(TEXT("GuideRaven"));
 	Press(Player->ToggleMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.44f));
+	Enter(L::Haller);
+	Open();
+	Shot(TEXT("GuideHaller"));
+	// The seven-line guide opens on Tor Line. Preview the ledge start,
+	// then wrap around to the bottom row to exercise the other changeover.
+	for (int32 I = 0; I < 3; ++I) Press(Player->NavigateMenu, 1.f);
+	Shot(TEXT("GuideMinaret"));
+	Press(Player->NavigateMenu, 1.f);
+	Shot(TEXT("GuideCanape"));
+	Confirm(L::Haller, 6);
+	Detail(TEXT("Haller"), L::Haller, 3, 0., {-14100., -4790., 3250.}, {0., -480., 1580.});
+	Detail(TEXT("HallerValley"), L::Haller, 3, 0., {-610., 3750., 3650.}, {-9800., 13300., 45.});
+	Detail(TEXT("TorRoof"), L::Haller, 3, 1500., {-325., -295., -169.}, {0., 4., 7.});
+	Detail(TEXT("Mallorol"), L::Haller, 5, 2650., {-180., -85., -112.}, {0., 35., 270.});
+	Detail(TEXT("Minaret"), L::Haller, 0, 0., {-395., 175., 147.}, {0., 0., 405.});
 	Enter(L::ElCapitan);
 	Open();
 	Shot(TEXT("GuideNose"));

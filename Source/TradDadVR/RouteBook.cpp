@@ -1,4 +1,5 @@
 #include "RouteBook.h"
+#include "Haller.h"
 #include "Hallinden.h"
 
 #include "CampMesh.h"
@@ -115,6 +116,9 @@ struct FPrint
 			23, Tick, 80, 1.f);
 		Line({{365, 46}, {375, 56}, {392, 34}}, Tick, 6);
 		const float H = RowHeight(Spread);
+		// Seven lines leave space for two lines of type per route. Keep
+		// the difficulty tag beside the name so it cannot cover the grade.
+		const bool bCompact = H < 90.f;
 		for (int32 J = 0; J < Spread.Rows.Num(); ++J)
 		{
 			const auto& Row = Spread.Rows[J];
@@ -124,7 +128,7 @@ struct FPrint
 			const bool bTicked = (Spread.Completed & (1u << Row.Route)) && !bContinue;
 			const float Top = First + H * J;
 			const float Mid = Top + H * .5f;
-			const float Offset = FMath::Min(38.f, H * .205f);
+			const float Offset = FMath::Min(38.f, H * (bCompact ? .22f : .205f));
 			Box(21, Top, 458, 2, Border);
 			const bool bLocked = !Row.Lock.IsEmpty();
 			if (bLocked) Box(21, Top + 2, 458, H - 2, FLinearColor(.52f,.52f,.52f));
@@ -148,13 +152,20 @@ struct FPrint
 			const bool bTagged = !bContinue && (Route.IsBeginner() || Route.IsExpert());
 			const float Width = bContinue ? 365.f : Row.Result == FCareer::EResult::Go ? 259.f : 308.f;
 			const float Gap = FMath::Min(48.f, H * .307f);
-			Text(97, Mid - (bTagged ? Gap : Offset), Title, H >= 130.f ? 32 : 25, bLocked ? Gray : Ink, Width);
-			Text(97, Mid + (bTagged ? 0.f : Offset), Detail, H >= 130.f ? 24 : 20, bLocked ? Gray : Green, Width);
+			const bool bThirdLine = bTagged && !bCompact;
+			const float TitleWidth = Width - (bTagged && bCompact ? 90.f : 0.f);
+			Text(97, Mid - (bThirdLine ? Gap : Offset), Title, bCompact ? 22 : H >= 130.f ? 32 : 25, bLocked ? Gray : Ink, TitleWidth);
+			Text(97, Mid + (bThirdLine ? 0.f : Offset), Detail, bCompact ? 18 : H >= 130.f ? 24 : 20, bLocked ? Gray : Green, Width);
 			if (bTagged)
 			{
 				const auto Color = bLocked ? Gray : Route.IsExpert() ? Red : Tick;
-				Box(97, Mid + Gap - 10, 6, 20, Color);
-				Text(110, Mid + Gap, Route.IsExpert() ? TEXT("Expert Climb") : TEXT("Beginner Climb"), 19, Color, Width - 13);
+				if (bCompact)
+					Text(97 + Width, Mid - Offset, Route.IsExpert() ? TEXT("Expert") : TEXT("Beginner"), 16, Color, 85, 1.f);
+				else
+				{
+					Box(97, Mid + Gap - 10, 6, 20, Color);
+					Text(110, Mid + Gap, Route.IsExpert() ? TEXT("Expert Climb") : TEXT("Beginner Climb"), 19, Color, Width - 13);
+				}
 			}
 			if (!bContinue)
 			{
@@ -199,6 +210,7 @@ struct FPrint
 		// Look obliquely across the Main Wall, with the right-hand
 		// terrace above the meadow. Project the rock and lines together.
 		const bool bMainWall = Route.Level == EClimbLevel::Hallinden;
+		const bool bHaller = Route.Level == EClimbLevel::Haller;
 		auto Up = [&](double Y, double Z)
 		{
 			const float Perspective = bMainWall ? .083f * (Along(Y) - 24.f) : 0.f;
@@ -208,7 +220,7 @@ struct FPrint
 		++Layer;
 		Box(bMainWall ? 76 : 365, 120, 72, 72, Gold, true);
 		++Layer;
-		const auto Granite = FCampMesh::Paint(0xc3ac91, 1.f);
+		const auto Granite = FCampMesh::Paint(bHaller ? 0xc49983 : 0xc3ac91, 1.f);
 		for (int32 X = 24; X < 476; X += 2)
 		{
 			const double Y = Min + (X - 77.) / Scale;
@@ -217,9 +229,10 @@ struct FPrint
 			const float Grain = FMath::PerlinNoise1D(.223f * X);
 			const float Light = 1.f + .33f * Facet + .17f * Grain;
 			Box(X, Top, 2.3f, 490.f - Top, FLinearColor(Granite.R * Light, Granite.G * Light, Granite.B * Light));
-			if (bMainWall)
+			if (bMainWall || bHaller)
 			{
-				const float Toe = FMath::Min(490.f, Up(Y, Hallinden::Foot(Y)) + 6.f + 16.f * Facet + 9.f * Grain);
+				const double Foot = bHaller ? Haller::Foot(Y) : Hallinden::Foot(Y);
+				const float Toe = FMath::Clamp(Up(Y, Foot) + 6.f + 16.f * Facet + 9.f * Grain, Top, 490.f);
 				const auto Meadow = FCampMesh::Paint(0x779369, 1.f);
 				Box(X, Toe, 2.3f, 490.f - Toe, Meadow * (.95f + .27f * Facet + .17f * Grain));
 			}
@@ -257,25 +270,29 @@ struct FPrint
 		const int32 Sections = Route.SectionCount();
 		for (int32 I = 1; I < Sections; ++I)
 		{
-			const double Z = Route.Height() * I / Sections;
+			const double Z = Route.SectionHeight(I);
 			const double Y = Route.Point(Z).Y;
 			const float H = Up(Y, Z + Route.Crack().BaseZ);
-			if (Route.HasMiddleBelay() && Z == Hallinden::CornerPitch)
+			if (Route.HasMiddleBelay() && Z == Route.FirstPitch())
 			{
 				Box(Along(Y) - 12, H - 12, 24, 24, Paper, true);
 				Box(Along(Y) - 7, H - 7, 14, 14, Red, true);
-				Text(Along(Y) - 18, H, TEXT("20 m"), 21, Ink, 81, 1.f);
+				Text(Along(Y) - 18, H, FString::Printf(TEXT("%.0f m"), Z / 100.), 21, Ink, 81, 1.f);
 			}
 			else Box(Along(Y) - 8.f, H - 2.f, 16.f, 4.f, Paper);
 		}
+		// The starts run left to right. Reserve at least the diameter of
+		// a number plus a gutter even where two starts share a ledge.
+		const float Spacing = 356.f / FMath::Max(1, Routes.Num() - 1);
+		const float Range = FMath::Max(0.f, (Spacing - 54.f) * .5f);
 		for (int32 I = 0; I < Routes.Num(); ++I)
 		{
 			const float Start = Along(Routes[I].Point(0.).Y);
-			// Spread out the badges where adjacent starts are close together.
-			const float Badge = FMath::Lerp(Start, 72.f + I * 89.f, .5f);
+			const float Centre = 72.f + I * Spacing;
+			const float Badge = FMath::Clamp(Start, Centre - Range, Centre + Range);
 			const float Base = Up(Routes[I].Point(0.).Y, Routes[I].Crack().BaseZ);
 			Line({{Start, Base - 1.f}, {Badge, 520.f}}, I == Selected ? Red : Ink, 4);
-			if (bMainWall) Box(Start - 7, Base - 7, 14, 14, I == Selected ? Red : Ink, true);
+			if (bMainWall || bHaller) Box(Start - 7, Base - 7, 14, 14, I == Selected ? Red : Ink, true);
 			Number(Badge, 525.f, I, I == Selected);
 		}
 		const double Offset = Route.Point(0.).Y / 100.;
@@ -356,7 +373,7 @@ struct FPrint
 		else SmallCrag(Routes, Row.Route, Spread);
 		Box(24, End, 452, 2, Border);
 		const FString Rule = bYosemite ? FString(TEXT("Clip both draws at each belay")) :
-			Route.HasMiddleBelay() ? FString(TEXT("Clip both draws on the ledge at 20 m")) :
+			Route.HasMiddleBelay() ? FString::Printf(TEXT("Clip both draws on the ledge at %.0f m"), Route.FirstPitch() / 100.) :
 			FString::Printf(TEXT("Climb all %d sections to the rim"), Route.SectionCount());
 		Text(250, 660, Row.Lock.IsEmpty() ? Rule : Row.Lock, 22, Ink, 454, .5f);
 	}

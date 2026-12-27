@@ -1,4 +1,6 @@
 #include "CragSurface.h"
+#include "ClimbForest.h"
+#include "HallerLandscape.h"
 
 namespace Crag
 {
@@ -195,6 +197,90 @@ void Farm(FSurface& Mesh, FVector Base, float Yaw, int32 Variant)
 	{
 		Building(Mesh, At(-310,200), X,Y, 1140,760,345,249, EUse::House, Cream, Tile);
 		Building(Mesh, At(1040,360), Y,-X, 850,550,270,169, EUse::Shed, Red, Slate);
+	}
+}
+}
+
+namespace Haller::Valley
+{
+void Farmyard(Crag::FSurface& Terrain, FProcMeshSection& Woods, FCragWalk& Walk)
+{
+	using namespace Crag::Farmstead;
+	using ClimbForest::Add;
+	using ClimbForest::EPlant;
+	// The long barn is against the trees, the cream house below it
+	// faces the meadow. Both follow the slight angle of the lane.
+	const FVector X(.168, .9858, 0.), Y(-X.Y, X.X, 0.);
+	const auto At = [&](double U, double V) { return Yard + U * X + V * Y; };
+	const int32 First = Terrain.Section.ProcVertexBuffer.Num();
+	const auto Place = [&](FVector Base, float Length, float Width, float Eaves, float Rise,
+		EUse Use, FLinearColor Paint, FLinearColor RoofPaint)
+	{
+		Building(Terrain, Base, X, Y, Length, Width, Eaves, Rise, Use, Paint, RoofPaint);
+		// The longer walk from Minaret can reach the barn and north shed.
+		// Keep the lane open between the buildings.
+		const int32 N = FMath::CeilToInt(Length / (Width * .6f));
+		for (int32 I = 0; I <= N; ++I)
+			Walk.Block(Base + X * (Length * (float(I) / N - .5f)), .59f * Width);
+		// Project the eaves onto the lawn beyond the shadow cascades.
+		const FVector Shade = FVector(.53, .65, 0.) * (Eaves / .75);
+		for (int32 I = 0; I < First; ++I)
+		{
+			auto& V = Terrain.Section.ProcVertexBuffer[I];
+			const FVector Delta = V.Position - Base;
+			if (Delta.SizeSquared2D() > FMath::Square(2550.)) continue;
+			double Edge = 2550.;
+			for (double T : {0., .5, 1.})
+			{
+				const FVector Q = Delta - Shade * T;
+				Edge = FMath::Min(Edge, FMath::Max(FMath::Abs(Q | X) - .5 * Length,
+					FMath::Abs(Q | Y) - .5 * Width));
+			}
+			const float Light = .37f + .63f * FMath::SmoothStep(-48.f, 245.f, float(Edge));
+			V.Color = (V.Color.ReinterpretAsLinear() * Light).QuantizeRound();
+		}
+	};
+	Place(At(375,1170), 1100,754,354,285, EUse::House, FLinearColor(.74f,.52f,.16f), Tile * .59f);
+	Place(At(-116,-1080), 2730,1020,524,336, EUse::Barn, Red * .72f, Tile * .36f);
+	Place(At(1800,-922), 805,608,298,148, EUse::Shed, Red, Slate);
+	Place(At(-2230,-760), 775,520,287,156, EUse::Shed, Red, Tile * .74f);
+	// A strip of gravel in front of the barn leads to the flagpole.
+	const FLinearColor Gravel(.286f,.259f,.225f);
+	Quad(Terrain, At(-2830,-563) + 3. * Up, At(2100,-563) + 3. * Up,
+		At(2100,-32) + 3. * Up, At(-2830,434) + 3. * Up, Gravel);
+	const FVector Pole = At(-1450,493);
+	Walk.Block(Pole, 35.f);
+	Terrain.Grid(6,1,[&](int32 U, int32 V)
+	{
+		const float Angle = UE_TWO_PI * (U % 6) / 6;
+		Terrain.Point(Pole + (V ? 4. : 9.) * FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.) +
+			(960. * V) * Up, White);
+	}, true);
+
+	// Two small groups of plastic-wrapped silage rolls line the fence.
+	for (int32 I = 0; I < 8; ++I)
+	{
+		const FVector P = I < 3 ? At(80 + 143 * I, 2240) : At(1350 + 140 * (I - 3), 2055 + 53 * (I - 3));
+		Terrain.Grid(11, 5, [&](int32 U, int32 V)
+		{
+			const float Angle = (U % 11) * UE_TWO_PI / 11;
+			constexpr float Radius[] = {0, 60, 68, 68, 60, 0};
+			constexpr float Axis[] = {-64,-62,-54,54,62,64};
+			const FVector R = X * FMath::Cos(Angle) + Up * FMath::Sin(Angle);
+			Terrain.Point(P + 66. * Up + Radius[V] * R + Axis[V] * Y, White * (.85f + .13f * float(R.Z)));
+		});
+	}
+	for (int32 I = First; I < Terrain.Section.ProcVertexBuffer.Num(); ++I)
+		Terrain.Section.ProcVertexBuffer[I].UV1.Y = -1.;
+
+	FRandomStream Garden(1932);
+	Add(Woods, Garden, EPlant::Birch, At(1370,10), 1130.f, 1);
+	Add(Woods, Garden, EPlant::Birch, At(2170,950), 905.f, 1);
+	Add(Woods, Garden, EPlant::Birch, At(-1110,1480), 689.f, 1);
+	for (int32 I = 0; I < 24; ++I)
+	{
+		const FVector P = At(1910 - 129 * I, Garden.FRandRange(1820.f, 1960.f));
+		Add(Woods, Garden, EPlant::Juniper, P, Garden.FRandRange(97.f, 187.f), 0);
 	}
 }
 }

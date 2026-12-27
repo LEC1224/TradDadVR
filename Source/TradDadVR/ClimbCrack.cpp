@@ -7,6 +7,7 @@
 
 TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 {
+	if (Level == EClimbLevel::Haller) return Haller::Survey();
 	if (IsElCap(Level)) return ElCap::Survey(Level);
 
 	// Survey stations in cm give height, lateral offset and aperture just
