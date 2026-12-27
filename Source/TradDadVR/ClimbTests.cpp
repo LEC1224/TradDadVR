@@ -1098,7 +1098,11 @@ bool FClimbRecenterTest::RunTest(const FString& Parameters)
 	TActorIterator<AClimbingPawn> Player(World);
 	if (!TestTrue(TEXT("Player has spawned"), bool(Player))) return false;
 	TInlineComponentArray<UMotionControllerComponent*> Sources(*Player);
-	TestEqual(TEXT("Two grip and two palm sources"), Sources.Num(), 4);
+	TestEqual(TEXT("Grip, palm and brush aim on each hand"), Sources.Num(), 6);
+	TSet<FName> Bound;
+	for (auto* Source : Sources) Bound.Add(Source->GetTrackingMotionSource());
+	for (const TCHAR* Name : {TEXT("Left"),TEXT("Right"),TEXT("LeftPalm"),TEXT("RightPalm"),TEXT("LeftAim"),TEXT("RightAim")})
+		TestTrue(FString::Printf(TEXT("Tracked pose %s"),Name),Bound.Contains(FName(Name)));
 	for (const auto* Source : Sources)
 		TestTrue(TEXT("Only childless pose sources skip render-thread polling"),
 			Source->bDisableLowLatencyUpdate && Source->GetNumChildrenComponents() == 0);
