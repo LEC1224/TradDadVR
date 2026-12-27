@@ -32,6 +32,7 @@ struct FRouteBook
 		int32 NoseBelay = INDEX_NONE, int32 FreeBelay = INDEX_NONE, const FCareer* Career = nullptr);
 	void Hide();
 	void WaitForRelease();
+	UWidgetComponent* ChoicePage() const;
 	bool IsOpen() const { return bReading || Travel > 0.f; }
 	// A choice returns a local index into ClimbRoutes::For. Resume then
 	// distinguishes a saved belay from the same route's fresh start.

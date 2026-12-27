@@ -1,8 +1,8 @@
 # Trad Dad VR
 
-Choose **New career**, **New sandbox**, or an existing game with the right stick and **A** or the trigger. On desktop use the arrow keys and **Enter**. Create as many games in either mode as you like. Each has its own rack, route history and belays. Saves show creation time and completed climbs. Careers also show lifetime XP, Strength, Boldness and cash. Progress from before the menu appears as **Original save**.
+Point either controller at **New career**, **New sandbox** or a saved game. The climbing brush extends to the item. Pull that controller’s trigger to select it. Point at **Next** or **Previous** to browse more saves. On desktop use the arrow keys and **Enter**. Create as many games in either mode as you like. Each has its own rack, route history and belays. Saves show creation time and completed climbs. Careers also show lifetime XP, Strength, Boldness and cash. Progress from before the menu appears as **Original save**.
 
-Press **B** in the van with the books closed to return to the save list (**M** or **Esc** on desktop). Sandbox gives you unlimited protection, an 80 m rope and 13 pieces per side.
+Press **Menu** on the right Frame controller in the van with the books closed to return to the save list (**M** or **Esc** on desktop). Sandbox gives you unlimited protection, an 80 m rope and 13 pieces per side.
 
 You start in a converted camper van. The van, hands, cliffs, surrounding hills and woodland are generated when play starts, so the level looks empty in the editor until you press Play.
 
@@ -10,11 +10,11 @@ You start in a converted camper van. The van, hands, cliffs, surrounding hills a
 
 Walk with the left stick and turn with the right. Reach towards an object with either hand and pull that hand’s **index trigger** to select it. You can also press **A**. Use the grips to handle gear.
 
-- **Climbing 101** lies flat beside the mug on the kitchen counter. Pull the trigger to open it, release, then select **Yes** on the right page. **No** or **B** closes the book.
-- **Topo books** on the left let you choose a crag. Select the shelf to bring all four guides in front of you. Hold a hand in front of a book to open it and inspect the cliff. Select the book to start there, or press **B** to put the books back.
+- **Climbing 101** lies flat beside the mug on the kitchen counter. Pull the trigger to open it, release, then select **Yes** on the right page. **No** or **Menu** closes the book.
+- **Topo books** on the left let you choose a crag. Select the shelf to bring all four guides in front of you. Point the brush at a book to open it and inspect the cliff. Pull the trigger to start there, or press **Menu** to put the books back.
 - **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Select the van’s sliding door to save and go inside. The game loads that rack each time you choose a crag, even after restarting.
-- Open the **Gear catalog** between the kettle and Climbing 101. Reach over a row on the right page to see the gear on the left. In Career, select a row to buy that item. Use **Prev** and **Next** to browse the sizes.
-- In Career, grab or pull the trigger at the **fingerboard** above the side door to enter the gym. Select Strength or Boldness on the training board to spend XP. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds.
+- Open the **Gear catalog** between the kettle and Climbing 101. Point the brush at a row on the right page to see the gear on the left. In Career, select a row to buy that item. Use **Prev** and **Next** to browse the sizes.
+- In Career, grab or pull the trigger at the **fingerboard** above the side door to enter the gym. Point at Strength or Boldness and pull the trigger to spend XP. Press **Menu** to return. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds.
 
 ## Career
 
@@ -45,7 +45,7 @@ Clip the summit anchor to restart the lesson at the mat. The Birch Slab topo sti
 
 The **route guide** is on the stand beside the gear mat. Reach for the cover with either hand and squeeze the trigger or grip, then release. You can also press **A** anywhere on the ground with both hands free.
 
-Hold your hand just above a row or move the **right stick** up and down. The left page highlights the corresponding crack and shows its height. Pull the trigger over a row or press **A** to start with your current rack. **B** puts the guide back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
+Point the brush at a route on the right page. The left page highlights the corresponding crack and shows its height. Pull the trigger to start with your current rack. **Menu** puts the guide back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 
 Look for the chalked name and grade beside each starting crack. In Sandbox you can climb anywhere on the wall. The guide still controls which route you’re tracking for a check mark.
 
@@ -83,12 +83,12 @@ Pull onto each ledge and **clip both fixed draws** to save the belay and get you
 
 ## Pause or change level
 
-Press **B** on the right controller to pause. Move the **right stick** up or down and press **A** to select. On desktop, press **M** or **Esc**, use **Up/Down** or **W/S**, then press **Enter**.
+Press **Menu** on the right Frame controller to pause. Point the brush at a choice and pull the trigger. You can keep gripping the wall. On desktop, press **M** or **Esc**, use **Up/Down** or **W/S**, then press **Enter**.
 
 - **Resume** continues the climb. Keep squeezing your holds as you resume. Pressing the menu button again also resumes.
 - **Return to van** ends your attempt. Select another topo book there to change crags.
 
-On Vive and Windows Mixed Reality controllers, use the left menu button and move and click the right trackpad or stick.
+On Oculus Touch, Vive and Windows Mixed Reality, use the left menu button. On Valve Index, click the left stick.
 
 ## Find a line at Hallinden
 

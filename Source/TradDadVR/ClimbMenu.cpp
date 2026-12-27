@@ -157,7 +157,7 @@ public:
 			Box(46, Y - 50, 868, 100, bSelected ? Amber : RowColor);
 			Text(90, Y, Actions[Row], 32, Primary, true);
 			if (Row == 1) Text(802, Y, TEXT("End this climb"), 24, Detail, false, true);
-			if (bSelected) Line({{849, Y - 16}, {866, Y}, {849, Y + 16}}, Primary);
+			if (bSelected && !Controls.bVR) Line({{849, Y - 16}, {866, Y}, {849, Y + 16}}, Primary);
 		}
 		auto Hint = [&](float X, const FString& Key, const TCHAR* Action)
 		{
@@ -166,8 +166,12 @@ public:
 			Text(X + 15, 420 + Extra, Key, 22, Chalk, true);
 			Text(X + W + 45, 420 + Extra, Action, 23, Muted);
 		};
-		Hint(46, !Controls.bVR ? TEXT("Up / Down") : Controls.bTrackpad ? TEXT("Right pad") : TEXT("Right stick"), TEXT("Move"));
-		Hint(402, !Controls.bVR ? TEXT("Enter") : Controls.bClickToSelect ? TEXT("Click") : TEXT("A"), TEXT("Select"));
+		if (Controls.bVR) Hint(46, TEXT("Trigger"), TEXT("Select with the brush"));
+		else
+		{
+			Hint(46, TEXT("Up / Down"), TEXT("Move"));
+			Hint(402, TEXT("Enter"), TEXT("Select"));
+		}
 		Hint(Controls.bIndex ? 621 : 710, Controls.bVR ? Controls.MenuKey() : TEXT("M"), TEXT("Close"));
 		return Layer;
 	}
@@ -183,7 +187,15 @@ private:
 };
 }
 
-FClimbMenu::EAction FClimbMenu::Update(bool bToggle, float Axis, bool bAccept)
+int32 FClimbMenu::PointAt(FVector2D P, bool bProgress)
+{
+	if (P.X<46 || P.X>=914) return INDEX_NONE;
+	for (int32 Row=0; Row<RowCount; ++Row)
+		if (FMath::Abs(P.Y-(200+(bProgress ? 80 : 0)+116*Row))<50.) return Row;
+	return INDEX_NONE;
+}
+
+FClimbMenu::EAction FClimbMenu::Update(bool bToggle, float Axis, bool bAccept, TOptional<int32> Point)
 {
 	const bool bTogglePressed = bToggle && !bWasToggling;
 	const bool bAcceptPressed = bAccept && !bWasAccepting;
@@ -191,8 +203,17 @@ FClimbMenu::EAction FClimbMenu::Update(bool bToggle, float Axis, bool bAccept)
 	if (bTogglePressed)
 	{
 		bOpen = !bOpen;
-		Selection = 0;
+		Selection = Point ? INDEX_NONE : 0;
 		bStickCentered = FMath::Abs(Axis) < .3f;
+	}
+	else if (bOpen && Point)
+	{
+		Selection=*Point;
+		if (bAcceptPressed && Selection>=0 && Selection<RowCount)
+		{
+			bOpen=false;
+			return static_cast<EAction>(Selection);
+		}
 	}
 	else if (bOpen)
 	{

@@ -500,6 +500,11 @@ void FRouteBook::PrintSpread()
 	FTopoBook::Print(*Book.Topo, SNew(RouteGuide::SRoutePage, Spread, RouteGuide::ELeaf::List));
 }
 
+UWidgetComponent* FRouteBook::ChoicePage() const
+{
+	return bReading && Travel>=1.f ? Book.Topo.Get() : nullptr;
+}
+
 int32 FRouteBook::RowAt(const FVector& Palm, int32 Last) const
 {
 	const FVector P = Book.Pose.InverseTransformPosition(Palm);
@@ -547,7 +552,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 		Hover[I] = bCanRead ? RowAt(Palm, Last) : INDEX_NONE;
 		if (Hover[I] == INDEX_NONE) continue;
 		// Moving a hand to another row takes focus. A resting hand must
-		// not undo a stick or keyboard selection on the following frame.
+		// not undo a keyboard selection on the following frame.
 		if (Hover[I] != Last) Focus = Hover[I];
 		if (bPull || (bGrip && !Spread.Controls.bVR)) Click = Hover[I];
 	}

@@ -2359,9 +2359,50 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			Menu.bChanged = true;
 		}, 0.f));
 		Shot(TEXT("SavedGames"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+		{
+			// Aim through a real world widget with the desktop renderer.
+			auto* Panel=Pawn->MenuPanel.Get();
+			const FTransform Pose=Panel->GetComponentTransform();
+			const FVector Goal=Pose.TransformPosition({0.,-195.,-75.});
+			const FVector Grip=Pose.GetLocation()+Pose.GetRotation().RotateVector({82.,23.,-21.});
+			auto Aim = [&](int32 I,float Pull)
+			{
+				Pawn->Brush.Rays[I].Sample(FTransform(Grip),FTransform((Goal-Grip).Rotation(),Grip),true,Pull);
+			};
+			Aim(0,0.f);
+			Aim(1,0.f);
+			const auto Hover=Pawn->Brush.Point(Panel);
+			TestTrue(TEXT("Right brush reaches selected game"),Hover.Hand==1 && Hover.World.Equals(Goal,.01));
+			Aim(0,1.f);
+			const auto Hit=Pawn->Brush.Point(Panel);
+			TestTrue(TEXT("Left trigger takes over"),Hit.Hand==0 && Hit.bClick);
+			Pawn->Saves.Selection=Pawn->Saves.PointAt(Hit.Pixel);
+			Pawn->Saves.Draw(*Panel,true);
+		}, 0.f));
+		Shot(TEXT("BrushPointer"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+		{
+			for (auto* Part : {&Pawn->Brush.Head,&Pawn->Brush.Shaft,&Pawn->Brush.Handle})
+			{
+				auto* Mesh = Part->Mesh.Get();
+				TestTrue(TEXT("Brush visible"), Mesh && Mesh->IsVisible() && !Mesh->bHiddenInGame);
+				TestTrue(TEXT("Brush rendered over the panel"), Mesh && Mesh->WasRecentlyRendered(0.5f));
+			}
+			const auto Pose=Pawn->MenuPanel->GetComponentTransform();
+			const FVector Goal=Pose.TransformPosition({0.,150.,160.});
+			const FVector Grip=Pose.GetLocation()+Pose.GetRotation().RotateVector({78.,-55.,-19.});
+			Pawn->Brush.Rays[0].bValid=false;
+			Pawn->Brush.Rays[1].Sample(FTransform(Grip),FTransform((Goal-Grip).Rotation(),Grip),true,0.f);
+			const auto Hit=Pawn->Brush.Point(Pawn->MenuPanel.Get());
+			Pawn->Saves.Selection=Pawn->Saves.PointAt(Hit.Pixel);
+			Pawn->Saves.Draw(*Pawn->MenuPanel,true);
+		}, .65f));
+		Shot(TEXT("ExtendedBrush"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
 			Pawn->Saves.bOpen = false;
+			Pawn->Brush.Reset();
 			Pawn->MenuPanel->SetVisibility(false);
 			auto& C = Pawn->Camp;
 			C.Career.bActive = true;

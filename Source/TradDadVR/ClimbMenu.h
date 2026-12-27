@@ -23,7 +23,8 @@ struct FClimbMenu
 	bool bOpen = false;
 	int32 Selection = 0;
 
-	EAction Update(bool bToggle, float Axis, bool bAccept);
+	static int32 PointAt(FVector2D Pixel, bool bProgress);
+	EAction Update(bool bToggle, float Axis, bool bAccept, TOptional<int32> Point = {});
 	void Observe(bool bToggle, bool bAccept) { bWasToggling = bToggle; bWasAccepting = bAccept; }
 	void Draw(UWidgetComponent& Panel, EClimbLevel Current, bool bVR,
 		double AltitudeCm, const ClimbRoutes::FAttempt& Attempt, const FVector& Eye) const;

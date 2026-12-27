@@ -83,13 +83,45 @@ void FSaveMenu::Discover(const TArray<FString>& Files)
 	First = FMath::Max(0, Selection - 1 - VisibleRows);
 }
 
-bool FSaveMenu::Update(float Across, float Vertical, bool bSelect, bool bBack)
+int32 FSaveMenu::PointAt(FVector2D P) const
+{
+	if (P.X<48 || P.X>=1232) return INDEX_NONE;
+	if (P.Y>=108 && P.Y<188) return P.X<628 ? 0 : P.X>=652 ? 1 : INDEX_NONE;
+	if (P.Y>=260 && P.Y<790)
+	{
+		const int32 Row = int32((P.Y-260)/106);
+		if (P.Y<355+Row*106 && Entries.IsValidIndex(First+Row)) return First+Row+2;
+	}
+	if (P.Y>=795 && P.Y<862)
+	{
+		if (P.X<260 && First>0) return Previous;
+		if (P.X>=1020 && First+VisibleRows<Entries.Num()) return Next;
+	}
+	return INDEX_NONE;
+}
+
+bool FSaveMenu::Update(float Across, float Vertical, bool bSelect, bool bBack, const FVector2D* Point)
 {
 	const bool bAccept = bSelect && !bSelected;
 	const bool bCancel = bBack && !bClosing;
 	bSelected = bSelect;
 	bClosing = bBack;
 	if (bCancel && Current) bOpen = false;
+	else if (Point)
+	{
+		const int32 Target = PointAt(*Point);
+		bChanged |= Selection != Target;
+		Selection = Target;
+		if (bAccept && Target!=INDEX_NONE)
+		{
+			if (Target>=0) return Target<2 || !Entries[Target-2].bUnreadable;
+			First += Target==Next ? VisibleRows : -VisibleRows;
+			First = FMath::Max(0,First);
+			Selection = INDEX_NONE;
+			Error.Reset();
+			bChanged = true;
+		}
+	}
 	else if (bCentered && FMath::Max(FMath::Abs(Across), FMath::Abs(Vertical)) > .6f)
 	{
 		if (FMath::Abs(Across) > FMath::Abs(Vertical))
@@ -201,11 +233,21 @@ public:
 			}
 			else Label(645,Y+48,TEXT("80 m rope   /   Unlimited gear"),24,Detail,530);
 		}
-		FString Hint = !Controls.bVR ? TEXT("Arrow keys to move     Enter to select") :
-			Controls.bClickToSelect ? TEXT("Right pad to move     Click to select") : TEXT("Right stick to move     A or trigger to select");
-		if (State.Current.IsSet()) Hint += !Controls.bVR ? TEXT("     Esc to return") :
-			FString::Printf(TEXT("     %s to return"), Controls.MenuKey());
-		Label(48,823,State.Error.IsEmpty() ? Hint : State.Error,24,State.Error.IsEmpty() ? Mist : Amber,1180);
+		FString Hint = Controls.bVR ? TEXT("Point the brush and pull the trigger") : TEXT("Arrow keys to move     Enter to select");
+		if (State.Current.IsSet()) Hint += Controls.bVR ? FString::Printf(TEXT("     %s to return"), Controls.MenuKey()) : FString(TEXT("     Esc to return"));
+		if (Controls.bVR && State.Entries.Num()>State.VisibleRows)
+		{
+			auto PageButton = [&](int32 X, int32 Choice, const TCHAR* Text)
+			{
+				const bool bHere = State.Selection==Choice;
+				Box(X,795,212,67,bHere ? Amber : Card);
+				Label(X+26,828,Text,24,bHere ? Ink : White,165);
+			};
+			if (State.First>0) PageButton(48,State.Previous,TEXT("Previous"));
+			if (State.First+State.VisibleRows<State.Entries.Num()) PageButton(1020,State.Next,TEXT("Next"));
+			Label(282,828,State.Error.IsEmpty() ? Hint : State.Error,22,State.Error.IsEmpty() ? Mist : Amber,712);
+		}
+		else Label(48,823,State.Error.IsEmpty() ? Hint : State.Error,24,State.Error.IsEmpty() ? Mist : Amber,1180);
 		return Layer;
 	}
 private:

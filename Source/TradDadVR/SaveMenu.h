@@ -22,6 +22,8 @@ struct FClimberSave
 struct FSaveMenu
 {
 	static constexpr int32 VisibleRows = 5;
+	static constexpr int32 Previous = -2, Next = -3;
+	int32 PointAt(FVector2D Pixel) const;
 	struct FEntry
 	{
 		FClimberSave Game;
@@ -36,7 +38,7 @@ struct FSaveMenu
 	FString Error;
 	void Open();
 	void Discover(const TArray<FString>& Files);
-	bool Update(float Across, float Vertical, bool bSelect, bool bBack);
+	bool Update(float Across, float Vertical, bool bSelect, bool bBack, const FVector2D* Point = nullptr);
 	void Draw(UWidgetComponent& Panel, bool bVR) const;
 
 private:
