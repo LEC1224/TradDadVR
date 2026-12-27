@@ -4,6 +4,72 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/Crc.h"
+#include "Serialization/MemoryWriter.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerPriceTest, "TradDadVR.Climbing.Career.Prices",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FCareerPriceTest::RunTest(const FString& Parameters)
+{
+	FCareer C;
+	C.bActive = true;
+	Protection::FLoadout Empty;
+	const auto Sizes = Protection::Catalogue();
+	for (int32 I = 0; I < Sizes.Num(); ++I)
+	{
+		const int32 Item = 6 + I, Price = C.Price(Item);
+		const int32 Initial = C.Owned[I];
+		for (int32 J = 0; J < Sizes.Num(); ++J)
+			if (Sizes[J].bCam == Sizes[I].bCam && Sizes[J].Width < Sizes[I].Width)
+				TestTrue(TEXT("Larger protection costs more, including the two appended microcams"), C.Price(6 + J) < Price);
+		C.Cash = Price - 1;
+		TestTrue(TEXT("One dollar short"), !C.Buy(Item) && C.Cash == Price - 1 && C.Owned[I] == Initial);
+		C.Cash = 2 * Price;
+		TestTrue(TEXT("Duplicate purchases cost the same"), C.Buy(Item) && C.Buy(Item) &&
+			C.Cash == 0 && C.Owned[I] == Initial + 2);
+		TestTrue(TEXT("Full refunds stop at the starting inventory"), C.ReturnPiece(I, Empty) &&
+			C.Cash == Price && C.ReturnPiece(I, Empty) && C.Cash == 2 * Price && !C.ReturnPiece(I, Empty));
+	}
+	TestTrue(TEXT("Nut range"), C.Price(6) == 20 && C.Price(16) == 30);
+	TestTrue(TEXT("Cam range"), C.Price(6 + 21) == 80 && C.Price(6 + 20) == 120);
+	TestTrue(TEXT("Rope prices unchanged"), C.Price(0) == 60 && C.Price(1) == 150 &&
+		C.Price(2) == 300 && C.Price(3) == 450);
+	C.Cash = 600;
+	TestTrue(TEXT("Full credit for the nine-piece harness"), C.Price(5) == 600 && C.Buy(4) &&
+		C.Cash == 480 && C.Price(5) == 480 && C.Buy(5) && C.Cash == 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerBudgetTest, "TradDadVR.Climbing.Career.GoBudget",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FCareerBudgetTest::RunTest(const FString& Parameters)
+{
+	using L = EClimbLevel;
+	FCareer C;
+	C.bActive = true;
+	// Take the lowest payout on every available line, even with the most
+	// expensive cam choice. Don't borrow rewards from locked routes.
+	auto FinishOpenRoutes = [&]()
+	{
+		for (L Level : {L::BirchSlab, L::RavensEdge, L::Hallinden, L::Haller})
+			for (const auto& Route : ClimbRoutes::For(Level))
+				if (C.Lock(Route).IsEmpty()) C.Award(Route, FCareer::EResult::Go);
+	};
+	constexpr int32 LargeCam = 6 + 20;
+	FinishOpenRoutes();
+	TestTrue(TEXT("Nuts alone fund two cams"), C.Cash == 270 && C.Buy(LargeCam) && C.Buy(LargeCam));
+	FinishOpenRoutes();
+	TestTrue(TEXT("Short pitches fund the longest rope"), C.Buy(3));
+	FinishOpenRoutes();
+	TestTrue(TEXT("All smaller crags fund the best harness and two more cams"),
+		C.Buy(5) && C.Buy(LargeCam) && C.Buy(LargeCam) && C.Cash == 70);
+	for (const auto& Route : ClimbRoutes::For(L::ElCapitan))
+		TestTrue(TEXT("Both big walls open without a single clean ascent"), C.Lock(Route).IsEmpty());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerTest, "TradDadVR.Climbing.Career.Progression",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -32,6 +98,7 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("No credit"), C.Buy(0));
 	for (const auto& Route : Birch)
 	{
+		if (Route.Id == 7) TestFalse(TEXT("Two Birch GOs cannot buy even the smallest cam"), C.Buy(6 + 21));
 		if (Route.Id == 9) TestTrue(TEXT("Cam unlock"), C.Buy(21));
 		TestTrue(TEXT("Birch available"), C.Lock(Route).IsEmpty());
 		C.Award(Route, R::Go);
@@ -50,6 +117,7 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("40 m opens the corner but not Tango"), C.Buy(1) && C.Lock(Main[4]).IsEmpty() && !C.Lock(Main[0]).IsEmpty());
 	for (const auto& Route : HallerRoutes)
 		TestTrue(FString::Printf(TEXT("40 m and two cams open %s"), Route.Name), C.Lock(Route).IsEmpty());
+	C.Award(Main[2], R::Go);
 	C.Award(Main[4], R::Go);
 	TestTrue(TEXT("Go payouts reach 60 m"), C.Buy(2));
 	for (const auto& Route : Main)
@@ -66,10 +134,15 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	Protection::FLoadout Kit;
 	Kit.Add(15, 0);
 	TestTrue(TEXT("Return only an unracked purchase"), C.ReturnPiece(15, Kit) && !C.ReturnPiece(15, Kit) && !C.ReturnPiece(0, Kit));
-	C.XP = 1200;
-	for (int32 I = 0; I < 5; ++I) TestTrue(TEXT("Training"), C.Train(true));
+	for (int32 Cost : {200, 350, 500, 650, 800})
+	{
+		C.XP += Cost - 1;
+		TestTrue(TEXT("One XP short of training"), !C.Train(true) && C.XP == Cost - 1);
+		++C.XP;
+		TestTrue(TEXT("Train at the exact cost"), C.Train(true) && C.XP == 0);
+	}
 	TestTrue(TEXT("Level cap"), !C.Train(true) && C.XP == 0);
-	TestEqual(TEXT("Spent XP stays in the lifetime total"), C.EarnedXP(), 1200);
+	TestEqual(TEXT("Spent XP stays in the lifetime total"), C.EarnedXP(), 2500);
 	TestTrue(TEXT("Save career"), C.Save());
 	// The seven new routes use existing unused mask bits and result slots.
 	// Alternate between this older record and one with Häller progress.
@@ -84,7 +157,7 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	FCareer Loaded;
 	Loaded.Load(Slot);
 	TestTrue(TEXT("Equipment, results and XP survive restart"), Loaded.bActive &&
-		Loaded.Owned == C.Owned && Loaded.Strength == 5 && Loaded.Cash == C.Cash &&
+		Loaded.Owned == C.Owned && Loaded.Strength == 5 && Loaded.EarnedXP() == 2500 && Loaded.Cash == C.Cash &&
 		Loaded.Best[Wall[0].Id] == R::Onsight && Loaded.Belays[1] == 9 && Loaded.BelayFalls[1]);
 	TestTrue(TEXT("Häller results and attempt bits survive restart"), Loaded.Tried == C.Tried &&
 		Loaded.Best[HallerRoutes[0].Id] == R::Redpoint && Loaded.Best[HallerRoutes[6].Id] == R::Onsight);
@@ -98,6 +171,50 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(Slot + Suffix, 0);
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerLegacyPriceTest, "TradDadVR.Climbing.Career.LegacyPrices",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FCareerLegacyPriceTest::RunTest(const FString& Parameters)
+{
+	// Reproduce a flat-price save with two Strength upgrades, one Boldness
+	// upgrade, a spare nut and a red cam. Its last field was the fall flags.
+	const FString Slot = TEXT("LegacyPrices") + FGuid::NewGuid().ToString();
+	FCareer Old;
+	Old.bActive = true;
+	Old.Strength = 2;
+	Old.Boldness = 1;
+	Old.XP = 500;
+	Old.Cash = 200;
+	++Old.Owned[0];
+	++Old.Owned[15];
+	TArray<uint8> Data;
+	FMemoryWriter Writer(Data);
+	int32 Serial = 1;
+	Writer << Serial << Old.bActive << Old.Cash << Old.XP << Old.Rope << Old.Harness << Old.Strength << Old.Boldness << Old.Tried;
+	Writer.Serialize(Old.Best, sizeof(Old.Best));
+	for (auto& Count : Old.Owned) Writer << Count;
+	for (auto& Station : Old.Belays) Writer << Station;
+	for (auto& Fell : Old.BelayFalls) Writer << Fell;
+	uint32 CRC = FCrc::MemCrc32(Data.GetData(), Data.Num());
+	Writer << CRC;
+	TestTrue(TEXT("Write original save"), UGameplayStatics::SaveDataToSlot(Data, Slot + TEXT("A"), 0));
+	FCareer C;
+	TestTrue(TEXT("Old levels and balances survive repricing"), C.Load(Slot) && C.Strength == 2 &&
+		C.Boldness == 1 && C.XP == 500 && C.EarnedXP() == 845 && C.Cash == 200 && C.Owned == Old.Owned);
+	TestTrue(TEXT("New prices apply to future training and purchases"), C.Train(true) && C.XP == 0 &&
+		C.EarnedXP() == 845 && C.Buy(6 + 15) && C.Cash == 200 - C.Price(6 + 15) && C.Save());
+	FCareer Reloaded;
+	Protection::FLoadout Empty;
+	TestTrue(TEXT("Newest copy refunds first after a restart"), Reloaded.Load(Slot) && Reloaded.EarnedXP() == 845 &&
+		Reloaded.ReturnPiece(15, Empty) && Reloaded.Cash == 200);
+	TestTrue(TEXT("Existing purchases refund exactly their old cost"), Reloaded.ReturnPiece(15, Empty) &&
+		Reloaded.Cash == 236 && Reloaded.ReturnPiece(0, Empty) && Reloaded.Cash == 248 && !Reloaded.ReturnPiece(0, Empty));
+	TestTrue(TEXT("Replacing the old cam does not revive its old price"), Reloaded.Buy(6 + 15) &&
+		Reloaded.ReturnPiece(15, Empty) && Reloaded.Cash == 248);
+	for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(Slot + Suffix, 0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSaveSelectorTest, "TradDadVR.Climbing.Career.SaveSelector",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

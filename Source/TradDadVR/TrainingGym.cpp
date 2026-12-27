@@ -260,7 +260,7 @@ bool FGymTest::RunTest(const FString& Parameters)
 	const FString File = TEXT("TrainingTest") + FGuid::NewGuid().ToString();
 	C.Load(File);
 	C.bActive = true;
-	C.XP = 180;
+	C.XP = 400;
 	const auto Eye = Gym.Site.TransformPosition({0,0,163});
 	FClimbInput Hands[2];
 	Hands[0].bTracked = true;
@@ -272,17 +272,17 @@ bool FGymTest::RunTest(const FString& Parameters)
 		return Gym.Update(C, Eye, Hands, false, false, 0.f);
 	};
 	Step(1,0);
-	TestEqual(TEXT("Entering with the board gripped cannot spend XP"), C.XP,180);
+	TestEqual(TEXT("Entering with the board gripped cannot spend XP"), C.XP,400);
 	Step(0,0);
 	Step(1,0);
 	Step(1,0);
 	Step(0,0);
-	TestTrue(TEXT("One grip buys one strength level"), C.XP == 90 && C.Strength == 1);
+	TestTrue(TEXT("One grip buys one strength level"), C.XP == 200 && C.Strength == 1);
 	Hands[0].Palm = Gym.Site.TransformVector({45,16,150});
 	Step(0,1);
 	FCareer Loaded;
 	TestTrue(TEXT("Trigger buys boldness in the selected career"), Loaded.Load(File) &&
-		Loaded.Boldness == 1 && Loaded.Strength == 1 && Loaded.XP == 0);
+		Loaded.Boldness == 1 && Loaded.Strength == 1 && Loaded.XP == 0 && Loaded.EarnedXP() == 400);
 	Step(0,0);
 	Hands[0].Palm = Gym.Site.TransformVector({45,0,137});
 	TestTrue(TEXT("Return to van"), Step(0,1));

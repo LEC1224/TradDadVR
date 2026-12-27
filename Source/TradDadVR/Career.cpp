@@ -9,6 +9,7 @@
 FCareer::FCareer()
 {
 	Owned.SetNumZeroed(Protection::Catalogue().Num());
+	LegacyOwned.SetNumZeroed(Owned.Num());
 	for (int32 I = 0; I < Protection::NutCount; ++I) Owned[I] = 1;
 }
 
@@ -62,7 +63,21 @@ int32 FCareer::Price(int32 Item) const
 	if (Item < 0) return 0;
 	if (Item < 4) return FMath::Max(0, RopePrices[Item + 1] - RopePrices[Rope]);
 	if (Item < 6) return FMath::Max(0, HarnessPrices[Item - 3] - HarnessPrices[Harness]);
-	return !Owned.IsValidIndex(Item - 6) ? 0 : Item - 6 < Protection::NutCount ? 12 : 36;
+
+	// Spread each price range evenly by width rank. The two smallest cams
+	// have the highest saved IDs, so catalogue order would invert their prices.
+	const auto Sizes = Protection::Catalogue();
+	if (!Sizes.IsValidIndex(Item - 6)) return 0;
+	const auto& Size = Sizes[Item - 6];
+	int32 Rank = 0, Count = 0;
+	for (const auto& Other : Sizes)
+	{
+		if (Other.bCam != Size.bCam) continue;
+		++Count;
+		if (Other.Width < Size.Width) ++Rank;
+	}
+	const int32 Low = Size.bCam ? 80 : 20, High = Size.bCam ? 120 : 30;
+	return Low + FMath::DivideAndRoundNearest((High - Low) * Rank, FMath::Max(1, Count - 1));
 }
 
 bool FCareer::Buy(int32 Item)
@@ -78,20 +93,25 @@ bool FCareer::Buy(int32 Item)
 }
 
 // With finite route payouts a shopping mistake must not strand the player.
-bool FCareer::CanReturn(int32 Size, const Protection::FLoadout& Rack) const
+int32 FCareer::Refund(int32 Size, const Protection::FLoadout& Rack) const
 {
-	if (!bActive || !Owned.IsValidIndex(Size) || Owned[Size] <= int32(Size < Protection::NutCount)) return false;
+	if (!bActive || !Owned.IsValidIndex(Size) || Owned[Size] <= int32(Size < Protection::NutCount)) return 0;
 	int32 Available = Owned[Size];
 	for (int32 I = 0; I < Protection::FLoadout::Capacity; ++I)
 		if (Rack[I].Size == Size) --Available;
-	return Available > 0;
+	if (Available <= 0) return 0;
+	// Return newer duplicates first. Older gear keeps its original refund.
+	if (Owned[Size] <= LegacyOwned[Size]) return Size < Protection::NutCount ? 12 : 36;
+	return Price(Size + 6);
 }
 
 bool FCareer::ReturnPiece(int32 Size, const Protection::FLoadout& Rack)
 {
-	if (!CanReturn(Size, Rack)) return false;
-	Cash += Price(Size + 6);
+	const int32 Amount = Refund(Size, Rack);
+	if (!Amount) return false;
+	Cash += Amount;
 	--Owned[Size];
+	LegacyOwned[Size] = FMath::Min(LegacyOwned[Size], Owned[Size]);
 	bDirty = true;
 	return true;
 }
@@ -99,8 +119,12 @@ bool FCareer::ReturnPiece(int32 Size, const Protection::FLoadout& Rack)
 bool FCareer::Train(bool bPower)
 {
 	int32& Level = bPower ? Strength : Boldness;
-	if (!bActive || Level >= MaxLevel || XP < Cost(Level)) return false;
-	XP -= Cost(Level++);
+	if (!bActive || Level >= MaxLevel) return false;
+	const int32 Amount = Cost(Level);
+	if (XP < Amount) return false;
+	XP -= Amount;
+	SpentXP += Amount;
+	++Level;
 	bDirty = true;
 	return true;
 }
@@ -129,20 +153,21 @@ void FCareer::Serialize(FArchive& Ar)
 	for (auto& Count : Owned) Ar << Count;
 	for (auto& Station : Belays) Ar << Station;
 	for (auto& Fell : BelayFalls) Ar << Fell;
+	// Before size-based pricing, only the CRC followed the belay flags.
+	if (Ar.IsLoading() && Ar.TotalSize() - Ar.Tell() == sizeof(uint32))
+	{
+		LegacyOwned = Owned;
+		for (int32 Level : {Strength, Boldness})
+			for (int32 I = 0; I < Level && I < MaxLevel; ++I) SpentXP += 90 + I * 75;
+		return;
+	}
+	Ar << SpentXP;
+	for (auto& Count : LegacyOwned) Ar << Count;
 }
 
 static FString CareerSlot(const FString& Prefix, int32 Serial)
 {
 	return Prefix + (Serial % 2 ? TEXT("A") : TEXT("B"));
-}
-
-int32 FCareer::EarnedXP() const
-{
-	// Training is the only XP sink. Include spent points on old saves too.
-	int32 Total = XP;
-	for (int32 Level : {Strength, Boldness})
-		for (int32 I = 0; I < Level; ++I) Total += Cost(I);
-	return Total;
 }
 
 bool FCareer::Save()

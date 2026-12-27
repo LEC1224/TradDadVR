@@ -2211,7 +2211,7 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	const FString TestFile = TEXT("Shop_") + FGuid::NewGuid().ToString();
 	Camp.Career.Load(TestFile);
 	Camp.Career.bActive = true;
-	Camp.Career.Cash = 36;
+	Camp.Career.Cash = 120;
 	Tap(80.,650.);
 	TestEqual(TEXT("Previous turns one leaf"), Camp.Page,0);
 	Tap(74.,650.);
@@ -2223,7 +2223,7 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	Tap(400.,45.);
 	Tap(225.,558.);
 	TestTrue(TEXT("Return a loose cam from the same row"), Camp.bReturns &&
-		Camp.Career.Cash==36 && Camp.Career.Owned[Large]==0);
+		Camp.Career.Cash==120 && Camp.Career.Owned[Large]==0);
 	const FVector Close = Camp.Catalog.Pose.TransformPosition(FTopoBook::CloseCentre) - Finger;
 	Reach(Close, 0.f);
 	TestTrue(TEXT("The X clears the catalog row highlight"), Camp.Hover == FVanMenu::ETarget::Close &&

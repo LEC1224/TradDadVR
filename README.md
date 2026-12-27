@@ -59,7 +59,9 @@ In Career, the guide checks the longest pitch against your rope length and count
 
 Highway to Hell is 60 m tall, but its three belay ledges split the climb into pitches of 10, 15, 20 and 15 m.
 
-While you’re off the ground on a selected route, you earn **1 XP per second** and **12 XP** for each good or perfect placement at least 50 cm from all previously rewarded placements on this attempt. XP pauses while you pull over a lip or stand on a ledge. You keep XP even if you fall or leave early. Each skill has five upgrades costing 90, 165, 240, 315 and 390 XP.
+While you’re off the ground on a selected route, you earn **1 XP per second** and **12 XP** for each good or perfect placement at least 50 cm from all previously rewarded placements on this attempt. XP pauses while you pull over a lip or stand on a ledge. You keep XP even if you fall or leave early.
+
+Strength and Boldness each cost **200, 350, 500, 650 and 800 XP** for levels 1 through 5. Maxing out one skill takes 2,500 XP. For example, two minutes on the wall and seven good placements earn 204 XP, enough for your first upgrade.
 
 | Finish | Birch Slab | Raven's Edge | Hallinden and Häller | El Capitan |
 | --- | ---: | ---: | ---: | ---: |
@@ -69,7 +71,16 @@ While you’re off the ground on a selected route, you earn **1 XP per second** 
 
 After the first payout, improving your best finish pays only the difference. For example, a GO followed by a redpoint on the same Birch Slab route pays $30 and then $15. Resuming a saved belay carries forward falls and rules out an onsight.
 
-Each nut costs $12 and each cam costs $36. Rope tiers cost $60, $150, $300 and $450 for 30, 40, 60 and 80 m. Harness tiers cost $120 and $320 for 9 and 13 slots per side. Upgrading credits the full price of the previous tier. Select **Returns** on the nut or cam pages to return an unracked purchase for a full refund. Select **Shop** to buy again.
+| Gear | Price |
+| --- | --- |
+| Nuts, smallest to largest | $20–$30 each |
+| Cams, smallest to largest | $80–$120 each |
+| Ropes, 30 / 40 / 60 / 80 m | $60 / $150 / $300 / $450 |
+| Harnesses, 9 / 13 pieces per hip | $120 / $600 |
+
+Buy two cams before spending heavily on upgrades. The cheapest pair costs $160 and opens every route that fits the starting rope. Rope and harness purchases are permanent, and repeats of the same finish pay nothing.
+
+Upgrading credits the full price of the previous tier, so going from 9 to 13 pieces per hip costs $480. Select **Returns** on a nut or cam page to return an unracked purchase for the price you paid. If you bought the same size at different prices, the newest purchase is refunded first. Select **Shop** to buy again.
 
 ## Climbing 101
 

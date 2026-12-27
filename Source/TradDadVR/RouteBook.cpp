@@ -811,16 +811,17 @@ void FVanMenu::PrintCatalog()
 			Row.Name=FString::Printf(TEXT("%s   %.1f mm"), Size.bCam ? TEXT("Cam") : TEXT("Nut"), Size.Width*10.);
 			Row.Detail=C.bActive ? FString::Printf(TEXT("Owned   %d"), C.Owned[J]) : FString(TEXT("Unlimited"));
 		}
-		const int32 Price = C.Price(Item);
 		if (!C.bActive) Row.Action=TEXT("Included");
 		else if (Spread.bReturning)
 		{
-			Row.bEnabled = C.CanReturn(Item-6, Standard);
-			Row.Action = Row.bEnabled ? FString::Printf(TEXT("Return $%d"), Price) :
+			const int32 Refund = C.Refund(Item-6, Standard);
+			Row.bEnabled = Refund > 0;
+			Row.Action = Row.bEnabled ? FString::Printf(TEXT("Return $%d"), Refund) :
 				C.Owned[Item-6] > int32(Item-6<Protection::NutCount) ? FString(TEXT("Unrack first")) : FString(TEXT("None"));
 		}
 		else
 		{
+			const int32 Price = C.Price(Item);
 			Row.bEnabled = Price>0 && Price<=C.Cash;
 			Row.Action = !Price ? FString(TEXT("Owned")) :
 				FString::Printf(TEXT("%s $%d"), Row.bEnabled ? TEXT("Buy") : TEXT("Need"), Price);
