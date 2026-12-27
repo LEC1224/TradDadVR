@@ -1,5 +1,9 @@
 # Trad Dad VR
 
+Choose **New career**, **New sandbox**, or an existing game with the right stick and **A** or the trigger. On desktop use the arrow keys and **Enter**. Create as many games in either mode as you like. Each has its own rack, route history and belays. Saves show creation time and completed climbs. Careers also show lifetime XP, Strength, Boldness and cash. Progress from before the menu appears as **Original save**.
+
+Press **B** in the van with the books closed to return to the save list (**M** or **Esc** on desktop). Sandbox gives you unlimited protection, an 80 m rope and 13 pieces per side.
+
 You start in a converted camper van. The van, hands, cliffs, surrounding hills and woodland are generated when play starts, so the level looks empty in the editor until you press Play.
 
 ## In the van
@@ -9,12 +13,12 @@ Walk with the left stick and turn with the right. Reach towards an object with e
 - **Climbing 101** lies flat beside the mug on the kitchen counter. Pull the trigger to open it, release, then select **Yes** on the right page. **No** or **B** closes the book.
 - **Topo books** on the left let you choose a crag. Select the shelf to bring all four guides in front of you. Hold a hand in front of a book to open it and inspect the cliff. Select the book to start there, or press **B** to put the books back.
 - **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Select the van’s sliding door to save and go inside. The game loads that rack each time you choose a crag, even after restarting.
-- Open the **Gear catalog** between the kettle and Climbing 101 to switch between Sandbox and Career. Each mode keeps its own rack, route history and belays. Sandbox starts with unlimited protection, an 80 m rope and 13 slots per side.
-- In Career, select the **fingerboard** above the side door to spend XP. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds.
+- Open the **Gear catalog** between the kettle and Climbing 101. Reach over a row on the right page to see the gear on the left. In Career, select a row to buy that item. Use **Prev** and **Next** to browse the sizes.
+- In Career, grab or pull the trigger at the **fingerboard** above the side door to enter the gym. Select Strength or Boldness on the training board to spend XP. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds.
 
 ## Career
 
-Start with a 20 m rope, one nut of each size and five slots per side. Buy more protection in the catalog, including duplicates. Grey rows in the guides show the longest pitch or how many more cams you need to own. Select a route at the guide before leaving the ground. On Highway to Hell, use the three belay ledges to split the 60 m climb into 10, 15, 20 and 15 m pitches.
+Start with a 20 m rope, one nut of each size and room for five pieces per side. Four nuts start on the harness and the rest are on the mat. Buy more protection in the catalog, including duplicates. Grey rows in the guides show the longest pitch or how many more cams you need to own. Select a route at the guide before leaving the ground. On Highway to Hell, use the three belay ledges to split the 60 m climb into 10, 15, 20 and 15 m pitches.
 
 Earn 1 XP per second off the ground and 12 XP per good or perfect placement at least 50 cm from previous rewarded placements on this attempt. Falls and unfinished attempts keep their XP. Each skill has five upgrades costing 90, 165, 240, 315 and 390 XP.
 
@@ -24,7 +28,7 @@ Earn 1 XP per second off the ground and 12 XP per good or perfect placement at l
 | Red check, clean retry | $45 | $75 | $150 | $360 |
 | Blue GO and check, one or more falls | $30 | $50 | $100 | $240 |
 
-Only a better finish pays the difference. Resuming a saved belay carries forward falls and rules out an onsight. Each nut costs $12 and each cam costs $36. Rope tiers cost $60, $150, $300 and $450 for 30, 40, 60 and 80 m. Harness tiers cost $120 and $320 for 9 and 13 slots per side. Upgrading credits the full price of the previous tier. After the last page of purchases, you can return unracked protection for a full refund.
+Only a better finish pays the difference. Resuming a saved belay carries forward falls and rules out an onsight. Each nut costs $12 and each cam costs $36. Rope tiers cost $60, $150, $300 and $450 for 30, 40, 60 and 80 m. Harness tiers cost $120 and $320 for 9 and 13 slots per side. Upgrading credits the full price of the previous tier. Select **Returns** on the nut or cam pages to return an unracked purchase for a full refund. Select **Shop** to buy again.
 
 ## Climbing 101
 
@@ -192,7 +196,7 @@ A metal tap means the piece touched rock. The carabiner clicks when the piece se
 - The five marks on each cuff show **grip strength** for that hand. A crimp tires the hand quickly. Share your weight or switch to a jug for relief. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
 - **Shake out the pump** to recover five times faster. Release the tired hand, lower it beside your hip and shake the controller back and forth in small strokes. A light tick confirms the boost and a longer one signals full grip. You can keep climbing with the other hand.
 - The blue bar above the marks shows **stamina** for the whole climb. It turns orange at 20%. Extend your arms, move smoothly and seek good holds. Hanging close to your chest, pulling explosively and climbing overhangs drain the bar faster. A slab costs less than a vertical wall. Low stamina shortens your grip time, even on good holds. Let go with both hands at the base or on a standing ledge to refill it. See [how stamina works](Docs/Stamina.md).
-- **Fear** darkens your peripheral vision and makes you spend stamina faster. Clip the rope through a solid placement before climbing too far above it. A nearby, well-seated backup below a weak piece also helps. Moving a clipped piece leaves you relying on the next one down.
+- **Fear** darkens your peripheral vision and makes you spend stamina faster. Clip the rope through a solid placement before climbing too far above it. On long runouts your vision narrows further, breathing gets louder and your grip can fail in Career even when you move quickly. A nearby, well-seated backup below a weak piece also helps. Moving a clipped piece leaves you relying on the next one down.
 - Heavy breathing follows hard pulls, fatigue and fear. A worried groan means the climber is tense. Sudden panting can also warn that a hand is about to slip. Check the grip marks to see which hand needs a rest.
 - If you lose your last hold away from a ledge or lean past the limit, you have 0.32 seconds to catch a hold or get back over the ledge. During free fall you can look around and move your hands. When the rope catches you, you turn to face the rock and can grab it again. Loose gear returns to the rack.
 - Land on a standing ledge to continue from there with your placements intact. If you hit the ground, the view fades and you return to your respawn point. You can also choose **Respawn** in the menu during a fall.
@@ -316,7 +320,7 @@ Use `-Render` to exercise the renderer offscreen. To check for leaks during repe
 
 Each cycle visits Climbing 101, Birch Slab, Raven's Edge, Hallinden, the 850 m belay on El Capitan and Birch Slab again, returning to the van between climbs. Odd cycles visit The Nose and even cycles visit Free Rider. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse.
 
-Both screenshot commands print their own directory under `Saved/Automation`. The route captures include the guide and pause pages, Hallinden’s approach, the corner on Prismaster, both cracks and the face crux on Ettan, the break on I Andra Hand, Freeblast’s roof and bolted slabs, the Monster and two views of the Great Roof.
+The van captures include the save menu, training gym and illustrated catalog. Both screenshot commands print their own directory under `Saved/Automation`. The route captures include the guide and pause pages, Hallinden’s approach, the corner on Prismaster, both cracks and the face crux on Ettan, the break on I Andra Hand, Freeblast’s roof and bolted slabs, the Monster and two views of the Great Roof.
 
 `TradDadVR.Climbing.Protection.RouteRack` tests all 23 sizes on the smaller routes using the rack, normal fit grades and gravity. `TradDadVR.Endurance.ElCapitan` tests both full climbs and reports reachable face edges and protection gaps by 300 m thirds.
 
