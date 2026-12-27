@@ -2158,6 +2158,7 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	{
 		Input[1].Palm = P - Motion.Origin;
 		Input[1].bTracked = true;
+		Input[1].Rotation = Motion.BodyRotation;
 		Input[1].Trigger = Trigger;
 		return Camp.Update(Eye, Motion.BodyRotation, Motion, Input, Gear, false, bBack, 1.f / 72.f);
 	};
@@ -2166,7 +2167,7 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Sandbox has no training costs"), !Reach(Board, 1.f) && Camp.Hover == FVanMenu::ETarget::None);
 	Camp.Career.bActive = true;
 	Reach(Board, 0.f);
-	TestTrue(TEXT("Index trigger opens the gym directly"), Reach(Board, 1.f) == EPlayScene::Gym && !Camp.bShopping);
+	TestTrue(TEXT("Index trigger opens the gym directly"), Reach(Board, 1.f) == EPlayScene::Gym && !Camp.Catalog.IsOut());
 	Reach(Board, 0.f);
 	Input[1].Squeeze = 1.f;
 	TestTrue(TEXT("Grabbing the physical board opens the gym"), Reach(Board, 0.f) == EPlayScene::Gym);
@@ -2174,10 +2175,13 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	Camp.Career.bActive = false;
 	const FVector Catalog = FVanMenu::Site.TransformPosition(FVanMenu::Store);
 	Reach(Catalog, 0.f);
-	TestTrue(TEXT("Catalog available in Sandbox"), !Reach(Catalog, 1.f) && Camp.bShopping);
+	TestTrue(TEXT("Catalog available in Sandbox"), !Reach(Catalog, 1.f) && Camp.Catalog.bReading);
+	for (int32 J = 0; J < 40; ++J) Reach(Catalog, 1.f);
+	const FVector Finger = Motion.BodyRotation.RotateVector(FClimbingHand::PointingTip(false));
 	auto Tap = [&](double X, double Y)
 	{
-		const auto Palm = Camp.Catalog.Pose.TransformPosition({-4., (X-250.) * FTopoBook::CmPerPixel, (350.-Y) * FTopoBook::CmPerPixel});
+		const auto Palm = Camp.Catalog.Pose.TransformPosition({-2., (X-250.) * FTopoBook::CmPerPixel,
+			(350.-Y) * FTopoBook::CmPerPixel}) - Finger;
 		Reach(Palm,0.f);
 		Reach(Palm,1.f);
 	};
@@ -2206,31 +2210,37 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	Tap(225.,558.);
 	TestTrue(TEXT("Return a loose cam from the same row"), Camp.bReturns &&
 		Camp.Career.Cash==36 && Camp.Career.Owned[Large]==0);
-	Reach(Catalog, 0.f, true);
+	const FVector Close = Camp.Catalog.Pose.TransformPosition(FTopoBook::CloseCentre) - Finger;
+	Reach(Close, 0.f);
+	TestTrue(TEXT("The X clears the catalog row highlight"), Camp.Hover == FVanMenu::ETarget::Close &&
+		Camp.Focus == INDEX_NONE && Camp.IsPointing(1));
+	Reach(Close, 1.f);
+	TestFalse(TEXT("X closes the catalog"), Camp.Catalog.bReading);
+	for (int32 J = 0; J < 26; ++J) Reach(Eye, 0.f);
+	TestTrue(TEXT("Catalog returns to the kitchen"), Camp.CanOpenMenu() && Camp.Catalog.Pose.Equals(Camp.Catalog.Home));
 	for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(TestFile+Suffix,0);
 	Camp.Career = FCareer{};
-	const FVector Shelf = FVanMenu::Site.TransformPosition(FVanMenu::Shelf);
+	const FVector Shelf = Camp.Books[1].Home.TransformPosition({-6., 0., 0.});
 	Reach(Shelf, 0.f);
+	TestTrue(TEXT("Reaching does not open a book"), Camp.CanOpenMenu() && Camp.Hover == FVanMenu::ETarget::Book);
 	Input[1].Squeeze = 1.f;
-	Reach(Shelf, 0.f);
-	TestTrue(TEXT("Gripping over the shelf only hovers"), !Camp.bBrowsing && Camp.Hover == FVanMenu::ETarget::Shelf);
-	Reach(Shelf, 1.f);
+	for (int32 I = 0; I < 40; ++I) Reach(Shelf, 0.f);
+	TestTrue(TEXT("Grip lifts only the Birch book"), Camp.Books[1].IsReady() &&
+		Camp.Books[0].Pose.Equals(Camp.Books[0].Home) && Camp.Books[2].Pose.Equals(Camp.Books[2].Home) &&
+		Camp.Books[3].Pose.Equals(Camp.Books[3].Home));
+	const FVector Map = Camp.Books[1].Pose.TransformPosition({-2., 0., 0.}) - Finger;
+	TestTrue(TEXT("Holding the opening grip previews without travelling"), !Reach(Map, 0.f) &&
+		Camp.IsPointing(1) && Camp.Books[1].Highlighted == FTopoBook::EChoice::Visit);
 	Input[1].Squeeze = 0.f;
-	for (int32 I = 0; I < 40; ++I) Reach(Shelf, 1.f);
-	TestTrue(TEXT("The trigger opens the shelf even with the grip held"), Camp.bBrowsing &&
-		(Camp.Books[1].Pose.GetLocation() - Eye | Motion.BodyRotation.GetAxisX()) > 35.);
-	const FVector Title = Camp.Books[1].Pose.TransformPosition({-11., 0., 0.});
-	TestTrue(TEXT("Holding the trigger cannot also start a climb"), !Reach(Title, 1.f) && Camp.BookIndex == 1);
-	Reach(Title, 0.f);
+	Reach(Map, 0.f);
 	Input[1].Squeeze = 1.f;
-	TestFalse(TEXT("Gripping the open book cannot start a climb"), Reach(Title, 0.f).IsSet());
-	Input[1].Squeeze = 0.f;
-	TestTrue(TEXT("A fresh trigger pull selects the book"), Reach(Title, 1.f) == EPlayScene::Crag &&
+	TestTrue(TEXT("A fresh grip selects the map"), Reach(Map, 0.f) == EPlayScene::Crag &&
 		Camp.Destination == Destinations[1].Level);
-	Reach(Title, 0.f, true);
-	TestFalse(TEXT("Back shelves all guides"), Camp.bBrowsing);
+	Input[1].Squeeze = 0.f;
+	Reach(Map, 0.f, true);
+	TestFalse(TEXT("Back closes the book"), Camp.Books[1].bReading);
 	for (int32 I = 0; I < 32; ++I) Reach(Eye, 0.f);
-	TestTrue(TEXT("Every book closes and returns to its own shelf position"),
+	TestTrue(TEXT("The book returns to its own shelf position"),
 		Camp.Books[1].Open == 0.f && Camp.Books[1].Pose.Equals(Camp.Books[1].Home));
 	Input[0] = {FVanMenu::Site.TransformPosition(FVanMenu::Seat) - Motion.Origin, 0.f, true};
 	Reach(Eye, 0.f);
@@ -2239,6 +2249,132 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	Input[0].Squeeze = 0.f;
 	Input[0].Trigger = 1.f;
 	TestTrue(TEXT("The left trigger on the harness opens racking"), Reach(Eye, 0.f) == EPlayScene::Table);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBookInteractionTest, "TradDadVR.Climbing.Books.Interaction",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FBookInteractionTest::RunTest(const FString& Parameters)
+{
+	for (int32 Hz : {45, 90})
+	{
+		FVanMenu Camp;
+		FClimbMotion Motion;
+		Protection::FRack Gear;
+		Camp.Enter(EPlayScene::Cabin, Motion, Gear);
+		const FQuat Look = FVanMenu::Site.GetRotation() * FRotator(0., -90., 0.).Quaternion();
+		const FVector Eye = Motion.Origin + FVector(0., 0., 163.);
+		FClimbInput Input[2];
+		auto Step = [&](int32 Frames = 1)
+		{
+			for (int32 I = 0; I < Frames; ++I)
+				TestFalse(TEXT("No travel while handling books"),
+					Camp.Update(Eye, Look, Motion, Input, Gear, false, false, 1.f / Hz).IsSet());
+		};
+		auto Cover = [&](int32 I, const FTopoBook& Book)
+		{
+			Input[I] = {Book.Home.GetLocation() - Motion.Origin, 0.f, true, Look};
+		};
+		auto Point = [&](int32 I, const FTopoBook& Book, FVector Local)
+		{
+			Input[I].Palm = Book.Pose.TransformPosition(Local) - Motion.Origin
+				- Look.RotateVector(FClimbingHand::PointingTip(I == 0));
+		};
+		Cover(0, Camp.Catalog);
+		Step();
+		Input[0].Squeeze = 1.f;
+		Step(Hz / 2);
+		TestTrue(TEXT("Left grip opens the catalog"), Camp.Catalog.IsReady());
+		Point(0, Camp.Catalog, {-2., 6., -10.});
+		Step();
+		TestTrue(TEXT("Opening grip cannot turn a page"), Camp.Page == 0 &&
+			Camp.Focus == CatalogPage::Next && Camp.IsPointing(0));
+		Input[0].bTracked = false;
+		Step();
+		TestFalse(TEXT("Lost tracking drops the gesture"), Camp.IsPointing(0));
+		Input[0].bTracked = true;
+		Step();
+		TestEqual(TEXT("Held grab cannot click on reacquisition"), Camp.Page, 0);
+		Input[0].Squeeze = 0.f;
+		Step();
+		Input[0].Squeeze = 1.f;
+		Step(3);
+		TestEqual(TEXT("A fresh grip turns exactly one page"), Camp.Page, 1);
+		Cover(1, Camp.Guide);
+		Step();
+		Input[1].Trigger = 1.f;
+		Step();
+		TestTrue(TEXT("Press on another cover takes priority over an idle fingertip"),
+			Camp.Guide.bReading && !Camp.Catalog.bReading && !Camp.IsPointing(0));
+		Step(Hz / 2);
+		TestTrue(TEXT("Catalog returns home while Climbing 101 opens"), Camp.Guide.IsReady() &&
+			Camp.Catalog.Pose.Equals(Camp.Catalog.Home));
+		Input[0].Palm = Input[1].Palm = FVector::ZeroVector;
+		Point(1, Camp.Guide, {-2., 0., 4.4});
+		Step();
+		TestTrue(TEXT("Other hand can point while still holding the opening trigger"),
+			Camp.IsPointing(1) && !Camp.IsPointing(0) && Camp.Guide.Highlighted == FTopoBook::EChoice::Yes);
+		Input[1].Trigger = 0.f;
+		Point(1, Camp.Guide, {-2., 0., 0.});
+		Step();
+		TestTrue(TEXT("Pointing between buttons clears the highlight"), Camp.IsPointing(1) &&
+			Camp.Guide.Highlighted == FTopoBook::EChoice::None);
+		Point(1, Camp.Guide, {-2., 0., -4.4});
+		Step();
+		Input[1].Squeeze = 1.f;
+		Step(Hz / 2);
+		TestTrue(TEXT("Grip selects No"), Camp.CanOpenMenu() && Camp.Guide.Pose.Equals(Camp.Guide.Home));
+
+		Cover(0, Camp.Books[0]);
+		Step();
+		Input[0].Trigger = 1.f;
+		Step(Hz / 2);
+		Point(0, Camp.Books[0], {-2., 0., 0.});
+		Step();
+		Cover(1, Camp.Books[1]);
+		Step();
+		Input[1].Squeeze = 1.f;
+		Step(Hz / 2);
+		TestTrue(TEXT("Changing topos puts the first volume back"), Camp.Books[1].IsReady() &&
+			Camp.Books[0].Pose.Equals(Camp.Books[0].Home));
+		Point(1, Camp.Books[1], {-2., 0., 0.});
+		Input[0].Palm = FVector::ZeroVector;
+		Step(Hz / 2);
+		TestTrue(TEXT("One nearby hand keeps the book open"), Camp.Books[1].IsReady());
+		Input[1].Palm = FVector::ZeroVector;
+		Step(Hz / 8);
+		TestTrue(TEXT("A brief withdrawal drops the gesture before closing"),
+			!Camp.IsPointing(1) && Camp.Books[1].IsReady());
+		Step(Hz);
+		TestTrue(TEXT("Moving both hands away shelves the book and releases the menu"),
+			Camp.CanOpenMenu() && Camp.Books[1].Pose.Equals(Camp.Books[1].Home));
+
+		Camp.Career.bActive = true;
+		Cover(1, Camp.Books[0]);
+		Step();
+		Input[1].Squeeze = 1.f;
+		Step(Hz / 2);
+		Input[1].Squeeze = 0.f;
+		Point(1, Camp.Books[0], {-2., 0., 0.});
+		Step();
+		Input[1].Trigger = 1.f;
+		Step();
+		TestTrue(TEXT("A locked crag can be read but cannot be visited"),
+			Camp.Books[0].IsReady() && Camp.Books[0].Highlighted == FTopoBook::EChoice::Locked);
+		Point(1, Camp.Books[0], FTopoBook::CloseCentre);
+		Step();
+		Input[0].Trigger = 0.f;
+		Step();
+		Input[0].Trigger = 1.f;
+		Step();
+		TestTrue(TEXT("An empty hand cannot click the other fingertip's X"), Camp.Books[0].IsReady());
+		Input[1].Trigger = 0.f;
+		Step();
+		Input[1].Trigger = 1.f;
+		Step(Hz / 2);
+		TestTrue(TEXT("A locked topo still has a working X"), Camp.CanOpenMenu());
+	}
 	return true;
 }
 
@@ -2426,14 +2562,45 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			{
 				Hand[0].Trigger=T;
 				C.Update(Pawn->Motion.Origin+Pawn->Tracking.Head, Pawn->Motion.BodyRotation,
-					Pawn->Motion, Hand, Pawn->Gear, false, false, 1.f/60.f);
+					Pawn->Motion, Hand, Pawn->Gear, false, false, .6f);
 			}
 			C.Page = CatalogPage::Count()-1;
 			C.PrintCatalog();
 		}, 0.f));
 		Shot(TEXT("GearCatalog"));
+		auto PointAtCatalog = [Pawn](FVector Point)
+		{
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Point]()
+			{
+				const FVector Goal = Pawn->Camp.Catalog.Pose.TransformPosition(Point);
+				Pawn->DesktopPalm[1] = Pawn->Tracking.Calibration.InverseTransformPosition(Goal - Pawn->Motion.Origin)
+					- FRotator(59., 0., 0.).RotateVector(FClimbingHand::PointingTip(false));
+			}, 0.f));
+		};
+		PointAtCatalog({-2., -6., 1.5});
+		Shot(TEXT("CatalogPoint"));
+		PointAtCatalog(FTopoBook::CloseCentre + FVector(-1., 1., -.5));
+		Shot(TEXT("BookClose"));
+		Press(Pawn->SelectMenu);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+		{
+			TestTrue(TEXT("Selecting the floating X returns the catalog"), Pawn->Camp.CanOpenMenu() &&
+				!Pawn->Camp.Catalog.CloseButton->IsVisible());
+			Pawn->DesktopPalm[1] = FVector(29., 22., 106.);
+			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(
+				Pawn->Camp.Guide.Home.GetLocation() - Pawn->Motion.Origin);
+		}, .4f));
+		Press(Pawn->SelectMenu);
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
+			const FVector Goal = Pawn->Camp.Guide.Pose.TransformPosition({-2., -4., 4.4});
+			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(Goal - Pawn->Motion.Origin)
+				- FRotator(59., 0., 0.).RotateVector(FClimbingHand::PointingTip(true));
+		}, .55f));
+		Shot(TEXT("Climbing101"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->DesktopPalm[0] = FVector(29., -22., 106.);
 			Pawn->Camp.Career = FCareer{};
 			Pawn->Camp.Enter(EPlayScene::Cabin, Pawn->Motion, Pawn->Gear);
 		}, 0.f));
@@ -2520,44 +2687,42 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Ready to choose a book"), Pawn->Camp.Scene == EPlayScene::Cabin);
 			// Supply a checkpoint to the menu only. Never write the player's save.
 			if (Destinations[J].Level == EClimbLevel::ElCapitan) Pawn->Camp.SetElCapBelay(Belay);
-			Pawn->Camp.Walk(Pawn->Motion, FVanMenu::Site.TransformVector({70., 0., 0.}));
-			Pawn->DesktopPalm[0] = FVector(51., -53., 135.);
+			Pawn->Camp.Walk(Pawn->Motion, FVanMenu::Site.TransformVector({170., 0., 0.}));
+			Pawn->Tracking.Calibration.SetRotation(FVanMenu::Site.GetRotation() * FRotator(0., -90., 0.).Quaternion());
+			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(
+				Pawn->Camp.Books[J].Home.TransformPosition({-10., 0., 0.}) - Pawn->Motion.Origin);
 		}, .55f));
 		if (J == 0) Shot(TEXT("ShelfFocus"));
 		Press(Pawn->SelectMenu);
-		if (J == 0)
-		{
-			ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.37f));
-			Shot(TEXT("TopoCovers"));
-		}
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J]()
 		{
-			TestTrue(TEXT("All guides leave the shelf"), Pawn->Camp.bBrowsing &&
-				!Pawn->Camp.Books[J].Pose.Equals(Pawn->Camp.Books[J].Home));
-			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(
-				Pawn->Camp.Books[J].Pose.TransformPosition({-12., 0., -3.}) - Pawn->Motion.Origin);
-		}, .58f));
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J]()
-		{
-			TestTrue(TEXT("Hand opens the corresponding cliff page"), Pawn->Camp.BookIndex == J &&
-				Pawn->Camp.Books[J].Open == 1.f && Pawn->Camp.Books[J].Topo->IsVisible());
-			TestFalse(TEXT("The covered title stops ticking"), Pawn->Camp.Books[J].Title->IsComponentTickEnabled());
+			const auto& Book = Pawn->Camp.Books[J];
+			TestTrue(TEXT("Only the chosen topo leaves the shelf"), Book.IsReady() &&
+				!Book.Pose.Equals(Book.Home) && Book.Topo->IsVisible() && Book.CloseButton->IsVisible());
+			for (const auto& Other : Pawn->Camp.Books)
+				if (&Other != &Book) TestTrue(TEXT("Other covers remain in place"), Other.Pose.Equals(Other.Home));
+			TestFalse(TEXT("The covered title stops ticking"), Book.Title->IsComponentTickEnabled());
 			TestTrue(TEXT("The open page has a render target or a pending draw"),
-				Pawn->Camp.Books[J].Topo->GetRenderTarget() || Pawn->Camp.Books[J].Topo->IsComponentTickEnabled());
-			Pawn->DesktopPalm[0].Z = 91.;
-		}, .36f));
-		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+				Book.Topo->GetRenderTarget() || Book.Topo->IsComponentTickEnabled());
+			Pawn->DesktopPalm[0] = FVector(16., -32., 130.);
+		}, .58f));
 		if (Belay == INDEX_NONE) Shot(FString::Printf(TEXT("TopoOpen%d"), J));
 		else Shot(TEXT("TopoContinue"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, J, Belay]()
+		{
+			const auto& Book = Pawn->Camp.Books[J];
+			const FVector Goal = Book.Pose.TransformPosition({-2., 0., Belay == INDEX_NONE ? -3. : 4.4});
+			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(Goal - Pawn->Motion.Origin)
+				- FRotator(59., 0., 0.).RotateVector(FClimbingHand::PointingTip(true));
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J, Belay]()
 		{
-			TestTrue(TEXT("Lowering the hand leaves the cliff visible"), Pawn->Camp.BookIndex == J &&
-				Pawn->Camp.Hover == FVanMenu::ETarget::None);
-			if (Belay == INDEX_NONE) Pawn->DesktopPalm[0].Z = 146.;
-			else Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(
-				Pawn->Camp.Books[J].Pose.TransformPosition({-8., 0., 4.4}) - Pawn->Motion.Origin);
+			TestTrue(TEXT("The fingertip lights the printed destination"), Pawn->Camp.IsPointing(0) &&
+				Pawn->Camp.Books[J].Highlighted == (Belay == INDEX_NONE ? FTopoBook::EChoice::Visit : FTopoBook::EChoice::Yes));
 		}, 0.f));
 		if (Belay != INDEX_NONE) Shot(TEXT("TopoHighlighted"));
+		else if (J == 0) Shot(TEXT("TopoVisit"));
 		Press(Pawn->SelectMenu);
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J, Belay, AtBelay]()
 		{
@@ -2590,7 +2755,7 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			for (const auto& Book : Pawn->Camp.Books)
 				TestFalse(TEXT("Closed books do not tick during a climb"),
 					Book.Title->IsComponentTickEnabled() || Book.Topo->IsComponentTickEnabled() ||
-					Book.Notes->IsComponentTickEnabled());
+					Book.Notes->IsComponentTickEnabled() || Book.CloseButton->IsComponentTickEnabled());
 			Pawn->Gear.Loadout.Add(15, 0);
 			TestEqual(TEXT("Crag edits leave the standard alone"), Pawn->Camp.Standard.Count(0), 6);
 		}, .56f));

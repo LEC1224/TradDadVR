@@ -547,7 +547,7 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 	auto Select = [&](const FVector& Palm, float Pressure, bool bBack = false)
 	{
 		FClimbInput Hands[2] = {};
-		Hands[1] = {Palm - Motion.Origin, 0.f, true};
+		Hands[1] = {Palm - Motion.Origin, 0.f, true, Look};
 		Hands[1].Trigger = Pressure;
 		return Van.Update(Motion.Origin + Head, Look, Motion, Hands, Gear, false, bBack, .65f);
 	};
@@ -559,15 +559,18 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 	{
 		Select(Book, 0.f);
 		Select(Book, 1.f);
-		TestTrue(TEXT("Trigger opens both pages and leaves the shelf alone"), Van.bReadingGuide &&
-			!Van.bBrowsing && Guide.Notes->IsVisible() && Guide.Topo->IsVisible());
-		const FVector Button = Guide.Pose.TransformPosition({-7., 0., Choice == 0 ? -4.4 : 4.4});
-		TestTrue(TEXT("Opening trigger pull cannot choose"), !Select(Button, 1.f) && Van.bReadingGuide);
+		TestTrue(TEXT("Trigger opens both pages and leaves the shelf alone"), Guide.IsReady() &&
+			!Van.Books[0].IsOut() && Guide.Notes->IsVisible() && Guide.Topo->IsVisible() && Guide.CloseButton->IsVisible());
+		const FVector Button = Guide.Pose.TransformPosition({-2., 0., Choice == 0 ? -4.4 : 4.4})
+			- Look.RotateVector(FClimbingHand::PointingTip(false));
+		TestTrue(TEXT("Opening trigger pull cannot choose"), !Select(Button, 1.f) && Guide.bReading);
 		Select(Button, 0.f);
+		TestTrue(TEXT("Fingertip highlights the intended answer"), Van.IsPointing(1) &&
+			Guide.Highlighted == (Choice == 0 ? FTopoBook::EChoice::No : FTopoBook::EChoice::Yes));
 		const auto Next = Select(Button, 1.f, Choice == 1);
 		if (Choice < 2)
-			TestTrue(TEXT("No and Back only close the guide"), !Next && !Van.bReadingGuide &&
-				Guide.Pose.Equals(Guide.Home) && Guide.Title->IsVisible());
+			TestTrue(TEXT("No and Back only close the guide"), !Next && !Guide.IsOut() &&
+				Guide.Pose.Equals(Guide.Home) && Guide.Title->IsVisible() && !Guide.CloseButton->IsVisible());
 		else
 		{
 			if (!TestTrue(TEXT("Yes starts the practice line"), Next && *Next == EPlayScene::Crag &&

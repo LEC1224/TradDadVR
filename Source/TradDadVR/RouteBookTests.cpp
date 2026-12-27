@@ -45,7 +45,9 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 	};
 	auto Reach = [&](int32 Hand, double Z)
 	{
-		Input[Hand].Palm = Guide.Book.Pose.TransformPosition({-6., 0., Z}) - Motion.Origin;
+		Input[Hand].Rotation = Look;
+		Input[Hand].Palm = Guide.Book.Pose.TransformPosition({-2., 0., Z}) - Motion.Origin
+			- Look.RotateVector(FClimbingHand::PointingTip(Hand == 0));
 	};
 	auto Settle = [&](float Axis = 0.f, bool bAccept = false)
 	{
@@ -77,10 +79,11 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 			// Aim at the printed rows using their physical heights in cm.
 			Reach(Hand, IsElCap(Level) ? 4.4 - I * 9. : 7.1 - I * 3.64);
 			TestTrue(TEXT("Holding the pickup control previews without choosing"),
-				Frame() == INDEX_NONE && Guide.Spread.Selection == I);
-			Input[Hand].Trigger = 0.f;
+				Frame() == INDEX_NONE && Guide.Spread.Selection == I && Guide.IsPointing(Hand) && Guide.Spread.bHighlight);
+			Input[Hand].Trigger = Input[Hand].Squeeze = 0.f;
 			Frame();
-			Input[Hand].Trigger = 1.f;
+			if (Hand) Input[Hand].Trigger = 1.f;
+			else Input[Hand].Squeeze = 1.f;
 			TestEqual(FString::Printf(TEXT("Selecting %s returns its local route"), Routes[I].Name), Frame(), I);
 			TestFalse(TEXT("A route row starts at the base"), Guide.Resume());
 			++Picked;
@@ -124,6 +127,21 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 	for (int32 J = 0; J < 30; ++J) Frame();
 	TestTrue(TEXT("Cancel wins and the closed book returns to the stand"),
 		!Guide.IsOpen() && Guide.Book.Pose.Equals(FRouteBook::OnStand()) && !Guide.Resume());
+
+	Input[0] = {Cover - Motion.Origin, 0.f, true, Look};
+	Frame();
+	Input[0].Squeeze = 1.f;
+	if (!TestTrue(TEXT("Grip reopens the guide"), Settle())) return false;
+	Input[0].Squeeze = 0.f;
+	Input[0].Palm = Guide.Book.Pose.TransformPosition(FTopoBook::CloseCentre) - Motion.Origin
+		- Look.RotateVector(FClimbingHand::PointingTip(true));
+	Frame();
+	TestTrue(TEXT("The X has its own target below the spread"), Guide.IsPointing(0) &&
+		Guide.Hands[0].bOnClose && !Guide.Spread.bHighlight);
+	Input[0].Squeeze = 1.f;
+	TestEqual(TEXT("Grabbing the X never selects a route"), Frame(), INDEX_NONE);
+	for (int32 J = 0; J < 30; ++J) Frame();
+	TestTrue(TEXT("X puts the book back on the stand"), !Guide.IsOpen() && Guide.Book.Pose.Equals(Guide.Book.Home));
 
 	Input[0] = {};
 	Motion.Origin = FVanMenu::Approach;

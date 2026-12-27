@@ -814,14 +814,8 @@ bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input
 {
 	if (Wall->GetClimbLevel() == EClimbLevel::BirchTutorial) return false;
 	const bool bWasOpen = Guide.IsOpen();
-	FClimbInput Reader[] = {Input[0],Input[1]};
-	if (bVR && bWasOpen)
-	{
-		FMenuBrush::Project(Reader,Brush.Point(Guide.ChoicePage()),Motion.Origin);
-		bAccept = false;
-	}
-	const int32 Selected = Guide.Update(Motion.Origin + Tracking.Head, Look, Motion, Reader,
-		CanChooseRoute(), bAccept, bToggle, Axis, Dt, PC.WasInputKeyJustPressed(EKeys::G));
+	const int32 Selected = Guide.Update(Motion.Origin + Tracking.Head, Look, Motion, Input,
+		CanChooseRoute(), bAccept && !(bVR && bWasOpen), bToggle, Axis, Dt, PC.WasInputKeyJustPressed(EKeys::G));
 	if (!bWasOpen && !Guide.IsOpen()) return false;
 
 	Camp.Prompt.Hide();
@@ -830,6 +824,7 @@ bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input
 	{
 		Gear.Hands[I].bWaitForRelease = true;
 		Motion.Hands[I].Preview = EClimbGrip::Free;
+		Motion.Hands[I].Contact = {};
 		Motion.Hands[I].PalmWorld = FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm);
 		Hands[I].SetVisible(Input[I].bTracked);
 		if (Input[I].bTracked) PoseHand(I, Input[I], Dt);
@@ -965,6 +960,7 @@ void AClimbingPawn::Tick(float Dt)
 	{
 		Brush.Reset();
 		Guide.WaitForRelease();
+		Camp.WaitForRelease();
 		Tracking.Suspend();
 		ClimbSounds->SetPaused(true);
 		FallAudio.Stop();
@@ -979,11 +975,11 @@ void AClimbingPawn::Tick(float Dt)
 	const float RightStickY = Enhanced->GetBoundActionValue(NavigateMenu).Get<float>();
 	// Keep the right stick for rappelling. Sample aim even when the
 	// simulation is paused, without rebasing either climbing grip.
-	const bool bReadVan = Camp.bShopping || Camp.bReadingGuide || Camp.bBrowsing || Camp.Scene==EPlayScene::Gym;
-	const bool bPointing = Saves.bOpen || Menu.bOpen || Guide.IsOpen() || bReadVan;
+	const bool bReadVan = Camp.Scene == EPlayScene::Cabin && Camp.HasBookOut();
+	const bool bBrush = Saves.bOpen || Menu.bOpen || Camp.Scene == EPlayScene::Gym;
 	if (bVR)
 	{
-		if (!bPointing) Brush.Hide();
+		if (!bBrush) Brush.Hide();
 		for (int32 I : {0,1})
 		{
 			const bool bTracked = HasHandPose(*Controllers[I]);
@@ -991,7 +987,7 @@ void AClimbingPawn::Tick(float Dt)
 			const float Pull=Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
 			Brush.Rays[I].Sample(Controllers[I]->GetComponentTransform(),Aim->GetComponentTransform(),bTracked,Pull);
 			// A trigger used to resume must not also grab the wall or a draw.
-			if (bPointing && Pull>=.56f) bMenuTrigger[I]=true;
+			if (bBrush && Pull>=.56f) bMenuTrigger[I]=true;
 			else if (bTracked && Pull<.26f) bMenuTrigger[I]=false;
 		}
 	}
@@ -1035,6 +1031,7 @@ void AClimbingPawn::Tick(float Dt)
 		{
 			Brush.Reset();
 			Guide.WaitForRelease();
+			Camp.WaitForRelease();
 			ClimbSounds->SetPaused(true);
 			FallAudio.Stop();
 			return;
@@ -1059,7 +1056,7 @@ void AClimbingPawn::Tick(float Dt)
 		return;
 	}
 	const FVector BeforeWalk = Motion.Origin;
-	if (!Guide.IsOpen() && !bReadVan)
+	if (!Guide.IsOpen() && !bReadVan && Camp.Scene != EPlayScene::Gym)
 		Tracking.Drive(Motion, *Wall, View.Yaw, Stick, Turn, Busy[0], Busy[1], Dt, bClimbing ? nullptr : &Camp);
 	if (Gear.Mat.Blocks(Motion.Origin)) Motion.Origin = BeforeWalk;
 	const FVector Head = Tracking.Head;
@@ -1072,7 +1069,7 @@ void AClimbingPawn::Tick(float Dt)
 			const FTransform Grip = Controllers[I]->GetRelativeTransform() * Calibration;
 			const FTransform Surface = HasHandPose(*PalmPoses[I]) ? PalmPoses[I]->GetRelativeTransform() * Calibration : Grip;
 			Input[I] = FClimbInput::FromController(Grip, Surface, I == 0, Enhanced->GetBoundActionValue(Grab[I]).Get<float>());
-			Input[I].Trigger = bMenuTrigger[I] && !bPointing ? 0.f : Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
+			Input[I].Trigger = bMenuTrigger[I] && !bBrush ? 0.f : Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
 			// A strafe or turn already in progress when picking up a piece
 			// must not select a different size.
 			if (Gear.Hands[I].Held == INDEX_NONE) bCenterSize[I] = true;
@@ -1099,22 +1096,10 @@ void AClimbingPawn::Tick(float Dt)
 		FClimbInput MenuHands[] = {Input[0], Input[1]};
 		if (!bVR)
 			for (auto& Hand : MenuHands) Hand.Trigger = FMath::Max(Hand.Trigger, Hand.Squeeze);
-		if (bVR && bReadVan)
-		{
-			TArray<UWidgetComponent*,TInlineAllocator<12>> Pages;
-			if (Camp.Scene==EPlayScene::Gym) Pages.Add(Camp.Gym.Panel.Get());
-			else if (Camp.bShopping) Pages.Add(Camp.Catalog.Topo.Get());
-			else if (Camp.bReadingGuide) Pages.Add(Camp.Guide.Topo.Get());
-			else for (const auto& Book : Camp.Books)
-			{
-				Pages.Add(Book.Title.Get());
-				Pages.Add(Book.Topo.Get());
-				Pages.Add(Book.Notes.Get());
-			}
-			FMenuBrush::Project(MenuHands,Brush.Point(Pages),Motion.Origin);
-		}
+		if (bVR && Camp.Scene == EPlayScene::Gym)
+			FMenuBrush::Project(MenuHands, Brush.Point(Camp.Gym.Panel.Get()), Motion.Origin);
 		PendingScene = Camp.Update(Motion.Origin + Head, Look, Motion, MenuHands, Gear,
-			bSelect && !(bVR && bReadVan), bBack, Dt, Across);
+			bSelect && !(bVR && (bReadVan || bBrush)), bBack, Dt, Across);
 		if (PendingScene)
 		{
 			StartTransition(*PC, EClimbTransition::ReturnToBase);
@@ -1317,10 +1302,15 @@ void AClimbingPawn::Tick(float Dt)
 void AClimbingPawn::PoseHand(int32 I, const FClimbInput& Sample, float Dt)
 {
 	const auto& Anchor = Motion.Hands[I];
-	const EClimbGrip Pose = Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
+	const bool bPoint = Camp.Scene == EPlayScene::Crag ? Guide.IsPointing(I) : Camp.IsPointing(I);
+	const EClimbGrip Pose = bPoint ? EClimbGrip::Point : Anchor.IsHolding() ? Anchor.Grip : Anchor.Preview;
 	const FTransform Frame = Motion.bOnTop ? FTransform(Sample.Rotation, Motion.Origin + Sample.Palm) : Anchor.PalmWorld;
 	const EClimbGrip HeldPose = Rope.Hands[I].IsHolding() ? EClimbGrip::Rope :
 		Gear.Hands[I].IsCarrying() || Rope.Device.Hand == I ? EClimbGrip::Gear : Pose;
+	// Near the wall the pages draw through rock. Keep the fingertip in front of them.
+	const bool bOverlay = HeldPose == EClimbGrip::Point && Guide.UsesOverlay();
+	Hands[I].SetMaterial(bOverlay ? BrushMaterial.Get() : Skin.Get(),
+		bOverlay ? Frame.InverseTransformPosition(Motion.Origin + Tracking.Head).GetSafeNormal() : FVector::ZeroVector);
 	Hands[I].Update(Frame, Anchor.Contact, HeldPose,
 		Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel(),
 		Motion.IsRestingOnFeet() || Motion.bOnLedge);

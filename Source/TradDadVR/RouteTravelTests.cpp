@@ -249,6 +249,20 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Confirm(L::Hallinden, 1);
 	Open();
 	Shot(TEXT("GuideAtWall"));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+	{
+		const FVector Goal = Player->Guide.Book.Pose.TransformPosition({-2., -5., 0.});
+		Player->DesktopPalm[1] = Player->Tracking.Calibration.InverseTransformPosition(Goal - Player->Motion.Origin)
+			- FRotator(59., 0., 0.).RotateVector(FClimbingHand::PointingTip(false));
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+	{
+		TestTrue(TEXT("The right fingertip can preview a different line against the wall"),
+			Player->Guide.UsesOverlay() && Player->Guide.IsPointing(1) &&
+			Player->Guide.Spread.Selection == 2 && Player->Guide.Spread.bHighlight);
+	}, 0.f));
+	Shot(TEXT("GuidePointAtWall"));
 	Press(Player->ToggleMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.44f));
 

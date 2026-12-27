@@ -12,7 +12,6 @@ bool FElCapTopoTest::RunTest(const FString& Parameters)
 	FVanMenu Camp;
 	FClimbMotion Motion;
 	Protection::FRack Gear;
-	const FVector Shelf = FVanMenu::Site.TransformPosition(FVanMenu::Shelf + FVector(-8., 7., 6.));
 	constexpr int32 LastBelay = ElCap::PitchCount - 2;
 	constexpr int32 BookIndex = UE_ARRAY_COUNT(Destinations) - 1;
 	static_assert(Destinations[BookIndex].Level == EClimbLevel::ElCapitan);
@@ -23,58 +22,45 @@ bool FElCapTopoTest::RunTest(const FString& Parameters)
 		auto Reach = [&](FVector Target, bool bPress)
 		{
 			FClimbInput Input[2];
-			Input[Hand] = {Target - Motion.Origin, 0.f, true};
+			Input[Hand] = {Target - Motion.Origin, 0.f, true, Motion.BodyRotation};
 			Input[Hand].Trigger = !bDesktop && bPress ? 1.f : 0.f;
 			const FVector Eye = Motion.Origin + Motion.BodyRotation.RotateVector({bDesktop ? -15. : 0., 0., 163.});
 			return Camp.Update(Eye, Motion.BodyRotation, Motion, Input, Gear, bDesktop && bPress, false, .6f);
 		};
-		auto Browse = [&]()
+		const FVector Tip = FVanMenu::Site.GetRotation().RotateVector(FClimbingHand::PointingTip(Hand == 0));
+		auto Open = [&](int32 J)
 		{
 			Camp.Enter(EPlayScene::Cabin, Motion, Gear);
 			Camp.Walk(Motion, FVanMenu::Site.TransformVector({95., 0., 0.}));
-			Reach(Shelf, false);
-			Reach(Shelf, true);
+			const auto& Book = Camp.Books[J];
+			const FVector Cover = Book.Home.TransformPosition({-7., J % 2 ? -8. : 8., 0.});
+			Reach(Cover, false);
+			Reach(Cover, true);
+			TestTrue(TEXT("The nearest cover opens directly at its inner edge"), Book.IsReady());
 		};
 
-		// Check the closed and opened poses, including the two outer
-		// books where adjacent reach boxes overlap near their spines.
 		Camp.SetElCapBelay(INDEX_NONE);
 		for (int32 J = 0; J < UE_ARRAY_COUNT(Destinations); ++J)
 		{
-			Browse();
+			Open(J);
 			const auto& Book = Camp.Books[J];
-			const FVector Title = Book.Pose.TransformPosition({-12., 0., -3.});
-			TestTrue(TEXT("Holding select opens the intended book without starting"),
-				!Reach(Title, true) && Camp.BookIndex == J && Book.Open == 1.f);
-			Reach(Title, false);
-			TestTrue(TEXT("The page remains under the hand after it opens"),
-				Reach(Title, true) == EPlayScene::Crag && Camp.Destination == Destinations[J].Level &&
+			const FVector Map = Book.Pose.TransformPosition({-2., 0., -3.}) - Tip;
+			TestTrue(TEXT("Holding select does not start the climb"), !Reach(Map, true) &&
+				Book.Highlighted == FTopoBook::EChoice::Visit);
+			Reach(Map, false);
+			TestTrue(TEXT("A fresh press on the map visits this destination"),
+				Reach(Map, true) == EPlayScene::Crag && Camp.Destination == Destinations[J].Level &&
 				Camp.ResumeBelay == INDEX_NONE);
 		}
-
-		// Moving left shifts the next title to make room for its foldout.
-		// The palm is still over the selected guide after the books move.
-		Browse();
-		Reach(Camp.Books[BookIndex].Pose.TransformPosition({-12., 0., 0.}), false);
-		for (int32 J = BookIndex - 1; J >= 0; --J)
-		{
-			const FVector Palm = Camp.Books[J].Pose.TransformPosition({-12., 0., 0.});
-			Reach(Palm, false);
-			Reach(Palm, false);
-			TestTrue(TEXT("Moving to the previous guide keeps the page in reach"),
-				Camp.BookIndex == J && Camp.Hover == FVanMenu::ETarget::Book);
-		}
-
 		for (const int32 Belay : {0, LastBelay})
 		for (const bool bContinue : {true, false})
 		{
 			Camp.SetElCapBelay(Belay);
-			Browse();
+			Open(BookIndex);
 			const auto& Book = Camp.Books[BookIndex];
-			const FVector Title = Book.Pose.TransformPosition({-12., 0., 0.});
-			Reach(Title, false);
-			const FVector Margin = Book.Pose.TransformPosition({-8., 0., 0.});
-			const FVector Button = Book.Pose.TransformPosition({-8., 0., bContinue ? 4.4 : -4.4});
+			const FVector Margin = Book.Pose.TransformPosition({-2., 0., 0.}) - Tip;
+			const FVector Button = Book.Pose.TransformPosition({-2., 0., bContinue ? 4.4 : -4.4}) - Tip;
+			Reach(Margin, false);
 			TestTrue(TEXT("The space between buttons cannot choose a start"), !Reach(Margin, true));
 			TestTrue(TEXT("Sliding onto the button with select held does not choose"), !Reach(Button, true));
 			Reach(Button, false);

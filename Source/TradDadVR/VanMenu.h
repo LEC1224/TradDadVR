@@ -24,29 +24,61 @@ class SWidget;
 class UTexture2D;
 class UWidgetComponent;
 
+// Physical button edges belong to the hand, even while a book is moving.
+struct FBookHand
+{
+	FVector Palm = FVector::ZeroVector, Tip = FVector::ZeroVector;
+	bool bTracked = false, bPull = false, bGrab = false;
+	bool bPointing = false, bOnClose = false;
+	double Depth = UE_DOUBLE_BIG_NUMBER;
+	TOptional<FVector2D> Page;
+
+	void Read(const FClimbInput& Sample, const FVector& Origin, bool bLeft, bool bFree = true);
+	bool Clicked() const { return bPull || bGrab; }
+
+private:
+	bool bTriggerDown = true, bGripDown = true;
+};
+
 struct FTopoBook
 {
-	enum class EChoice { None, Yes, No };
+	enum class EChoice { None, Yes, No, Visit, Locked };
 	static constexpr int32 Tutorial = INDEX_NONE;
 	static constexpr double CmPerPixel = 17. / 500.;
+	static constexpr uint32 Gold = 0xffbb4a;
+	inline static const FVector CloseCentre{-1.6, -8.5, -15.85};
 	Protection::FModel Pages, Cover;
-	TWeakObjectPtr<UWidgetComponent> Title, Topo, Notes;
+	TWeakObjectPtr<UWidgetComponent> Title, Topo, Notes, CloseButton;
 	FTransform Home = FTransform::Identity;
 	FTransform Pose = FTransform::Identity;
 	float Open = 0.f;
+	bool bReading = false;
 	EChoice Highlighted = EChoice::None;
 
-	void Initialize(AActor* Owner, UMaterialInterface* Surface, int32 Index, const FVector& Shelf);
+	int32 PageIndex = Tutorial;
+	void Initialize(AActor* Owner, UMaterialInterface* Surface);
 	// Both the van and the guide at the crag use this binding. Each supplies its own print.
 	void Bind(AActor* Owner, UMaterialInterface* Surface, const FTransform& Rest, uint32 Ink);
 	static void Print(UWidgetComponent& Panel, const TSharedRef<SWidget>& Page);
-	void Draw(const FTransform& Frame, bool bVisible);
+	void PrintCover(const TSharedRef<SWidget>& Art);
+	void HighlightCover(bool bHover);
+	void Rest(bool bVisible);
+	void Lift(const FTransform& Goal, bool bPickup, const FTransform& From);
+	void Animate(float Dt);
+	bool IsOut() const { return bReading || Travel > 0.f; }
+	bool IsReady() const { return bReading && Travel >= 1.f; }
 	bool InReach(const FVector& Palm) const;
-	EChoice ChoiceAt(const FVector& Palm) const;
+	void Aim(FBookHand (&Hands)[2], float Dt);
+	void HighlightClose(bool bHover);
+	EChoice ChoiceAt(const FVector2D& Page) const;
 	void HighlightChoice(EChoice Choice, int32 Belay = INDEX_NONE);
 
 private:
-	int32 PageIndex = Tutorial;
+	void Draw(const FTransform& Frame, bool bVisible);
+	TWeakPtr<SWidget> CoverOutline;
+	FTransform LiftFrom = FTransform::Identity, Reading = FTransform::Identity;
+	float Travel = 0.f, AwayTime = 0.f;
+	bool bAutoClose = false, bCloseHighlighted = false;
 	int32 PrintedBelay = INDEX_NONE;
 };
 
@@ -60,7 +92,7 @@ struct FVanMenu
 	// Frame the guide beside the rack and the centre seam on arrival.
 	inline static const FVector Approach{-405., 0., 0.};
 
-	enum class ETarget { None, Catalog, Board, Shelf, Harness, Door, Book, Tutorial, Yes, No, Continue, Start };
+	enum class ETarget { None, Catalog, Board, Harness, Door, Book, Tutorial, Yes, No, Visit, Continue, Start, Product, Close };
 	EPlayScene Scene = EPlayScene::Cabin;
 	EClimbLevel Destination = Destinations[0].Level;
 	// A new climb starts at the approach unless the reader chose a belay.
@@ -75,20 +107,21 @@ struct FVanMenu
 	inline static const FVector Store{-58., -61., 92.58};
 	int32 Page = 0, Focus = INDEX_NONE;
 	TWeakObjectPtr<UTexture2D> GearPrints;
-	bool bShopping = false, bReturns = false;
+	bool bReturns = false;
 	FTrainingGym Gym;
 	void PrintCatalog();
 	void RefreshGuides();
 	FClimberSave Slot{};
 	void LoadClimber(FClimberSave Selected, const FCareer& Data);
-	bool CanOpenMenu() const { return Scene == EPlayScene::Cabin && !bBrowsing && !bReadingGuide && !bShopping && TravelTime == 0.f && GuideTravel == 0.f; }
+	bool HasBookOut() const;
+	bool CanOpenMenu() const { return Scene == EPlayScene::Cabin && !HasBookOut(); }
+	bool IsPointing(int32 I) const { return Hands[I].bPointing; }
+	void WaitForRelease();
 	uint32 SandboxTicks[UE_ARRAY_COUNT(Destinations)] = {};
 	FCampLabel Prompt;
 	ETarget Hover = ETarget::None;
-	int32 BookIndex = INDEX_NONE;
-	bool bBrowsing = false;
-	bool bReadingGuide = false;
 
+	FVanMenu();
 	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath);
 	void Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& Gear);
 	void Walk(FClimbMotion& Motion, const FVector& Travel) const;
@@ -103,14 +136,12 @@ private:
 	FString SaveSlot = TEXT("StandardRack");
 	FBox HarnessReach = FBox::BuildAABB(Seat, {34.,33.,23.});
 	bool bSaveFailed = false;
-	float TravelTime = 0.f;
-	float GuideTravel = 0.f;
-	FTransform GuideReading = FTransform::Identity;
-	FTransform Reading = FTransform::Identity;
-	bool bPressed[2] = {}, bGripped[2] = {};
+	FBookHand Hands[2];
 	bool bSelecting = false;
 	bool bClosing = false;
 
 	void BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath);
-	void DrawBooks(float Dt);
+	FTopoBook* CoverAt(const FVector& Palm);
+	void OpenBook(FTopoBook& Book, const FVector& Eye, const FQuat& Look);
+	void BrowseCatalog(int32 Row, bool bAction);
 };

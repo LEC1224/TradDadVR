@@ -47,6 +47,7 @@ struct FHandSurface
 	TArray<FVector> Positions;
 	TArray<FColor> Colors;
 	TArray<int32> Indices;
+	FVector SortedView = FVector::ZeroVector;
 	// Grip marks and stamina columns use the same vertices in every pose.
 	TArray<int32> Marks[5], Columns[5];
 	bool bReuseTopology = false;
@@ -198,6 +199,29 @@ struct FHandSurface
 			}
 			Positions[I] = PalmWorld.InverseTransformPosition(P);
 		}
+	}
+
+	// The near-wall guide and pointer both bypass depth testing. Draw the
+	// far side first so curled fingers don't show through the knuckles.
+	void SortOverlay(UProceduralMeshComponent& Component, const FVector& View)
+	{
+		// The pointing pose is rigid. Reuse this order for small wrist turns.
+		if ((SortedView | View) > .96) return;
+		SortedView = View;
+		struct FFace { double Depth; int32 First; };
+		TArray<FFace> Faces;
+		Faces.Reserve(Indices.Num() / 3);
+		for (int32 I = 0; I < Indices.Num(); I += 3)
+		{
+			const FVector Sum = Positions[Indices[I]] + Positions[Indices[I+1]] + Positions[Indices[I+2]];
+			Faces.Add({Sum | View, I});
+		}
+		Faces.Sort([](const FFace& A, const FFace& B) { return A.Depth < B.Depth; });
+		auto& Order = Component.GetProcMeshSection(0)->ProcIndexBuffer;
+		int32 Out = 0;
+		for (const auto& Face : Faces)
+			for (int32 I = 0; I < 3; ++I) Order[Out++] = Indices[Face.First + I];
+		Component.MarkRenderStateDirty();
 	}
 
 	void Upload(UProceduralMeshComponent& Component)
@@ -449,6 +473,11 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FHandPlacement& Placement, cons
 {
 	const FTransform& Frame = Placement.Frame;
 	const FDigit& Finger = Fingers[I];
+	if (Grip == EClimbGrip::Point)
+	{
+		// Local +X follows the tracked index. Tuck the other fingers into the palm.
+		return Curl(Finger, I == 0 ? FVector::ZeroVector : FVector(74. + 3. * I, 161. + 3. * I, 220. + 4. * I), 0.);
+	}
 	if (Grip == EClimbGrip::Rope)
 	{
 		// Different phalanx lengths close on the same transverse bore.
@@ -525,6 +554,8 @@ const FVector ThumbBase(-3.3, -2.18, -.56);
 
 FClimbDigit PoseThumb(EClimbGrip Grip, const FClimbContact& Hit)
 {
+	if (Grip == EClimbGrip::Point)
+		return {{-.32, -3.72, -1.78}, {1.86, -3.62, -3.64}, {3.85, -2.05, -4.25}, {0., -.6, -.8}};
 	if (Grip == EClimbGrip::Rope)
 		return {{-.38, -3.76, -2.14}, {1.24, -4.01, -4.29}, {3.41, -1.58, -5.06}, {0., -.28, -.96}};
 	if (Grip == EClimbGrip::Gear)
@@ -581,7 +612,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 	const FTransform& Frame = Placement.Frame;
 	const bool bFist = IsFist(Grip);
 	const bool bClosed = bFist || Grip == EClimbGrip::Gear || Grip == EClimbGrip::Rope;
-	const float Fold = bClosed ? .92f : Grip == EClimbGrip::HandJam ? .25f : .12f;
+	const float Fold = bClosed ? .92f : Grip == EClimbGrip::Point ? .64f : Grip == EClimbGrip::HandJam ? .25f : .12f;
 	const FVector Up = Placement.Crack.IsCross() ? -FVector::RightVector : FVector::UpVector;
 	const FVector Upright = Mirror(Frame.InverseTransformVectorNoScale(Up), bLeft);
 	const FVector Arm = Hit.WristAxis.IsNearlyZero() ? FVector::ForwardVector
@@ -601,7 +632,8 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 		const FDigit& F = Fingers[I];
 		FClimbDigit& D = Digits[I];
 		const FClimbDigit Goal = PoseDigit(I, bLeft, Placement, Hit, Grip, Arch);
-		D = Blend >= 1. ? Goal : Bend(D, Goal, Blend);
+		// The index must match the hit test even on the first frame of a press.
+		D = Blend >= 1. || (I == 0 && Grip == EClimbGrip::Point) ? Goal : Bend(D, Goal, Blend);
 		Surface.DigitStart[I] = Surface.Positions.Num();
 		const FVector Base = F.Base + FVector::UpVector * Arch;
 		Digit(Surface, Base, Base + D.First, Base + D.Second, Base + D.Tip,
@@ -720,6 +752,11 @@ double FClimbingHand::FingerLength(int32 I)
 	return L.X + L.Y + L.Z;
 }
 
+FVector FClimbingHand::PointingTip(bool bLeft)
+{
+	return FingerBase(0, bLeft) + FVector::ForwardVector * FingerLength(0);
+}
+
 double FClimbingHand::PadRadius(int32 I)
 {
 	return ClimbingHands::PadHeight * ClimbingHands::Fingers[I].Radius;
@@ -757,8 +794,18 @@ void FClimbingHand::Initialize(AActor* Owner, USceneComponent* Parent, UMaterial
 	ClimbingHands::Shape(*SkinBuffer, bLeft, FTransform::Identity, {}, EClimbGrip::Free, 1.f, Digits, 1.);
 	SkinBuffer->Upload(*Surface);
 	Surface->SetMaterial(0, Material);
+	// When using the menu overlay material, draw after the guide pages.
+	if (!bGuide) Surface->SetTranslucentSortPriority(21);
 	Surface->RegisterComponent();
 	Mesh = Surface;
+}
+
+void FClimbingHand::SetMaterial(UMaterialInterface* Material, const FVector& OverlayView)
+{
+	OverlayDirection = OverlayView;
+	if (!Mesh.IsValid() || Mesh->GetMaterial(0) == Material) return;
+	Mesh->SetMaterial(0, Material);
+	bPlaced = false;
 }
 
 void FClimbingHand::SetVisible(bool bVisible)
@@ -786,7 +833,7 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 	// A held tool or strand moves rigidly with the palm after the fingers
 	// close. Only rock contact needs skin deformation as the controller moves.
 	const bool bContact = Grip == EClimbGrip::Free ? !Contact.Normal.IsNearlyZero()
-		: Grip != EClimbGrip::Gear && Grip != EClimbGrip::Rope;
+		: Grip != EClimbGrip::Gear && Grip != EClimbGrip::Rope && Grip != EClimbGrip::Point;
 	// A seated palm can remain fixed while the wrist pivots against it.
 	const bool bMoved = bContact != bTouching || (bContact && (!LastPose.Equals(PalmWorld, .001) ||
 		!LastWristAxis.Equals(Contact.WristAxis, .0001) || LastFingerLock != Contact.FingerLock));
@@ -821,6 +868,11 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 			for (FColor& C : Surface.Colors)
 				C = FColor(18 + C.R / 3, 125 + C.R / 2, 189 + C.R / 4);
 		}
+		else if (!OverlayDirection.IsZero())
+		{
+			// Compensate for the unlit overlay's fixed key light.
+			for (FColor& C : Surface.Colors) C = FColor(C.R / 2, C.G / 2, C.B / 2);
+		}
 		Surface.Upload(*Mesh.Get());
 		ActiveGrip = Grip;
 		ActiveLevel = Level;
@@ -830,6 +882,7 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 		LastFingerLock = Contact.FingerLock;
 		bTouching = bContact;
 	}
+	if (!OverlayDirection.IsZero()) Surface.SortOverlay(*Mesh.Get(), OverlayDirection);
 	GripBars = Bars;
 	StaminaPercent = Percent;
 	bPlaced = true;
@@ -838,6 +891,34 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBookFingerTest, "TradDadVR.Climbing.Books.PointingHand",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FBookFingerTest::RunTest(const FString& Parameters)
+{
+	using namespace ClimbingHands;
+	for (bool bLeft : {false, true})
+	{
+		FHandSurface Surface;
+		FClimbDigit D[5];
+		Shape(Surface, bLeft, FTransform::Identity, {}, EClimbGrip::Free, 1.f, D, 1.);
+		for (double Blend : {.15, 1.})
+		{
+			Surface.ResetPose();
+			Shape(Surface, bLeft, FTransform::Identity, {}, EClimbGrip::Point, 1.f, D, Blend);
+			// Average the last ring of actual index vertices, including mirroring.
+			FVector Centre = FVector::ZeroVector;
+			for (int32 J = 1; J <= FHandSurface::DigitSides; ++J)
+				Centre += Surface.Positions[Surface.DigitStart[1] - J];
+			TestTrue(TEXT("Hit test and visible fingertip agree from the first frame"),
+				(Centre / FHandSurface::DigitSides).Equals(FClimbingHand::PointingTip(bLeft), .001));
+		}
+		for (int32 I : {1, 2, 3})
+			TestTrue(TEXT("The other fingers curl under the index"), D[I].Tip.X < 0. && D[I].Tip.Z < -1.);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeHandTest, "TradDadVR.Climbing.Rope.FourFingers",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

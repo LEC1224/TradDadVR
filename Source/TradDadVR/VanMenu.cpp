@@ -154,51 +154,53 @@ bool FVanMenu::SaveStandard(const Protection::FLoadout& Kit)
 void FVanMenu::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath)
 {
 	LoadClimber({}, FCareer{});
-	Catalog.Bind(Owner, Surface, FTransform(FRotator(-90., -94., 0.), Store, FVector(1.45)) * Site, 0x123e40);
+	Catalog.Bind(Owner, Surface, Catalog.Home, 0x123e40);
 	PrintCatalog();
 	BuildVan(Owner, Surface, Trim, Sheath);
 	Gym.Initialize(Owner, Trim);
 	Prompt.Initialize(Owner);
-	Guide.Initialize(Owner, Surface, FTopoBook::Tutorial, Kitchen);
-	for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
-		Books[J].Initialize(Owner, Surface, J, Shelf);
+	Guide.Initialize(Owner, Surface);
+	for (FTopoBook& Book : Books) Book.Initialize(Owner, Surface);
+}
+
+void FVanMenu::WaitForRelease()
+{
+	Hands[0] = Hands[1] = {};
+	bSelecting = bClosing = true;
+}
+
+bool FVanMenu::HasBookOut() const
+{
+	if (Guide.IsOut() || Catalog.IsOut()) return true;
+	for (const auto& Book : Books)
+		if (Book.IsOut()) return true;
+	return false;
 }
 
 void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& Gear)
 {
 	Scene = Next;
-	bBrowsing = bSaveFailed = false;
-	bReadingGuide = false;
-	Guide.Open = GuideTravel = 0.f;
-	TravelTime = 0.f;
+	bSaveFailed = false;
 	Hover = ETarget::None;
-	BookIndex = INDEX_NONE;
 	Prompt.Hide();
-	bPressed[0] = bPressed[1] = bSelecting = bClosing = true;
+	WaitForRelease();
 	const bool bGym = Scene == EPlayScene::Gym;
 	Gym.Show(bGym);
-	bGripped[0] = bGripped[1] = true;
 	const bool bVan = !bGym && Scene != EPlayScene::Crag;
 	const bool bInside = Scene == EPlayScene::Cabin;
 	if (bVan) ResumeBelay = INDEX_NONE;
 	if (bInside) Books[ElCapBook].HighlightChoice(FTopoBook::EChoice::None, SavedBelay);
-	bShopping = false;
-	Catalog.Open = 0.f;
-	Catalog.Draw(Catalog.Home, bInside);
+	Catalog.Rest(bInside);
 	if (bInside)
 	{
 		PrintCatalog();
 		RefreshGuides();
 	}
-	Guide.Draw(Guide.Home, bVan);
+	Guide.Rest(bVan);
 	Guide.HighlightChoice(FTopoBook::EChoice::None);
 	for (auto* Part : {&Van, &Harness, &Bulbs})
 		if (Part->Mesh.IsValid()) Part->Mesh->SetVisibility(bVan);
-	for (FTopoBook& Book : Books)
-	{
-		Book.Open = 0.f;
-		Book.Draw(Book.Home, bVan);
-	}
+	for (FTopoBook& Book : Books) Book.Rest(bVan);
 	Harness.Highlight(FLinearColor::Transparent);
 	Gear.Loadout = Standard;
 	const bool bLimited = Career.bActive && (bVan || Destination != EClimbLevel::BirchTutorial);
@@ -246,29 +248,78 @@ void FVanMenu::Walk(FClimbMotion& Motion, const FVector& Travel) const
 	}
 }
 
-void FVanMenu::DrawBooks(float Dt)
+FTopoBook* FVanMenu::CoverAt(const FVector& Palm)
 {
-	TravelTime = FMath::Clamp(TravelTime + Dt * (bBrowsing ? 2.45f : -3.2f), 0.f, 1.f);
-	const float T = FMath::SmoothStep(0.f, 1.f, TravelTime);
-	constexpr int32 Count = UE_ARRAY_COUNT(Books);
-	for (int32 J = 0; J < Count; ++J)
-		Books[J].Open = FMath::FInterpConstantTo(Books[J].Open, J == BookIndex ? 1.f : 0.f, Dt, 3.8f);
-	for (int32 J = 0; J < Count; ++J)
+	// A palm can overlap two covers near their spines.
+	FTopoBook* Nearest = nullptr;
+	double Best = UE_DOUBLE_BIG_NUMBER;
+	auto Check = [&](FTopoBook& Book)
 	{
-		FTopoBook& Book = Books[J];
-		// An open cover needs an extra page on its left. Fan the other
-		// volumes out on both sides, keeping the right page under the hand.
-		double Before = 0., After = 0.;
-		for (int32 K = 0; K < J; ++K) Before += Books[K].Open;
-		for (int32 K = J + 1; K < Count; ++K) After += Books[K].Open;
-		const double Spacing = 21. - 3. * (Before + Book.Open + After);
-		const double Across = (J - .5 * (Count - 1)) * Spacing + 8. * Before + 6. * Book.Open - 13. * After;
-		const FVector Offset(-.002 * Across * Across, Across, 0.);
-		const FRotator Facing(-14., Across * .68 + 14. * Book.Open, 0.);
-		const FTransform Display = FTransform(Facing, Offset, FVector(1. - .18 * (Before + After))) * Reading;
-		FTransform Frame;
-		Frame.Blend(Book.Home, Display, T);
-		Book.Draw(Frame, true);
+		if (!Book.InReach(Palm)) return;
+		const double Distance = FVector::DistSquared(Book.Home.GetLocation(), Palm);
+		if (Distance < Best)
+		{
+			Best = Distance;
+			Nearest = &Book;
+		}
+	};
+	Check(Guide);
+	Check(Catalog);
+	for (auto& Book : Books) Check(Book);
+	return Nearest;
+}
+
+void FVanMenu::OpenBook(FTopoBook& Book, const FVector& Eye, const FQuat& Look)
+{
+	const FRotator Yaw(0., Look.Rotator().Yaw, 0.);
+	const FVector Goal = Site.InverseTransformPosition(Eye + Yaw.RotateVector({49., 12., -16.}));
+	const FTransform Display(FRotator(-19., Yaw.Yaw + 13.5, 0.),
+		Site.TransformPosition(Goal.BoundToBox({-88., -54., 122.}, {58., 68., 191.})), FVector(1.45));
+	Book.Lift(Display, true, Book.Home);
+	if (&Book == &Catalog)
+	{
+		bReturns = false;
+		Focus = INDEX_NONE;
+		Page = 0;
+		PrintCatalog();
+		return;
+	}
+	bool bLocked = Career.bActive && Book.PageIndex != FTopoBook::Tutorial;
+	if (bLocked)
+	{
+		for (const auto& R : ClimbRoutes::For(Destinations[Book.PageIndex].Level))
+			if (Career.Lock(R).IsEmpty()) { bLocked = false; break; }
+	}
+	Book.HighlightChoice(bLocked ? FTopoBook::EChoice::Locked : FTopoBook::EChoice::None,
+		&Book == &Books[ElCapBook] ? SavedBelay : INDEX_NONE);
+}
+
+void FVanMenu::BrowseCatalog(int32 Row, bool bAction)
+{
+	if (bAction)
+	{
+		if (Row == CatalogPage::Prev || Row == CatalogPage::Next)
+		{
+			const int32 Count = CatalogPage::Count();
+			Page = (Page + (Row == CatalogPage::Next ? 1 : Count - 1)) % Count;
+			if (!Page) bReturns = false;
+		}
+		else if (Row == CatalogPage::Toggle) bReturns = !bReturns;
+		else if (Career.bActive)
+		{
+			const int32 Item = CatalogPage::Item(Page, Row);
+			if (Item != INDEX_NONE && (bReturns ? Career.ReturnPiece(Item - 6, Standard) : Career.Buy(Item)))
+			{
+				Standard.LoopLimit = Career.Limit();
+				Career.Save();
+				RefreshGuides();
+			}
+		}
+	}
+	if (bAction || Focus != Row)
+	{
+		Focus = Row;
+		PrintCatalog();
 	}
 }
 
@@ -277,7 +328,6 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Van);
 	const bool bCabin = Scene == EPlayScene::Cabin;
-
 	const bool bAccept = bSelect && !bSelecting;
 	const bool bCancel = bBack && !bClosing;
 	bSelecting = bSelect;
@@ -287,144 +337,73 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		if (Gym.Update(Career, Eye, Input, bAccept, bCancel, Across)) return EPlayScene::Cabin;
 		return {};
 	}
-	if (bShopping)
-	{
-		int32 Row = INDEX_NONE;
-		bool bAction = false;
-		for (int32 I : {0,1})
-		{
-			const bool Click = !bPressed[I] && Input[I].Trigger >= .56f;
-			bPressed[I] = Input[I].Trigger >= (bPressed[I] ? .26f : .56f);
-			if (!Input[I].bTracked) continue;
-			const FVector P = Catalog.Pose.InverseTransformPosition(Motion.Origin + Input[I].Palm);
-			if (P.X < -16. || P.X > 5. || FMath::Abs(P.Y) > 8.5) continue;
-			const int32 N = CatalogPage::Target(250. + P.Y / FTopoBook::CmPerPixel,
-				350. - P.Z / FTopoBook::CmPerPixel, Page>0 && Career.bActive);
-			if (N == INDEX_NONE || (!Click && Row != INDEX_NONE)) continue;
-			Row = N;
-			bAction = Click || bAccept;
-			if (Click) break;
-		}
-		if (bCancel || (bAction && Row == CatalogPage::Close))
-		{
-			bShopping = false;
-			Catalog.Open = 0.f;
-			Catalog.Draw(Catalog.Home, true);
-			return {};
-		}
-		if (bAction)
-		{
-			if (Row == CatalogPage::Prev || Row == CatalogPage::Next)
-			{
-				const int32 Count = CatalogPage::Count();
-				Page = (Page + (Row == CatalogPage::Next ? 1 : Count-1)) % Count;
-				if (!Page) bReturns = false;
-			}
-			else if (Row == CatalogPage::Toggle) bReturns = !bReturns;
-			else if (Career.bActive)
-			{
-				const int32 Item = CatalogPage::Item(Page, Row);
-				if (Item != INDEX_NONE && (bReturns ? Career.ReturnPiece(Item-6,Standard) : Career.Buy(Item)))
-				{
-					Standard.LoopLimit = Career.Limit();
-					Career.Save();
-					if (Item<4) RefreshGuides();
-				}
-			}
-		}
-		if (bAction || Focus != Row)
-		{
-			Focus = Row;
-			PrintCatalog();
-		}
-		return {};
-	}
+
+	for (int32 I : {0, 1})
+		Hands[I].Read(Input[I], Motion.Origin, I == 0, !Gear.Hands[I].IsCarrying());
+	FTopoBook* Reader = Guide.bReading ? &Guide : Catalog.bReading ? &Catalog : nullptr;
+	for (auto& Book : Books)
+		if (Book.bReading) Reader = &Book;
+	if (Reader) Reader->Aim(Hands, Dt);
+
+	using EChoice = FTopoBook::EChoice;
 	const ETarget Last = Hover;
-	const int32 Previous = BookIndex;
 	Hover = ETarget::None;
-	// Keep the last page open so the reader can lower their hand and
-	// see the whole cliff. Selecting it still requires a hand in reach.
-	bool bActivate = false;
+	FTopoBook* Covers[2] = {};
+	FTopoBook* Pickup = nullptr;
+	double NearestDepth = UE_DOUBLE_BIG_NUMBER;
+	bool bPressed = false;
+	int32 Row = INDEX_NONE;
 	for (int32 I : {0, 1})
 	{
-		const auto& Sample = Input[I];
-		if (!Sample.bTracked) continue;
-		bool bClick = Sample.Trigger >= .56f && !bPressed[I];
-		const bool bGrip = Sample.Squeeze >= .56f && !bGripped[I];
-		bGripped[I] = Sample.Squeeze >= (bGripped[I] ? .26f : .56f);
-		bPressed[I] = Sample.Trigger >= (bPressed[I] ? .26f : .56f);
-		if (Gear.Hands[I].IsCarrying()) continue;
-		const FVector Palm = Motion.Origin + Sample.Palm;
-		const FVector Local = Site.InverseTransformPosition(Palm);
+		const auto& Hand = Hands[I];
+		if (!Hand.bTracked) continue;
 		ETarget Target = ETarget::None;
-		int32 Index = INDEX_NONE;
-		if (bReadingGuide)
+		FTopoBook* Nearest = nullptr;
+		int32 Item = INDEX_NONE;
+		if (Hand.bOnClose) Target = ETarget::Close;
+		else if (Hand.Page && Reader == &Catalog)
 		{
-			const auto Choice = Guide.ChoiceAt(Palm);
-			if (Choice == FTopoBook::EChoice::Yes) Target = ETarget::Yes;
-			if (Choice == FTopoBook::EChoice::No) Target = ETarget::No;
+			Item = CatalogPage::Target(Hand.Page->X, Hand.Page->Y, Page > 0 && Career.bActive);
+			if (Item >= CatalogPage::Rows || CatalogPage::Item(Page, Item) != INDEX_NONE) Target = ETarget::Product;
 		}
-		else if (GuideTravel > 0.f) continue;
-		else if (bBrowsing)
+		else if (Hand.Page)
 		{
-			if (TravelTime < .96f) continue;
-			// A palm can reach two covers near the spine. Prefer the
-			// nearest page centre even when a neighbour is still moving.
-			double Best = UE_DOUBLE_BIG_NUMBER;
-			for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
-			{
-				const auto& Book = Books[J];
-				if (!Book.InReach(Palm)) continue;
-				const double Distance = FMath::Abs(Book.Pose.InverseTransformPosition(Palm).Y);
-				if (Distance < Best)
-				{
-					Best = Distance;
-					Index = J;
-					Target = ETarget::Book;
-				}
-			}
-			if (Index == ElCapBook && SavedBelay != INDEX_NONE)
-			{
-				const auto Choice = Books[Index].ChoiceAt(Palm);
-				if (Choice == FTopoBook::EChoice::Yes) Target = ETarget::Continue;
-				if (Choice == FTopoBook::EChoice::No) Target = ETarget::Start;
-			}
+			const EChoice Choice = Reader->ChoiceAt(*Hand.Page);
+			if (Choice == EChoice::Yes) Target = Reader == &Guide ? ETarget::Yes : ETarget::Continue;
+			if (Choice == EChoice::No) Target = Reader == &Guide ? ETarget::No : ETarget::Start;
+			if (Choice == EChoice::Visit) Target = ETarget::Visit;
 		}
 		else if (bCabin)
 		{
-			if (Career.bActive && FBox::BuildAABB({9.,84.,191.}, {39.,15.,14.}).IsInside(Local)) Target = ETarget::Board;
-			else if (FBox::BuildAABB(Store + FVector(0.,0.,6.), {17.,20.,12.}).IsInside(Local)) Target = ETarget::Catalog;
-			else if (FBox::BuildAABB(Kitchen + FVector(0., 0., 6.), {16., 20., 12.}).IsInside(Local))
-				Target = ETarget::Tutorial;
-			else if (FBox::BuildAABB(Shelf, {43., 30., 41.}).IsInside(Local)) Target = ETarget::Shelf;
-			else if (HarnessReach.IsInside(Local))
-				Target = ETarget::Harness;
+			Nearest = Covers[I] = CoverAt(Hand.Palm);
+			if (Nearest) Target = Nearest == &Guide ? ETarget::Tutorial : Nearest == &Catalog ? ETarget::Catalog : ETarget::Book;
+			else if (!Reader)
+			{
+				const FVector Local = Site.InverseTransformPosition(Hand.Palm);
+				if (Career.bActive && FBox::BuildAABB({9.,84.,191.}, {39.,15.,14.}).IsInside(Local)) Target = ETarget::Board;
+				else if (HarnessReach.IsInside(Local)) Target = ETarget::Harness;
+			}
 		}
-		else if (FBox::BuildAABB(Door, {64., 22., 97.}).IsInside(Local) && !Gear.Mat.Over(Palm)) Target = ETarget::Door;
-		if (Target == ETarget::Board && bGrip) bClick = true;
-		if (Target == ETarget::None || (Hover != ETarget::None && !bClick)) continue;
+		else if (FBox::BuildAABB(Door, {64., 22., 97.}).IsInside(Site.InverseTransformPosition(Hand.Palm))
+			&& !Gear.Mat.Over(Hand.Palm)) Target = ETarget::Door;
+
+		if (Target == ETarget::None) continue;
+		// Prefer a press on its own target, then the closer fingertip over
+		// a hand resting on another cover. Never transfer a press between hands.
+		const bool bClick = Hand.bPull || (Hand.bGrab && Target != ETarget::Harness && Target != ETarget::Door);
+		if (bPressed || (Hover != ETarget::None && !bClick && Hand.Depth >= NearestDepth)) continue;
+		bPressed = bClick;
+		NearestDepth = Hand.Depth;
 		Hover = Target;
-		BookIndex = Index;
-		bActivate = bClick || bAccept;
-		if (bClick) break;
+		Pickup = Nearest;
+		Row = Item;
 	}
 
-	if (Last != Hover || BookIndex != Previous) bSaveFailed = false;
-	if (Last != Hover && bReadingGuide)
-		Guide.HighlightChoice(Hover == ETarget::Yes ? FTopoBook::EChoice::Yes :
-			Hover == ETarget::No ? FTopoBook::EChoice::No : FTopoBook::EChoice::None);
-	if (Last != Hover && bBrowsing && SavedBelay != INDEX_NONE)
-		Books[ElCapBook].HighlightChoice(Hover == ETarget::Continue ? FTopoBook::EChoice::Yes :
-			Hover == ETarget::Start ? FTopoBook::EChoice::No : FTopoBook::EChoice::None, SavedBelay);
+	const bool bActivate = bPressed || (bAccept && Hover != ETarget::None);
+	if (Last != Hover) bSaveFailed = false;
 	Harness.Highlight(Hover == ETarget::Harness ? FLinearColor(.25f, .17f, .055f, .13f) : FLinearColor::Transparent);
-	if (Hover == ETarget::Catalog)
-		Prompt.Show(TEXT("Gear catalog"), Site.TransformPosition(Store + FVector(0.,0.,25.)), Eye);
-	else if (Hover == ETarget::Board)
+	if (Hover == ETarget::Board)
 		Prompt.Show(TEXT("Train strength or boldness"), Site.TransformPosition({9.,75.,166.}), Eye);
-	else if (Hover == ETarget::Tutorial)
-		Prompt.Show(TEXT("Open Climbing 101"), Site.TransformPosition(Kitchen + FVector(0., 0., 22.)), Eye);
-	else if (Hover == ETarget::Shelf)
-		Prompt.Show(TEXT("Pick your climbing destination"), Site.TransformPosition(Shelf + FVector(0., 20., 25.)), Eye);
 	else if (Hover == ETarget::Harness)
 		Prompt.Show(TEXT("Show your gear and build your standard rack"), Site.TransformPosition(Seat + FVector(-18., -17., 37.)), Eye);
 	else if (Hover == ETarget::Door)
@@ -432,98 +411,49 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 			Site.TransformPosition(Door + FVector(0., 13., 19.)), Eye);
 	else Prompt.Hide();
 
-	if (bCancel && bReadingGuide)
-		bReadingGuide = false;
-	else if (bCancel && bBrowsing)
+	if (Reader)
 	{
-		bBrowsing = false;
-		BookIndex = INDEX_NONE;
-		Books[ElCapBook].HighlightChoice(FTopoBook::EChoice::None, SavedBelay);
-	}
-	else if (bActivate)
-	{
-		switch (Hover)
+		if (bCancel || (bActivate && (Pickup || Hover == ETarget::Close || Hover == ETarget::No)))
+			Reader->bReading = false;
+		Reader->HighlightClose(Hover == ETarget::Close);
+		if (Reader == &Catalog)
 		{
-		case ETarget::Board:
-			return EPlayScene::Gym;
-		case ETarget::Catalog:
-		{
-			bShopping = true;
-			bReturns = false;
-			Focus = INDEX_NONE;
-			Page = 0;
-			PrintCatalog();
-			Catalog.Open = 1.f;
-			const FRotator Yaw(0., Look.Rotator().Yaw, 0.);
-			const FVector Goal = Site.InverseTransformPosition(Eye + Yaw.RotateVector({49.,11.,-16.}));
-			Catalog.Draw(FTransform(FRotator(-19., Yaw.Yaw, 0.),
-				Site.TransformPosition(Goal.BoundToBox({-88., -54., 122.}, {58., 68., 191.})), FVector(1.45)), true);
-			Prompt.Hide();
-			break;
+			if (Reader->bReading) BrowseCatalog(Row, bActivate && Hover == ETarget::Product);
 		}
-		case ETarget::Tutorial:
+		else if (Reader->Highlighted != EChoice::Locked)
 		{
-			bReadingGuide = true;
-			Guide.HighlightChoice(FTopoBook::EChoice::None);
-			const FRotator Yaw(0., Look.Rotator().Yaw, 0.);
-			const FVector Goal = Site.InverseTransformPosition(Eye + Yaw.RotateVector({49., 11., -16.}));
-			GuideReading = FTransform(FRotator(-19., Yaw.Yaw, 0.),
-				Site.TransformPosition(Goal.BoundToBox({-88., -54., 122.}, {58., 68., 191.})), Guide.Home.GetScale3D());
-			Prompt.Hide();
-			break;
-		}
-		case ETarget::No:
-			bReadingGuide = false;
-			break;
-		case ETarget::Yes:
-			ResumeBelay = INDEX_NONE;
-			Destination = EClimbLevel::BirchTutorial;
-			return EPlayScene::Crag;
-		case ETarget::Shelf:
-		{
-			bBrowsing = true;
-			const FRotator Yaw(0., Look.Rotator().Yaw, 0.);
-			// A reader standing right against the shelf needs the guides
-			// between the spines and their eyes, not inside the cabinets.
-			const FVector Goal = Site.InverseTransformPosition(Eye + Yaw.RotateVector({53., 0., -14.}));
-			const FVector Clear = Goal.BoundToBox({-95., -54., 94.}, {66., 71., 194.});
-			Reading = FTransform(Yaw, Site.TransformPosition(Clear));
-			Prompt.Hide();
-			break;
-		}
-		case ETarget::Continue:
-		case ETarget::Start:
-		case ETarget::Book:
-			// The spine, margins and opening animation are never a
-			// choice between starting over and continuing at height.
-			if (Hover == ETarget::Book && BookIndex == ElCapBook && SavedBelay != INDEX_NONE) break;
-			if (Career.bActive)
+			const EChoice Choice = Hover == ETarget::Yes || Hover == ETarget::Continue ? EChoice::Yes :
+				Hover == ETarget::No || Hover == ETarget::Start ? EChoice::No :
+				Hover == ETarget::Visit ? EChoice::Visit : EChoice::None;
+			Reader->HighlightChoice(Choice, Reader == &Books[ElCapBook] ? SavedBelay : INDEX_NONE);
+			if (Reader->bReading && bActivate && Choice != EChoice::None)
 			{
-				bool bOpen = false;
-				for (const auto& R : ClimbRoutes::For(Destinations[BookIndex].Level))
-					bOpen |= Career.Lock(R).IsEmpty();
-				if (!bOpen) break;
+				ResumeBelay = Hover == ETarget::Continue ? SavedBelay : INDEX_NONE;
+				Destination = Reader == &Guide ? EClimbLevel::BirchTutorial : Destinations[Reader->PageIndex].Level;
+				return EPlayScene::Crag;
 			}
-			ResumeBelay = Hover == ETarget::Continue ? SavedBelay : INDEX_NONE;
-			Destination = Destinations[BookIndex].Level;
-			return EPlayScene::Crag;
-		case ETarget::Harness:
-			return EPlayScene::Table;
-		case ETarget::Door:
-			if (SaveStandard(Gear.Loadout)) return EPlayScene::Cabin;
-			break;
-		default:
-			break;
 		}
+		if (!Reader->bReading)
+			for (auto& Hand : Hands) Hand.bPointing = false;
 	}
-	if (bBrowsing || TravelTime > 0.f) DrawBooks(Dt);
-	if (bReadingGuide || GuideTravel > 0.f)
+
+	if (!bCancel && bActivate)
 	{
-		GuideTravel = FMath::FInterpConstantTo(GuideTravel, bReadingGuide ? 1.f : 0.f, Dt, 1.8f);
-		FTransform Frame;
-		Frame.Blend(Guide.Home, GuideReading, FMath::SmoothStep(0.f, .77f, GuideTravel));
-		Guide.Open = FMath::SmoothStep(.47f, 1.f, GuideTravel);
-		Guide.Draw(Frame, true);
+		if (Pickup) OpenBook(*Pickup, Eye, Look);
+		else if (Hover == ETarget::Board) return EPlayScene::Gym;
+		else if (Hover == ETarget::Harness) return EPlayScene::Table;
+		else if (Hover == ETarget::Door && SaveStandard(Gear.Loadout)) return EPlayScene::Cabin;
+	}
+	if (bCabin)
+	{
+		auto UpdateBook = [&](FTopoBook& Book)
+		{
+			Book.HighlightCover(!Book.IsOut() && (&Book == Covers[0] || &Book == Covers[1]));
+			Book.Animate(Dt);
+		};
+		UpdateBook(Guide);
+		UpdateBook(Catalog);
+		for (auto& Book : Books) UpdateBook(Book);
 	}
 	return {};
 }

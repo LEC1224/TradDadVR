@@ -5,13 +5,16 @@
 #include "ElCap.h"
 #include "Hallinden.h"
 
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/WidgetComponent.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/SLeafWidget.h"
+#include "Widgets/SOverlay.h"
 
 namespace
 {
@@ -19,7 +22,44 @@ constexpr double PageWidth = FTopoBook::CmPerPixel * 500., PageHeight = FTopoBoo
 enum class EPrint { Title, Cliff, Notes };
 using EChoice = FTopoBook::EChoice;
 constexpr float ButtonOffset = 130.f, ButtonHeight = 186.f, ButtonWidth = 390.f;
+constexpr float VisitLeft = 37.f, VisitTop = 190.f, VisitWidth = 434.f, VisitBottom = 680.f;
+constexpr float CloseSize = 144.f;
+constexpr double PageSurface = -.89;
 constexpr FDestination Guidebook{EClimbLevel::BirchTutorial, TEXT("Climbing 101"), TEXT("Birch Slab"), 0xefab3b};
+
+class SBookClose : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SBookClose) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments&, bool bHover) { bHighlighted = bHover; }
+	virtual FVector2D ComputeDesiredSize(float) const override { return {CloseSize, CloseSize}; }
+
+	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&,
+		FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+	{
+		static const FSlateRoundedBoxBrush Circle(FLinearColor::White);
+		const auto Ink = FCampMesh::Paint(0x102e33, 1.f);
+		const auto Paper = FCampMesh::Paint(0xfff0d2, 1.f);
+		const auto Fill = bHighlighted ? FCampMesh::Paint(FTopoBook::Gold, 1.f) : Ink;
+		const auto Stroke = bHighlighted ? Ink : Paper;
+		FSlateDrawElement::MakeBox(Out, Layer, Geo.ToPaintGeometry(), &Circle, ESlateDrawEffect::None, Stroke);
+		FSlateDrawElement::MakeBox(Out, ++Layer, Geo.ToPaintGeometry(FVector2f(CloseSize - 10.f),
+			FSlateLayoutTransform(FVector2f(5.f))), &Circle, ESlateDrawEffect::None, Fill);
+		++Layer;
+		for (float Sign : {-1.f, 1.f})
+		{
+			const FVector2f Centre(CloseSize * .5f), Arm(29.f, 29.f * Sign);
+			FSlateDrawElement::MakeLines(Out, Layer, Geo.ToPaintGeometry(), {Centre - Arm, Centre + Arm},
+				ESlateDrawEffect::None, Stroke, true, 12.f);
+		}
+		return Layer;
+	}
+
+private:
+	bool bHighlighted = false;
+};
 
 FTransform FrontCover(float Open)
 {
@@ -151,7 +191,7 @@ public:
 				{
 					const bool bYes = Button == EChoice::Yes;
 					const float Y = 350.f + (bYes ? -ButtonOffset : ButtonOffset);
-					const auto Fill = Choice == Button ? Binding : bYes ? Dye(0x16645a) : Ink;
+					const auto Fill = Choice == Button ? Dye(FTopoBook::Gold) : bYes ? Dye(0x16645a) : Ink;
 					Box(250 - ButtonWidth / 2, Y - ButtonHeight / 2, ButtonWidth, ButtonHeight, Fill);
 					++Layer;
 					Print(bYes ? TEXT("Yes") : TEXT("No"), 250, Y, 66, Choice == Button ? Ink : Paper, .5f);
@@ -160,14 +200,14 @@ public:
 			return Layer;
 		}
 		const auto Routes = ClimbRoutes::For(Crag.Level);
-		if (bElCap && PrintSide == EPrint::Cliff && SavedBelay != INDEX_NONE)
+		if (bElCap && PrintSide == EPrint::Cliff && SavedBelay != INDEX_NONE && Choice != EChoice::Locked)
 		{
 			Print(Crag.Name, 250, 64, 46, Ink, .5f);
 			for (EChoice Button : {EChoice::Yes, EChoice::No})
 			{
 				const bool bContinue = Button == EChoice::Yes;
 				const float Y = 350.f + (bContinue ? -ButtonOffset : ButtonOffset);
-				const auto Fill = Choice == Button ? Dye(0xffbf55) : bContinue ? Binding : Ink;
+				const auto Fill = Choice == Button ? Dye(FTopoBook::Gold) : bContinue ? Binding : Ink;
 				const auto Label = Choice == Button ? Ink : Paper;
 				Box(250 - ButtonWidth / 2, Y - ButtonHeight / 2, ButtonWidth, ButtonHeight, Fill);
 				++Layer;
@@ -270,10 +310,19 @@ public:
 			37, 42, 23, TextColor, 0.f);
 		Print(FString::Printf(TEXT("%.0f m"), Height / 100.), 470, 42, 24, TextColor, 1.f);
 		Print(Crag.Name, 254, 133, 56, TextColor, .5f);
-		Print(bPage ? FString(TEXT("Pull trigger to visit")) :
-			FString::Printf(TEXT("%d routes   /   %s"), Routes.Num(), Crag.Style), 254, 641, 27, TextColor, .5f);
-		constexpr float Start = 37.f, Width = 434.f, Base = 586.f;
-		Box(Start, 190, Width, Base - 190, bElCap ? Dye(0xb9d3dc) : bPage ? Dye(0x9cc3c2) : Paper);
+		constexpr float Start = VisitLeft, Width = VisitWidth, Base = 586.f;
+		if (bPage)
+		{
+			const bool bHover = Choice == EChoice::Visit;
+			const bool bLocked = Choice == EChoice::Locked;
+			if (bHover)
+				Box(Start - 7, VisitTop - 7, Width + 14, Base - VisitTop + 14, Dye(FTopoBook::Gold));
+			Box(Start, 602, Width, VisitBottom - 602, bHover ? Dye(FTopoBook::Gold) : bLocked ? Dye(0xbdb7aa) : Ink);
+			++Layer;
+			Print(bLocked ? TEXT("Routes locked") : TEXT("Visit crag"), 254, 641, 30, bHover || bLocked ? Ink : Paper, .5f);
+		}
+		else Print(FString::Printf(TEXT("%d routes   /   %s"), Routes.Num(), Crag.Style), 254, 641, 27, TextColor, .5f);
+		Box(Start, VisitTop, Width, Base - VisitTop, bElCap ? Dye(0xb9d3dc) : bPage ? Dye(0x9cc3c2) : Paper);
 		++Layer;
 		const float Sun = Index == 1 ? 136.f : 370.f;
 		for (int32 J = -47; J < 48; ++J)
@@ -377,14 +426,23 @@ private:
 };
 }
 
-void FTopoBook::Initialize(AActor* Owner, UMaterialInterface* Surface, int32 Index, const FVector& Shelf)
+FVanMenu::FVanMenu()
 {
-	PageIndex = Index;
-	const double Slot = Index - .5 * (UE_ARRAY_COUNT(Destinations) - 1);
-	const auto Rest = (Index == Tutorial ? FTransform(FRotator(-90., -84., 0.), Shelf, FVector(1.45))
-		: FTransform(FRotator(-6., -90., 0.), Shelf + FVector(18.5 * Slot, 4., 0.))) * FVanMenu::Site;
-	Bind(Owner, Surface, Rest, Index == Tutorial ? Guidebook.Ink : Destinations[Index].Ink);
-	Print(*Title, SNew(STopoPrint, Index, EPrint::Title));
+	Guide.Home = FTransform(FRotator(-90., -84., 0.), Kitchen, FVector(1.45)) * Site;
+	Catalog.Home = FTransform(FRotator(-90., -94., 0.), Store, FVector(1.45)) * Site;
+	for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
+	{
+		const double Offset = J - .5 * (UE_ARRAY_COUNT(Books) - 1);
+		Books[J].PageIndex = J;
+		Books[J].Home = FTransform(FRotator(-6., -90., 0.), Shelf + FVector(18.5 * Offset, 4., 0.)) * Site;
+	}
+}
+
+void FTopoBook::Initialize(AActor* Owner, UMaterialInterface* Surface)
+{
+	const int32 Index = PageIndex;
+	Bind(Owner, Surface, Home, Index == Tutorial ? Guidebook.Ink : Destinations[Index].Ink);
+	PrintCover(SNew(STopoPrint, Index, EPrint::Title));
 	Print(*Topo, SNew(STopoPrint, Index, EPrint::Cliff));
 	Print(*Notes, SNew(STopoPrint, Index, EPrint::Notes));
 	Draw(Home, true);
@@ -409,7 +467,7 @@ void FTopoBook::Bind(AActor* Owner, UMaterialInterface* Surface, const FTransfor
 	for (double Z : {-9.8, 9.8}) Board.Block({.18, 0., Z}, {.05, 14., .12}, Binding);
 	Board.Upload(*Cover.Mesh.Get());
 
-	auto MakePage = [Owner]()
+	auto MakePage = [Owner](bool bClose = false)
 	{
 		auto* Panel = NewObject<UWidgetComponent>(Owner);
 		Owner->AddInstanceComponent(Panel);
@@ -417,9 +475,9 @@ void FTopoBook::Bind(AActor* Owner, UMaterialInterface* Surface, const FTransfor
 		Panel->SetAbsolute(true, true, true);
 		Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Panel->SetCastShadow(false);
-		Panel->SetBlendMode(EWidgetBlendMode::Opaque);
+		Panel->SetBlendMode(bClose ? EWidgetBlendMode::Masked : EWidgetBlendMode::Opaque);
 		Panel->SetManuallyRedraw(true);
-		Panel->SetDrawSize(FVector2D(500., 700.));
+		Panel->SetDrawSize(bClose ? FVector2D(CloseSize, CloseSize) : FVector2D(500., 700.));
 		Panel->SetVisibility(false);
 		Panel->RegisterComponent();
 		Panel->SetTickMode(ETickMode::Disabled);
@@ -428,6 +486,8 @@ void FTopoBook::Bind(AActor* Owner, UMaterialInterface* Surface, const FTransfor
 	Title = MakePage();
 	Topo = MakePage();
 	Notes = MakePage();
+	CloseButton = MakePage(true);
+	HighlightClose(false);
 }
 
 void FTopoBook::Print(UWidgetComponent& Panel, const TSharedRef<SWidget>& Page)
@@ -435,6 +495,29 @@ void FTopoBook::Print(UWidgetComponent& Panel, const TSharedRef<SWidget>& Page)
 	Panel.SetSlateWidget(Page);
 	if (Panel.IsVisible()) Panel.RequestRenderUpdate();
 	else Panel.SetComponentTickEnabled(false);
+}
+
+void FTopoBook::PrintCover(const TSharedRef<SWidget>& Art)
+{
+	static const FSlateRoundedBoxBrush Border(FLinearColor::Transparent, 0.f, FCampMesh::Paint(Gold, 1.f), 12.f);
+	const auto Outline = SNew(SImage).Image(&Border).Visibility(EVisibility::Hidden);
+	CoverOutline = Outline;
+	Print(*Title, SNew(SOverlay) + SOverlay::Slot()[Art] + SOverlay::Slot()[Outline]);
+}
+
+void FTopoBook::HighlightCover(bool bHover)
+{
+	const auto Outline = CoverOutline.Pin();
+	if (!Outline || Outline->GetVisibility().IsVisible() == bHover) return;
+	Outline->SetVisibility(bHover ? EVisibility::Visible : EVisibility::Hidden);
+	if (Title.IsValid() && Title->IsVisible()) Title->RequestRenderUpdate();
+}
+
+void FTopoBook::HighlightClose(bool bHover)
+{
+	if (!CloseButton.IsValid() || (bCloseHighlighted == bHover && CloseButton->GetSlateWidget().IsValid())) return;
+	bCloseHighlighted = bHover;
+	Print(*CloseButton, SNew(SBookClose, bHover).AccessibleText(FText::FromString(TEXT("Close book"))));
 }
 
 void FTopoBook::Draw(const FTransform& Frame, bool bVisible)
@@ -455,6 +538,7 @@ void FTopoBook::Draw(const FTransform& Frame, bool bVisible)
 	Show(*Title, bVisible && Open < .72f);
 	Show(*Topo, bVisible && Open > .01f);
 	Show(*Notes, bVisible && Open > .45f);
+	Show(*CloseButton, bVisible && IsReady());
 	if (!bVisible) return;
 	Pages.Mesh->SetWorldTransform(Frame);
 	const FTransform Front = FrontCover(Open) * Frame;
@@ -463,38 +547,126 @@ void FTopoBook::Draw(const FTransform& Frame, bool bVisible)
 	const FVector Scale(CmPerPixel);
 	Title->SetWorldTransform(FTransform(Facing, {-.19, 0., 0.}, Scale) * Front);
 	Notes->SetWorldTransform(FTransform(FQuat::Identity, {.21, 0., 0.}, Scale) * Front);
-	Topo->SetWorldTransform(FTransform(Facing, {-.89, 0., 0.}, Scale) * Frame);
+	Topo->SetWorldTransform(FTransform(Facing, {PageSurface, 0., 0.}, Scale) * Frame);
+	CloseButton->SetWorldTransform(FTransform(Facing, CloseCentre, Scale) * Frame);
+}
+
+void FBookHand::Read(const FClimbInput& Sample, const FVector& Origin, bool bLeft, bool bFree)
+{
+	bPointing = bOnClose = false;
+	Depth = UE_DOUBLE_BIG_NUMBER;
+	Page.Reset();
+	bTracked = Sample.bTracked && bFree;
+	bPull = bTracked && !bTriggerDown && Sample.Trigger >= .56f;
+	bGrab = bTracked && !bGripDown && Sample.Squeeze >= .56f;
+	bTriggerDown = !Sample.bTracked || Sample.Trigger >= (bTriggerDown ? .26f : .56f);
+	bGripDown = !Sample.bTracked || Sample.Squeeze >= (bGripDown ? .26f : .56f);
+	if (!bTracked) return;
+	Palm = Origin + Sample.Palm;
+	Tip = Palm + Sample.Rotation.RotateVector(FClimbingHand::PointingTip(bLeft));
+}
+
+void FTopoBook::Rest(bool bVisible)
+{
+	bReading = false;
+	Open = Travel = 0.f;
+	HighlightCover(false);
+	Draw(Home, bVisible);
+}
+
+void FTopoBook::Lift(const FTransform& Goal, bool bPickup, const FTransform& From)
+{
+	bReading = true;
+	Reading = Goal;
+	LiftFrom = From;
+	HighlightCover(false);
+	HighlightClose(false);
+	// Allow time to follow the cover as it rises from the counter. Keyboard
+	// and stick shortcuts need no hand until one approaches the spread.
+	bAutoClose = bPickup;
+	AwayTime = -1.f;
+}
+
+void FTopoBook::Animate(float Dt)
+{
+	const float Previous = Travel;
+	Travel = FMath::Clamp(Travel + Dt * (bReading ? 2.2f : -3.2f), 0.f, 1.f);
+	if (Travel == Previous) return;
+	FTransform Frame;
+	Frame.Blend(LiftFrom, Reading, FMath::SmoothStep(0.f, .76f, Travel));
+	Open = FMath::SmoothStep(.43f, 1.f, Travel);
+	Draw(Travel > 0.f ? Frame : Home, true);
 }
 
 bool FTopoBook::InReach(const FVector& Palm) const
 {
-	const FVector P = Pose.InverseTransformPosition(Palm);
-	if (FMath::Abs(P.Z) >= 15.) return false;
-	if (P.X > -24. && P.X < 7. && FMath::Abs(P.Y) <= 11.) return true;
-	// Switching to the volume on the left can put the hand over its
-	// newly exposed notes. It still belongs to the same destination.
-	if (Open < .98f) return false;
-	const FVector Left = FrontCover(Open).InverseTransformPosition(P);
-	return Left.X > -7. && Left.X < 24. && FMath::Abs(Left.Y) <= 10.;
+	if (IsOut()) return false;
+	const FVector P = Home.InverseTransformPosition(Palm);
+	const double Scale = Home.GetScale3D().X;
+	return P.X * Scale >= -19. && P.X * Scale <= 6. &&
+		(FMath::Abs(P.Y) - .5 * PageWidth) * Scale <= 3. &&
+		(FMath::Abs(P.Z) - .5 * PageHeight) * Scale <= 3.;
 }
 
-FTopoBook::EChoice FTopoBook::ChoiceAt(const FVector& Palm) const
+void FTopoBook::Aim(FBookHand (&Hands)[2], float Dt)
 {
-	const FVector P = Pose.InverseTransformPosition(Palm);
-	constexpr double Cm = CmPerPixel;
-	if (Open < .98f || P.X < -16. || P.X > 5. || FMath::Abs(P.Y) > .5 * ButtonWidth * Cm + 1.) return EChoice::None;
-	if (FMath::Abs(FMath::Abs(P.Z) - ButtonOffset * Cm) > .5 * ButtonHeight * Cm + .5) return EChoice::None;
-	return P.Z > 0. ? EChoice::Yes : EChoice::No;
+	if (!IsReady()) return;
+	const double Scale = Pose.GetScale3D().X;
+	const FTransform Left = FrontCover(Open);
+	bool bNear = false;
+	for (FBookHand& Hand : Hands)
+	{
+		if (!Hand.bTracked) continue;
+		// Distance to either leaf, in world cm, including the angled front cover.
+		const FVector Palm = Pose.InverseTransformPosition(Hand.Palm);
+		auto Gap = [](FVector P, double Surface)
+		{
+			const FVector Nearest(Surface, FMath::Clamp(P.Y, -PageWidth * .5, PageWidth * .5),
+				FMath::Clamp(P.Z, -PageHeight * .5, PageHeight * .5));
+			return FVector::DistSquared(P, Nearest);
+		};
+		const double DistanceSq = Scale * Scale * FMath::Min(Gap(Palm, PageSurface),
+			Gap(Left.InverseTransformPosition(Palm), .21));
+		bNear |= DistanceSq <= FMath::Square(36.);
+		Hand.bPointing = DistanceSq <= FMath::Square(24.) && (Palm.X - PageSurface) * Scale <= 3.;
+		if (!Hand.bPointing) continue;
+		bAutoClose = true;
+		const FVector P = Pose.InverseTransformPosition(Hand.Tip);
+		auto AtSurface = [&](double X)
+		{
+			const double Depth = (P.X - X) * Scale;
+			return Depth >= -9. && Depth <= 3.;
+		};
+		const FVector ToClose = P - CloseCentre;
+		Hand.bOnClose = AtSurface(CloseCentre.X) && FMath::Square(ToClose.Y) + FMath::Square(ToClose.Z)
+			<= FMath::Square(.5 * CloseSize * CmPerPixel);
+		if (AtSurface(PageSurface) && FMath::Abs(P.Y) <= .5 * PageWidth && FMath::Abs(P.Z) <= .5 * PageHeight)
+			Hand.Page = FVector2D(250. + P.Y / CmPerPixel, 350. - P.Z / CmPerPixel);
+		if (Hand.bOnClose || Hand.Page) Hand.Depth = FMath::Abs(P.X - (Hand.bOnClose ? CloseCentre.X : PageSurface)) * Scale;
+	}
+	if (bNear) AwayTime = 0.f;
+	else if (bAutoClose && (AwayTime += Dt) >= .3f) bReading = false;
+}
+
+FTopoBook::EChoice FTopoBook::ChoiceAt(const FVector2D& Page) const
+{
+	if (Highlighted == EChoice::Locked) return EChoice::Locked;
+	if (PageIndex != Tutorial && PrintedBelay == INDEX_NONE)
+		return Page.X >= VisitLeft && Page.X <= VisitLeft + VisitWidth && Page.Y >= VisitTop &&
+			Page.Y <= VisitBottom ? EChoice::Visit : EChoice::None;
+	if (FMath::Abs(Page.X - 250.) > ButtonWidth * .5 ||
+		FMath::Abs(FMath::Abs(Page.Y - 350.) - ButtonOffset) > ButtonHeight * .5) return EChoice::None;
+	return Page.Y < 350. ? EChoice::Yes : EChoice::No;
 }
 
 void FTopoBook::HighlightChoice(EChoice Choice, int32 Belay)
 {
-	if (!Topo.IsValid() || (PrintedBelay == Belay && Choice == Highlighted)) return;
+	if (PrintedBelay == Belay && Choice == Highlighted) return;
 	if (PrintedBelay != Belay)
 	{
 		PrintedBelay = Belay;
-		Print(*Notes, SNew(STopoPrint, PageIndex, EPrint::Notes, EChoice::None, Belay));
+		if (Notes.IsValid()) Print(*Notes, SNew(STopoPrint, PageIndex, EPrint::Notes, EChoice::None, Belay));
 	}
 	Highlighted = Choice;
-	Print(*Topo, SNew(STopoPrint, PageIndex, EPrint::Cliff, Choice, Belay));
+	if (Topo.IsValid()) Print(*Topo, SNew(STopoPrint, PageIndex, EPrint::Cliff, Choice, Belay));
 }

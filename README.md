@@ -10,10 +10,12 @@ You start in a converted camper van. The van, hands, cliffs, surrounding hills a
 
 Walk with the left stick and turn with the right. Reach towards an object with either hand and pull that hand’s **index trigger** to select it. You can also press **A**. Use the grips to handle gear.
 
-- **Climbing 101** lies flat beside the mug on the kitchen counter. Pull the trigger to open it, release, then select **Yes** on the right page. **No** or **Menu** closes the book.
-- **Topo books** on the left let you choose a crag. Select the shelf to bring all four guides in front of you. Point the brush at a book to open it and inspect the cliff. Pull the trigger to start there, or press **Menu** to put the books back.
+Reach for a book until its cover has a yellow outline. Squeeze the **grip or trigger** to open it, then release. Your hand points as it approaches the open pages. Move your index fingertip over a choice until it turns yellow, then squeeze the grip or trigger on that hand to select it. To put the book back, select the **X** below it, press **Menu**, move both hands away or open another book.
+
+- **Climbing 101** lies flat beside the mug on the kitchen counter. Select **Yes** to start the lesson or **No** to put the book back.
+- **Topo books** on the left let you choose a crag. Open the book you want directly from the shelf. Select the map or **Visit crag** on the right page to travel there. If you have a saved belay on The Nose, choose **Continue The Nose** or **Start at base**.
 - **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Select the van’s sliding door to save and go inside. The game loads that rack each time you choose a crag, even after restarting.
-- Open the **Gear catalog** between the kettle and Climbing 101. Point the brush at a row on the right page to see the gear on the left. In Career, select a row to buy that item. Use **Prev** and **Next** to browse the sizes.
+- Open the **Gear catalog** between the kettle and Climbing 101. Point at a row on the right page to see the gear on the left. In Career, select a row to buy that item. Use **Prev** and **Next** to browse the sizes.
 - In Career, grab or pull the trigger at the **fingerboard** above the side door to enter the gym. Point at Strength or Boldness and pull the trigger to spend XP. Press **Menu** to return. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds.
 
 ## Career
@@ -45,7 +47,7 @@ Clip the summit anchor to restart the lesson at the mat. The Birch Slab topo sti
 
 The **route guide** is on the stand beside the gear mat. Reach for the cover with either hand and squeeze the trigger or grip, then release. You can also press **A** anywhere on the ground with both hands free.
 
-Point the brush at a route on the right page. The left page highlights the corresponding crack and shows its height. Pull the trigger to start with your current rack. **Menu** puts the guide back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
+Move your index fingertip over a route on the right page. The left page highlights the corresponding crack and shows its height. Squeeze the grip or trigger to start with your current rack. Select the **X** below the guide, move both hands away or press **Menu** to put it back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 
 Look for the chalked name and grade beside each starting crack. In Sandbox you can climb anywhere on the wall. The guide still controls which route you’re tracking for a check mark.
 
@@ -287,7 +289,7 @@ The launcher looks for the standard Epic installation. For a custom location, se
 
 ## Desktop testing
 
-Use the numeric keypad with Num Lock on to walk with **8/2** and strafe with **4/6**. Tap **7/9** to turn 15° left or right. In the van, move a hand to the shelf, book, harness or sliding door and press that hand’s mouse button or **Enter**. Press **M** or **Esc** to close the books. At a rope mat, hold the mouse button to pick up a piece, move that hand to a hip, then release. With empty hands at the base, press **G** to open the route guide, **Up/Down** to browse and **Enter** to start.
+Use the numeric keypad with Num Lock on to walk with **8/2** and strafe with **4/6**. Tap **7/9** to turn 15° left or right. In the van, move a hand to a book cover, harness or sliding door and press that hand’s mouse button or **Enter**. Move the fingertip over a book choice and click again. Press **M** or **Esc** to close the book. At a rope mat, hold the mouse button to pick up a piece, move that hand to a hip, then release. With empty hands at the base, press **G** to open the route guide, **Up/Down** to browse and **Enter** to start.
 
 Run `Play.cmd desktop` from the project folder. Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
 

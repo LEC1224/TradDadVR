@@ -33,7 +33,7 @@ const auto Green = FCampMesh::Paint(Binding, 1.f);
 const auto Tick = FCampMesh::Paint(0x00614d, 1.f);
 const auto Paper = FCampMesh::Paint(0xfff0d2, 1.f);
 const auto Border = FCampMesh::Paint(0xd0bea1, 1.f);
-const auto Gold = FCampMesh::Paint(0xffbb4a, 1.f);
+const auto Gold = FCampMesh::Paint(FTopoBook::Gold, 1.f);
 const auto Red = FCampMesh::Paint(0xb83019, 1.f);
 
 struct FPrint
@@ -119,7 +119,7 @@ struct FPrint
 		{
 			const auto& Row = Spread.Rows[J];
 			const auto& Route = Routes[Row.Route];
-			const bool bSelected = Spread.Selection == J;
+			const bool bSelected = Spread.bHighlight && Spread.Selection == J;
 			const bool bContinue = Row.Belay != INDEX_NONE;
 			const bool bTicked = (Spread.Completed & (1u << Row.Route)) && !bContinue;
 			const float Top = First + H * J;
@@ -173,8 +173,7 @@ struct FPrint
 		}
 		Box(21, End, 458, 2, Border);
 		const TCHAR* Hint = !Spread.Controls.bVR ? TEXT("Up / Down     Enter to select     Esc to close") :
-			Spread.Controls.bIndex ? TEXT("Trigger to select     Left stick click to close") :
-			TEXT("Trigger to select     Menu to close");
+			TEXT("Point and squeeze the grip or trigger");
 		Text(250, 660, Spread.bShelf ? TEXT("Select a route at the crag") : Hint, 21, Ink, 457, .5f);
 	}
 
@@ -445,16 +444,17 @@ void FRouteBook::Initialize(AActor* Owner, UMaterialInterface* Surface)
 
 void FRouteBook::WaitForRelease()
 {
-	bAccepting = bGripping[0] = bGripping[1] = bPressed[0] = bPressed[1] = true;
+	bAccepting = true;
+	Hands[0] = Hands[1] = {};
+	Hover[0] = Hover[1] = INDEX_NONE;
 }
 
 void FRouteBook::Hide()
 {
 	Spread.Rows.Reset();
-	bReading = bResume = false;
+	bResume = false;
 	WaitForRelease();
-	Book.Open = Travel = 0.f;
-	Book.Draw(Book.Home, false);
+	Book.Rest(false);
 	if (Stand.Mesh.IsValid()) Stand.Mesh->SetVisibility(false);
 }
 
@@ -487,10 +487,10 @@ void FRouteBook::Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask
 	{
 		Stand.Highlight(FLinearColor::Transparent);
 		Stand.Mesh->SetVisibility(true);
-		FTopoBook::Print(*Book.Title, SNew(RouteGuide::SRoutePage, Spread, RouteGuide::ELeaf::Cover));
+		Book.PrintCover(SNew(RouteGuide::SRoutePage, Spread, RouteGuide::ELeaf::Cover));
 	}
 	Book.Home = OnStand();
-	Book.Draw(Book.Home, true);
+	Book.Rest(true);
 }
 
 void FRouteBook::PrintSpread()
@@ -500,16 +500,10 @@ void FRouteBook::PrintSpread()
 	FTopoBook::Print(*Book.Topo, SNew(RouteGuide::SRoutePage, Spread, RouteGuide::ELeaf::List));
 }
 
-UWidgetComponent* FRouteBook::ChoicePage() const
+int32 FRouteBook::RowAt(const FVector2D& Page, int32 Last) const
 {
-	return bReading && Travel>=1.f ? Book.Topo.Get() : nullptr;
-}
-
-int32 FRouteBook::RowAt(const FVector& Palm, int32 Last) const
-{
-	const FVector P = Book.Pose.InverseTransformPosition(Palm);
-	const double Y = 350. - P.Z / FTopoBook::CmPerPixel;
-	if (P.X < -16. || P.X > 5. || FMath::Abs(P.Y) > 8.5 ||
+	const double Y = Page.Y;
+	if (Page.X < 21. || Page.X >= 479. ||
 		Y < RouteGuide::First || Y >= RouteGuide::End) return INDEX_NONE;
 	const double H = RouteGuide::RowHeight(Spread);
 	// A few mm of hysteresis keep the selection stable as the trigger closes.
@@ -526,102 +520,104 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 	bAccepting = bAccept;
 	const bool bReady = bAvailable && Motion.CanWalk() && !Motion.bOnLedge && !Motion.bOnTop && !Motion.IsMantling();
 	const bool bAtStand = FVector::DistSquared2D(Eye, Book.Home.GetLocation()) <= FMath::Square(240.);
-	const bool bCanRead = bReading && Travel >= 1.f;
-	bool bReach = false, bPickUp = false;
+	for (int32 I : {0, 1}) Hands[I].Read(Input[I], Motion.Origin, I == 0);
+	Book.Aim(Hands, Dt);
+	const bool bCanRead = Book.IsReady();
+	bool bReach = false, bPickUp = false, bClose = false, bCloseClick = false;
 	int32 Focus = INDEX_NONE, Click = INDEX_NONE;
 	for (int32 I : {0, 1})
 	{
-		const auto& Hand = Input[I];
-		if (!Hand.bTracked)
-		{
-			bPressed[I] = bGripping[I] = true;
-			Hover[I] = INDEX_NONE;
-			continue;
-		}
-		const bool bPull = Hand.Trigger >= .56f && !bPressed[I];
-		const bool bGrip = Hand.Squeeze >= .56f && !bGripping[I];
-		bPressed[I] = Hand.Trigger >= (bPressed[I] ? .26f : .56f);
-		bGripping[I] = Hand.Squeeze >= (bGripping[I] ? .26f : .56f);
-		const FVector Palm = Motion.Origin + Hand.Palm;
-		if (!IsOpen() && bReady && Book.InReach(Palm))
+		const auto& Hand = Hands[I];
+		if (Hand.bTracked && bReady && Book.InReach(Hand.Palm))
 		{
 			bReach = true;
-			bPickUp |= bPull || bGrip;
+			bPickUp |= Hand.Clicked();
 		}
+		bClose |= Hand.bOnClose;
+		bCloseClick |= Hand.bOnClose && Hand.Clicked();
 		const int32 Last = Hover[I];
-		Hover[I] = bCanRead ? RowAt(Palm, Last) : INDEX_NONE;
+		Hover[I] = Hand.Page ? RowAt(*Hand.Page, Last) : INDEX_NONE;
 		if (Hover[I] == INDEX_NONE) continue;
-		// Moving a hand to another row takes focus. A resting hand must
-		// not undo a keyboard selection on the following frame.
+		// Moving to another row takes focus. A resting hand must not undo
+		// a keyboard selection on the following frame.
 		if (Hover[I] != Last) Focus = Hover[I];
-		if (bPull || (bGrip && !Spread.Controls.bVR)) Click = Hover[I];
+		if (Hand.Clicked()) Click = Hover[I];
 	}
-
 	int32 Result = INDEX_NONE;
 	if (!IsOpen())
 	{
+		Book.HighlightCover(bReach);
 		Stand.Highlight(bReach ? FLinearColor(.32f, .22f, .06f, .14f) : FLinearColor::Transparent);
 		if (!bReady || bBack || !(bPickUp || bShortcut || bFresh)) return INDEX_NONE;
 		Stand.Highlight(FLinearColor::Transparent);
-		bReading = true;
 		bResume = false;
 		Spread.Selection = InitialRow;
+		bPointerFocus = bPickUp || Spread.Controls.bVR;
+		Spread.bHighlight = !bPointerFocus;
 		const bool bVR = Spread.Controls.bVR;
 		const FRotator Yaw(0., Look.Rotator().Yaw, 0.);
 		const FVector Offset = bVR ? FVector(49., 12., -14.) : FVector(43., 13., -7.5);
-		Reading = FTransform(FRotator(bVR ? -16. : -10., Yaw.Yaw + 13.5, 0.),
+		const FTransform Reading(FRotator(bVR ? -16. : -10., Yaw.Yaw + 13.5, 0.),
 			Eye + Yaw.RotateVector(Offset), FVector(bVR ? 1.45 : 1.6));
-		LiftFrom = Book.Home;
+		FTransform LiftFrom = Book.Home;
 		// Calling up the guide at a distant start should not fly the book
 		// through the reader's head. Bring it up from below their field of view.
 		if (!bAtStand || ((Book.Home.GetLocation() - Eye) | Yaw.Vector()) < 12.)
 			LiftFrom = FTransform(FRotator(-50., Yaw.Yaw, 0.), Eye + Yaw.RotateVector({28., 0., -69.}), FVector(1.45));
+		Book.Lift(Reading, bPickUp, LiftFrom);
 		if (Book.Topo.IsValid())
 		{
 			// A restart can put the reader closer to the wall than the length
 			// of their arm. The pause menu's material stays visible through rock.
-			const bool bOverlay = !bAtStand || Eye.X > -115.;
+			bOverlay = !bAtStand || Eye.X > -115.;
 			auto* Material = bOverlay ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_ClimbMenu")) : nullptr;
-			for (auto* Panel : {Book.Notes.Get(), Book.Topo.Get()})
+			for (auto* Panel : {Book.Notes.Get(), Book.Topo.Get(), Book.CloseButton.Get()})
 				if ((Panel->OverrideMaterials.IsEmpty() ? nullptr : Panel->OverrideMaterials[0].Get()) != Material)
 					Panel->SetMaterial(0, Material);
 			PrintSpread();
 		}
 	}
-	else if (!bReady || bBack) bReading = false;
+	else if (!bReady || bBack || bCloseClick || (bClose && bFresh)) Book.bReading = false;
 	else if (bCanRead)
 	{
 		const int32 Last = Spread.Selection;
+		const bool bHighlighted = Spread.bHighlight;
 		if (FMath::Abs(Axis) < .3f) bCentered = true;
 		const bool bStep = bCentered && FMath::Abs(Axis) > .6f;
-		if (Click != INDEX_NONE) Spread.Selection = Click;
+		if (Click != INDEX_NONE || (Focus != INDEX_NONE && !bStep))
+		{
+			Spread.Selection = Click != INDEX_NONE ? Click : Focus;
+			bPointerFocus = true;
+		}
 		else if (bStep)
 		{
 			const int32 Count = Spread.Rows.Num();
 			Spread.Selection = (Last + Count + (Axis > 0.f ? -1 : 1)) % Count;
 			bCentered = false;
+			bPointerFocus = false;
 		}
-		else if (Focus != INDEX_NONE) Spread.Selection = Focus;
-		if (Last != Spread.Selection) PrintSpread();
-		if (Click != INDEX_NONE || (bFresh && !bStep))
+		else if (bPointerFocus && Hover[0] != Last && Hover[1] != Last)
+		{
+			if (Hover[0] != INDEX_NONE) Spread.Selection = Hover[0];
+			else if (Hover[1] != INDEX_NONE) Spread.Selection = Hover[1];
+		}
+		Book.HighlightClose(bClose && Click == INDEX_NONE);
+		Spread.bHighlight = (!bClose || Click != INDEX_NONE) &&
+			(!bPointerFocus || Hover[0] != INDEX_NONE || Hover[1] != INDEX_NONE);
+		if (Last != Spread.Selection || bHighlighted != Spread.bHighlight) PrintSpread();
+		if (Click != INDEX_NONE || (bFresh && !bStep && Spread.bHighlight))
 		{
 			const auto& Row = Spread.Rows[Spread.Selection];
 			if (!Row.Lock.IsEmpty()) return INDEX_NONE;
 			Result = Row.Route;
 			bResume = Row.Belay != INDEX_NONE;
-			bReading = false;
+			Book.bReading = false;
 		}
 	}
 	if (!bCanRead) bCentered = FMath::Abs(Axis) < .3f;
-	const float LastTravel = Travel;
-	Travel = FMath::Clamp(Travel + Dt * (bReading ? 2.2f : -3.2f), 0.f, 1.f);
-	if (Travel != LastTravel)
-	{
-		FTransform Frame;
-		Frame.Blend(LiftFrom, Reading, FMath::SmoothStep(0.f, .76f, Travel));
-		Book.Open = FMath::SmoothStep(.43f, 1.f, Travel);
-		Book.Draw(Travel > 0.f ? Frame : Book.Home, true);
-	}
+	if (!Book.bReading)
+		for (auto& Hand : Hands) Hand.bPointing = false;
+	Book.Animate(Dt);
 	return Result;
 }
 
@@ -725,9 +721,8 @@ public:
 		}
 		P.Box(0,CatalogPage::Footer,500,100,Green);
 		++P.Layer;
-		Button(CatalogPage::Prev,TEXT("< Prev"),5,605,150);
-		Button(CatalogPage::Close,TEXT("Close"),155,605,190);
-		Button(CatalogPage::Next,TEXT("Next >"),345,605,150);
+		Button(CatalogPage::Prev,TEXT("< Prev"),5,605,245);
+		Button(CatalogPage::Next,TEXT("Next >"),250,605,245);
 		return P.Layer;
 	}
 };
@@ -740,9 +735,9 @@ void FVanMenu::PrintCatalog()
 	using ELeaf = RouteGuide::ELeaf;
 	RouteGuide::FIllustrations Spread;
 	Spread.Photos = GearPrints;
-	if (!bShopping)
+	if (!Catalog.bReading)
 	{
-		FTopoBook::Print(*Catalog.Title, SNew(SPage, Spread, ELeaf::Cover));
+		Catalog.PrintCover(SNew(SPage, Spread, ELeaf::Cover));
 		return;
 	}
 	const auto& C = Career;

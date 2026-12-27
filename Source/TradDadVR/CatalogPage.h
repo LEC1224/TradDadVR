@@ -5,7 +5,7 @@
 // The right-hand leaf is drawn and hit-tested in 500 x 700 print coordinates.
 namespace CatalogPage
 {
-constexpr int32 Rows = 6, Prev = Rows, Next = Rows+1, Close = Rows+2, Toggle = Rows+3;
+constexpr int32 Rows = 6, Prev = Rows, Next = Rows+1, Toggle = Rows+2;
 constexpr float Start = 90.f, Height = 85.f, Footer = Start + Rows*Height;
 constexpr int32 Nuts = Protection::NutCount;
 constexpr int32 CamPage = 1 + (Nuts + Rows - 1) / Rows;
@@ -42,6 +42,6 @@ inline int32 Target(float X, float Y, bool bToggle)
 	if (X<0.f || X>=500.f || Y<0.f || Y>=700.f) return INDEX_NONE;
 	if (Y<Start) return X>=306.f && bToggle ? Toggle : INDEX_NONE;
 	if (Y<Footer) return int32((Y-Start)/Height);
-	return X<155.f ? Prev : X<345.f ? Close : Next;
+	return X<250.f ? Prev : Next;
 }
 }

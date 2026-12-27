@@ -22,6 +22,7 @@ struct FRouteBook
 		int32 Selection = 0;
 		uint32 Completed = 0;
 		bool bShelf = false;
+		bool bHighlight = true;
 		FClimbControls Controls;
 	};
 
@@ -32,8 +33,9 @@ struct FRouteBook
 		int32 NoseBelay = INDEX_NONE, int32 FreeBelay = INDEX_NONE, const FCareer* Career = nullptr);
 	void Hide();
 	void WaitForRelease();
-	UWidgetComponent* ChoicePage() const;
-	bool IsOpen() const { return bReading || Travel > 0.f; }
+	bool IsOpen() const { return Book.IsOut(); }
+	bool IsPointing(int32 I) const { return Hands[I].bPointing; }
+	bool UsesOverlay() const { return bOverlay && Book.IsReady(); }
 	// A choice returns a local index into ClimbRoutes::For. Resume then
 	// distinguishes a saved belay from the same route's fresh start.
 	int32 Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
@@ -43,19 +45,16 @@ struct FRouteBook
 
 private:
 	friend class FRouteBookTest;
+	friend class FRouteTravelTest;
 	FTopoBook Book;
 	Protection::FModel Stand;
 	FSpread Spread;
 	int32 InitialRow = 0;
-	FTransform LiftFrom = FTransform::Identity;
-	FTransform Reading = FTransform::Identity;
-	float Travel = 0.f;
-	bool bReading = false, bResume = false;
+	bool bResume = false, bPointerFocus = false, bOverlay = false;
 	bool bAccepting = true, bCentered = false;
-	bool bPressed[2] = {true, true};
-	bool bGripping[2] = {true, true};
+	FBookHand Hands[2];
 	int32 Hover[2] = {INDEX_NONE, INDEX_NONE};
 
-	int32 RowAt(const FVector& Palm, int32 Last) const;
+	int32 RowAt(const FVector2D& Page, int32 Last) const;
 	void PrintSpread();
 };

@@ -24,7 +24,8 @@ enum class EClimbGrip : uint8
 	FistJam,
 	ThumbFistStack,
 	Gear,
-	Rope
+	Rope,
+	Point
 };
 
 inline bool IsFist(EClimbGrip Grip)
@@ -53,6 +54,7 @@ public:
 	static constexpr double RopeHalfGrip = 4.6;
 	static FVector FingerBase(int32 I, bool bLeft);
 	static double FingerLength(int32 I);
+	static FVector PointingTip(bool bLeft);
 	// The bearing surface is on the pad, partway along the last bone.
 	static constexpr double PadFraction = .76;
 	static double PadRadius(int32 I);
@@ -68,6 +70,7 @@ public:
 	bool Update(const FTransform& PalmWorld, const FClimbContact& Contact, EClimbGrip Grip,
 		float DeltaSeconds, float GripStrength = 1.f, float Stamina = 1.f, EClimbLevel Level = EClimbLevel::Hallinden, bool bResting = false);
 	void SetVisible(bool bVisible);
+	void SetMaterial(UMaterialInterface* Material, const FVector& OverlayView);
 
 private:
 	static EClimbGrip MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip Previous, FClimbContact& Out,
@@ -76,6 +79,7 @@ private:
 	TPimplPtr<ClimbingHands::FHandSurface> SkinBuffer;
 	FTransform LastPose = FTransform::Identity;
 	FVector LastWristAxis = FVector::ZeroVector;
+	FVector OverlayDirection = FVector::ZeroVector;
 	float LastFingerLock = 0.f;
 	FClimbDigit Digits[5];
 	EClimbGrip ActiveGrip = EClimbGrip::Free;
