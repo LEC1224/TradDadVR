@@ -46,7 +46,7 @@ TConstArrayView<FClimbCrack> Survey()
 	static constexpr F::FStation Roof[] = {
 		{0,0,4}, {173,0,4}, {399,-15,3.1f,-23}, {558,-8,2.7f,-39}, {650,14,4.4f,-81},
 		{800,17,3.8f,-85}, {1040,52,5,-126}, {1270,62,3.4f,-138}, {1400,65,4.9f,-153},
-		{1460,61,5.1f,-175}, {1510,63,5.2f,-246}, {1550,69,4.8f,-303},
+		{1460,61,5.1f,-171}, {RoofHeel,63,5.1f,-175}, {1500,64,5.2f,-239}, {RoofLip,65,4.8f,-303},
 		{1580,71,5.3f,-313}, {1695,62,4.3f,-333}, {1855,34,2.9f,-339}, {2090,31,4.4f,-356},
 		{2200,30,4,-353}, {2202,30,4,-257}, {2370,30,4,-257}, {2520,23,3.2f,-238},
 		{2700,-12,5.4f,-238}, {3020,-74,3.5f,-221}, {3230,-91,3.9f,-214},
@@ -93,6 +93,39 @@ TConstArrayView<FClimbCrack> Survey()
 	return Wall;
 }
 
+// Use the very same crack in a second coordinate system under the
+// roof. Local X points up into the stone and local Z runs out to the lip.
+// A world-X recess alone leaves barely 2 cm of usable depth at this angle.
+const FClimbCrack& RoofSlot()
+{
+	const auto& S = Survey()[Tor];
+	static const FVector Heel = S.Point(RoofHeel);
+	static const double Run = Heel.X - S.MouthX(RoofLip);
+	constexpr double Rise = RoofLip - RoofHeel;
+	static const double Length = FMath::Sqrt(Run * Run + Rise * Rise);
+	static const FTransform Frame(FRotator(FMath::RadiansToDegrees(FMath::Atan2(Run, Rise)), 0., 0.), Heel);
+	static const TArray<FClimbCrack::FStation> Path = [&S]()
+	{
+		TArray<FClimbCrack::FStation> Stations;
+		for (int32 I = 0; I <= 32; ++I)
+		{
+			const double T = I / 32.;
+			const double Z = RoofHeel + T * (RoofLip - RoofHeel);
+			const FVector2D Edges = S.Section(S.MouthX(Z) + 1.5, Z);
+			// The upright face intersects the back of the slot just before
+			// the outer edge. Don't put a palm through that last thin lip.
+			const double Depth = FMath::Clamp((1. - T) * Length * (Length + Rise) / Run,
+				.1, double(FClimbCrack::Depth));
+			Stations.Add({float(T * Length), float(.5 * (Edges.X + Edges.Y) - Heel.Y),
+				float(Edges.Y - Edges.X), 0.f, float(Depth)});
+		}
+		return Stations;
+	}();
+	static const FClimbCrack Slot{0,0,float(Length),FClimbCrack::EProfile::Cross,Path,
+		0,0,{},{},false,false,0,&Frame};
+	return Slot;
+}
+
 // Preserve flat starts and mantles while letting the skyline drop into
 // gullies between the buttresses. Y here is before the horizontal lean.
 float Foot(float Y)
@@ -127,8 +160,10 @@ static float Stance(const FClimbCrack& S)
 	return 0.f;
 }
 
-Crag::FJoint Joint(const Crag::FColumn& C, float Z, bool bBoundary)
+Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 Layer)
 {
+	const float Z = Joints[Layer];
+	const bool bBoundary = Layer == 0 || Layer == Joints.Num() - 1;
 	const float Y = C.Y, Floor = Foot(Y);
 	const float Break = Stance(*C.Crack);
 	const float D = FMath::Abs(Y - C.Crack->Y);
@@ -142,6 +177,16 @@ Crag::FJoint Joint(const Crag::FColumn& C, float Z, bool bBoundary)
 		if (Z == TorBelay && D < 142.f) return {Break, 4.f, 0, 0};
 	}
 	if (bBoundary) return {H, 0, 0, 0};
+
+	// Redistribute the existing rows locally. Keep a complete row on
+	// both corners even at a distance, without reseeding the other climbs.
+	if (C.Crack == &Survey()[Tor] && D < 360.f && Z >= 1430.f && Z <= 1565.f)
+	{
+		const float T = Joints[Layer - 1] < 1430.f ? 0.f :
+			Joints[Layer + 1] > 1565.f ? 1.f : (Z - 1430.f) / 135.f;
+		const float Roof = FMath::Lerp(RoofHeel, RoofLip, T);
+		return {FMath::Lerp(Roof, H, FMath::SmoothStep(185.f, 360.f, D)), 0, 0, 0};
+	}
 
 	const float Bank = Noise(Y * .0061f, H * .016f);
 	const float Bed = Noise(.0029f * Y, H * .007f);
@@ -222,7 +267,23 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 		const float Open = S.Exposure(Z);
 		const double X = S.MouthX(Z) + Open * Inset[K];
 		const FVector2D Edges = S.Section(X, Z);
-		const double Y = !K ? S.Point(Z).Y : Side < 0 ? Edges.X : Edges.Y;
+		double Y = !K ? S.Point(Z).Y : Side < 0 ? Edges.X : Edges.Y;
+		if (&S == &Survey()[Tor] && Z > RoofHeel - 75.f && Z < RoofLip + 75.f)
+		{
+			// Miter the two turns. Offsetting a buried row along X and
+			// lifting it by d*tan(angle/2) gives depth d in both planes.
+			const auto& Slot = RoofSlot();
+			const FTransform Frame = Slot.Frame();
+			const FVector Normal = Frame.GetUnitAxis(EAxis::X);
+			const double Lift = Inset[K] * Normal.Z / (1. + Normal.X);
+			if (Z >= RoofHeel && Z <= RoofLip)
+			{
+				const FVector Local = Frame.InverseTransformPosition({X, Y, Z + Lift});
+				const FVector2D Opening = Slot.Section(Local.X, Local.Z);
+				Y = Frame.GetLocation().Y + (!K ? Slot.Point(Local.Z).Y : Side < 0 ? Opening.X : Opening.Y);
+			}
+			Z += Lift * Span(Z, RoofHeel, RoofLip, 75.f);
+		}
 		const float Light = K == MouthColumn ? .86f : .042f + .47f * FMath::Square(1.f - Inset[K] / FClimbCrack::Depth);
 		Mesh.SetPoint(Vertex, {X,Y,Z}, Haller::Granite(Y,Z) * FMath::Lerp(.93f, Light, Open));
 		return;

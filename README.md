@@ -147,7 +147,7 @@ The seven lines follow [TheTopo’s Häller guide](https://thetopo.com/topos/hal
 | Minaret | 7c+ | 20 m | Start on the high ledge and follow small edges up the arête. The first opening for gear is 9 m above the ledge. |
 | Rätt Lätt | 7c+ | 25 m | A steep face crux low down, then a broken corner that trends right. |
 | Trampoline | 6c+ | 35 m | Cross the bulge into a finger crack. Traverse right and come back left. |
-| Tor Line | 6c+ | 55 m | Jam through the roof on pitch one. Change over at 22 m and follow the upper corner left. |
+| Tor Line | 6c+ | 55 m | Jam upward and pull out under the nearly horizontal 1.28 m roof on pitch one. Change over at 22 m and follow the upper corner left. |
 | Offline | 7a | 20 m | Climb past the shelf into a steep offwidth. Look for face holds around the widest pods. |
 | Mallorol | 6a | 40 m | Start on the slab. Above the large shelf, follow the flake and skirt the overlap on its left. |
 | Canapé | 7a | 40 m | Clip the fixed draws on the first pitch, change over at 20 m and finish up the cracks. |

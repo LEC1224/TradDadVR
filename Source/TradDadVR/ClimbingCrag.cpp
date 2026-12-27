@@ -287,7 +287,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	const float Y = Column.Y;
 	const float Z = Joints[Layer];
 	const bool bBoundary = Layer == 0 || Layer == Joints.Num() - 1;
-	if (Level == EClimbLevel::Haller) return Haller::Joint(Column, Z, bBoundary);
+	if (Level == EClimbLevel::Haller) return Haller::Joint(Column, Joints, Layer);
 	if (bBoundary) return {Z, 0, 0, 0};
 	float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
 	if (Level == EClimbLevel::Hallinden) Exposed *= 1.f - OpenSlab(Column, Z);
@@ -2059,6 +2059,14 @@ double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Posit
 
 const FClimbCrack* AClimbingCrag::CrossCrack(const FVector& Position, FCrossStorage* JointOwner) const
 {
+	if (ClimbLevel == EClimbLevel::Haller && Position.Z >= Haller::RoofHeel - 22. &&
+		Position.Z <= Haller::RoofLip + FClimbCrack::Depth)
+	{
+		const auto& Slot = Haller::RoofSlot();
+		const FVector P = Slot.Frame().InverseTransformPosition(Position);
+		if (Slot.IsOpen(P.Z) && P.X >= -22. && P.X <= Slot.DepthAt(P.Z) &&
+			FMath::Abs(P.Y - Slot.Point(P.Z).Y) < 10.) return &Slot;
+	}
 	const FClimbCrack* Best = nullptr;
 	double Distance = UE_DOUBLE_BIG_NUMBER;
 	for (const FClimbBand& Band : Bands)

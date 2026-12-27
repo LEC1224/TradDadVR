@@ -753,6 +753,23 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	{
 		Origin += Pull / Pullers;
 		Origin.Z = FMath::Min(Origin.Z, Limit);
+		// At Tor's roof a few cm of rise can move the face over a metre.
+		// Stop the upward stroke at the underside until the climber
+		// actually pulls out past the lip, before applying wall clearance.
+		if (Level == EClimbLevel::Haller && PreviousZ + Head.Z <= Haller::RoofLip &&
+			Origin.Z + Head.Z > Haller::RoofHeel - 21.)
+		{
+			const auto& Slot = Haller::RoofSlot();
+			const FTransform Frame = Slot.Frame();
+			const FVector Eye = Origin + Head;
+			const FVector Local = Frame.InverseTransformPosition(Eye);
+			const double Front = Haller::Survey()[Haller::Tor].MouthX(Haller::RoofLip);
+			if (Eye.X > Front - 21. && Local.Z >= 0. && FMath::Abs(Local.Y) < 80.)
+			{
+				const double Ceiling = Origin.Z - (Local.X + 21.) / Frame.GetUnitAxis(EAxis::X).Z;
+				Origin.Z = FMath::Min(Origin.Z, FMath::Max(PreviousZ, Ceiling));
+			}
+		}
 	}
 	// Arm extension sets the distance to the wall. Only the eyes need
 	// clearance, regardless of where the player stands in the playspace.

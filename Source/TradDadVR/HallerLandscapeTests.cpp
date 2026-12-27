@@ -29,8 +29,38 @@ bool FHallerValleyTest::RunTest(const FString& Parameters)
 	Wall->SetClimbLevel(EClimbLevel::Haller);
 
 	const auto& Nose = Haller::Survey()[Haller::Tor];
-	TestTrue(TEXT("The jam roof projects over a metre in less than a metre of rise"),
-		Nose.MouthX(1460.) - Nose.MouthX(1550.) > 100.);
+	const double Run = Nose.MouthX(Haller::RoofHeel) - Nose.MouthX(Haller::RoofLip);
+	const double RoofRise = Haller::RoofLip - Haller::RoofHeel;
+	TestTrue(TEXT("Tor Line has over a metre of roof within six degrees of horizontal"),
+		Run > 100. && RoofRise > 0. && FMath::RadiansToDegrees(FMath::Atan2(RoofRise, Run)) < 6.);
+	const auto& Roof = Haller::RoofSlot();
+	// Sample the rendered underside and the buried floor in the slot's
+	// own coordinates. A steep mouth with a shallow X-only cut looks
+	// like a roof but leaves no room for an upward hand.
+	int32 Samples = 0;
+	for (const auto& Part : Wall->Bands)
+	{
+		if (Part.Bottom >= Haller::RoofHeel || Part.Top <= Haller::RoofLip) continue;
+		const auto& Vertices = Part.Surface().ProcVertexBuffer;
+		for (int32 Row = 0; Row <= Part.Rows; ++Row)
+		{
+			const int32 Centre = Row * Crag::Stride + Crag::HalfColumns;
+			const FVector& Lip = Vertices[Centre + Crag::MouthColumn].Position;
+			if (Lip.Z < Haller::RoofHeel || Lip.Z > Haller::RoofLip) continue;
+			const FVector Floor = Roof.Frame().InverseTransformPosition(Vertices[Centre].Position);
+			const FVector Edge = Roof.Frame().InverseTransformPosition(Lip);
+			if (FMath::Abs(Edge.X) > .02 || FMath::Abs(Floor.X - FClimbCrack::Depth) > .02)
+				return TestTrue(TEXT("The visible lip and roof slot keep the measured depth"), false);
+			++Samples;
+		}
+	}
+	TestTrue(TEXT("Tor roof has dense rows for the entire horizontal traverse"), Samples >= 20);
+	for (double Along : {18., 49., 79., 108.})
+	{
+		const FVector Hand = Roof.Frame().TransformPosition(Roof.Point(Along) + FVector(7., 0., 0.));
+		TestTrue(TEXT("An upward insertion selects the ceiling slot on Tor Line"),
+			&Wall->CrackAt(Hand) == &Roof && Roof.DepthAt(Along) >= 20.);
+	}
 	for (const auto& Site : ClimbBolts::Survey(EClimbLevel::Haller))
 	{
 		ClimbBolts::FBolt Bolt;

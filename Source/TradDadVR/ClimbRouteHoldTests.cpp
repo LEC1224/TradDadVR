@@ -61,7 +61,7 @@ struct FRun
 		return FMath::Lerp(Line.Crack().Point(Z), FClimbCrack::All(Line.Level)[Line.Partner].Point(Z), Alpha);
 	}
 
-	bool Transfer(double Top, double Rise)
+	bool Transfer(double Top, double Rise, double Outward = 0.)
 	{
 		Tried = Attached = 0;
 		const bool bLip = Rise == 0.;
@@ -74,7 +74,7 @@ struct FRun
 		const FVector Next = Stance(Eye.Z + Rise);
 		auto Try = [&](const FVector& Palm, FQuat Pose)
 		{
-			const FVector Pull = bLip ? FVector(0., 0., Palm.Z + 41. - Eye.Z) :
+			const FVector Pull = Outward > 0. ? FVector(-Outward, 0., Rise) : bLip ? FVector(0., 0., Palm.Z + 41. - Eye.Z) :
 				Next - Eye - FVector(44., 0., 0.);
 			FClimbInput Reach{Palm - Start, 1.f, true, Pose};
 			const FVector Arm = Reach.Wrist() - Shoulder;
@@ -98,8 +98,27 @@ struct FRun
 			if (!Hold.IsHolding() || !Line.OnLine(Hold.Contact.Point) ||
 				(!M.HasFooting() && !M.Hands[1 - I].IsHolding())) return false;
 			++Attached;
+			if (Outward > 0. && (Hold.Grip != EClimbGrip::HandJam || Hold.Contact.Cross != &Haller::RoofSlot()))
+				return false;
 			if (bLip && (Hold.Grip != EClimbGrip::Ledge || FMath::Abs(Hold.Contact.Point.Z - Palm.Z - 5.) > 5.)) return false;
 			if (Hold.MaxOriginZ < Start.Z + Pull.Z - 2.) return false;
+
+			// Trying to stand up into the ceiling must neither raise the
+			// eyes through it nor propel the player toward the lip.
+			if (Outward > 0. && RoofJams == 0)
+			{
+				FRig Blocked = Trial;
+				for (int32 J = 0; J < 10; ++J)
+				{
+					Blocked.Input[I].Palm.Z -= 4.;
+					Blocked.Input[1 - I] = {{17., -24. * Side, 100.}, 0.f, true};
+					if (Blocked.Motion.Step(Wall, Blocked.Input, Head, Dt) != EClimbTransition::None)
+						return false;
+				}
+				const FVector Stop = Blocked.Motion.Origin + Head;
+				if (!FMath::IsNearlyEqual(Stop.X, Eye.X, .01) || Stop.Z <= Eye.Z ||
+					Haller::RoofSlot().Frame().InverseTransformPosition(Stop).X > -20.99) return false;
+			}
 
 			// Lower and shake the free arm while pulling to the next stance.
 			const FVector Contact = Hold.Contact.Point;
@@ -112,6 +131,8 @@ struct FRun
 				Trial.Input[1 - I] = {{17., -24. * Side + 5. * FMath::Sin(8. * UE_DOUBLE_PI * J * Dt), 100.}, 0.f, true};
 				Result = Step();
 				if (!Hold.IsHolding() || !Hold.Contact.Point.Equals(Contact, .01)) return false;
+				// Wall clearance must not push the climber through the roof.
+				if (Outward > 0. && !M.Origin.Equals(Start + Pull * (double(J) / Frames), .01)) return false;
 			}
 			const auto Expected = bSummit ? EClimbTransition::TopOut : EClimbTransition::Stand;
 			if (Result != (bLip ? Expected : EClimbTransition::None) ||
@@ -119,7 +140,7 @@ struct FRun
 			Attempt.Catch(Contact);
 			++Moves;
 			if (IsJam(Hold.Grip)) ++Jams;
-			if (Hold.Grip == EClimbGrip::HandJam && Contact.Z >= 1460. && Contact.Z <= 1550.) ++RoofJams;
+			if (Outward > 0.) ++RoofJams;
 			if (Hold.Grip == EClimbGrip::ThumbFistStack) ++Stacks;
 			if (IsFist(Hold.Grip)) ++Fists;
 			if (Line.Partner != INDEX_NONE)
@@ -132,6 +153,22 @@ struct FRun
 			Rig = Trial;
 			return true;
 		};
+
+		if (Outward > 0.)
+		{
+			// Reach up into the ceiling, then move out underneath it.
+			const auto& Slot = Haller::RoofSlot();
+			const FTransform Frame = Slot.Frame();
+			for (double Ahead : {20., 24., 17., 28., 32.})
+			{
+				const double Along = (Frame.GetLocation().X - Eye.X - Ahead) / Frame.GetUnitAxis(EAxis::X).Z;
+				if (Along < 8. || Along > Slot.Height - 12.) continue;
+				const FVector Palm = Frame.TransformPosition(Slot.Point(Along) + FVector(7., 0., 0.));
+				for (double Pitch : {0., 12., -12.})
+					if (Try(Palm, Frame.GetRotation() * FRotator(Pitch, 0., Side * 90.).Quaternion())) return true;
+			}
+			return false;
+		}
 
 		if (bLip)
 		{
@@ -184,7 +221,14 @@ struct FRun
 		auto& M = Rig.Motion;
 		for (int32 Step = 0; Step < 400; ++Step)
 		{
-			const double Left = Top - M.Origin.Z - Head.Z - 1.;
+			const bool bRoof = Line.Level == EClimbLevel::Haller && Line.Seam == Haller::Tor &&
+				Top == Haller::TorBelay && RoofJams < 5;
+			const double Left = (bRoof ? Haller::RoofHeel - 24. : Top - 1.) - M.Origin.Z - Head.Z;
+			if (bRoof && Left < .01)
+			{
+				if (!Transfer(Top, 2., 22.)) return false;
+				continue;
+			}
 			if (Left < .01) break;
 			const double Rise = Left / FMath::CeilToInt(Left / 36.);
 			if (!Transfer(Top, Rise) && !Transfer(Top, Rise * .6)) return false;
@@ -250,7 +294,7 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 			{
 				++Ticks;
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Tor)
-					TestTrue(TEXT("Jam by hand through the underside of Tor Line"), Run.RoofJams >= 2);
+					TestTrue(TEXT("Jam by hand through the underside of Tor Line"), Run.RoofJams == 5);
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Offline)
 					TestTrue(TEXT("Stack through the wide crack on Offline"), Run.Stacks >= 3);
 				if (Run.Line.Partner != INDEX_NONE)

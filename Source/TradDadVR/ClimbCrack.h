@@ -55,6 +55,9 @@ struct FClimbCrack
 	// World Z of the surveyed toe. Height is the world Z of the rim.
 	// Path, openings and hairlines use distances above this toe.
 	float BaseZ = 0.f;
+	// A slot on a roof opens up into the stone. Its frame follows
+	// the underside instead of the usual horizontal face break.
+	const FTransform* SlotFrame = nullptr;
 
 	static TConstArrayView<FClimbCrack> All(EClimbLevel Level = EClimbLevel::Hallinden);
 	static const FClimbCrack& Nearest(double WorldY, EClimbLevel Level = EClimbLevel::Hallinden);
@@ -64,6 +67,7 @@ struct FClimbCrack
 	bool IsCross() const { return Profile == EProfile::Cross; }
 	FTransform Frame() const
 	{
+		if (SlotFrame) return *SlotFrame;
 		return IsCross() ? FTransform(FQuat(FVector::ForwardVector, -UE_DOUBLE_HALF_PI), FVector(0., Y, 0.))
 			: FTransform::Identity;
 	}

@@ -17,8 +17,8 @@ FVector CableEye(const AClimbingCrag& Wall, const FTransform& Head, const FClimb
 {
 	const FVector CableStart = Head.GetLocation();
 	const FVector Free = Head.TransformVectorNoScale(FQuickdraw::Eye);
-	const FVector Out = -FVector::ForwardVector * FQuickdraw::Eye.Size();
 	const FTransform Frame = Crack.Frame();
+	const FVector Out = -Frame.GetUnitAxis(EAxis::X) * FQuickdraw::Eye.Size();
 	auto Clear = [&](const FVector& Cable)
 	{
 		if (!ClearsRock(Wall, CableStart + Cable, 1.25, 2)) return false;
@@ -42,7 +42,7 @@ FVector CableEye(const AClimbingCrag& Wall, const FTransform& Head, const FClimb
 	for (int32 I = 0; I < 6; ++I)
 	{
 		const double Mid = .5 * (Low + High);
-		const FVector Trial = FMath::Lerp(Free, Out, Mid).GetSafeNormal(UE_SMALL_NUMBER, -FVector::ForwardVector) * Out.Size();
+		const FVector Trial = FMath::Lerp(Free, Out, Mid).GetSafeNormal(UE_SMALL_NUMBER, -Frame.GetUnitAxis(EAxis::X)) * Out.Size();
 		if (Clear(Trial))
 		{
 			High = Mid;
