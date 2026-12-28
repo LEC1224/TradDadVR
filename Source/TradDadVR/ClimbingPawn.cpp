@@ -235,6 +235,7 @@ void AClimbingPawn::BeginPlay()
 
 void AClimbingPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (auto* PC = Cast<APlayerController>(GetController())) StopHaptics(*PC);
 	SaveProgress();
 	FallAudio.Stop();
 	FCoreDelegates::VRHeadsetRecenter.RemoveAll(this);
@@ -777,6 +778,7 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 
 void AClimbingPawn::StartTransition(APlayerController& PC, EClimbTransition Next)
 {
+	StopHaptics(PC);
 	Brush.Reset();
 	FallAudio.Stop();
 	if (!Motion.IsFalling() && (Next == EClimbTransition::Stand || Next == EClimbTransition::TopOut))
@@ -883,12 +885,8 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 			PC.GetViewportSize(Width, Height);
 			const double Aspect = Width > 0 && Height > 0 ? double(Width) / Height : 1.;
 			MenuPanel->SetWorldScale3D(FVector(bVR ? .115 : FMath::Min(.128, .24 / Aspect)));
-			for (int32 I = 0; I < 2; ++I)
-			{
-				Hands[I].SetVisible(false);
-				PulseTime[I] = 0.f;
-				if (bVR) PC.SetHapticsByValue(0.f, 0.f, I ? EControllerHand::Right : EControllerHand::Left);
-			}
+			StopHaptics(PC);
+			for (auto& Hand : Hands) Hand.SetVisible(false);
 		}
 	}
 	if (Menu.bOpen && (!bWasOpen || Previous != Menu.Selection))
@@ -933,8 +931,8 @@ bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input
 		Motion.Hands[I].PalmWorld = FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm);
 		Hands[I].SetVisible(Input[I].bTracked);
 		if (Input[I].bTracked) PoseHand(I, Input[I], Dt);
-		if (!bWasOpen && bVR) PC.SetHapticsByValue(0.f, 0.f, I ? EControllerHand::Right : EControllerHand::Left);
 	}
+	if (!bWasOpen) StopHaptics(PC);
 	MoveRig(Input);
 	if (Selected != INDEX_NONE)
 	{
@@ -1039,6 +1037,36 @@ static bool HasHandPose(const UMotionControllerComponent& Source)
 		Source.GetRelativeTransform().IsValid();
 }
 
+TOptional<float> FGripWarning::Update(bool bHolding, float Previous, float Grip, float Dt)
+{
+	if (!bHolding)
+	{
+		*this = {};
+		return {};
+	}
+	// The cuff rounds up to five marks. Warn only on the way down.
+	if (Grip <= .2f) bBuzz = true;
+	if (bBuzz) return .52f;
+	if (Previous > .4f && Grip <= .4f) Beat = 0.f;
+	if (Beat < 0.f) return {};
+	const float T = Beat;
+	Beat += Dt;
+	if (Beat >= .205f) Beat = -1.f;
+	if (T < .065f) return .62f;
+	return T < .15f ? 0.f : .44f;
+}
+
+void AClimbingPawn::StopHaptics(APlayerController& PC)
+{
+	for (int32 I : {0, 1})
+	{
+		if (bVibrating[I]) PC.SetHapticsByValue(0.f, 0.f, I ? EControllerHand::Right : EControllerHand::Left);
+		Warnings[I] = {};
+		bVibrating[I] = false;
+		PulseTime[I] = 0.f;
+	}
+}
+
 void AClimbingPawn::Tick(float Dt)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Tick);
@@ -1063,6 +1091,7 @@ void AClimbingPawn::Tick(float Dt)
 
 	if (bVR && FApp::UseVRFocus() && !FApp::HasVRFocus())
 	{
+		StopHaptics(*PC);
 		Brush.Reset();
 		Guide.WaitForRelease();
 		Camp.WaitForRelease();
@@ -1134,6 +1163,7 @@ void AClimbingPawn::Tick(float Dt)
 			Tutorial.AtMat() ? Gear.Mat.Frame.Rotator().Yaw : 0.;
 		if (!Tracking.Update(Motion, bValid, Position, View.Yaw, HomeYaw))
 		{
+			StopHaptics(*PC);
 			Brush.Reset();
 			Guide.WaitForRelease();
 			Camp.WaitForRelease();
@@ -1236,7 +1266,6 @@ void AClimbingPawn::Tick(float Dt)
 	if (bClimbing && Camp.Career.bActive && !Attempt.Line && Wall->GetClimbLevel() != EClimbLevel::BirchTutorial)
 		for (auto& Sample : Input) Sample.bUsingGear = true;
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
-	const bool bWasResting = Motion.IsResting();
 	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
 	EClimbTransition Next = bClimbing ? Tracking.Climb(Motion, *Wall, Rope, Input, Look, Dt) : EClimbTransition::None;
@@ -1347,11 +1376,6 @@ void AClimbingPawn::Tick(float Dt)
 				PulseTime[I] = .033f;
 				PulseStrength[I] = Gear.Hands[I].Pulse;
 			}
-			if (!bWasResting && Motion.IsResting() && Anchor.IsHolding() && PulseTime[I] <= 0.f)
-			{
-				PulseTime[I] = .09f;
-				PulseStrength[I] = .18f;
-			}
 			// The lowered cuff is out of sight. Confirm the shake once,
 			// then give a longer tick when this hand is ready at full grip.
 			if (Anchor.ShakeOut.IsActive() && PulseTime[I] <= 0.f &&
@@ -1371,15 +1395,17 @@ void AClimbingPawn::Tick(float Dt)
 				PulseStrength[I] = .42f;
 			}
 		}
-		if (bVR && PreviousGripStrength[I] > .2f && Anchor.GripStrength <= .2f)
+		if (bVR)
 		{
-			PulseTime[I] = .13f;
-			PulseStrength[I] = .42f;
-		}
-		if (PulseTime[I] > 0.f)
-		{
-			PC->SetHapticsByValue(0.f, PulseStrength[I], I ? EControllerHand::Right : EControllerHand::Left);
-			PulseTime[I] -= Dt;
+			const bool bActive = Input[I].bTracked && Next == EClimbTransition::None && !Motion.IsMantling();
+			const auto Warning = Warnings[I].Update(bActive && !Motion.IsFalling() && Anchor.IsHolding(),
+				PreviousGripStrength[I], Anchor.GripStrength, Dt);
+			if (Warning || !bActive) PulseTime[I] = 0.f;
+			const float Amplitude = Warning.Get(PulseTime[I] > 0.f ? PulseStrength[I] : 0.f);
+			if (Amplitude > 0.f || bVibrating[I])
+				PC->SetHapticsByValue(0.f, Amplitude, I ? EControllerHand::Right : EControllerHand::Left);
+			bVibrating[I] = Amplitude > 0.f;
+			PulseTime[I] = FMath::Max(0.f, PulseTime[I] - Dt);
 		}
 		Hands[I].SetVisible(Input[I].bTracked || Anchor.IsHolding());
 		if (!Input[I].bTracked && !Anchor.IsHolding())

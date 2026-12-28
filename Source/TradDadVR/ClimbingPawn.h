@@ -20,6 +20,15 @@ class UTexture2D;
 class UMaterialParameterCollection;
 class UMotionControllerComponent;
 
+struct FGripWarning
+{
+	// A set value overrides normal contact ticks, including the silent gap.
+	TOptional<float> Update(bool bHolding, float Previous, float Grip, float Dt);
+private:
+	float Beat = -1.f;
+	bool bBuzz = false;
+};
+
 // Map the HMD and both controllers into the same calibrated playspace.
 struct FClimbTracking
 {
@@ -163,6 +172,9 @@ private:
 	FClimbingHand Hands[2];
 	float PulseTime[2] = {};
 	float PulseStrength[2] = {};
+	FGripWarning Warnings[2];
+	bool bVibrating[2] = {};
+	void StopHaptics(APlayerController& PC);
 	float FeelCooldown[2] = {};
 	bool Felt[2] = {};
 	bool FeltTwist[2] = {};

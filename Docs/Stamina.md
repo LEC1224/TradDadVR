@@ -2,9 +2,11 @@
 
 The five marks on a cuff belong to that hand. Both cuffs show the same stamina bar above them. You can shake out a tired hand while the other supports you. To recover shared stamina on the wall, settle into a supported position.
 
+When a hand drops to two marks, its controller pulses twice in quick succession. At the final red mark it vibrates continuously until you release or lose the hold.
+
 ## Resting on the wall
 
-In Career the [Technique table](../README.md#career) lists the available stances. The steeper of the two loaded grips determines the terrain. Good holds need at least 55% purchase each. When calm, settling takes 1.23 seconds at level 1 and 0.75 seconds at level 5. Fear can add up to about two seconds. At 95% fear or immediate panic, you cannot settle. A green stamina bar signals a rest.
+In Career the [Technique table](../README.md#career) lists the available stances. The steeper of the two loaded grips determines the terrain. Good holds need at least 55% purchase each. When calm, settling takes 1.23 seconds at level 1 and 0.75 seconds at level 5. Fear can add up to about two seconds. At 95% fear or immediate panic, you cannot settle. An exhale and a green stamina bar signal a rest.
 
 In Sandbox and the lesson, settle over a shelf or two opposing footholds for about a second. With two solid handholds or jams, you can balance on a single good step or two small edges after about three quarters of a second.
 

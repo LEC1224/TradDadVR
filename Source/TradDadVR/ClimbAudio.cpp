@@ -183,6 +183,7 @@ void FFall::Stop()
 
 static float BreathingTarget(const FClimbMotion& Motion, const float (&PreviousGrip)[2])
 {
+	if (Motion.IsResting() || Motion.bOnLedge) return .18f * (1.f - Motion.StaminaFraction());
 	// A hard move can take the climber's breath away with a full reserve.
 	// Combine the sources without ever pushing the loop past full intensity.
 	float Target = 1.f - Motion.StaminaFraction() * (1.f - .58f * Motion.Exertion) * (1.f - .96f * Motion.Fear);
@@ -312,6 +313,7 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 	}
 	if (Motion.IsFalling())
 	{
+		bWasResting = false;
 		Flight(Motion.FallSpeed, bLanding);
 		return;
 	}
@@ -333,12 +335,22 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 	const float Target = ClimbAudio::BreathingTarget(Motion, PreviousGrip);
 	// A slipping hand needs an immediate response. Let the climber catch
 	// their breath gradually after they find another hold or step onto a ledge.
-	const float Speed = Target > Intensity ? 15.f : 1.15f;
+	const bool bResting = Motion.IsResting() || Motion.bOnLedge;
+	if (bResting && !bWasResting)
+	{
+		// The calm loop opens with a single relieved exhale. Cut it in
+		// the quiet gap before the next inhale, independent of the loop.
+		Voice(Breaths[0], .72f, .9f);
+		if (Vocal.IsValid()) Vocal->StopDelayed(1.7f);
+		VoiceCooldown = 2.f;
+	}
+	bWasResting = bResting;
+	const float Speed = Target > Intensity ? 15.f : bResting ? 3.f : 1.15f;
 	Intensity = FMath::Lerp(Target, Intensity, FMath::Exp(-Speed * Dt));
 	// A long quiet interval chosen on easier terrain should not outlast
 	// a sudden runout. Leave enough room to finish each vocal.
 	VoiceCooldown = FMath::Min(VoiceCooldown, FMath::Lerp(18.f, 3.1f, Motion.Panic)) - Dt;
-	if (VoiceCooldown <= 0.f && Motion.Fear >= .5f && (Motion.Exertion > 0.f || Motion.Panic > .65f))
+	if (!bResting && VoiceCooldown <= 0.f && Motion.Fear >= .5f && (Motion.Exertion > 0.f || Motion.Panic > .65f))
 	{
 		const bool bStraining = Motion.Exertion > .55f || Motion.StaminaFraction() < .32f || Motion.Panic > .7f;
 		Voice(bStraining ? Strain : Tension, .18f + .23f * Motion.Fear + .15f * Motion.Panic, FMath::FRandRange(.96f, 1.08f));
@@ -550,6 +562,16 @@ bool FClimbSoundscapeTest::RunTest(const FString& Parameters)
 		Update();
 		TestTrue(TEXT("Gate leaves the woods mix intact after the click"),
 			FMath::IsNearlyEqual(Audio->ForestLoop->VolumeMultiplier, WoodsLevel));
+		Motion.bOnLedge = true;
+		Motion.Stamina = 10.f;
+		Update();
+		const auto Exhale = Audio->Vocal;
+		TestTrue(TEXT("Entering a rest plays the calm exhale"), Exhale.IsValid() &&
+			Exhale->Sound == Sounds->Breaths[0] && Exhale->VolumeMultiplier > .6f);
+		Update();
+		TestTrue(TEXT("Staying put eases breathing without repeating the cue"),
+			Audio->Vocal == Exhale && Audio->BreathStage == 0);
+		Motion.bOnLedge = false;
 		Motion.FallSpeed = 75.;
 		Gear.Sounds.Add({Protection::EGearSound::RopeClip, Motion.Origin});
 		Update();

@@ -91,6 +91,7 @@ private:
 	float Intensity = 0.f;
 	float AmbientTimer = 7.f;
 	float VoiceCooldown = 0.f;
+	bool bWasResting = false;
 	double PeakFallSpeed = 0.;
 	bool bPaused = false;
 

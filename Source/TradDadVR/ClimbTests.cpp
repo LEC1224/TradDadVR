@@ -592,6 +592,37 @@ bool FClimbWalkTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGripWarningTest, "TradDadVR.Climbing.GripWarning",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FGripWarningTest::RunTest(const FString& Parameters)
+{
+	for (int32 Hz : {30, 45, 90, 120})
+	{
+		const float Dt = 1.f / Hz;
+		FGripWarning Left, Right;
+		int32 Pulses = 0;
+		bool bActive = false;
+		for (int32 Frame = 0; Frame < Hz; ++Frame)
+		{
+			const auto Value = Left.Update(true, Frame ? .4f : .41f, .4f, Dt);
+			const bool bOn = Value.Get(0.f) > 0.f;
+			if (bOn && !bActive) ++Pulses;
+			bActive = bOn;
+		}
+		TestTrue(TEXT("Exactly two pulses on crossing into two marks"), Pulses == 2 && !bActive);
+		TestFalse(TEXT("Recovering through two marks has no warning"), Left.Update(true,.3f,.41f,Dt).IsSet());
+		TestTrue(TEXT("Last mark overrides a heartbeat immediately"), Left.Update(true,.41f,.4f,Dt).IsSet() &&
+			Left.Update(true,.4f,.2f,Dt).Get(0.f) > 0.f);
+		for (int32 Frame = 0; Frame < 2 * Hz; ++Frame)
+			if (Left.Update(true,.2f,.19f,Dt).Get(0.f) <= 0.f) return false;
+		TestFalse(TEXT("The other hand stays quiet"), Right.Update(true,.8f,.7f,Dt).IsSet());
+		TestFalse(TEXT("Losing the hold cancels the buzz"), Left.Update(false,.1f,0.f,Dt).IsSet());
+		TestFalse(TEXT("A fresh grip has no stale pulse"), Left.Update(true,.7f,.7f,Dt).IsSet());
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbTechniqueTest, "TradDadVR.Climbing.RestTechnique",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

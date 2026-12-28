@@ -74,7 +74,7 @@ Strength and Boldness each cost **200, 350, 500, 650 and 800 XP** for levels 1 t
 | 4 | 650 | Any two handholds on a vertical wall |
 | 5 | 800 | Two good handholds on overhangs and roofs |
 
-Hold still until the stamina bar turns green. As you climb farther above protection, settling takes longer and recovery slows. Severe fear blocks rest. Clip a solid piece or downclimb to regain composure.
+Hold still until you hear an exhale and the stamina bar turns green. As you climb farther above protection, settling takes longer and recovery slows. Severe fear blocks rest. Clip a solid piece or downclimb to regain composure.
 
 | Finish | Birch Slab and Greggered | Raven's Edge | Hallinden and Häller | El Capitan |
 | --- | ---: | ---: | ---: | ---: |
@@ -304,7 +304,7 @@ The placement grades, catches and automatic brake are game mechanics. Do not use
 
 ### Grip, stamina and fear
 
-- The five marks on each cuff show **grip strength** for that hand. A crimp tires the hand quickly. Share your weight or switch to a jug for relief. The last mark turns red and the controller pulses before the hand slips. After a slip, release the grip and let the hand recover before squeezing again.
+- The five marks on each cuff show **grip strength** for that hand. A crimp tires the hand quickly. Share your weight or switch to a jug for relief. At two marks, that controller gives a single double pulse. At the last red mark it vibrates continuously until you release or slip. After a slip, release the grip and let the hand recover before squeezing again.
 - **Shake out the pump** to recover five times faster. Release the tired hand, lower it beside your hip and shake the controller back and forth in small strokes. A light tick confirms the boost and a longer one signals full grip. You can keep climbing with the other hand.
 - The blue bar above the marks shows **stamina** for the whole climb. It turns orange at 20%. Extend your arms, move smoothly and seek good holds. Hanging close to your chest, pulling explosively and climbing overhangs drain the bar faster. A slab costs less than a vertical wall. Low stamina shortens your grip time, even on good holds. Let go with both hands at the base or on a standing ledge to refill it. See [how stamina works](Docs/Stamina.md).
 - **Fear** darkens your peripheral vision and makes you spend stamina faster. Clip the rope through a solid placement before climbing too far above it. On long runouts your vision narrows further, breathing gets louder and your grip can fail in Career even when you move quickly. A nearby, well-seated backup below a weak piece also helps. Moving a clipped piece leaves you relying on the next one down.
