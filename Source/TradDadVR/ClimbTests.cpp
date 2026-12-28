@@ -2778,9 +2778,18 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		}, 0.f));
 	}
 	Shot(TEXT("VanInterior"));
-	auto Face = [Pawn](double Degrees)
+	auto Key = [Pawn](FKey Button, bool bDown)
 	{
-		if (!FParse::Param(FCommandLine::Get(), TEXT("VanShots"))) return;
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Button, bDown]()
+		{
+			Pawn->GetWorld()->GetFirstPlayerController()->InputKey(
+				FInputKeyEventArgs::CreateSimulated(Button,bDown ? IE_Pressed : IE_Released,bDown ? 1.f : 0.f));
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	};
+	auto Face = [Pawn](double Degrees, bool bForInput = false)
+	{
+		if (!bForInput && !FParse::Param(FCommandLine::Get(), TEXT("VanShots"))) return;
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Degrees]()
 		{
 			const FQuat R = FVanMenu::Site.GetRotation() * FRotator(0., Degrees, 0.).Quaternion();
@@ -2794,9 +2803,51 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	Shot(TEXT("SideDoor"));
 	Face(108.);
 	Shot(TEXT("RopePeg"));
-	Face(180.);
+	Face(180.,true);
 	Shot(TEXT("Bunk"));
-	Face(0.);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+	{
+		Pawn->DesktopPalm[1] = FVector(16.,22.,90.);
+	}, 0.f));
+	Key(EKeys::T,true);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+	{
+		TestTrue(TEXT("Aiming from outside reach highlights only the bed"),
+			Pawn->Camp.Hover == FVanMenu::ETarget::Bed && Pawn->Laser.Dot.Mesh->IsVisible() &&
+			Pawn->Camp.Bed.Glow.R > .1f && Pawn->Camp.Van.Glow == FLinearColor::Transparent);
+	}, 0.f));
+	Shot(TEXT("BedTarget"));
+	Key(EKeys::RightMouseButton,true);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+	{
+		const auto& Dialog = Pawn->Camp.Quit;
+		TestTrue(TEXT("Clicking the bed opens Quit with Cancel focused"),
+			Dialog.bOpen && !Pawn->Saves.bOpen && Pawn->MenuPanel->IsVisible() &&
+			Dialog.Title == TEXT("Quit Trad Dad VR?") && Dialog.Focus == 0);
+	}, 0.f));
+	Shot(TEXT("ConfirmQuit"));
+	Key(EKeys::RightMouseButton,false);
+	Key(EKeys::T,false);
+	Press(Pawn->ToggleMenu);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+	{
+		TestTrue(TEXT("Back cancels Quit without opening Saves"),
+			!Pawn->Camp.Quit.bOpen && !Pawn->Saves.bOpen && !Pawn->MenuPanel->IsVisible());
+		Pawn->DesktopPalm[1] = FVector(56.,22.,90.);
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	Press(Pawn->SelectMenu);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+	{
+		TestTrue(TEXT("Touching the mattress can also open Quit"), Pawn->Camp.Quit.bOpen);
+	}, 0.f));
+	Press(Pawn->SelectMenu);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+	{
+		TestTrue(TEXT("Choosing Cancel stays in the cabin"),
+			!Pawn->Camp.Quit.bOpen && !Pawn->MenuPanel->IsVisible() && Pawn->Camp.Scene == EPlayScene::Cabin);
+	}, 0.f));
+	Face(0.,true);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 	{
 		Pawn->Camp.Walk(Pawn->Motion, FVanMenu::Site.TransformVector({140., 0., 0.}));
@@ -3095,15 +3146,6 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	}, 0.f));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	Shot(TEXT("ParkedVan"));
-	auto Key = [Pawn](FKey Button, bool bDown)
-	{
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Button, bDown]()
-		{
-			Pawn->GetWorld()->GetFirstPlayerController()->InputKey(
-				FInputKeyEventArgs::CreateSimulated(Button,bDown ? IE_Pressed : IE_Released,bDown ? 1.f : 0.f));
-		}, 0.f));
-		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
-	};
 	Key(EKeys::T,true);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
 	{

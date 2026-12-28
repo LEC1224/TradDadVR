@@ -17,6 +17,10 @@
 #include "InputAction.h"
 #include "IXRTrackingSystem.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#if PLATFORM_ANDROID
+#include "FrameExit.h"
+#endif
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -201,7 +205,7 @@ void AClimbingPawn::BeginPlay()
 		FCoreDelegates::VRHeadsetRecenter.AddWeakLambda(this, [this]()
 		{
 			Tracking.RequestRecenter();
-			if (Saves.bOpen)
+			if (Saves.bOpen || Camp.Quit.bOpen)
 			{
 				MenuPanel->SetVisibility(false);
 				Saves.bChanged = true;
@@ -423,8 +427,7 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 
 bool AClimbingPawn::SelectClimber(int32 Entry)
 {
-	SaveProgress();
-	if (Camp.Career.bDirty || Logbook.Pending() || bBelaySavePending[0] || bBelaySavePending[1]) return false;
+	if (!SaveProgress()) return false;
 	const bool bNew = Entry < 2;
 	const FClimberSave Selected = bNew ? FClimberSave::Create(Entry == 0) : Saves.Entries[Entry - 2].Game;
 	FCareer Next;
@@ -453,7 +456,7 @@ bool AClimbingPawn::SelectClimber(int32 Entry)
 	return true;
 }
 
-void AClimbingPawn::HandleSaves(APlayerController& PC, const FRotator& View, float Across, float Axis,
+void AClimbingPawn::HandleCabinPanel(APlayerController& PC, const FRotator& View, float Across, float Axis,
 	bool bSelect, bool bBack)
 {
 	Tracking.Suspend();
@@ -461,9 +464,25 @@ void AClimbingPawn::HandleSaves(APlayerController& PC, const FRotator& View, flo
 	Camp.Prompt.Hide();
 	ClimbSounds->SetPaused(true);
 	for (auto& Hand : Hands) Hand.SetVisible(false);
-	const auto Hit = bVR && MenuPanel->IsVisible() ? Laser.Point(MenuPanel.Get()) : FMenuLaser::FHit{};
+	auto& Quit = Camp.Quit;
+	const auto Hit = bVR && MenuPanel->IsVisible() ? Laser.Point(MenuPanel.Get(), Quit.bOpen) : FMenuLaser::FHit{};
+	const bool bAccept = bVR ? Hit.bClick : bSelect;
+	const FVector2D* Point = bVR ? &Hit.Pixel : nullptr;
 	const bool bHadCurrent = Saves.Current.IsSet();
-	if (Saves.Update(Across, Axis, bVR ? Hit.bClick : bSelect, bBack, bVR ? &Hit.Pixel : nullptr,
+	const int32 LastFocus = Quit.Focus;
+	const bool bShow = !MenuPanel->IsVisible();
+	if (Quit.bOpen)
+	{
+		if (Quit.Update(Across, bAccept, bBack, Point) == FConfirmDialog::EResult::Accept)
+		{
+#if PLATFORM_ANDROID
+			if (bVR && FrameOpenXR::RequestExit(TEXT("Quit"))) return;
+#endif
+			UKismetSystemLibrary::QuitGame(this, &PC, EQuitPreference::Quit, false);
+			return;
+		}
+	}
+	else if (Saves.Update(Across, Axis, bAccept, bBack, Point,
 		!bVR && PC.WasInputKeyJustPressed(EKeys::Delete)))
 	{
 		if (SelectClimber(Saves.Selection))
@@ -486,14 +505,15 @@ void AClimbingPawn::HandleSaves(APlayerController& PC, const FRotator& View, flo
 		Logbook = {};
 		bBelaySavePending[0] = bBelaySavePending[1] = false;
 	}
-	if (!Saves.bOpen)
+	if (!Saves.bOpen && !Quit.bOpen)
 	{
-		Laser.Hide();
+		Camp.WaitForRelease();
+		Laser.Reset();
 		MenuPanel->SetVisibility(false);
 		MenuPanel->SetComponentTickEnabled(false);
 		return;
 	}
-	if (!MenuPanel->IsVisible())
+	if (bShow)
 	{
 		const auto Pose = FSaveMenu::PanelPose(Motion.Origin + Tracking.Head,
 			Tracking.Calibration.GetRotation() * View.Quaternion());
@@ -503,7 +523,11 @@ void AClimbingPawn::HandleSaves(APlayerController& PC, const FRotator& View, flo
 		MenuPanel->SetWorldScale3D(FVector(bVR ? .115 : FMath::Min(.135, .215 * H / FMath::Max(1, W))));
 		MenuPanel->SetVisibility(true);
 	}
-	if (Saves.bChanged)
+	if (Quit.bOpen)
+	{
+		if (bShow || LastFocus != Quit.Focus) Quit.Draw(*MenuPanel, bVR);
+	}
+	else if (Saves.bChanged)
 	{
 		Saves.Draw(*MenuPanel, bVR);
 		Saves.bChanged = false;
@@ -517,7 +541,7 @@ void AClimbingPawn::LoadBelays()
 	bBelaySavePending[0] = bBelaySavePending[1] = false;
 }
 
-void AClimbingPawn::SaveProgress()
+bool AClimbingPawn::SaveProgress()
 {
 	Logbook.Flush();
 	if (Camp.Career.bActive)
@@ -527,12 +551,15 @@ void AClimbingPawn::SaveProgress()
 		C.Belays[1] = FreeBelay;
 		C.bDirty |= bBelaySavePending[0] || bBelaySavePending[1];
 		bBelaySavePending[0] = bBelaySavePending[1] = !C.Save();
-		return;
 	}
-	if (bBelaySavePending[0])
-		bBelaySavePending[0] = !ElCap::Save(Camp.Slot.Name(ElCap::ProgressSlot), Camp.ElCapBelay());
-	if (bBelaySavePending[1])
-		bBelaySavePending[1] = !ElCap::Save(Camp.Slot.Name(ElCap::FreeSlot), FreeBelay);
+	else
+	{
+		if (bBelaySavePending[0])
+			bBelaySavePending[0] = !ElCap::Save(Camp.Slot.Name(ElCap::ProgressSlot), Camp.ElCapBelay());
+		if (bBelaySavePending[1])
+			bBelaySavePending[1] = !ElCap::Save(Camp.Slot.Name(ElCap::FreeSlot), FreeBelay);
+	}
+	return !Camp.Career.bDirty && !Logbook.Pending() && !bBelaySavePending[0] && !bBelaySavePending[1];
 }
 
 void AClimbingPawn::SurveyStarts()
@@ -1150,10 +1177,9 @@ void AClimbingPawn::Tick(float Dt)
 	// Keep the right stick for rappelling. Sample aim even when the
 	// simulation is paused, without rebasing either climbing grip.
 	const bool bReadVan = Camp.Scene == EPlayScene::Cabin && Camp.HasBookOut();
-	const bool bLaser = Saves.bOpen || Menu.bOpen || Camp.Scene == EPlayScene::Gym;
+	const bool bLaser = Saves.bOpen || Camp.Quit.bOpen || Menu.bOpen || Camp.Scene == EPlayScene::Gym;
 	if (bVR)
 	{
-		if (!bLaser && !bClimbing) Laser.Hide();
 		for (int32 I : {0,1})
 		{
 			const bool bTracked = HasHandPose(*Controllers[I]);
@@ -1223,13 +1249,18 @@ void AClimbingPawn::Tick(float Dt)
 	if (bSummitFade && AdvanceSummitFade(Dt)) return;
 	const bool bOpenSaves = bBack && !bBackDown && Camp.CanOpenMenu();
 	bBackDown = bBack;
-	if (bOpenSaves && !Saves.bOpen) Saves.Open();
+	if (bOpenSaves && !Saves.bOpen)
+	{
+		Camp.Bed.Highlight(FLinearColor::Transparent);
+		Laser.Reset();
+		Saves.Open();
+	}
 	float Across = bVR ? 0.f : X[1];
 	if (PC->IsInputKeyDown(EKeys::Left)) Across = -1.f;
 	if (PC->IsInputKeyDown(EKeys::Right)) Across = 1.f;
-	if (Saves.bOpen)
+	if (Saves.bOpen || Camp.Quit.bOpen)
 	{
-		HandleSaves(*PC, bVR ? View : Eyes->GetRelativeRotation(), Across, Axis, bSelect, bBack);
+		HandleCabinPanel(*PC, bVR ? View : Eyes->GetRelativeRotation(), Across, Axis, bSelect, bBack);
 		return;
 	}
 	const FVector BeforeWalk = Motion.Origin;
@@ -1277,10 +1308,29 @@ void AClimbingPawn::Tick(float Dt)
 		FClimbInput MenuHands[] = {Input[0], Input[1]};
 		if (!bVR)
 			for (auto& Hand : MenuHands) Hand.Trigger = FMath::Max(Hand.Trigger, Hand.Squeeze);
+		int32 BedRay = INDEX_NONE;
 		if (bVR && Camp.Scene == EPlayScene::Gym)
 			FMenuLaser::Project(MenuHands, Laser.Point(Camp.Gym.Panel.Get()), Motion.Origin);
+		else if (Camp.CanOpenMenu())
+		{
+			const bool Free[] = {!Gear.Hands[0].IsCarrying(), !Gear.Hands[1].IsCarrying()};
+			BedRay = Laser.PointBox(FVanMenu::Site, FVanMenu::Mattress, Free, Motion.Origin + Head,
+				Tracking.Calibration.GetRotation().RotateVector(View.Vector())).Hand;
+		}
+		else Laser.Hide();
 		PendingScene = Camp.Update(Motion.Origin + Head, Look, Motion, MenuHands, Gear,
-			bSelect && !(bVR && (bReadVan || bLaser)), bBack, Dt, Across);
+			bSelect && !(bVR && (bReadVan || bLaser)), bBack, Dt, Across, BedRay);
+		if (BedRay != INDEX_NONE && Camp.Hover != FVanMenu::ETarget::Bed) Laser.Hide();
+		if (Camp.Quit.bOpen)
+		{
+			// Pause all gameplay while the user decides. Report a failed flush
+			// before offering a way out with unsaved changes.
+			Laser.Reset();
+			if (!SaveProgress())
+				Camp.Quit.Open(TEXT("Quit Trad Dad VR?"), TEXT("Saving failed. Unsaved progress will be lost."), TEXT("Quit anyway"));
+			HandleCabinPanel(*PC, View, Across, Axis, bSelect, bBack);
+			return;
+		}
 		if (PendingScene)
 		{
 			StartTransition(*PC, EClimbTransition::ReturnToBase);

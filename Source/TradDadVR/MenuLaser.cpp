@@ -82,7 +82,7 @@ bool FMenuLaser::Intersect(const FRay& Ray, const FTransform& Panel, FVector2D S
 	return true;
 }
 
-FMenuLaser::FHit FMenuLaser::Point(const UWidgetComponent* Panel)
+FMenuLaser::FHit FMenuLaser::Point(const UWidgetComponent* Panel, bool bAllowGrip)
 {
 	if (!Panel || !Panel->IsVisible()) { Hide(); return {}; }
 	FHit Best;
@@ -90,12 +90,13 @@ FMenuLaser::FHit FMenuLaser::Point(const UWidgetComponent* Panel)
 	for (int32 I : {Active, 1-Active})
 	{
 		const auto& Ray = Rays[I];
-		if (Best.IsValid() && !Ray.bClicked) continue;
+		const bool bClick = Ray.bClicked || (bAllowGrip && Ray.bGrabbed);
+		if (Best.IsValid() && !bClick) continue;
 		FHit Hit;
 		if (!Intersect(Ray, Panel->GetComponentTransform(), Panel->GetDrawSize(), Hit)) continue;
 		Best = Hit;
 		Best.Hand = I;
-		Best.bClick = Ray.bClicked;
+		Best.bClick = bClick;
 		if (Best.bClick) break;
 	}
 	if (Best.IsValid()) Active = Best.Hand;
@@ -125,7 +126,7 @@ FMenuLaser::FHit FMenuLaser::PointBox(const FTransform& Frame, const FBox& Bound
 		float T;
 		if (!FMath::LineExtentBoxIntersection(Bounds,Start,End,FVector::ZeroVector,P,N,T)) continue;
 		const FVector World = Frame.TransformPosition(P);
-		// Avoid activating an unseen van behind the player while handling gear.
+		// Avoid activating a target behind the player while handling other objects.
 		if (((World-Eye).GetSafeNormal() | Forward) < .55) continue;
 		Best.Hand = I;
 		Best.World = World;

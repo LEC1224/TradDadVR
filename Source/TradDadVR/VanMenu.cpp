@@ -175,6 +175,7 @@ bool FVanMenu::HasBookOut() const
 void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& Gear)
 {
 	Scene = Next;
+	Quit = {};
 	bSaveFailed = false;
 	Hover = ETarget::None;
 	Prompt.Hide();
@@ -195,10 +196,11 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	}
 	Guide.Rest(bVan);
 	Guide.HighlightChoice(FTopoBook::EChoice::None);
-	for (auto* Part : {&Van, &Harness, &Bulbs})
+	for (auto* Part : {&Van, &Harness, &Bulbs, &Bed})
 		if (Part->Mesh.IsValid()) Part->Mesh->SetVisibility(bVan);
 	for (FTopoBook& Book : Books) Book.Rest(bVan);
 	Harness.Highlight(FLinearColor::Transparent);
+	Bed.Highlight(FLinearColor::Transparent);
 	Gear.Loadout = Standard;
 	const bool bLimited = Career.bActive && (bVan || Destination != EClimbLevel::BirchTutorial);
 	Gear.Mat.Owned = bLimited ? Career.Owned : TArray<int32>();
@@ -323,7 +325,8 @@ void FVanMenu::BrowseCatalog(int32 Row, bool bAction)
 }
 
 TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
-	const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt, float Across)
+	const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt, float Across,
+	int32 BedRay)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Van);
 	const bool bCabin = Scene == EPlayScene::Cabin;
@@ -381,6 +384,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 				const FVector Local = Site.InverseTransformPosition(Hand.Palm);
 				if (Career.bActive && FBox::BuildAABB({9.,84.,191.}, {39.,15.,14.}).IsInside(Local)) Target = ETarget::Board;
 				else if (HarnessReach.IsInside(Local)) Target = ETarget::Harness;
+				else if ((I == BedRay || Mattress.ExpandBy(14.).IsInside(Local)) && CanOpenMenu()) Target = ETarget::Bed;
 			}
 		}
 		else if (FBox::BuildAABB(Door, {64., 22., 97.}).IsInside(Site.InverseTransformPosition(Hand.Palm))
@@ -401,7 +405,10 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	const bool bActivate = bPressed || (bAccept && Hover != ETarget::None);
 	if (Last != Hover) bSaveFailed = false;
 	Harness.Highlight(Hover == ETarget::Harness ? FLinearColor(.25f, .17f, .055f, .13f) : FLinearColor::Transparent);
-	if (Hover == ETarget::Board)
+	Bed.Highlight(Hover == ETarget::Bed ? FLinearColor(.22f, .14f, .025f, .16f) : FLinearColor::Transparent);
+	if (Hover == ETarget::Bed)
+		Prompt.Show(TEXT("Quit game"), Site.TransformPosition({-162.,0.,119.}), Eye, 6.);
+	else if (Hover == ETarget::Board)
 		Prompt.Show(TEXT("Train strength or boldness"), Site.TransformPosition({9.,75.,166.}), Eye);
 	else if (Hover == ETarget::Harness)
 		Prompt.Show(TEXT("Show your gear and build your standard rack"), Site.TransformPosition(Seat + FVector(-18., -17., 37.)), Eye);
@@ -439,6 +446,13 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	if (!bCancel && bActivate)
 	{
 		if (Pickup) OpenBook(*Pickup, Eye, Look);
+		else if (Hover == ETarget::Bed)
+		{
+			Quit.Open(TEXT("Quit Trad Dad VR?"), TEXT("Your progress is saved."), TEXT("Quit"));
+			Bed.Highlight(FLinearColor::Transparent);
+			Prompt.Hide();
+			WaitForRelease();
+		}
 		else if (Hover == ETarget::Board) return EPlayScene::Gym;
 		else if (Hover == ETarget::Harness) return EPlayScene::Table;
 		else if (Hover == ETarget::Door && SaveStandard(Gear.Loadout)) return EPlayScene::Cabin;

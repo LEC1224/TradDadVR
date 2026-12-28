@@ -87,6 +87,7 @@ struct FVanMesh : FCampMesh
 	void Chair(FVector C, double Yaw, bool bPassenger);
 	void Galley(FVanMesh& Lamps);
 	void Bunk(FVanMesh& Lamps);
+	void Bedding();
 	void HangRope(FClimbMesh& Rope);
 	void RestingHarness();
 	void Drapes(FVector Centre, double Width, double Height, double Yaw, FLinearColor Dye);

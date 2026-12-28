@@ -96,7 +96,7 @@ struct FVanMenu
 	// Frame the guide beside the rack and the centre seam on arrival.
 	inline static const FVector Approach{-405., 0., 0.};
 
-	enum class ETarget { None, Catalog, Board, Harness, Door, Book, Tutorial, Yes, No, Visit, Continue, Start, Product, Close };
+	enum class ETarget { None, Catalog, Board, Bed, Harness, Door, Book, Tutorial, Yes, No, Visit, Continue, Start, Product, Close };
 	EPlayScene Scene = EPlayScene::Cabin;
 	EClimbLevel Destination = Destinations[0].Level;
 	// A new climb starts at the approach unless the reader chose a belay.
@@ -104,7 +104,9 @@ struct FVanMenu
 	int32 ElCapBelay() const { return SavedBelay; }
 	void SetElCapBelay(int32 Belay);
 	Protection::FLoadout Standard = Protection::FLoadout::Starter();
-	Protection::FModel Van, Harness, Bulbs, ParkedVan;
+	Protection::FModel Van, Harness, Bulbs, Bed, ParkedVan;
+	inline static const FBox Mattress{FVector(-226.,-92.,70.),FVector(-110.,92.,94.)};
+	FConfirmDialog Quit;
 	inline static const FBox Exterior{FVector(-236.,-105.,12.),FVector(236.,105.,264.)};
 	FTransform Parking = FTransform::Identity;
 	void Park(const AClimbingCrag& Wall);
@@ -122,7 +124,7 @@ struct FVanMenu
 	FClimberSave Slot{};
 	void LoadClimber(FClimberSave Selected, const FCareer& Data);
 	bool HasBookOut() const;
-	bool CanOpenMenu() const { return Scene == EPlayScene::Cabin && !HasBookOut(); }
+	bool CanOpenMenu() const { return Scene == EPlayScene::Cabin && !Quit.bOpen && !HasBookOut(); }
 	bool IsPointing(int32 I) const { return Hands[I].bPointing; }
 	void WaitForRelease();
 	uint32 SandboxTicks[UE_ARRAY_COUNT(Destinations)] = {};
@@ -134,7 +136,8 @@ struct FVanMenu
 	void Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& Gear);
 	void Walk(FClimbMotion& Motion, const FVector& Travel) const;
 	TOptional<EPlayScene> Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
-		const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt, float Across = 0.f);
+		const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt, float Across = 0.f,
+		int32 BedRay = INDEX_NONE);
 	void LoadStandard();
 	bool SaveStandard(const Protection::FLoadout& Kit);
 

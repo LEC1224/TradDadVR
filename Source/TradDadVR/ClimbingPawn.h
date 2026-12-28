@@ -140,7 +140,7 @@ private:
 	FSaveMenu Saves;
 	bool bBackDown = true;
 	bool SelectClimber(int32 Entry);
-	void HandleSaves(APlayerController& PC, const FRotator& View, float Across, float Axis, bool bSelect, bool bBack);
+	void HandleCabinPanel(APlayerController& PC, const FRotator& View, float Across, float Axis, bool bSelect, bool bBack);
 	FVanMenu Camp;
 	FRouteBook Guide;
 	// Physical starts on the loaded face are separate from the scored attempt.
@@ -197,7 +197,7 @@ private:
 		bool bToggle, bool bAccept, float Axis, float Dt);
 	void StartRoute(int32 Choice, int32 Restart, bool bApproach, int32 WalkUp);
 	void TrackRoute(int32 PreviousBelay, const FVector& Head, float Dt);
-	void SaveProgress();
+	bool SaveProgress();
 	void StartTransition(APlayerController& PC, EClimbTransition Next);
 	bool AdvanceSummitFade(float Dt);
 	int32 ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt);

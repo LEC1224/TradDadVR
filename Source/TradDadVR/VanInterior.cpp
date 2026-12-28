@@ -158,6 +158,14 @@ void FVanMenu::BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInt
 	Room.Chair(Swivel, Yaw, true);
 	Room.Galley(Lights);
 	Room.Bunk(Lights);
+	// The bedding glows independently of the cabinetry when selected.
+	Bed.Initialize(Owner, Trim);
+	Bed.Mesh->SetCastShadow(true);
+	FVanMesh Linens;
+	Linens.Bedding();
+	Linens.Finish();
+	Linens.Upload(*Bed.Mesh.Get());
+	Bed.Mesh->SetWorldTransform(Site);
 	Room.Fingerboard();
 
 	FVanMesh Kit;

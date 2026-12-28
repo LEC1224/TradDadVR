@@ -23,6 +23,32 @@ void FVanMesh::Drapes(FVector Centre, double Width, double Height, double Yaw, F
 	}
 }
 
+void FVanMesh::Bedding()
+{
+	Cushion({-171,0,77},{114,186,14},6.9,Linen);
+	// A quilt pulled back from the pillows. Each channel is pinched at
+	// the seams, with the loose edge falling over the lip of the bunk.
+	auto Quilt = [](double U, double V)
+	{
+		const double Fall = FMath::SmoothStep(.88,1.,U);
+		const double Waves = 1.65*FMath::Sin(17.*U+V*3.)+.66*FMath::Cos(33.*V-5.*U);
+		return FVector(-218.+118.*U - 11.*Fall,-92.+126.*V+2.*FMath::Cos(U*16.),
+			88.+Waves+1.5*FMath::Abs(FMath::Sin(V*10.*UE_DOUBLE_PI))-13.*Fall);
+	};
+	for (int32 J=0; J<10; ++J)
+		Sheet(35,6,J%2 ? Fabric(0x39675f) : Fabric(0x45736b),[&](double U,double V){return Quilt(U,(J+V)*.1);});
+	for (double V : {.18,.22,.29,.88,.92,.97})
+		Sheet(35,1,V==.22 || V==.92 ? Spice : Linen,[&](double U,double T)
+			{ return Quilt(U,V+.018*T)+FVector(.12,0,.24); });
+	Sheet(35,4,Spice,[&](double U,double V)
+	{
+		return Quilt(U,.9+.1*V)+FVector(0,0,1.3+1.7*FMath::Sin(UE_DOUBLE_PI*V));
+	});
+	for (double X : {-190.,-140.})
+		Loft({X,61,83},Linen,{{0,18,19},{3,23,23},{9,23,22},{14,19,19},{17,9,10},{18,2,2}},.51,X*.32);
+	Loft({-151,39,86},Spice,{{0,12,10},{5,19,14},{14,18,12,0,3},{23,14,7,0,8},{25,6,3,0,10}},.52,-9.);
+}
+
 void FVanMesh::Bunk(FVanMesh& Lamps)
 {
 	// Rear platform with a pull-out drawer and a vented locker below.
@@ -35,7 +61,6 @@ void FVanMesh::Bunk(FVanMesh& Lamps)
 		Rod({-111.,45*S,57},{-110.,45*S,57},1.5,Brass);
 	}
 	Cushion({-170,0,68},{115,189,6},2.8,Oak);
-	Cushion({-171,0,77},{114,186,14},6.9,Linen);
 	Drapes({-216,0,136},184.,80.,0.,Fabric(0xc38854));
 	Drapes({89,0,119},179.,110.,180.,Fabric(0x677669));
 	Rod({-216,-94,177},{-216,94,177},1.,Brass);
@@ -89,27 +114,6 @@ void FVanMesh::Bunk(FVanMesh& Lamps)
 			});
 		Block({-209.6,Y,H},{1.,1.4,3.8},Birch,Turn);
 	}
-	// A quilt pulled back from the pillows. Each channel is pinched at
-	// the seams, with the loose edge falling over the lip of the bunk.
-	auto Quilt = [](double U, double V)
-	{
-		const double Fall = FMath::SmoothStep(.88,1.,U);
-		const double Waves = 1.65*FMath::Sin(17.*U+V*3.)+.66*FMath::Cos(33.*V-5.*U);
-		return FVector(-218.+118.*U - 11.*Fall,-92.+126.*V+2.*FMath::Cos(U*16.),
-			88.+Waves+1.5*FMath::Abs(FMath::Sin(V*10.*UE_DOUBLE_PI))-13.*Fall);
-	};
-	for (int32 J=0; J<10; ++J)
-		Sheet(35,6,J%2 ? Fabric(0x39675f) : Fabric(0x45736b),[&](double U,double V){return Quilt(U,(J+V)*.1);});
-	for (double V : {.18,.22,.29,.88,.92,.97})
-		Sheet(35,1,V==.22 || V==.92 ? Spice : Linen,[&](double U,double T)
-			{ return Quilt(U,V+.018*T)+FVector(.12,0,.24); });
-	Sheet(35,4,Spice,[&](double U,double V)
-	{
-		return Quilt(U,.9+.1*V)+FVector(0,0,1.3+1.7*FMath::Sin(UE_DOUBLE_PI*V));
-	});
-	for (double X : {-190.,-140.})
-		Loft({X,61,83},Linen,{{0,18,19},{3,23,23},{9,23,22},{14,19,19},{17,9,10},{18,2,2}},.51,X*.32);
-	Loft({-151,39,86},Spice,{{0,12,10},{5,19,14},{14,18,12,0,3},{23,14,7,0,8},{25,6,3,0,10}},.52,-9.);
 	for (double S : {-1.,1.})
 	{
 		Cushion({-169,S*90,137},{103,7,72},3.,Wood(0x976444));

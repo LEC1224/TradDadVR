@@ -28,7 +28,7 @@ struct FMenuLaser
 	void Hide();
 	void Reset();
 	static bool Intersect(const FRay& Ray, const FTransform& Panel, FVector2D Size, FHit& Out);
-	FHit Point(const UWidgetComponent* Panel);
+	FHit Point(const UWidgetComponent* Panel, bool bAllowGrip = false);
 	// A world target may be much farther away than the menu panels.
 	FHit PointBox(const FTransform& Frame, const FBox& Bounds, const bool (&Free)[2],
 		const FVector& Eye, const FVector& Forward);

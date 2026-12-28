@@ -35,6 +35,8 @@ Each save keeps its own rack, route history and belays. The list shows creation 
 
 Walk with the left stick and turn with the right. To select the harness or sliding door, reach for it and pull that hand’s **index trigger** or press **A**. Use the grips to handle gear.
 
+To quit, point at the bed behind you or reach for the quilt and press **trigger** or **grip**. Choose **Quit** to exit or **Cancel** to stay in the van. On desktop, reach for the bed and press **Enter**, then use the arrow keys and **Enter** to choose.
+
 Reach for a book until its cover has a yellow outline. Squeeze the **grip or trigger** to open it, then release. Your hand points as it approaches the open pages. Move your index fingertip over a choice until it turns yellow, then squeeze the grip or trigger on that hand to select it. To put the book back, select the **X** below it, press **Menu**, move both hands away or open another book.
 
 - **Climbing 101** lies flat beside the mug on the kitchen counter. Select **Yes** to start the lesson or **No** to put the book back.

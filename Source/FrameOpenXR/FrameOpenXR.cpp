@@ -4,6 +4,10 @@
 #include "Modules/ModuleManager.h"
 #include "RenderingThread.h"
 #include "RHICommandList.h"
+#include "Engine/Engine.h"
+#include "IOpenXRHMD.h"
+#include "IXRTrackingSystem.h"
+#include "FrameExit.h"
 
 // Register before OpenXR enumerates its extensions, without loading gameplay
 // or any of its assets during PostConfigInit.
@@ -85,11 +89,21 @@ public:
 
 IMPLEMENT_MODULE(FFrameOpenXRModule, FrameOpenXR)
 
+bool FrameOpenXR::RequestExit(const TCHAR* Source)
+{
+	IOpenXRHMD* XR = GEngine && GEngine->XRSystem.IsValid() ? GEngine->XRSystem->GetIOpenXRHMD() : nullptr;
+	if (!XR || !XR->IsRunning() || !XR->GetSession())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s needs a running OpenXR session"), Source);
+		return false;
+	}
+	const XrResult Result = OpenXRDynamicAPI::xrRequestExitSession(XR->GetSession());
+	UE_LOG(LogTemp, Display, TEXT("%s xrRequestExitSession returned %d"), Source, int32(Result));
+	return XR_SUCCEEDED(Result);
+}
+
 #if !UE_BUILD_SHIPPING
 #include "Containers/Ticker.h"
-#include "Engine/Engine.h"
-#include "IOpenXRHMD.h"
-#include "IXRTrackingSystem.h"
 
 // Exercise the runtime's STOPPING -> EXITING sequence. A console "quit" or
 // Android force-stop bypasses the OpenXR events we need to test on Lepton.
@@ -100,14 +114,7 @@ static FAutoConsoleCommand TestFrameExit(
 	{
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float)
 		{
-			IOpenXRHMD* XR = GEngine && GEngine->XRSystem.IsValid() ? GEngine->XRSystem->GetIOpenXRHMD() : nullptr;
-			if (!XR || !XR->IsRunning() || !XR->GetSession())
-			{
-				UE_LOG(LogTemp, Error, TEXT("TestXRExit needs a running OpenXR session"));
-				return false;
-			}
-			const XrResult Result = OpenXRDynamicAPI::xrRequestExitSession(XR->GetSession());
-			UE_LOG(LogTemp, Display, TEXT("TestXRExit xrRequestExitSession returned %d"), int32(Result));
+			FrameOpenXR::RequestExit(TEXT("TestXRExit"));
 			return false;
 		}), 4.f);
 	}));
