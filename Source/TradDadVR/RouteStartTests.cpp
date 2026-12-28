@@ -45,12 +45,23 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 		Player->PlacePlayer(EClimbTransition::ReturnToBase);
 		Wall.SetClimbLevel(Original);
 	};
+	int32 VisibleStarts = 0;
 	for (const auto& Crag : Destinations)
 	{
 		Player->PendingScene = EPlayScene::Crag;
 		Camp.Destination = Crag.Level;
 		Camp.ResumeBelay = INDEX_NONE;
 		Player->PlacePlayer(EClimbTransition::ReturnToBase);
+		const FVector ApproachEye = FVanMenu::Approach + Head;
+		const FVector VanRoof = Camp.Parking.TransformPosition({0.,0.,240.});
+		TestTrue(TEXT("The van is visible from the approach"), Wall.HasSightLine(ApproachEye,VanRoof));
+		if (Crag.Level == EClimbLevel::Hallinden)
+			TestFalse(TEXT("Solid granite interrupts the sightline"), Wall.HasSightLine({400.,55.,208.}, VanRoof));
+		if (IsElCap(Crag.Level))
+			TestTrue(TEXT("A clear view above the camper has no pitch limit"),
+				Wall.HasSightLine(VanRoof + FVector(0.,0.,90000.), VanRoof));
+		TestFalse(TEXT("The landscape hides points below ground"), Wall.HasSightLine(ApproachEye,
+			Camp.Parking.TransformPosition({0.,0.,-50.})));
 		TestTrue(TEXT("Approach starts with the mat beside the book"), Mat.Frame.Equals(Mat.Approach) &&
 			!Mat.bOnTable && BookOnMat());
 		auto& Rack = Player->Gear.Loadout;
@@ -67,6 +78,29 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			Player->PlacePlayer(EClimbTransition::ReturnToBase);
 			const FVector Feet = Player->Motion.Origin;
 			const FVector Stone = Mat.Frame.GetLocation();
+			const FVector Eye = Feet + Head;
+			const FVector Camper = Camp.Parking.TransformPosition(FVanMenu::Exterior.GetCenter());
+			const FVector Towards = (Camper - Eye).GetSafeNormal();
+			// Start at the selected route with a nearby local preview. It is
+			// not a held object and must not cancel an intentional return.
+			if (Wall.HasSightLine(Eye, Camper))
+			{
+				Player->Tracking.Head = Head;
+				FClimbInput Hands[2] = {};
+				Hands[1].bTracked = true;
+				const FTransform Aim(Towards.Rotation(), Eye + Towards * 20.);
+				auto& Ray = Player->Laser.Rays[1];
+				Ray.Sample(Aim,Aim,true,0.f,.011f);
+				Motion.Hands[1].Preview = EClimbGrip::HandJam;
+				Player->PointAtVan(Hands,Towards);
+				TestTrue(FString::Printf(TEXT("Visible camper highlights from %s"), Line.Name), Camp.ParkedVan.Glow.G > .3f);
+				Ray.Sample(Aim,Aim,true,1.f,.011f);
+				TestTrue(FString::Printf(TEXT("Trigger can return from %s"), Line.Name), Player->PointAtVan(Hands,Towards));
+				++VisibleStarts;
+				Motion.Hands[1].Preview = EClimbGrip::Free;
+				Player->Laser.Reset();
+				Camp.ParkedVan.Highlight(FLinearColor::Transparent);
+			}
 			TestTrue(FString::Printf(TEXT("Topo travels with the gear to %s"), Line.Name),
 				BookOnMat() && Mat.Layers == Pile && Mat.Loose[Pile[0]].Head == FirstHead &&
 				((Feet + Head - Guide.Home()) | Guide.Book.Home.GetUnitAxis(EAxis::X)) < 0.);
@@ -171,6 +205,8 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 				Rack.Count(1) == 1 && Rack[0].Size == Protection::NutCount);
 		}
 	}
+	AddInfo(FString::Printf(TEXT("Confirmed camper aim from %d selected route starts"), VisibleStarts));
+	TestTrue(TEXT("Remote return after multiple route changes"), VisibleStarts > 1);
 	return true;
 }
 #endif

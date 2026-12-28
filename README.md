@@ -170,7 +170,7 @@ Pull onto each ledge and **clip both fixed draws** to save the belay and get you
 
 ## Pause or change level
 
-Look back toward the approach and point a free controller at the parked camper. When the camper turns green, squeeze the trigger or grip to end the climb and return to the van. On desktop, turn to face the van and hold **T** to aim a hand horizontally, then click with that hand’s mouse button.
+Point a free controller at the parked camper from anywhere you can see it, including after changing routes or while on the wall. When the camper turns green, squeeze the trigger or grip to end the climb and return to the van. On desktop, turn to face the van and hold **T** to aim a hand horizontally, then click with that hand’s mouse button.
 
 Press **Menu** on the right Frame controller to pause. Point the laser at a choice and pull the trigger. You can keep gripping the wall. On desktop, press **M** or **Esc**, use **Up/Down** or **W/S**, then press **Enter**.
 

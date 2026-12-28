@@ -31,7 +31,8 @@ struct FMenuLaser
 	FHit Point(const UWidgetComponent* Panel, bool bAllowGrip = false);
 	// A world target may be much farther away than the menu panels.
 	FHit PointBox(const FTransform& Frame, const FBox& Bounds, const bool (&Free)[2],
-		const FVector& Eye, const FVector& Forward);
+		const FVector& Eye, const FVector& Forward, double MinHalfAngle = 0.,
+		TFunctionRef<bool(const FVector&)> Visible = [](const FVector&) { return true; });
 	// Feed a page contact to the existing physical reach tests without
 	// moving the actual tracked hands or forwarding a held trigger.
 	static void Project(FClimbInput (&Hands)[2], const FHit& Hit, const FVector& Origin);

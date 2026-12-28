@@ -81,6 +81,21 @@ bool FMenuLaserTest::RunTest(const FString& Parameters)
 	Laser.Rays[1].Sample(From,FTransform(Camera),true,1.f,.011f);
 	TestFalse(TEXT("Missing the van clears focus"),AimVan().IsValid());
 
+	// The van is still visible on the edge of the headset's field of view.
+	const FVector SideView = Towards.RotateAngleAxis(70.,Towards.GetSafeNormal2D().RotateAngleAxis(90.,FVector::UpVector));
+	Laser.Rays[1].Sample(From,From,true,0.f,.011f);
+	TestTrue(TEXT("Peripheral sightline is not a gaze cursor"), Laser.PointBox(Van,Body,Free,Camera,SideView).IsValid());
+	TestFalse(TEXT("Occluded camper cannot be selected"), Laser.PointBox(Van,Body,Free,Camera,Towards,1.25,
+		[](const FVector&) { return false; }).IsValid());
+
+	const FVector High = Van.TransformPosition(Body.GetCenter()) + FVector(0.,0.,90000.);
+	const FTransform Distant(FRotator(-89.2,0.,0.),High);
+	Laser.Rays[1].Sample(Distant,Distant,true,0.f,.011f);
+	Laser.Rays[1].Sample(Distant,Distant,true,0.f,.011f,1.f);
+	const auto FarHit = Laser.PointBox(Van,Body,Free,High,FVector::DownVector,1.25);
+	TestTrue(TEXT("Small aiming errors at 900 m still land on the van"),
+		FarHit.bClick && Body.ExpandBy(.1).IsInside(Van.InverseTransformPosition(FarHit.World)));
+
 	FClimbMenu Pause;
 	Pause.Update(true,0.f,false,INDEX_NONE);
 	Pause.Update(false,-1.f,false,FClimbMenu::PointAt({480,280},true));

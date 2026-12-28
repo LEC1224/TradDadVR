@@ -144,6 +144,7 @@ public:
 	// Return how far an unpinned line must move outward, and where it hits.
 	double RopeIntrusion(const FVector& A, const FVector& B, double& Along) const;
 	double GroundHeight(const FVector& Position) const;
+	bool HasSightLine(const FVector& Eye, const FVector& Target) const;
 	double EdgeOverhang(const FVector& Feet, bool bSummit) const;
 	bool WalkHeight(const FVector& Feet, bool bSummit, double& Z) const;
 	FVector CrackPoint(float Z) const;
@@ -170,6 +171,7 @@ private:
 	void StreamElCap(double EyeZ);
 	TConstArrayView<int32> ElCapApproachTriangles(const FVector& Local) const;
 	void AddDistantTriangles(FRockFrontTile& Tile, const FBox& Search) const;
+	bool DistantBlocksSight(const FVector& Eye, const FVector& Target) const;
 	void SetAtmosphere(bool bYosemite);
 	friend class FElCapRockTest;
 	friend class FElCapApproachTest;

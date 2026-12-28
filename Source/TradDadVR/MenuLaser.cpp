@@ -109,7 +109,8 @@ FMenuLaser::FHit FMenuLaser::Point(const UWidgetComponent* Panel, bool bAllowGri
 }
 
 FMenuLaser::FHit FMenuLaser::PointBox(const FTransform& Frame, const FBox& Bounds, const bool (&Free)[2],
-	const FVector& Eye, const FVector& Forward)
+	const FVector& Eye, const FVector& Forward, double MinHalfAngle,
+	TFunctionRef<bool(const FVector&)> Visible)
 {
 	FHit Best;
 	FVector Normal = FVector::ZeroVector;
@@ -120,14 +121,22 @@ FMenuLaser::FHit FMenuLaser::PointBox(const FTransform& Frame, const FBox& Bound
 		const bool bPress = Ray.bClicked || Ray.bGrabbed;
 		if (Best.IsValid() && !bPress) continue;
 		const FVector Start = Frame.InverseTransformPosition(Ray.Origin);
-		const double Length = FVector::Distance(Start,Bounds.GetCenter()) + Bounds.GetExtent().Size() + 1.;
-		const FVector End = Start + Frame.InverseTransformVectorNoScale(Ray.Aim) * Length;
+		const FVector ToCentre = Bounds.GetCenter() - Start;
+		const double Distance = ToCentre.Size();
+		const double Length = Distance + Bounds.GetExtent().Size() + 1.;
+		const FVector Direction = Frame.InverseTransformVector(Ray.Aim).GetSafeNormal();
 		FVector P, N;
 		float T;
-		if (!FMath::LineExtentBoxIntersection(Bounds,Start,End,FVector::ZeroVector,P,N,T)) continue;
+		if (!FMath::LineExtentBoxIntersection(Bounds,Start,Start + Direction * Length,FVector::ZeroVector,P,N,T))
+		{
+			// A real-size van subtends less than a degree high on El Cap.
+			// For a near miss, land the dot on the van itself and still test visibility.
+			if (MinHalfAngle <= 0. || (Direction | ToCentre) < Distance * FMath::Cos(FMath::DegreesToRadians(MinHalfAngle)) ||
+				!FMath::LineExtentBoxIntersection(Bounds,Start,Bounds.GetCenter(),FVector::ZeroVector,P,N,T)) continue;
+		}
 		const FVector World = Frame.TransformPosition(P);
-		// Avoid activating a target behind the player while handling other objects.
-		if (((World-Eye).GetSafeNormal() | Forward) < .55) continue;
+		// Allow peripheral pointing, but never activate something behind the head.
+		if (((World-Eye) | Forward) <= 0. || !Visible(World)) continue;
 		Best.Hand = I;
 		Best.World = World;
 		Best.bClick = bPress;

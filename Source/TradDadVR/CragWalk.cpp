@@ -84,6 +84,61 @@ bool FCragWalk::Height(const FProcMeshSection& Mesh, ESurface Layer, const FVect
 	return bFound;
 }
 
+bool AClimbingCrag::HasSightLine(const FVector& Eye, const FVector& Target) const
+{
+	// The crag is render-only. Reuse its hand and walking indices instead
+	// of a physics trace, which would see through the entire mountain.
+	const FVector Delta = Target - Eye;
+	FVector P, N;
+	bool bBlocked = false;
+	auto Intersect = [&](const FVector& A, const FVector& B, const FVector& C)
+	{
+		if (!bBlocked) bBlocked = FMath::SegmentTriangleIntersection(Eye, Target, A, B, C, P, N);
+	};
+	// Keep the query box local even on long diagonals across a tall face.
+	const int32 Steps = FMath::Max(1, FMath::CeilToInt32(Delta.GetAbsMax() / 100.));
+	for (int32 I = 0; I < Steps; ++I)
+	{
+		FBox Box(ForceInit);
+		Box += Eye + Delta * (double(I) / Steps);
+		Box += Eye + Delta * (double(I+1) / Steps);
+		VisitStone(Box, Intersect);
+		if (bBlocked) return false;
+	}
+	if (Stream && DistantBlocksSight(Eye, Target)) return false;
+
+	const FProcMeshSection* Surfaces[] = {Landscape->GetProcMeshSection(0), Landscape->GetProcMeshSection(1),
+		&Bands.Last().Surface(), Landscape->GetProcMeshSection(1)};
+	static_assert(UE_ARRAY_COUNT(Surfaces) == FCragWalk::Count);
+	// Traverse just the metre cells crossed by the sightline. Each cell
+	// refers to the same triangles that supply footing on the approach.
+	FIntPoint Here = CellAt(Eye);
+	const FIntPoint End = CellAt(Target);
+	const int32 SX = Delta.X > 0. ? 1 : -1, SY = Delta.Y > 0. ? 1 : -1;
+	for (;;)
+	{
+		if (const auto* Cell = WalkMap.Cells.Find(Here))
+		{
+			for (int32 Layer = 0; Layer < FCragWalk::Count; ++Layer)
+			{
+				if (!Surfaces[Layer] || Cell->Triangles[Layer].IsEmpty()) continue;
+				const auto& V = Surfaces[Layer]->ProcVertexBuffer;
+				const auto& Id = Surfaces[Layer]->ProcIndexBuffer;
+				for (int32 I : Cell->Triangles[Layer])
+				{
+					Intersect(V[Id[I]].Position, V[Id[I+1]].Position, V[Id[I+2]].Position);
+					if (bBlocked) return false;
+				}
+			}
+		}
+		if (Here == End) return true;
+		const double TX = Here.X == End.X ? 2. : (100. * (Here.X + int32(SX > 0)) - Eye.X) / Delta.X;
+		const double TY = Here.Y == End.Y ? 2. : (100. * (Here.Y + int32(SY > 0)) - Eye.Y) / Delta.Y;
+		if (TX <= TY) Here.X += SX;
+		if (TY <= TX) Here.Y += SY;
+	}
+}
+
 double AClimbingCrag::GroundHeight(const FVector& Position) const
 {
 	if ((ClimbLevel == EClimbLevel::Hallinden && Position.Y > 480.) ||

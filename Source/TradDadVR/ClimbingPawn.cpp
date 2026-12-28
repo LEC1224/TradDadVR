@@ -968,17 +968,21 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 
 bool AClimbingPawn::PointAtVan(const FClimbInput (&Input)[2], const FVector& Forward)
 {
-	// Local pickups and climbing controls take priority over a distant target.
+	// Nearby previews must not disarm a free controller. Only hands
+	// actually holding something are unavailable to point.
 	bool Free[2];
 	for (int32 I : {0,1})
-	{
-		const auto& GearHand = Gear.Hands[I];
-		Free[I] = Input[I].bTracked && !Input[I].bUsingGear && !GearHand.bWaitForRelease &&
-			GearHand.Near == INDEX_NONE && GearHand.NearSupply == INDEX_NONE &&
-			!Rope.Hands[I].IsHolding() && !Rope.Hands[I].bNear && Rope.Device.Hand != I && !Rope.Device.bNear[I] &&
-			!Motion.Hands[I].IsHolding() && Motion.Hands[I].Preview == EClimbGrip::Free;
-	}
-	const auto Hit = Laser.PointBox(Camp.Parking,FVanMenu::Exterior,Free,Motion.Origin + Tracking.Head,Forward);
+		Free[I] = Input[I].bTracked && !Motion.Hands[I].IsHolding() && !Gear.Hands[I].IsCarrying() &&
+			!Rope.Hands[I].IsHolding() && Rope.Device.Hand != I;
+
+	// Match the ledge dolly in WallMaterials.py. Aim at the rendered
+	// van, then check the corresponding physical point against the crag.
+	const double Drop = FMath::Max(0., Motion.Landing.Z - Camp.Parking.GetLocation().Z);
+	const double K = .16 * Motion.EdgeWarning * FMath::SmoothStep(25., 160., Drop);
+	const FTransform Dolly(FQuat::Identity, {0., 0., -K * Motion.Landing.Z}, {1., 1., 1. + K});
+	const FVector Eye = Motion.Origin + Tracking.Head;
+	const auto Hit = Laser.PointBox(Camp.Parking * Dolly, FVanMenu::Exterior, Free, Eye, Forward, 1.25,
+		[&](const FVector& Point) { return Wall->HasSightLine(Eye, Dolly.InverseTransformPosition(Point)); });
 	Camp.ParkedVan.Highlight(Hit.IsValid() ? FLinearColor(.008f,.34f,.055f,.34f) : FLinearColor::Transparent);
 	return Hit.bClick;
 }
@@ -1386,18 +1390,20 @@ void AClimbingPawn::Tick(float Dt)
 	}
 	else if (!bWasFalling && Camp.Scene != EPlayScene::Cabin && Camp.Scene != EPlayScene::Gym)
 	{
+		// Resolve a deliberate click before the same grip can pick up a
+		// nearby rope or piece. A hand already in use stays in use.
+		if (bClimbing && !bSummitFade && PointAtVan(Input, Tracking.Calibration.GetRotation().RotateVector(View.Vector())))
+		{
+			PendingScene = EPlayScene::Cabin;
+			StartTransition(*PC, EClimbTransition::ReturnToBase);
+			return;
+		}
 		if (bClimbing) Motion.FollowHead(Look, View.Pitch, Dt);
 		Gear.Read(Motion, Head, Input, Shortcut);
 		if (bClimbing)
 		{
 			const float Rappel = !bVR && PC->IsInputKeyDown(EKeys::NumPadThree) ? -1.f : RightStickY;
 			Rope.Read(Motion, Gear, Head, Input, Rappel);
-			if (!bSummitFade && PointAtVan(Input,Tracking.Calibration.GetRotation().RotateVector(View.Vector())))
-			{
-				PendingScene = EPlayScene::Cabin;
-				StartTransition(*PC, EClimbTransition::ReturnToBase);
-				return;
-			}
 		}
 	}
 	if (bClimbing && Camp.Career.bActive && !Attempt.Line && Wall->GetClimbLevel() != EClimbLevel::BirchTutorial)

@@ -288,6 +288,32 @@ void AClimbingCrag::AddDistantTriangles(FRockFrontTile& Tile, const FBox& Search
 	}
 }
 
+bool AClimbingCrag::DistantBlocksSight(const FVector& Eye, const FVector& Target) const
+{
+	// Outside the five live slices the visible surface is the coarse pitch mesh.
+	const auto& Slices = Stream->Slices;
+	const FVector Delta = Target - Eye;
+	const FVector Inverse = Delta.Reciprocal();
+	for (int32 I = 0; I < Slices.Num() - 1; ++I)
+	{
+		if (Slices[I].Low > FMath::Max(Eye.Z, Target.Z)) break;
+		if (Slices[I].High < FMath::Min(Eye.Z, Target.Z) || (I >= Stream->First && I < Stream->First + ElCap::Count)) continue;
+		for (const auto& Run : Stream->DistantRuns[I])
+		{
+			if (!FMath::LineBoxIntersection(Run.Bounds, Eye, Target, Delta, Inverse)) continue;
+			const auto& Surface = *PitchFaces[Slices[I].Pitch]->GetProcMeshSection(0);
+			const auto& V = Surface.ProcVertexBuffer;
+			const auto& Id = Surface.ProcIndexBuffer;
+			const int32 End = FMath::Min(Run.Start + ElCap::FRun::IndexCount, Slices[I].LastIndex);
+			FVector P, N;
+			for (int32 J = Run.Start; J < End; J += 3)
+				if (FMath::SegmentTriangleIntersection(Eye, Target, V[Id[J]].Position,
+					V[Id[J+1]].Position, V[Id[J+2]].Position, P, N)) return true;
+		}
+	}
+	return false;
+}
+
 void AClimbingCrag::BuildElCap(UMaterialInterface* TerrainMaterial)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(ElCap_Build);
