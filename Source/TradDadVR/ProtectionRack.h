@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ClimbMotion.h"
+#include "ClimbDifficulty.h"
 #include "Protection.h"
 #include "CampLabel.h"
 
@@ -33,7 +34,7 @@ private:
 	FItem Items[Capacity];
 };
 
-enum class ELocation : uint8 { Rack, InHand, Sliding, Placed, Dropped };
+enum class ELocation : uint8 { Rack, InHand, Sliding, Placed, Dropped, Lost };
 enum class EGearSound : uint8 { NutContact, CamContact, Retract, Clip, RopeClip };
 
 struct FGearSound
@@ -89,7 +90,9 @@ struct FPiece
 
 	FQuickdraw Draw() const { return Hanging.IsSet() && Location == ELocation::Placed ? *Hanging : FQuickdraw(Head); }
 	void ResolveDraw(const AClimbingCrag& Wall);
-	void Release(const FSize& Size, const FClimbCrack& Crack);
+	void Release(const FSize& Size, const FClimbCrack& Crack, bool bDropOnMiss = false);
+	void KnockLoose();
+	void FallToGround(const AClimbingCrag& Wall, float Dt);
 	void Fall(const FSize& Size, const FClimbCrack& Crack, float Dt);
 	void Seat();
 };
@@ -199,6 +202,7 @@ struct FRack
 {
 	explicit FRack(const FLoadout& Kit = FLoadout::Starter());
 	FLoadout Loadout;
+	FClimbDifficulty Rules = FClimbDifficulty::Preset(FClimbDifficulty::EMode::BoulderBro);
 	TArray<FPiece> Pieces;
 	TArray<FModel> Models;
 	FModel Previews[2][4]; // two smaller and two larger per hand
@@ -211,7 +215,7 @@ struct FRack
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* PreviewMaterial,
 		UMaterialInterface* Camper);
-	void Reset(bool bKeepPlaced);
+	void Reset(bool bKeepPlaced, bool bKeepDropped = false);
 	void HideHeld();
 	void Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&Input)[2], int32 Shortcut = INDEX_NONE);
 	void Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], const AClimbingCrag& Wall, float Dt);

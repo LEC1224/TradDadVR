@@ -204,6 +204,8 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	SlidingDoor.Highlight(FLinearColor::Transparent);
 	Gear.Loadout = Standard;
 	const bool bLimited = Career.bActive && (bVan || Destination != EClimbLevel::BirchTutorial);
+	Gear.Rules = bLimited && Scene == EPlayScene::Crag ? Career.Difficulty :
+		FClimbDifficulty::Preset(FClimbDifficulty::EMode::BoulderBro);
 	Gear.Mat.Owned = bLimited ? Career.Owned : TArray<int32>();
 	Gear.Mat.Available = Gear.Mat.Owned;
 	if (bLimited)

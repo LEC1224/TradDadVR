@@ -392,7 +392,8 @@ bool FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 	// Racked pieces turn with the belt, which only rotates around vertical.
 	// In hand and on the wall the draw must match the world-space clip gate.
 	FQuickdraw Local(FQuickdraw::Eye);
-	if (!bRacked)
+	// A loose copy tumbles as one assembly and lies flat on landing.
+	if (!bRacked && Piece.Location != ELocation::Lost)
 	{
 		const FQuickdraw World = Piece.Draw();
 		const FQuat Inverse = Piece.Head.GetRotation().Inverse();

@@ -26,7 +26,7 @@ As you ease the trigger, the first lobes to touch can push the axle sideways unt
 
 ## Game tuning
 
-Each factor ranges from zero to one. The weakest factor determines the flash. White starts at 0.85, green at 0.58, yellow at 0.30 and red covers the rest, including unsupported attempts. A piece can stay in a poor placement. Unsupported pieces fall out and return to the rack.
+Each factor ranges from zero to one. The weakest factor determines the flash. White starts at 0.85, green at 0.58, yellow at 0.30 and red covers the rest, including unsupported attempts. A piece can stay in a poor placement. Unsupported pieces fall out. They return to the harness unless dropped gear stays down in this career, in which case they return on completion, on rappelling to the ground or at the next attempt.
 
 The bevel is about 1.5 cm deep in the game. Depth credit increases through the first 3 cm for cams and 1.5–3 cm for nuts, depending on size. It decreases when the head is buried beyond 9 cm. A nut earns full size credit when the narrowing along the pull exceeds 4% of its width. Cam travel is measured as the fraction of span retracted. Expansion credit tops out at 53% retraction, the retrieval penalty begins at 87%, and differences above 10 percentage points between lobes begin to reduce contact credit. These values and colour boundaries are gameplay choices specific to this geometry.
 

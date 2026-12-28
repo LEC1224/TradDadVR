@@ -56,6 +56,7 @@ struct FClimbRope
 	double SwingTime = 0.;
 	bool bLoaded = false;
 	bool bHanging = false;
+	bool bRappelLanded = false;
 	Protection::FModel Line, Knot, Tube;
 	FRappelDevice Device;
 

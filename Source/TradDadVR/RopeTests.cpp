@@ -100,6 +100,51 @@ struct FRopeRig
 };
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDroppedGearTest, "TradDadVR.Climbing.Rope.DroppedGear",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FDroppedGearTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	using D = FClimbDifficulty;
+	const auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("Test wall"), Wall)) return false;
+	for (auto Mode : {D::EMode::BoulderBro, D::EMode::SportClimber, D::EMode::TradDad})
+	{
+		FRopeRig Rig(*Wall);
+		auto& Rack = Rig.Rack;
+		Rack.Rules = D::Preset(Mode);
+		Rig.Motion.Origin = FVector(-160.,0.,500.);
+		auto& Piece = Rack.Pieces[3];
+		Rig.Input[0] = {{18., -30., 128.}, 1.f, true};
+		Rig.Motion.Hands[0].PalmWorld.SetLocation(Rig.Motion.Origin + Rig.Input[0].Palm);
+		Rack.Read(Rig.Motion, Rig.Head, Rig.Input, 3);
+		TestTrue(TEXT("Picked up a real copy"), Piece.Location == ELocation::InHand);
+		Rig.Input[0].Squeeze = 0.f;
+		Rig.Update();
+		TestEqual(TEXT("Grip release frees the hand"), Rack.Hands[0].Held, INDEX_NONE);
+		if (Mode != D::EMode::TradDad)
+		{
+			TestTrue(TEXT("Dropped nut re-racks"), Piece.Location == ELocation::Rack);
+			continue;
+		}
+		TestTrue(TEXT("Hard mode loses the dropped copy"), Piece.Location == ELocation::Lost);
+		const double Z = Piece.Head.GetLocation().Z;
+		Rig.Update();
+		TestTrue(TEXT("Dropped nut falls"), Piece.Head.GetLocation().Z < Z);
+		for (int32 I = 0; I < 140; ++I) Rig.Update();
+		const FVector P = Piece.Head.GetLocation();
+		TestTrue(TEXT("Lands on local ground"), FMath::Abs(P.Z - Wall->GroundHeight(P) - 2.) < .01);
+		Rack.Reset(true, true);
+		Rack.Reset(false, true);
+		TestTrue(TEXT("No recovery at an intermediate stance"), Piece.Location == ELocation::Lost);
+		Rack.Reset(false);
+		TestTrue(TEXT("The next attempt restores the original nut"),
+			Piece.Location == ELocation::Rack && Rack.Loadout[3].Size == 3);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSummitClipTest, "TradDadVR.Climbing.Rope.Summit",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -1497,13 +1542,22 @@ bool FClimbRappelTest::RunTest(const FString& Parameters)
 	Reach(1, Loop, 0.f);
 	Rig.Update(true);
 	Rig.RightStickY = -1.f;
+	const auto Overhead = Rig.Rack.Pieces[15];
+	Rig.Rack.Pieces[2].KnockLoose();
 	EClimbTransition Landing = EClimbTransition::None;
 	for (int32 J = 0; J < 450 && Landing == EClimbTransition::None && Rig.Motion.Origin.Z > .01; ++J)
 		Landing = Rig.Update(true);
-	TestTrue(TEXT("A controlled landing preserves the route and avoids a fall reset"),
+	TestTrue(TEXT("A controlled landing recovers the rope without a fall reset"),
 		Rig.Motion.Origin.Z <= .01 && Landing == EClimbTransition::None &&
-		!Device.bMounted && !Rope.bLoaded && !Rig.Motion.IsFalling() && Rope.Clips.Num() == 1);
+		!Device.bMounted && !Rope.bLoaded && !Rig.Motion.IsFalling() && Rope.Clips.IsEmpty() &&
+		Rope.AnchorClip == INDEX_NONE && Rope.Belay == INDEX_NONE && !Rope.bRappelLanded);
+	TestTrue(TEXT("Both placed and lost copies are back on the harness"),
+		Rig.Rack.Pieces[2].Location == Protection::ELocation::Rack &&
+		Rig.Rack.Pieces[15].Location == Protection::ELocation::Rack && !Rig.Rack.Pieces[15].bClipped);
 	TestTrue(TEXT("Walking resumes after touching down"), Rig.Motion.CanWalk());
+	// Set up a fresh overhead line for the separate ground-hauling test.
+	Rig.Rack.Pieces[15] = Overhead;
+	Rope.Clips.Add(15);
 	for (int32 J = 0; J < 30; ++J) Rig.Update(true);
 	const auto& Lead = Rope.Spans[0].Nodes;
 	const FVector ReachUp = Lead[Lead.Num() / 12].P - Rig.Motion.Origin;

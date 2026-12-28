@@ -259,10 +259,12 @@ Look down at your hips. Nuts and cams hang in order of head width, with the larg
 - **Change size** — While holding a piece, nudge that hand’s thumbstick sideways to preview nearby sizes. Push left for smaller or right for larger. Hold to keep scrolling. The picker skips gear in use and stays within the same type. If the next size hits rock, pull clear before switching.
 - **Cam** — Squeeze that hand's index trigger to retract the lobes. Guide the head into the crack, then ease off the trigger while holding the grip. Once all four lobes bear on rock, let go of the grip. Try the red cam in Hallinden's central crack around 1.65 m.
 - **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the larger gold nut (24.5 mm) around 1.44 m in the same crack.
-- **Remove** — Grip the stem or wire. Pull a cam about 1.5 cm to retract the lobes, or squeeze the index trigger to retract them yourself. The trigger takes over once the cam clears the rock. Lift a nut out of its constriction. Pull clear and release the grip to return the piece to the rack.
-- **Bump** — Grip the head, stem or wire of a clipped piece. Slide a cam along the crack and let go where you want it to open, or withdraw it and use the trigger to place it again. The rope stays threaded. Only seated pieces catch a fall. Dropping a loose piece returns it to the rack and clears that clip. You can't jam through a piece or change its size while it's clipped.
+- **Remove** — Grip the stem or wire. Pull a cam about 1.5 cm to retract the lobes, or squeeze the index trigger to retract them yourself. The trigger takes over once the cam clears the rock. Lift a nut out of its constriction. Once clear, keep holding the piece to place it elsewhere.
+- **Bump** — Grip the head, stem or wire of a clipped piece. Slide a cam along the crack and let go where you want it to open, or withdraw it and use the trigger to place it again. The rope stays threaded. Only seated pieces catch a fall. Dropping a loose piece clears that clip. You can't jam through a piece or change its size while it's clipped.
 - **Horizontal cracks** — Turn the axle along the seam so the cam opens against the floor and roof. Aim the stem out over the lower lip. Slide a nut in from a wider pocket, pull outward into the narrowing and push back in to free it.
 - **Thin seams** — Look for short cracks that taper to a hairline at both ends. Try the smallest nuts just above the middle. At Hallinden there's one around chest height about 1.6 m left of the starting crack.
+
+In Boulder Bro and Sport Climber, loose gear returns to your harness. In Trad Dad or with **Dropped gear stays down** enabled, a piece you drop above the ground falls away. A catch or the next belay won’t bring it back. You recover it on finishing, rappelling to the ground or starting a new attempt.
 
 A metal tap means the piece touched rock. The carabiner clicks when the piece seats, including when a nut settles after sliding. Use the flash to judge the fit.
 
@@ -297,8 +299,8 @@ The rope already runs through the left quickdraw. If you fall before clipping an
 1. Reach behind your waist and hold either grip to take the teal device from the rear loop.
 2. Bring it to the **front belay loop**. Release when the device turns green. The carabiner clips in, the figure eight disappears and the rope threads through the device. The loose end reaches the ground even when you own a shorter rope.
 3. With a clipped draw above you, let go of the rock and pull the **right thumbstick down** to descend. More tilt pays out rope faster, up to 2.7 m/s. Center the stick to brake. At a completed belay, the same control backs you over the edge of the ledge.
-4. To climb back up, grip the rope above the device and pull down. Reach higher and repeat with either hand. After touching down, you can still pull up on the strand above your knot while it remains clipped overhead. Grabbing the rope stops payout. Center the stick before lowering again.
-5. To stow the device, grip it and pull it sideways. The figure eight returns. A controlled landing on the ground also stows the device.
+4. To climb back up, grip the rope above the device and pull down. Reach higher and repeat with either hand. Grabbing the rope stops payout. Center the stick before lowering again.
+5. To stow the device, grip it and pull it sideways. The figure eight returns. Rappelling to the ground stows the device, clears the rope from the wall and returns your placed and dropped gear to your harness. You can start another attempt from where you landed.
 
 On a vertical wall, your legs automatically keep you about a meter from the rock. Once you clear an overhang, you settle directly below the last point where the rope touches rock, or below the draw if the rope hangs clear.
 

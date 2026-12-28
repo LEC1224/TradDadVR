@@ -697,7 +697,7 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 	DesktopPalm[1] = FVector(40., 33., 158.);
 	DesktopDirection[0] = DesktopDirection[1] = 0;
 	DesktopTrigger[0] = DesktopTrigger[1] = 0.f;
-	Gear.Reset(Destination != EClimbTransition::ReturnToBase);
+	Gear.Reset(Destination != EClimbTransition::ReturnToBase, Destination == EClimbTransition::Stand);
 	Rope.Reset(Destination != EClimbTransition::ReturnToBase);
 	if (PendingScene)
 	{
@@ -824,7 +824,7 @@ void AClimbingPawn::StartTransition(APlayerController& PC, EClimbTransition Next
 	{
 		if (bVR) Tracking.CenterStance(Motion);
 		Motion.BeginMantle(Next == EClimbTransition::TopOut);
-		Gear.Reset(true);
+		Gear.Reset(true, Next != EClimbTransition::TopOut);
 		Rope.Unload();
 		Rope.Device = {};
 		for (auto& Hand : Rope.Hands) Hand = {};
@@ -1443,7 +1443,7 @@ void AClimbingPawn::Tick(float Dt)
 		// in case this drop ends on a ledge.
 		if (!bWasFalling)
 		{
-			Gear.Reset(true);
+			Gear.Reset(true, true);
 			for (auto& Hand : Rope.Hands) Hand = {};
 		}
 		FallAudio.Update(this, Motion.FallSpeed, Next != EClimbTransition::None);
@@ -1457,7 +1457,9 @@ void AClimbingPawn::Tick(float Dt)
 	const int32 PreviousBelay = Rope.Belay;
 	if (bClimbing)
 	{
+		const bool bLanded = Rope.bRappelLanded;
 		Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
+		if (bLanded) BeginAttempt(Attempt.Index, false);
 		if (Rope.FinishIndex != INDEX_NONE) Next = EClimbTransition::ReturnToBase;
 	}
 	if (bClimbing)

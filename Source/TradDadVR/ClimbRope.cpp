@@ -59,6 +59,7 @@ double PathLength(TConstArrayView<FVector> Path)
 void FClimbRope::Reset(bool bKeepPlaced)
 {
 	Unload();
+	bRappelLanded = false;
 	Device = {};
 	FinishIndex = INDEX_NONE;
 	if (!bKeepPlaced)
@@ -260,6 +261,17 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	const FVector& Head, const FClimbInput (&Input)[2], float Dt)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Rope);
+	if (bRappelLanded)
+	{
+		// Recover the entire pitch at the actual touchdown position. Keep
+		// the feed at this route's base and do not trigger a fall or teleport.
+		const FVector Feed = GroundFeed;
+		Reset(false);
+		GroundFeed = Feed;
+		Rack.Reset(false);
+		for (auto& GripHand : Rack.Hands) GripHand.bWaitForRelease = true;
+		Rack.Update(Motion, Head, Input, Wall, 0.f);
+	}
 	const FVector Eye = Motion.Origin + Head;
 	const FTransform Belt(Motion.BodyRotation, Eye);
 	int32 Ledge = INDEX_NONE;
@@ -353,7 +365,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 				const bool bMounted = Device.bMounted;
 				StartPitch(Wall, Ledge);
 				Device.bMounted = bMounted;
-				Rack.Reset(false);
+				Rack.Reset(false, true);
 				for (auto& GripHand : Rack.Hands) GripHand.bWaitForRelease = true;
 				Rack.Update(Motion, Head, Input, Wall, 0.f);
 			}

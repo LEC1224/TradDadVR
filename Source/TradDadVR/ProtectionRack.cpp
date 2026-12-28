@@ -45,7 +45,32 @@ void FPiece::Seat()
 	FlashTime = FlashSeconds;
 }
 
-void FPiece::Release(const FSize& Size, const FClimbCrack& Crack)
+void FPiece::KnockLoose()
+{
+	const FTransform From = Head;
+	*this = {};
+	Head = From;
+	Location = ELocation::Lost;
+}
+
+void FPiece::FallToGround(const AClimbingCrag& Wall, float Dt)
+{
+	if (Speed < 0.) return; // settled, unavailable until recovery
+	FVector P = Head.GetLocation();
+	P += FVector(-48., 0., -Speed - 490. * Dt) * Dt;
+	Speed += 980. * Dt;
+	const double Ground = Wall.GroundHeight(P) + 2.;
+	if (P.Z <= Ground)
+	{
+		P.Z = Ground;
+		Head.SetRotation(FRotator(90., Head.Rotator().Yaw, 0.).Quaternion());
+		Speed = -1.;
+	}
+	else Head.SetRotation(FQuat(FVector::RightVector, Dt * 4.) * Head.GetRotation());
+	Head.SetLocation(P);
+}
+
+void FPiece::Release(const FSize& Size, const FClimbCrack& Crack, bool bDropOnMiss)
 {
 	Hand = INDEX_NONE;
 	CamGrab.Reset();
@@ -55,7 +80,8 @@ void FPiece::Release(const FSize& Size, const FClimbCrack& Crack)
 	if (D <= 0. || D > Crack.DepthAt(P.Z) || P.Z <= 0. || P.Z >= Crack.Height ||
 		!Crack.IsOpen(P.Z) || FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 10.)
 	{
-		*this = {};
+		if (bDropOnMiss) KnockLoose();
+		else *this = {};
 		return;
 	}
 	Drop = Speed = 0.;
@@ -155,12 +181,20 @@ void FRack::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInte
 	}
 }
 
-void FRack::Reset(bool bKeepPlaced)
+void FRack::Reset(bool bKeepPlaced, bool bKeepDropped)
 {
 	Sounds.Reset();
 	HideHeld();
 	for (FPiece& Piece : Pieces)
 	{
+		// A catch or the start of the next pitch cannot restore a lost copy.
+		if (bKeepDropped && Piece.Location == ELocation::Lost) continue;
+		if (bKeepDropped && Rules.bDrop && (Piece.Location == ELocation::InHand ||
+			Piece.Location == ELocation::Sliding || Piece.Location == ELocation::Dropped))
+		{
+			Piece.KnockLoose();
+			continue;
+		}
 		if (bKeepPlaced && Piece.Location == ELocation::Placed)
 		{
 			Piece.Hand = INDEX_NONE;
@@ -342,6 +376,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 	Sounds.Reset();
 	if (Belt.Mesh.IsValid()) Belt.Mesh->SetWorldLocationAndRotation(Motion.Origin + Head, Motion.BodyRotation);
 	if (Mat.bVisible) RackAtMat(Motion, Motion.Origin + Head, Input, Dt);
+	const bool bDropOnMiss = Rules.bDrop && Motion.Origin.Z > Motion.GroundZ + .01;
 	// Complete both exchanges before updating any mesh or contact state.
 	for (int32 I = 0; I < 2; ++I) Browse(I, Input[I], Wall, Dt);
 	for (int32 J = 0; J < Pieces.Num(); ++J)
@@ -353,7 +388,8 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 		bool bHitRock = false;
 		Piece.ContactCooldown = FMath::Max(0.f, Piece.ContactCooldown - Dt);
 		Piece.FlashTime = FMath::Max(0.f, Piece.FlashTime - Dt);
-		if (Piece.Location == ELocation::Sliding || Piece.Location == ELocation::Dropped)
+		if (Piece.Location == ELocation::Lost) Piece.FallToGround(Wall, Dt);
+		else if (Piece.Location == ELocation::Sliding || Piece.Location == ELocation::Dropped)
 		{
 			Piece.Fall(Size, Wall.CrackAt(Piece.Head.GetLocation()), Dt);
 		}
@@ -444,7 +480,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 			}
 			if (!Hand.bGripping)
 			{
-				Piece.Release(Size, Crack);
+				Piece.Release(Size, Crack, bDropOnMiss);
 				Hand.Held = INDEX_NONE;
 				Hand.bWaitForRelease = Input[I].Trigger >= .26f;
 			}
@@ -453,6 +489,11 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 				// The rendered hand stops with the hardware on contact.
 				Palm = Hand.PalmOnPiece * Piece.Head;
 			}
+		}
+		if (Piece.Location == ELocation::Dropped)
+		{
+			Piece.bClipped = false;
+			if (bDropOnMiss) Piece.KnockLoose();
 		}
 		const bool bPlaced = Piece.Location == ELocation::Placed;
 		if (bPlaced && !Piece.Hanging.IsSet()) Piece.ResolveDraw(Wall);

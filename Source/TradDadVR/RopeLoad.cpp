@@ -260,6 +260,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 				Motion.GroundZ = Ground;
 				Unload();
 				Device = {};
+				bRappelLanded = true;
 				return EClimbTransition::None;
 			}
 			Result = EClimbTransition::ReturnToBase;
