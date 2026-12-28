@@ -93,6 +93,7 @@ struct FVanMenu
 	inline static const FVector Kitchen{-25., -61., 92.58};
 	inline static const FVector Seat{102., 49., 70.};
 	inline static const FVector Door{9., 104., 87.};
+	inline static const FBox DoorFace = FBox::BuildAABB(Door + FVector(0.,2.,0.), {64.,3.,97.});
 	// Frame the guide beside the rack and the centre seam on arrival.
 	inline static const FVector Approach{-405., 0., 0.};
 
@@ -104,7 +105,7 @@ struct FVanMenu
 	int32 ElCapBelay() const { return SavedBelay; }
 	void SetElCapBelay(int32 Belay);
 	Protection::FLoadout Standard = Protection::FLoadout::Starter();
-	Protection::FModel Van, Harness, Bulbs, Bed, ParkedVan;
+	Protection::FModel Van, Harness, Bulbs, Bed, SlidingDoor, ParkedVan;
 	inline static const FBox Mattress{FVector(-226.,-92.,70.),FVector(-110.,92.,94.)};
 	FConfirmDialog Quit;
 	inline static const FBox Exterior{FVector(-236.,-105.,12.),FVector(236.,105.,264.)};
@@ -137,7 +138,7 @@ struct FVanMenu
 	void Walk(FClimbMotion& Motion, const FVector& Travel) const;
 	TOptional<EPlayScene> Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
 		const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt, float Across = 0.f,
-		int32 BedRay = INDEX_NONE);
+		int32 AimHand = INDEX_NONE);
 	void LoadStandard();
 	bool SaveStandard(const Protection::FLoadout& Kit);
 

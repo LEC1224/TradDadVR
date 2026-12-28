@@ -196,11 +196,12 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	}
 	Guide.Rest(bVan);
 	Guide.HighlightChoice(FTopoBook::EChoice::None);
-	for (auto* Part : {&Van, &Harness, &Bulbs, &Bed})
+	for (auto* Part : {&Van, &Harness, &Bulbs, &Bed, &SlidingDoor})
 		if (Part->Mesh.IsValid()) Part->Mesh->SetVisibility(bVan);
 	for (FTopoBook& Book : Books) Book.Rest(bVan);
 	Harness.Highlight(FLinearColor::Transparent);
 	Bed.Highlight(FLinearColor::Transparent);
+	SlidingDoor.Highlight(FLinearColor::Transparent);
 	Gear.Loadout = Standard;
 	const bool bLimited = Career.bActive && (bVan || Destination != EClimbLevel::BirchTutorial);
 	Gear.Mat.Owned = bLimited ? Career.Owned : TArray<int32>();
@@ -326,7 +327,7 @@ void FVanMenu::BrowseCatalog(int32 Row, bool bAction)
 
 TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, const FClimbMotion& Motion,
 	const FClimbInput (&Input)[2], const Protection::FRack& Gear, bool bSelect, bool bBack, float Dt, float Across,
-	int32 BedRay)
+	int32 AimHand)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Van);
 	const bool bCabin = Scene == EPlayScene::Cabin;
@@ -384,16 +385,21 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 				const FVector Local = Site.InverseTransformPosition(Hand.Palm);
 				if (Career.bActive && FBox::BuildAABB({9.,84.,191.}, {39.,15.,14.}).IsInside(Local)) Target = ETarget::Board;
 				else if (HarnessReach.IsInside(Local)) Target = ETarget::Harness;
-				else if ((I == BedRay || Mattress.ExpandBy(14.).IsInside(Local)) && CanOpenMenu()) Target = ETarget::Bed;
+				else if ((I == AimHand || Mattress.ExpandBy(14.).IsInside(Local)) && CanOpenMenu()) Target = ETarget::Bed;
 			}
 		}
-		else if (FBox::BuildAABB(Door, {64., 22., 97.}).IsInside(Site.InverseTransformPosition(Hand.Palm))
-			&& !Gear.Mat.Over(Hand.Palm)) Target = ETarget::Door;
+		else if (Scene == EPlayScene::Table && (I == AimHand ||
+			(FBox::BuildAABB(Door, {64., 22., 97.}).IsInside(Site.InverseTransformPosition(Hand.Palm)) &&
+				!Gear.Mat.Over(Hand.Palm)))) Target = ETarget::Door;
 
 		if (Target == ETarget::None) continue;
 		// Prefer a press on its own target, then the closer fingertip over
 		// a hand resting on another cover. Never transfer a press between hands.
-		const bool bClick = Hand.bPull || (Hand.bGrab && Target != ETarget::Harness && Target != ETarget::Door);
+		// A grip over the pile or a hip still belongs to the rack. A trigger
+		// can always select the door from the hand pointing at it.
+		const bool bDoorGrip = I == AimHand && Gear.Hands[I].Near == INDEX_NONE && !Gear.Mat.Over(Hand.Palm);
+		const bool bClick = Hand.bPull || (Hand.bGrab && Target != ETarget::Harness &&
+			(Target != ETarget::Door || bDoorGrip));
 		if (bPressed || (Hover != ETarget::None && !bClick && Hand.Depth >= NearestDepth)) continue;
 		bPressed = bClick;
 		NearestDepth = Hand.Depth;
@@ -405,6 +411,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	const bool bActivate = bPressed || (bAccept && Hover != ETarget::None);
 	if (Last != Hover) bSaveFailed = false;
 	Harness.Highlight(Hover == ETarget::Harness ? FLinearColor(.25f, .17f, .055f, .13f) : FLinearColor::Transparent);
+	SlidingDoor.Highlight(Hover == ETarget::Door ? FLinearColor(.008f,.25f,.055f,.24f) : FLinearColor::Transparent);
 	Bed.Highlight(Hover == ETarget::Bed ? FLinearColor(.22f, .14f, .025f, .16f) : FLinearColor::Transparent);
 	if (Hover == ETarget::Bed)
 		Prompt.Show(TEXT("Quit game"), Site.TransformPosition({-162.,0.,119.}), Eye, 6.);
@@ -414,7 +421,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		Prompt.Show(TEXT("Show your gear and build your standard rack"), Site.TransformPosition(Seat + FVector(-18., -17., 37.)), Eye);
 	else if (Hover == ETarget::Door)
 		Prompt.Show(bSaveFailed ? TEXT("Save failed. Select the door to retry.") : TEXT("Save rack and return to van"),
-			Site.TransformPosition(Door + FVector(0., 13., 19.)), Eye);
+			Site.TransformPosition(Door + FVector(0., 13., 19.)), Eye, 6.);
 	else Prompt.Hide();
 
 	if (Reader)

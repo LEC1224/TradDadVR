@@ -9,6 +9,24 @@ struct FCamper : FVanMesh
 	const FLinearColor Cream = Paint(0xf7deab), Moss = Paint(0x34716a), Rust = Paint(0xce5025);
 	const FLinearColor Charcoal = Paint(0x202c30), Enamel = Paint(0xd0c3a9, .06f), Metal = Paint(0xa6b6b5, .47f);
 
+	void DoorPanel()
+	{
+		// Frame, panels and pull bars share one hover tint on the rack screen.
+		for (double X : {-53., 71.})
+			Cushion({X, 104., 92.}, {4., 7., 208.}, 1.6, Charcoal);
+		for (double Z : {-9., 99., 179.})
+			Block({9., 105., Z}, {126., 5., 5.}, Charcoal);
+		Block({9., 105., 37.}, {120., 4., 85.}, Moss);
+		Block({9., 105., 88.}, {120., 4., 12.}, Enamel);
+		Block({9., 105., 95.}, {120., 4., 3.5}, Rust);
+		for (double Y : {92., 108.})
+		{
+			const double Out = Y < 100. ? -6. : 6.;
+			Cushion({53., Y, 75.}, {13., 3., 26.}, 1.3, Charcoal);
+			Sweep({{53., Y, 65.}, {53., Y + Out, 67.}, {53., Y + Out, 83.}, {53., Y, 85.}}, 1.45, Metal);
+		}
+	}
+
 	void Shell(FVanMesh& Lamps)
 	{
 		// Insulated van floor, tongue-and-groove lining and roof ribs.
@@ -77,22 +95,8 @@ struct FCamper : FVanMesh
 			Cushion({S * 238., 0., -22.}, {9., 202., 12.}, 3., Charcoal);
 			Block({-236., S * 90., 38.}, {5., 9., 34.}, Rust);
 		}
-		// A framed sliding window, pull bar and horizontal exterior track.
-		for (double X : {-53., 71.})
-			Cushion({X, 104., 92.}, {4., 7., 208.}, 1.6, Charcoal);
-		for (double Z : {-9., 99., 179.})
-			Block({9., 105., Z}, {126., 5., 5.}, Charcoal);
-		Block({9., 105., 37.}, {120., 4., 85.}, Moss);
-		Block({9., 105., 88.}, {120., 4., 12.}, Enamel);
-		Block({9., 105., 95.}, {120., 4., 3.5}, Rust);
 		Block({-130., 106., 80.}, {151., 4., 3.}, Charcoal);
 		Cushion({9., 112., -30.}, {130., 23., 5.}, 2., Charcoal);
-		for (double Y : {92., 108.})
-		{
-			const double Out = Y < 100. ? -6. : 6.;
-			Cushion({53., Y, 75.}, {13., 3., 26.}, 1.3, Charcoal);
-			Sweep({{53., Y, 65.}, {53., Y + Out, 67.}, {53., Y + Out, 83.}, {53., Y, 85.}}, 1.45, Metal);
-		}
 		// Built-in sliding door with a recessed window rather than a full
 		// length opening. The solid quarter panel takes the rope hook.
 		for (double S : {-1.,1.})
@@ -152,6 +156,13 @@ void FVanMenu::BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInt
 	FCamper Room;
 	FVanMesh Lights;
 	Room.Shell(Lights);
+	SlidingDoor.Initialize(Owner, Trim);
+	SlidingDoor.Mesh->SetCastShadow(true);
+	FCamper Panel;
+	Panel.DoorPanel();
+	Panel.Finish();
+	Panel.Upload(*SlidingDoor.Mesh.Get());
+	SlidingDoor.Mesh->SetWorldTransform(Site);
 	Room.Chair({127., -48., 0.}, 0., false);
 	const FVector Swivel(Seat.X+9.,Seat.Y+4.,0.);
 	constexpr double Yaw = -152.;

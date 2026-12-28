@@ -773,7 +773,9 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 // Two independent virtual controllers for testing in the editor without an HMD.
 int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2], float Dt)
 {
-	const double Pitch = Camp.Scene == EPlayScene::Table || Tutorial.AtMat() ? -44. : Camp.Scene == EPlayScene::Cabin ? -18. : -10.;
+	// Look up from the pile while aiming horizontally at the sliding door.
+	const bool bLookAtTable = Camp.Scene == EPlayScene::Table && !PC.IsInputKeyDown(EKeys::T);
+	const double Pitch = bLookAtTable || Tutorial.AtMat() ? -44. : Camp.Scene == EPlayScene::Cabin ? -18. : -10.;
 	Eyes->SetRelativeRotation(FRotator(PC.IsInputKeyDown(EKeys::V) ? -70. : Pitch, 0., 0.));
 	const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,
 		EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero};
@@ -1342,21 +1344,26 @@ void AClimbingPawn::Tick(float Dt)
 	{
 		// Mouse clicks also select on desktop. Keep the original grips intact for racking.
 		FClimbInput MenuHands[] = {Input[0], Input[1]};
+		const bool bTable = Camp.Scene == EPlayScene::Table;
 		if (!bVR)
-			for (auto& Hand : MenuHands) Hand.Trigger = FMath::Max(Hand.Trigger, Hand.Squeeze);
-		int32 BedRay = INDEX_NONE;
+			for (auto& Hand : MenuHands)
+				if (!bTable || !Gear.Mat.Over(Motion.Origin + Hand.Palm))
+					Hand.Trigger = FMath::Max(Hand.Trigger, Hand.Squeeze);
+		int32 AimHand = INDEX_NONE;
 		if (bVR && Camp.Scene == EPlayScene::Gym)
 			FMenuLaser::Project(MenuHands, Laser.Point(Camp.Gym.Panel.Get()), Motion.Origin);
-		else if (Camp.CanOpenMenu())
+		else if (bTable || Camp.CanOpenMenu())
 		{
 			const bool Free[] = {!Gear.Hands[0].IsCarrying(), !Gear.Hands[1].IsCarrying()};
-			BedRay = Laser.PointBox(FVanMenu::Site, FVanMenu::Mattress, Free, Motion.Origin + Head,
+			const auto& Target = bTable ? FVanMenu::DoorFace : FVanMenu::Mattress;
+			AimHand = Laser.PointBox(FVanMenu::Site, Target, Free, Motion.Origin + Head,
 				Tracking.Calibration.GetRotation().RotateVector(View.Vector())).Hand;
 		}
 		else Laser.Hide();
 		PendingScene = Camp.Update(Motion.Origin + Head, Look, Motion, MenuHands, Gear,
-			bSelect && !(bVR && (bReadVan || bLaser)), bBack, Dt, Across, BedRay);
-		if (BedRay != INDEX_NONE && Camp.Hover != FVanMenu::ETarget::Bed) Laser.Hide();
+			bSelect && !(bVR && (bReadVan || bLaser)), bBack, Dt, Across, AimHand);
+		if (AimHand != INDEX_NONE && Camp.Hover != (bTable ? FVanMenu::ETarget::Door : FVanMenu::ETarget::Bed))
+			Laser.Hide();
 		if (Camp.Quit.bOpen)
 		{
 			// Pause all gameplay while the user decides. Report a failed flush

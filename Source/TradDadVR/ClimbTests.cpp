@@ -2386,6 +2386,46 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	Input[0].Squeeze = 0.f;
 	Input[0].Trigger = 1.f;
 	TestTrue(TEXT("The left trigger on the harness opens racking"), Reach(Eye, 0.f) == EPlayScene::Table);
+
+	const FClimberSave Temp = FClimberSave::Create(false);
+	Camp.LoadClimber(Temp, {});
+	Camp.Enter(EPlayScene::Table, Motion, Gear);
+	Input[0] = {{0.,0.,130.},0.f,true};
+	Input[1] = {{0.,0.,130.},0.f,true};
+	auto PointDoor = [&](int32 Hand)
+	{
+		return Camp.Update(Motion.Origin + Tracking.Head, Motion.BodyRotation, Motion, Input, Gear,
+			false, false, 1.f / 72.f, 0.f, Hand);
+	};
+	PointDoor(1);
+	Input[0].Trigger = 1.f;
+	TestFalse(TEXT("The other hand cannot click the door"), PointDoor(1).IsSet());
+	Input[0].Trigger = 0.f;
+	Gear.Hands[1].Supply = 1;
+	Input[1].Trigger = 1.f;
+	TestTrue(TEXT("Gear in hand blocks door selection"), !PointDoor(1) && Camp.Hover == FVanMenu::ETarget::None);
+	Gear.Hands[1].Supply = INDEX_NONE;
+	TestFalse(TEXT("Releasing a piece cannot forward a held trigger"), PointDoor(1).IsSet());
+	Input[1].Trigger = 0.f;
+	Input[1].Palm = Gear.Mat.Frame.GetLocation() - Motion.Origin;
+	PointDoor(1);
+	Input[1].Squeeze = 1.f;
+	TestFalse(TEXT("Grabbing from the mat takes priority over a remote door grip"), PointDoor(1).IsSet());
+	Input[1].Squeeze = 0.f;
+	Input[1].Palm = {0.,0.,130.};
+	PointDoor(1);
+	Input[1].Squeeze = 1.f;
+	TestTrue(TEXT("A free hand can grip the distant door"), PointDoor(1) == EPlayScene::Cabin);
+	Input[1].Squeeze = 0.f;
+	PointDoor(0);
+	Input[0].Trigger = 1.f;
+	TestTrue(TEXT("The left trigger can also select the distant door"), PointDoor(0) == EPlayScene::Cabin);
+	Input[0].Trigger = 0.f;
+	Input[0].Palm = FVanMenu::Site.TransformPosition(FVanMenu::Door) - Motion.Origin;
+	PointDoor(INDEX_NONE);
+	Input[0].Trigger = 1.f;
+	TestTrue(TEXT("Direct door reach is preserved"), PointDoor(INDEX_NONE) == EPlayScene::Cabin);
+	TestTrue(TEXT("Clean up the disposable rack"), Temp.DeleteFiles());
 	return true;
 }
 
@@ -2882,21 +2922,33 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		Pawn->Gear.Loadout.Add(15, 1);
 	}, .55f));
 	Shot(TEXT("VanTable"));
-	Face(-90.);
+	Face(-90.,true);
 	Shot(TEXT("VanExterior"));
-	Face(0.);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 	{
-		Pawn->DesktopPalm[0] = FVector(20., -74., 134.);
+		Pawn->Camp.Walk(Pawn->Motion, FVanMenu::Site.TransformVector({0., 114., 0.}));
+		Pawn->DesktopPalm[1] = FVector(32., 19., 130.);
 	}, 0.f));
-	Press(Pawn->SelectMenu);
+	Key(EKeys::T,true);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+	{
+		TestTrue(TEXT("Aiming from the far side of the table lights just the sliding door"),
+			Pawn->Camp.Hover == FVanMenu::ETarget::Door && Pawn->Laser.Dot.Mesh->IsVisible() &&
+			Pawn->Camp.SlidingDoor.Glow.G > .2f && Pawn->Camp.Van.Glow == FLinearColor::Transparent &&
+			FVector::Dist(Pawn->Motion.Hands[1].PalmWorld.GetLocation(), FVanMenu::Site.TransformPosition(FVanMenu::Door)) > 150.);
+	}, 0.f));
+	Shot(TEXT("PointAtDoor"));
+	Key(EKeys::RightMouseButton,true);
+	Key(EKeys::RightMouseButton,false);
+	Key(EKeys::T,false);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
 	{
 		FVanMenu Reload;
 		Reload.SaveSlot = Pawn->Camp.SaveSlot;
 		Reload.LoadStandard();
 		TestTrue(TEXT("Sliding door returns and persists both red cams"), Pawn->Camp.Scene == EPlayScene::Cabin &&
-			Reload.Standard.Count(1) == 7 && Reload.Standard[12].Size == 15 && Reload.Standard[12].Side == 1);
+			Reload.Standard.Count(1) == 7 && Reload.Standard[12].Size == 15 && Reload.Standard[12].Side == 1 &&
+			Pawn->Camp.SlidingDoor.Glow == FLinearColor::Transparent && !Pawn->Laser.Dot.Mesh->IsVisible());
 	}, .55f));
 	auto AtBelay = [Pawn](int32 Belay)
 	{
