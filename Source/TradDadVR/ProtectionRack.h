@@ -1,7 +1,6 @@
 #pragma once
 
 #include "ClimbMotion.h"
-#include "ClimbDifficulty.h"
 #include "Protection.h"
 #include "CampLabel.h"
 
@@ -35,7 +34,7 @@ private:
 };
 
 enum class ELocation : uint8 { Rack, InHand, Sliding, Placed, Dropped, Lost };
-enum class EGearSound : uint8 { NutContact, CamContact, Retract, Clip, RopeClip };
+enum class EGearSound : uint8 { NutContact, CamContact, Retract, Clip, RopeClip, Rip };
 
 struct FGearSound
 {

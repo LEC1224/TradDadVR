@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ClimbCrack.h"
+#include "ClimbDifficulty.h"
 
 namespace Protection
 {
@@ -46,6 +47,9 @@ struct FFit
 	double Alignment = 0.;
 	bool bTouching = false; // Any bearing surface, including one-sided contact.
 	bool bSeated = false;
+	static constexpr double YellowStart = .30, GreenStart = .58;
+	double Score() const;
+	double HoldChance(const FClimbDifficulty& Rules) const;
 	EGrade Grade() const;
 };
 

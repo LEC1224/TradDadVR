@@ -60,6 +60,8 @@ void FClimbRope::Reset(bool bKeepPlaced)
 {
 	Unload();
 	bRappelLanded = false;
+	LoadChain.Reset();
+	Ripped.Reset();
 	Device = {};
 	FinishIndex = INDEX_NONE;
 	if (!bKeepPlaced)
@@ -261,6 +263,20 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	const FVector& Head, const FClimbInput (&Input)[2], float Dt)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Rope);
+	for (int32 J : Ripped)
+	{
+		auto& Piece = Rack.Pieces[J];
+		Rack.Sounds.Add({Protection::EGearSound::Rip, Piece.Head.GetLocation()});
+		Piece.KnockLoose();
+		for (auto& Hand : Rack.Hands)
+		{
+			if (Hand.Near == J) Hand.Near = INDEX_NONE;
+			if (Hand.Held != J) continue;
+			Hand.Held = INDEX_NONE;
+			Hand.bWaitForRelease = true;
+		}
+	}
+	Ripped.Reset();
 	if (bRappelLanded)
 	{
 		// Recover the entire pitch at the actual touchdown position. Keep
@@ -443,6 +459,21 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	if (!bMoving && !bOrdered)
 		Clips.StableSort([&](int32 A, int32 B) { return DrawAt(A).Basket().Z > DrawAt(B).Basket().Z; });
 	Anchor = AnchorClip == INDEX_NONE ? FVector::ZeroVector : DrawAt(AnchorClip).Pin(1.);
+	LoadChain.Reset();
+	if (Rack.Rules.bRip && Rack.Pieces.IsValidIndex(AnchorClip) &&
+		Rack.Pieces[AnchorClip].Fit.HoldChance(Rack.Rules) < 1.)
+	{
+		for (int32 J : Clips)
+		{
+			if (!Seated(J)) continue;
+			const double Chance = Rack.Pieces.IsValidIndex(J) ? Rack.Pieces[J].Fit.HoldChance(Rack.Rules) : 1.;
+			LoadChain.Add({J, DrawAt(J).Pin(1.), Chance});
+			if (!bMoving && Chance >= 1.) break;
+		}
+		// During a bump the threaded order can differ from the catch order.
+		if (bMoving) LoadChain.StableSort([&](const FLoadPoint& A, const FLoadPoint& B)
+			{ return DrawAt(A.Clip).Basket().Z > DrawAt(B.Clip).Basket().Z; });
+	}
 	// Use the same fit grades as the placement flash. A nearby sound
 	// backup matters most when the lead piece is marginal. These weights
 	// describe the climber's response and never change what catches a fall.
@@ -467,6 +498,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	}
 	if (AnchorClip != Previous)
 	{
+		bTested = false;
 		RappelBend.Reset();
 		RappelReach.Reset();
 		if (AnchorClip == INDEX_NONE) Unload();
@@ -488,6 +520,14 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		Guides.Add(From);
 		if (K == 0 && FinishIndex != INDEX_NONE) Guides.Add(Wall.FinishClips()[FinishIndex]);
 		const bool bLast = K == Clips.Num();
+		if (K > 0)
+		{
+			// Inserting a backup splits the old span. Its former length to
+			// the belayer must not also pay out between the two pieces.
+			const int32 End = bLast ? INDEX_NONE : Clips[K];
+			if (Span.EndClip != End) Span.Rest = 0.;
+			Span.EndClip = End;
+		}
 		FVector NextFrom = FVector::ZeroVector;
 		FVector To;
 		if (bLast && Belay != INDEX_NONE)

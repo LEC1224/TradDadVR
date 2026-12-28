@@ -112,6 +112,7 @@ struct FClimbMotion
 	void BeginMantle(bool bSummit);
 
 private:
+	friend struct FClimbRope;
 	FVector MantleStart = FVector::ZeroVector;
 	TOptional<FTransform> Planted[2];
 	double MantleTime = -1.;

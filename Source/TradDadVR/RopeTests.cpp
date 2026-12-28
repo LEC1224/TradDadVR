@@ -312,6 +312,8 @@ bool FClimbBoltTest::RunTest(const FString& Parameters)
 
 			if (Level == EClimbLevel::Freerider && Pitch == 2 && Before == 1)
 			{
+				Rig.Rack.Rules = FClimbDifficulty::Preset(FClimbDifficulty::EMode::Custom);
+				Rig.Rack.Rules.Worst = Rig.Rack.Rules.Yellow = 0;
 				Rig.Motion.Origin.Z += 130.;
 				Rig.Update();
 				FClimbMotion Slip = Rig.Motion;
@@ -1306,6 +1308,115 @@ bool FClimbRopeDynamicsTest::RunTest(const FString& Parameters)
 	for (int32 I = 0; I < 3; ++I)
 		TestTrue(TEXT("Consecutive single links pin every guide and clear old motion"),
 			Span.Nodes[I].P.Equals(Short[I]) && Span.Nodes[I].Velocity.IsZero());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeRipTest, "TradDadVR.Climbing.Rope.Rip",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRopeRipTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	using D = FClimbDifficulty;
+	auto FitAt = [](double Score)
+	{
+		FFit Fit;
+		Fit.bSeated = true;
+		Fit.Size = Fit.Contact = Fit.Depth = 1.;
+		Fit.Alignment = Score;
+		return Fit;
+	};
+	for (auto Mode : {D::EMode::BoulderBro, D::EMode::SportClimber, D::EMode::TradDad})
+	{
+		const auto Rules = D::Preset(Mode);
+		const double Low = Mode == D::EMode::BoulderBro ? 1. : Mode == D::EMode::SportClimber ? .50 : .33;
+		const double Yellow = Mode == D::EMode::BoulderBro ? 1. : Mode == D::EMode::SportClimber ? .80 : .60;
+		for (double S : {0., .15, .30, .44, .58, .85})
+		{
+			const double Expected = S == 0. ? Low : S == .15 ? .5 * (Low + Yellow) :
+				S == .30 ? Yellow : S == .44 ? .5 * (Yellow + 1.) : 1.;
+			TestTrue(TEXT("Interpolated hold chance matches weakest contact and preset"),
+				FMath::IsNearlyEqual(FitAt(S).HoldChance(Rules), Expected, .000001));
+		}
+	}
+	const auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	for (bool bAddBackupLater : {false, true})
+	for (int32 Failures = 0; Failures <= 3; ++Failures)
+	{
+		FRopeRig Rig(*Wall);
+		auto& Rope = Rig.Rope;
+		auto& Rack = Rig.Rack;
+		Rack.Rules = D::Preset(D::EMode::Custom);
+		Rack.Rules.Worst = Rack.Rules.Yellow = 0;
+		if (bAddBackupLater) Rig.Lead(710., 85.);
+		for (int32 I = 0; I < 3; ++I)
+		{
+			const int32 J = 15 - I;
+			if (I > 0)
+			{
+				Rig.Place(J, 747.7 - 80. * I);
+				Rope.Clips.Add(J);
+				Rack.Pieces[J].bClipped = true;
+			}
+			Rack.Pieces[J].Fit = FitAt(I < Failures ? .14 : .58);
+		}
+		if (!bAddBackupLater) Rig.Lead(710., 85.);
+		Rig.Update();
+		TestTrue(TEXT("No duplicate slack after clipping a backup"), Rope.Spans[16].Rest < 95.);
+		const double Start = Rig.Motion.Origin.Z, InitialLength = Rope.LeadLength;
+		const double FirstZ = Rope.Anchor.Z;
+		EClimbTransition Next = EClimbTransition::None;
+		int32 Snaps = 0;
+		double LastSnap = Start;
+		for (int32 I = 0; I < 320 && Next == EClimbTransition::None; ++I)
+		{
+			Next = Rig.Update(true);
+			for (const auto& Sound : Rack.Sounds)
+			{
+				if (Sound.Type != EGearSound::Rip) continue;
+				TestTrue(TEXT("Slack is paid out before each separate failure"),
+					Rig.Tie().Z < FirstZ && Rig.Motion.Origin.Z < LastSnap - 75.);
+				LastSnap = Rig.Motion.Origin.Z;
+				TestTrue(TEXT("Rip leaves a falling copy and no stale clip"),
+					Rack.Pieces[15-Snaps].Location == ELocation::Lost && !Rack.Pieces[15-Snaps].bClipped);
+				++Snaps;
+			}
+		}
+		TestEqual(TEXT("One snap per failed placement"), Snaps, Failures);
+		TestEqual(TEXT("The remaining rope is still threaded"), Rope.Clips.Num(), 3 - Failures);
+		if (Failures < 3)
+		{
+			TestTrue(TEXT("Highest surviving backup catches without a restart"),
+				Next == EClimbTransition::None && Rope.bHanging && Rope.AnchorClip == 15 - Failures);
+			TestTrue(TEXT("Payout includes the spans between lost placements"),
+				Rope.LeadLength >= InitialLength + 75. * Failures);
+		}
+		else
+		{
+			TestTrue(TEXT("Only actual ground contact aborts a fall"),
+				Next == EClimbTransition::ReturnToBase && Rope.AnchorClip == INDEX_NONE &&
+				Rig.Motion.Origin.Z == Wall->GroundHeight(Rig.Motion.Origin + Rig.Head));
+			TestEqual(TEXT("Ripping does not reset impact height"), Rig.Motion.FallStartZ, Start);
+		}
+		Rack.Reset(false);
+		TestTrue(TEXT("Ripped gear is usable next attempt"), Rack.Pieces[15].Location == ELocation::Rack);
+	}
+
+	// Change the threshold while the spring oscillates to catch per-frame
+	// re-rolls deterministically. A fresh load must use the new threshold.
+	FRopeRig Once(*Wall);
+	Once.Lead(520., 130.);
+	Once.Rack.Rules = D::Preset(D::EMode::Custom);
+	Once.Rack.Rules.Worst = Once.Rack.Rules.Yellow = 100;
+	Once.Rack.Pieces[15].Fit = FitAt(.2);
+	for (int32 I = 0; I < 180 && !Once.Rope.bHanging; ++I) Once.Update(true);
+	Once.Rack.Rules.Worst = Once.Rack.Rules.Yellow = 0;
+	for (int32 I = 0; I < 90; ++I) Once.Update(true);
+	TestTrue(TEXT("The same load cannot reroll on a bounce"), Once.Rope.bHanging && Once.Rope.AnchorClip == 15);
+	Once.Rope.Unload();
+	for (int32 I = 0; I < 100 && Once.Rope.AnchorClip != INDEX_NONE; ++I) Once.Update(true);
+	TestTrue(TEXT("A later load tests the placement again"), Once.Rack.Pieces[15].Location == ELocation::Lost);
 	return true;
 }
 

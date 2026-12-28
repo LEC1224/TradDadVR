@@ -31,7 +31,7 @@ A free hand recovers 10% of its grip per second at rest and 50% per second while
 
 The climber gets tense with height above the ground. Once the rope runs through a seated piece, the distance from its lower carabiner to the harness matters more. A good placement high on the wall can bring the climber back to calm. A weak placement leaves some tension even before the harness passes it. The next seated clip down provides more reassurance when it is close and has a good fit. Fixed belay draws have full confidence.
 
-The game uses the same four grades as the placement flash. Loose, unthreaded and moving pieces give no protection. A higher grade changes the climber's fear response. Every seated and clipped piece can still catch a fall. Spending time on one hand while placing and clipping gear costs stamina as usual.
+The game uses the same four grades as the placement flash. Loose, unthreaded and moving pieces give no protection. A higher grade changes the climber's fear response. In careers with gear failure enabled, a red or yellow placement may rip when it takes the load. The chance depends on the underlying fit and difficulty. Green, white and fixed draws always hold. Spending time on one hand while placing and clipping gear costs stamina as usual.
 
 Fear builds gradually and subsides faster after clipping, resting on the rope or standing on a ledge. Stamina cost scales from 0.62 times the old cost when calm to 2.1 times at full fear. Before the first clip, fear grows from 35 cm to 3.95 m above the ground. With a fixed draw, it takes 5.6 m above the basket to reach maximum fear. These are game tuning values.
 

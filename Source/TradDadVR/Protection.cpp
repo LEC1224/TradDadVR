@@ -77,15 +77,30 @@ FVector FSize::NutPoint(double U, double V, double Height) const
 	return {.65 * Taper * U, .5 * Taper * V, (Height - .5) * (Width + .55)};
 }
 
-EGrade FFit::Grade() const
+double FFit::Score() const
 {
 	// A deep placement cannot compensate for a missing contact or a stem
-	// pointing across the fall line. These bands are game feedback only.
+	// pointing across the fall line. Share this measure with the flash.
+	return FMath::Clamp(FMath::Min(FMath::Min(Size, Depth), FMath::Min(Contact, Alignment)), 0., 1.);
+}
+
+double FFit::HoldChance(const FClimbDifficulty& Rules) const
+{
+	if (!bSeated) return 0.;
+	const double Fit = Score();
+	if (!Rules.bRip || Fit >= GreenStart) return 1.;
+	const double Yellow = Rules.Yellow / 100.;
+	if (Fit < YellowStart) return FMath::Lerp(Rules.Worst / 100., Yellow, Fit / YellowStart);
+	return FMath::Lerp(Yellow, 1., (Fit - YellowStart) / (GreenStart - YellowStart));
+}
+
+EGrade FFit::Grade() const
+{
 	if (!bSeated) return EGrade::Bad;
-	const double Weakest = FMath::Min(FMath::Min(Size, Depth), FMath::Min(Contact, Alignment));
+	const double Weakest = Score();
 	if (Weakest >= .85) return EGrade::Perfect;
-	if (Weakest >= .58) return EGrade::Good;
-	if (Weakest >= .3) return EGrade::Okay;
+	if (Weakest >= GreenStart) return EGrade::Good;
+	if (Weakest >= YellowStart) return EGrade::Okay;
 	return EGrade::Bad;
 }
 

@@ -68,6 +68,7 @@ TOptional<FVector> FClimbRope::BelayBend(const FVector& From, const FVector& Bas
 
 void FClimbRope::Unload()
 {
+	bTested = false;
 	RappelBend.Reset();
 	RappelReach.Reset();
 	bLoaded = bHanging = false;
@@ -76,13 +77,47 @@ void FClimbRope::Unload()
 	Velocity = FVector::ZeroVector;
 }
 
+bool FClimbRope::TakeLoad()
+{
+	// One trial at first positive tension, never one per spring substep.
+	bTested = true;
+	const int32 Index = Ripped.Num();
+	if (!LoadChain.IsValidIndex(Index)) return true;
+	const FLoadPoint& Point = LoadChain[Index];
+	if (Point.Clip != AnchorClip || Point.Chance >= 1. || FMath::FRand() < Point.Chance) return true;
+
+	Ripped.Add(AnchorClip);
+	bTested = bHanging = false;
+	Device = {};
+	for (FHand& Hand : Hands) Hand = {};
+	RappelBend.Reset();
+	RappelReach.Reset();
+	SwingTime = 0.;
+	if (LoadChain.IsValidIndex(Index + 1))
+	{
+		const FLoadPoint& Backup = LoadChain[Index + 1];
+		// The rope between the two pieces joins the live lead. Resetting
+		// length to the new straight-line distance would arrest too soon.
+		const double Gap = FVector::Dist(Anchor, Backup.Pin);
+		LeadLength += FMath::Max(Gap, Spans[AnchorClip + 1].Rest);
+		Anchor = Backup.Pin;
+		AnchorClip = Backup.Clip;
+	}
+	else
+	{
+		AnchorClip = INDEX_NONE;
+		Anchor = FVector::ZeroVector;
+	}
+	return false;
+}
+
 EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& Wall,
 	const FClimbInput (&Input)[2], const FVector& Head, double Dt)
 {
 	constexpr double Gravity = 981.;
 	constexpr double MinOmega = 7.;
-	const bool bDirect = OnBelayDraw();
-	const FVector ShelfBase = bDirect ? Wall.StandingBase(Belay) : FVector::ZeroVector;
+	bool bDirect = OnBelayDraw();
+	const FVector ShelfBase = Belay != INDEX_NONE ? Wall.StandingBase(Belay) : FVector::ZeroVector;
 	const double ClearX = ShelfBase.X - ClimbLedges::Inset - 21. - Head.X;
 	// Freeze payout at loss of support, including any loop still in hand.
 	// While the tie passes the draw, the extra length stays in the chain.
@@ -206,6 +241,22 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 			const double Damping = FMath::SmoothStep(0., 8., Stretch) * 1.46 * Omega;
 			const double ExtensionRate = bRappel ? OutSpeed - Device.Speed : OutSpeed;
 			const double Tension = FMath::Max(0., Omega * Omega * Stretch + Damping * ExtensionRate);
+			if (Tension > 0. && !bTested && !TakeLoad())
+			{
+				// Retry this time interval on the surviving chain, with no
+				// impulse from the failed placement and no second gravity step.
+				Velocity.Z += Gravity * H;
+				Dt += H;
+				if (AnchorClip == INDEX_NONE)
+				{
+					Motion.FallSpeed = FMath::Max(.01, -Velocity.Z);
+					Unload();
+					return Motion.Fall(Wall, Input, Head, Dt);
+				}
+				bDirect = OnBelayDraw();
+				--Step;
+				continue;
+			}
 			const FVector Tangent = Velocity + OutSpeed * Inward;
 			// Keep the normal arrest damping. After a deliberate sideways
 			// push let only the lateral tangent carry through the swing.

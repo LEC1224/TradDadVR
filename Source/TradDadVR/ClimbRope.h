@@ -17,6 +17,7 @@ struct FRopeSpan
 	TArray<FParticle> Nodes;
 	TArray<int32, TInlineAllocator<2>> PalmLinks;
 	double Rest = 0.;
+	int32 EndClip = INDEX_NONE; // endpoint of an outgoing span, or the belayer
 	double SettledTime = 0.; // A draped span with both ends stationary.
 
 	void Simulate(TConstArrayView<FVector> Guides, double Length, const AClimbingCrag& Wall, double Dt,
@@ -92,6 +93,18 @@ struct FClimbRope
 		const FVector& Head, const FClimbInput (&Input)[2], float Dt);
 
 private:
+	// Advance runs before the rack update. Snapshot seated clips only,
+	// and deliver any detachments to the rack before drawing this frame.
+	struct FLoadPoint
+	{
+		int32 Clip;
+		FVector Pin;
+		double Chance;
+	};
+	TArray<FLoadPoint, TInlineAllocator<4>> LoadChain;
+	TArray<int32, TInlineAllocator<2>> Ripped;
+	bool bTested = false;
+	bool TakeLoad();
 	TOptional<FVector> RappelBend; // First support above the ATC, shared with the visible strand.
 	TOptional<double> RappelReach; // Length beyond the vertical drop during assisted descent.
 	TOptional<EClimbLevel> StationLevel;

@@ -105,6 +105,26 @@ static TArray<int16> Synthesize(float Quality, int32 Seed)
 	return PCM;
 }
 
+static TArray<int16> RipSound(int32 Seed)
+{
+	// A short broadband crack, then the loose hardware striking the draw.
+	FRandomStream Random(Seed);
+	FResonance Snap(310.f, 12.f), Ring(1730.f, 62.f), Edge(3275.f, 41.f), Click(4850.f, 26.f);
+	TArray<int16> PCM;
+	PCM.SetNumUninitialized(340 * SamplesPerMs);
+	float Burst = .64f;
+	for (int32 I = 0; I < PCM.Num(); ++I)
+	{
+		float Value = .36f * Snap.Next() + Burst * Random.FRandRange(-1.f, 1.f);
+		Burst *= .993f;
+		if (I >= 18 * SamplesPerMs) Value += .23f * Ring.Next() + .18f * Edge.Next();
+		if (I >= 52 * SamplesPerMs) Value += .16f * Click.Next();
+		Value *= FMath::Min(1.f, float(PCM.Num() - 1 - I) / (20 * SamplesPerMs));
+		PCM[I] = int16(32767.f * FMath::Clamp(Value, -.88f, .88f));
+	}
+	return PCM;
+}
+
 static USoundWaveProcedural* MakeWave(const TArray<int16>& PCM)
 {
 	USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>();
@@ -305,6 +325,16 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 	GateTime = FMath::Max(0.f, GateTime - Dt);
 	for (const auto& Sound : Gear.Sounds)
 	{
+		if (Sound.Type == Protection::EGearSound::Rip)
+		{
+			// A cascade gets one independent snap per failed piece, including
+			// during flight while the ordinary contact sounds are muted.
+			auto* Wave = ClimbAudio::MakeWave(ClimbAudio::RipSound(FMath::Rand()));
+			Gate = UGameplayStatics::SpawnSound2D(this, Wave, .95f, FMath::FRandRange(.92f, 1.06f));
+			if (Gate.IsValid()) Gate->StopDelayed(Wave->Duration / .92f + .05f);
+			GateTime = .32f;
+			continue;
+		}
 		const bool bRope = Sound.Type == Protection::EGearSound::RopeClip;
 		if (!bRope && Sound.Type != Protection::EGearSound::Clip) continue;
 		Gate = UGameplayStatics::SpawnSound2D(this, bRope ? RopeClip.Get() : Clip.Get(),
@@ -394,6 +424,7 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 		case Protection::EGearSound::CamContact: At(CamRock, Sound.Position, Bed * .48f); break;
 		case Protection::EGearSound::NutContact: At(NutRock, Sound.Position, Bed * .34f); break;
 		case Protection::EGearSound::Retract: At(Trigger, Sound.Position, Bed * .21f); break;
+		case Protection::EGearSound::Rip:
 		case Protection::EGearSound::Clip:
 		case Protection::EGearSound::RopeClip: break; // already played above
 		}
@@ -577,6 +608,11 @@ bool FClimbSoundscapeTest::RunTest(const FString& Parameters)
 		Update();
 		TestTrue(TEXT("A gear or anchor clip survives a simultaneous slip"),
 			Audio->Gate.IsValid() && Audio->Gate->Sound == Sounds->RopeClip);
+		Gear.Sounds.Reset();
+		Gear.Sounds.Add({Protection::EGearSound::Rip, Motion.Origin});
+		Update();
+		TestTrue(TEXT("Gear ripping during a fall plays a separate snap"),
+			Audio->Gate.IsValid() && Cast<USoundWaveProcedural>(Audio->Gate->Sound) != nullptr);
 		Probe->Destroy();
 	}
 	return true;

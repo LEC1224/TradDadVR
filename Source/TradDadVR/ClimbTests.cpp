@@ -97,20 +97,29 @@ bool FGroundFallTest::RunTest(const FString& Parameters)
 		Next = M.Step(*Player->Wall, Open, FVector(0.,0.,163.), 1.f/90.f);
 	TestTrue(TEXT("Free fall reaches terrain"), Next == EClimbTransition::ReturnToBase);
 	TestEqual(TEXT("Drop starts after the release grace period"), M.FallStartZ, 1050.);
-	M.bCareerExposure = false;
+	Player->Camp.Destination = EClimbLevel::BirchTutorial;
+	Player->Camp.Enter(EPlayScene::Crag, M, Player->Gear);
+	TestTrue(TEXT("Tutorial keeps practice protection"), !M.bCareerExposure && !Player->Gear.Rules.bRip);
 	Player->GroundFall();
 	TestEqual(TEXT("Tutorial has no fees"), Active.Cash, 150);
-	M.bCareerExposure = true;
-	Active.Difficulty = D::Preset(D::EMode::BoulderBro);
+	Player->Camp.Destination = EClimbLevel::Hallinden;
+	auto EnterCrag = [&](D::EMode Mode)
+	{
+		Active.Difficulty = D::Preset(Mode);
+		Player->Camp.Enter(EPlayScene::Crag, M, Player->Gear);
+		TestTrue(TEXT("The rack receives the selected career rules"), M.bCareerExposure &&
+			Player->Gear.Rules == Active.Difficulty);
+	};
+	EnterCrag(D::EMode::BoulderBro);
 	M.FallStartZ = M.Origin.Z + 5000.;
 	Player->GroundFall();
 	TestEqual(TEXT("Boulder Bro survives without fees"), Active.Cash, 150);
-	Active.Difficulty = D::Preset(D::EMode::SportClimber);
+	EnterCrag(D::EMode::SportClimber);
 	M.FallStartZ = M.Origin.Z + 1650.;
 	Player->GroundFall();
 	TestTrue(TEXT("Sport Climber survives a long fall and pays per metre"),
 		C.Load(Lost.CareerName()) && C.Cash == 84);
-	Active.Difficulty = D::Preset(D::EMode::TradDad);
+	EnterCrag(D::EMode::TradDad);
 	M.FallStartZ = M.Origin.Z + 1499.;
 	Player->GroundFall();
 	TestTrue(TEXT("Just below the cutoff is survivable"), C.Load(Lost.CareerName()) && C.Cash == 24);
