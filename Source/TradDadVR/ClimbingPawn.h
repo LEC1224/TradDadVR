@@ -145,17 +145,7 @@ private:
 	void HandleCabinPanel(APlayerController& PC, const FRotator& View, float Across, float Axis, bool bSelect, bool bBack);
 	FVanMenu Camp;
 	FRouteBook Guide;
-	// Physical starts on the loaded face are separate from the scored attempt.
-	struct FRouteStart
-	{
-		int32 Index;
-		FVector Feet;
-		FTransform Mat;
-	};
-	TArray<FRouteStart> Starts;
-	TOptional<EClimbLevel> StartLevel;
 	int32 MatRoute = INDEX_NONE;
-	void SurveyStarts();
 	void PlaceGear(const FRouteStart& Start);
 	void FollowStart(const FVector& Head);
 	void BeginAttempt(int32 Choice, bool bRestoreBelay);

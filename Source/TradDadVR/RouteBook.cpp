@@ -431,8 +431,7 @@ void FRouteBook::SetStand(const FTransform& Mat)
 	Book.Home = OnStand(Mat);
 	if (Stand.Mesh.IsValid())
 	{
-		const auto& Approach = Protection::FGearMat::Approach;
-		if (!Stand.Mesh->GetNumSections() || Mat.Equals(Approach) != Stand.Mesh->GetComponentTransform().Equals(Approach))
+		if (!Stand.Mesh->GetNumSections() || !Mat.Equals(Stand.Mesh->GetComponentTransform()))
 			BuildStand(Mat);
 		Stand.Mesh->SetWorldTransform(Mat);
 	}
@@ -473,6 +472,10 @@ void FRouteBook::BuildStand(const FTransform& Mat)
 	for (double Side : {-1., 1.})
 	{
 		const FVector Foot(-12. + Side * 6., -80., 1.);
+		const double Z = Protection::FGearMat::StoneZ(Mat, Foot.X, Foot.Y);
+		const FVector Pad(Foot.X, Foot.Y, Z);
+		Rack.Rod(Pad, Foot, .98, Metal);
+		Rack.Rod(Pad - FVector::UpVector, Pad + FVector::UpVector, 2.1, Metal);
 		const FVector Joint = Rest.TransformPosition({3.6, Side * 8., -6.});
 		Rack.Rod(Foot, Joint, .88, Metal);
 		Rack.Rod(Joint, Rest.TransformPosition({2.8, Side * 8., -17.9}), .83, Metal);

@@ -137,7 +137,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		Career.bActive = true;
 		auto& Motion = Player->Motion;
 		const auto& Routes = ClimbRoutes::For(L::Hallinden);
-		const auto* First = Player->Starts.FindByPredicate([](const auto& Start){ return Start.Index == 0; });
+		const auto* First = Player->Wall->RouteStarts().FindByPredicate([](const auto& Start){ return Start.Index == 0; });
 		if (!TestNotNull(TEXT("Career start"), First)) return;
 		Motion.Origin = First->Feet;
 		Motion.GroundZ = First->Feet.Z;
@@ -398,6 +398,8 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Open();
 	Shot(TEXT("GuideBirch"));
 	Confirm(L::BirchSlab, 2);
+	Detail(TEXT("BirchRackingStones"), L::BirchSlab, 2, 145., {-640., 355., 115.}, {-78., 160., -46.});
+	Detail(TEXT("SilverBirchMat"), L::BirchSlab, 2, 145., {-57., 206., 22.}, {-176., 120., -59.});
 	Detail(TEXT("BirchOffRoute"), L::BirchSlab, 0, 250., {-263., -367., -71.}, {-75., -325., 39.});
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
 	{

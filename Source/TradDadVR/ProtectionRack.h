@@ -121,7 +121,7 @@ struct FGearMat
 	TArray<FTransform> Samples;
 	TArray<FModel> Stock;
 	TArray<int32> Owned, Available;
-	FModel Cloth, Table, Boulder, Lifted[2];
+	FModel Cloth, Table, Lifted[2];
 	FCampLabel Label;
 	bool bVisible = false;
 	bool bOnTable = false;
@@ -130,7 +130,7 @@ struct FGearMat
 
 	void Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Camper);
 	void Place(const FTransform& Location, bool bUseTable = false);
-	static FTransform AtStart(const AClimbingCrag& Wall, const FVector& Feet);
+	static double StoneZ(const FTransform& Stone, double X, double Y);
 	void MoveTo(const FTransform& Location);
 	void Hide();
 	static bool BoulderBlocks(const FVector& Feet);

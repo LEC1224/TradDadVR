@@ -970,10 +970,14 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 			// spreading juniper without reseeding the rest of the approach.
 			const float PatchY = X > -590.f && Y < 0.f && Y > -345.f ? Y - 265.f : Y;
 			const float Soil = Ground(X, PatchY, Level);
+			// Low cover at the base of Birch and Raven's leaves the cloth
+			// clear. Keep the same roots and random sequence in the woods.
+			const bool bRacking = (Level == EClimbLevel::BirchSlab || Level == EClimbLevel::RavensEdge)
+				&& X > -412.f && FMath::Abs(PatchY) < 810.f;
 			if (Patch % 3 == 0)
 			{
 				const float H = Sites.FRandRange(45.f, 137.f);
-				Add(NearTrees, Twigs, EPlant::Juniper, {X,PatchY,Soil - 4.}, H, X > -830.f ? 2 : 1);
+				Add(NearTrees, Twigs, EPlant::Juniper, {X,PatchY,Soil - 4.}, bRacking ? H * .38f : H, X > -830.f ? 2 : 1);
 			}
 			const int32 Count = Sites.RandRange(5, 14);
 			for (int32 I = 0; I < Count; ++I)
@@ -983,7 +987,7 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 				const FVector Root(PX, PY, Ground(PX, PY, Level) - 2.f);
 				const bool bFern = (I == 0 || I == 3) && Patch % 4 == 1;
 				const float H = Sites.FRandRange(18.f, 52.f);
-				Add(NearTrees, Twigs, bFern ? EPlant::Fern : EPlant::Grass, Root, bFern ? H * 1.36f : H,
+				Add(NearTrees, Twigs, bFern ? EPlant::Fern : EPlant::Grass, Root, bFern && !bRacking ? H * 1.36f : H,
 					bFern || Root.Size2D() < 610. ? 1 : 0);
 			}
 		}

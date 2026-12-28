@@ -224,7 +224,7 @@ The outer starts are about 94 m apart. Choose a line in the guide to move straig
 
 ## Rack at a climb
 
-At the approach, look left for the rope mat and route guide on the granite boulder. When you walk up to another start or choose one in the guide, turn around to find the mat, loose gear and book together behind you. In Sandbox, walking keeps your selected line.
+At the approach, look left for the rope mat and route guide on the granite boulder. Each route has its own racking stone. When you walk up to a start or choose it in the guide, turn around to find the mat, loose gear and book on that stone. The cloth follows its slope and the gear keeps its place on the mat. In Sandbox, walking keeps your selected line.
 
 Reach for a piece to see its width. If another piece covers the head, you can pull it out by the cable. **Hold the grip**, move the piece to either hip and release when it glows green. Sandbox supplies unlimited copies. In Career, the count shows how many are left on the mat.
 

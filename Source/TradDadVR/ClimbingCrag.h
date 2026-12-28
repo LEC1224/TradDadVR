@@ -116,6 +116,13 @@ struct FRockFrontTile
 	void AddTriangle(const FVector& A, const FVector& B, const FVector& C);
 };
 
+struct FRouteStart
+{
+	int32 Index;
+	FVector Feet;
+	FTransform Mat;
+};
+
 /** The climber faces +X and the base is at the origin. Distances are in cm. */
 UCLASS()
 class TRADDADVR_API AClimbingCrag : public AActor
@@ -127,6 +134,7 @@ public:
 
 	void Build(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial);
 	void SetClimbLevel(EClimbLevel NewLevel);
+	TConstArrayView<FRouteStart> RouteStarts() const { return Starts; }
 	EClimbLevel GetClimbLevel() const { return ClimbLevel; }
 	EClimbGrip FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const;
 	EClimbGrip SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const;
@@ -155,6 +163,8 @@ private:
 	EClimbLevel ClimbLevel = EClimbLevel::Hallinden;
 	void BuildLevel(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial, bool bKeepLandscape);
 	void BuildChalk();
+	void BuildStarts(UMaterialInterface* Material);
+	TArray<FRouteStart> Starts;
 	void BuildFinishes(UMaterialInterface* Material);
 	TArray<FVector> SummitGates;
 	TArray<FBox2D> SummitBlocks;

@@ -1856,6 +1856,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	Rock->SetCustomPrimitiveDataFloat(0, Phase);
 	Landscape->SetCustomPrimitiveDataFloat(0, Phase);
 	Rock->ClearAllMeshSections();
+	Starts.Reset();
 	Bands.Reset();
 	RockTiles.Reset();
 	// The lesson replaces the slab's central seam. Both the forest and
@@ -1895,6 +1896,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	if (bYosemite)
 	{
 		BuildElCap(TerrainMaterial);
+		BuildStarts(ElCapGranite);
 		BuildChalk();
 		BuildFinishes(ElCapGranite);
 		return;
@@ -1960,6 +1962,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 
 	if (!bKeepLandscape)
 		BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, CragOf(ClimbLevel), WalkMap, Bands);
+	BuildStarts(Material);
 	BuildChalk();
 	BuildFinishes(Material);
 }

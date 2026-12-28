@@ -68,6 +68,54 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 		Rack = {};
 		Rack.Add(Protection::NutCount, 1);
 		const auto Routes = ClimbRoutes::For(Crag.Level);
+		double Low = UE_DOUBLE_BIG_NUMBER, High = -UE_DOUBLE_BIG_NUMBER;
+		double Narrow = UE_DOUBLE_BIG_NUMBER, Wide = 0.;
+		// All stones must already exist before the first guide selection.
+		const auto* Stones = Wall.Landscape->GetProcMeshSection(3);
+		if (!TestTrue(TEXT("Permanent racking stones on arrival"), Stones && Stones->bSectionVisible &&
+			Wall.RouteStarts().Num() == (IsElCap(Crag.Level) ? 1 : Routes.Num()))) return false;
+		for (const auto& Start : Wall.RouteStarts())
+		{
+			const FVector Centre = Start.Mat.GetLocation();
+			const double Height = Centre.Z - Start.Feet.Z;
+			Low = FMath::Min(Low, Height);
+			High = FMath::Max(High, Height);
+			double Ground;
+			TestTrue(FString::Printf(TEXT("Bare stone at %s blocks walking"), Routes[Start.Index].Name),
+				!Start.Mat.Equals(Mat.Approach) && !Wall.WalkHeight({Centre.X,Centre.Y,Start.Feet.Z}, false, Ground));
+			FBox Crown(ForceInit);
+			for (const auto& Vertex : Stones->ProcVertexBuffer)
+			{
+				const FVector P = Start.Mat.InverseTransformPosition(Vertex.Position);
+				if (FMath::Abs(P.X) > 46. || FMath::Abs(P.Y) > 98. || P.Z < -18.) continue;
+				if (FMath::Abs(P.Z - Mat.StoneZ(Start.Mat, P.X, P.Y)) < .01) Crown += P;
+			}
+			TestTrue(TEXT("The surveyed crown is in the permanent mesh"), Crown.IsValid && Crown.GetSize().X > 60.);
+			Narrow = FMath::Min(Narrow, Crown.GetSize().X);
+			Wide = FMath::Max(Wide, Crown.GetSize().X);
+		}
+		if (!IsElCap(Crag.Level))
+			TestTrue(TEXT("Racking heights and footprints vary across the crag"), High - Low >= 10. && Wide - Narrow > 1.);
+		if (Crag.Level == EClimbLevel::Hallinden)
+		{
+			// Check the direct paths past the bare stones before any travel.
+			FClimbMotion Walk;
+			const FVector Diagonal = FVector(-1., 1., 0.).GetSafeNormal() * 225.;
+			Walk.Walk(Wall, Head, Diagonal);
+			TestTrue(TEXT("The diagonal from Highway stays open"), Walk.Origin.Equals(FClimbMotion::Base + Diagonal, .01));
+			// Leave room to physically pivot around a forward lean, then step toward the wall.
+			const FVector Lean = FRotator(0., 37., 0.).RotateVector({18., 22., 0.});
+			const FRotator Snap(0., 30., 0.);
+			Walk.Origin += Lean - Snap.RotateVector(Lean);
+			const FVector Ahead = Snap.Vector() * 22.5;
+			const FVector Expected = Walk.Origin + Ahead;
+			Walk.Walk(Wall, Head + Snap.RotateVector(Lean), Ahead);
+			TestTrue(TEXT("The turn back toward Highway stays clear"), Walk.Origin.Equals(Expected, .01));
+			Walk.Origin = {-343., 0., 0.};
+			Walk.Walk(Wall, Head, {0., 4920., 0.});
+			TestTrue(FString::Printf(TEXT("The eastern path stays open past Ettan at %s"), *Walk.Origin.ToString()),
+				Walk.Origin.Equals(FVector(-343., 4920., 1980.), 1.));
+		}
 		const auto Pile = Mat.Layers;
 		const FVector2D FirstHead = Mat.Loose[Pile[0]].Head;
 		for (int32 I = 0; I < Routes.Num(); ++I)
@@ -107,11 +155,15 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Racking boulder within reach of %s at %s, mat at %s"), Line.Name,
 				*Feet.ToString(), *Stone.ToString()),
 				Mat.bVisible && !Mat.bOnTable && !Mat.Table.Mesh->IsVisible() && Mat.Cloth.Mesh->IsVisible() &&
-				Mat.Boulder.Mesh->IsVisible() && Mat.Boulder.Mesh->GetProcMeshSection(0) && Mat.Cloth.Mesh->GetComponentTransform().Equals(Mat.Frame) &&
-				FVector::Dist2D(Stone, Feet) < 185. && FMath::Abs(Stone.Z - Feet.Z - 89.) <= 5. &&
+				Mat.Cloth.Mesh->GetComponentTransform().Equals(Mat.Frame) && !Mat.Frame.Equals(Mat.Approach) &&
+				FVector::Dist2D(Stone, Feet) < 215. && Stone.Z - Feet.Z >= 71. && Stone.Z - Feet.Z <= 102. &&
 				!Mat.Blocks(Feet) && !Mat.Blocks(Player->Rope.GroundFeed) && Mat.Blocks(Stone - FVector::UpVector * 89.));
-			TestTrue(TEXT("Mat drapes over the sloping shoulder"),
-				Mat.SurfaceZ(0.,0.) - Mat.SurfaceZ(29.,70.) > 3.);
+			const auto* Cloth = Mat.Cloth.Mesh->GetProcMeshSection(0);
+			if (!TestTrue(TEXT("The mat has a complete edge"), Cloth && Cloth->ProcVertexBuffer.IsValidIndex(42))) return false;
+			const auto& Edge = Cloth->ProcVertexBuffer[42].Position;
+			const double Gap = Edge.Z - Mat.StoneZ(Mat.Frame, Edge.X, Edge.Y);
+			TestTrue(TEXT("The cloth mesh follows this stone over the shoulder"),
+				Mat.SurfaceZ(0.,0.) - Edge.Z > 3. && Gap > 0. && Gap < 2.2);
 			double Ground;
 			TestFalse(TEXT("The bare guide boulder still blocks walking"),
 				Wall.WalkHeight(Mat.Approach.GetLocation() - FVector::UpVector * 78., false, Ground));
@@ -121,10 +173,14 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Walk from %s to the open side"), Line.Name),
 				FVector::Dist2D(Walk.Origin, Stance) < .1 && !Mat.Blocks(Walk.Origin));
 			const FVector Reader = Mat.Frame.TransformPosition({-60., -72., -89.});
-			Walk.Walk(Wall, Head, Reader - Walk.Origin);
 			Motion = Walk;
-			Player->FollowStart(Head);
-			TestEqual(TEXT("Approaching the cover keeps the mat at this start"), Player->MatRoute, I);
+			for (int32 Step = 1; Step <= 12; ++Step)
+			{
+				Motion.Walk(Wall, Head, FMath::Lerp(Stance, Reader, Step / 12.) - Motion.Origin);
+				Player->FollowStart(Head);
+			}
+			Walk = Motion;
+			TestEqual(FString::Printf(TEXT("Approaching the cover keeps the mat at %s"), Line.Name), Player->MatRoute, I);
 			Motion.Origin = Feet;
 			Motion.GroundZ = Feet.Z;
 			const FVector Cover = Guide.Book.Home.TransformPosition({-3., 0., 0.});
@@ -176,13 +232,13 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			// guide selection, rack and tracking origin must all survive.
 			if (IsElCap(Line.Level)) continue;
 			const int32 Other = (I + 1) % Routes.Num();
-			const auto* Next = Player->Starts.FindByPredicate([Other](const auto& S) { return S.Index == Other; });
+			const auto* Next = Wall.RouteStarts().FindByPredicate([Other](const auto& S) { return S.Index == Other; });
 			if (!TestNotNull(TEXT("Other start on the same crag"), Next)) return false;
 			const FVector OldCover = Guide.Home();
 			Motion.Origin = Next->Mat.TransformPosition({-39., 78., -89.});
 			Motion.GroundZ = Motion.Origin.Z;
 			Player->FollowStart(Head);
-			TestEqual(TEXT("Never bring the new slab up under the player"), Player->MatRoute, I);
+			TestEqual(TEXT("Leave the gear alone while leaning over a bare stone"), Player->MatRoute, I);
 			Motion.Origin = Next->Feet - FVector(33., 0., 0.);
 			Motion.GroundZ = Motion.Origin.Z;
 			Motion.bOnLedge = true;
@@ -194,6 +250,8 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			Player->Gear.Hands[0].Supply = Protection::NutCount;
 			Player->FollowStart(Head);
 			TestEqual(TEXT("A carried cam stays in hand"), Player->Gear.Hands[0].Supply, int32(Protection::NutCount));
+			TestTrue(TEXT("Moving the mat leaves the whole rock mesh in place"),
+				Stones == Wall.Landscape->GetProcMeshSection(3) && !Wall.WalkHeight(Stone - FVector::UpVector * 80., false, Ground));
 			Player->Gear.Hands[0].Supply = INDEX_NONE;
 			TestTrue(FString::Printf(TEXT("Walking from %s to %s moves the mat and pickup together"),
 				Line.Name, Routes[Other].Name), Player->MatRoute == Other && Mat.Frame.Equals(Next->Mat) &&

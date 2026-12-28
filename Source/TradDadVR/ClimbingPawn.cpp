@@ -564,33 +564,6 @@ bool AClimbingPawn::SaveProgress()
 	return !Camp.Career.bDirty && !Logbook.Pending() && !bBelaySavePending[0] && !bBelaySavePending[1];
 }
 
-void AClimbingPawn::SurveyStarts()
-{
-	const auto Level = Wall->GetClimbLevel();
-	if (StartLevel.IsSet() && *StartLevel == Level) return;
-	StartLevel = Level;
-	Starts.Reset();
-	const auto Routes = ClimbRoutes::For(Level);
-	// Use the same clear stance for guide arrivals and walk-ups. Keep the
-	// surface probes out of the walking loop, especially on streamed walls.
-	Wall->UpdateDetail(163.);
-	for (int32 I = 0; I < Routes.Num(); ++I)
-	{
-		const auto& Line = Routes[I];
-		if (Line.Level != Level) continue;
-		const FVector Start = Line.Point(145.);
-		for (double Back = 53.; Back <= 253.; Back += 10.)
-		{
-			FVector Feet(Start.X - Back, Start.Y, Line.Crack().BaseZ);
-			if (!Wall->WalkHeight(Feet, false, Feet.Z)) continue;
-			if (Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 163.)) - 25. ||
-				Feet.X > Wall->FaceDepth(Feet + FVector(0., 0., 85.)) - 20.) continue;
-			Starts.Add({I, Feet, Protection::FGearMat::AtStart(*Wall, Feet)});
-			break;
-		}
-	}
-}
-
 void AClimbingPawn::PlaceGear(const FRouteStart& Start)
 {
 	MatRoute = Start.Index;
@@ -611,7 +584,7 @@ void AClimbingPawn::FollowStart(const FVector& Head)
 	const FVector Feet = Motion.Origin + FVector(Head.X, Head.Y, 0.);
 	const FRouteStart* Nearest = nullptr;
 	double Best = 115., Current = UE_DOUBLE_BIG_NUMBER;
-	for (const auto& Start : Starts)
+	for (const auto& Start : Wall->RouteStarts())
 	{
 		if (FMath::Abs(Feet.Z - Start.Feet.Z) > 40.) continue;
 		const double Distance = FVector::Dist2D(Feet, Start.Feet);
@@ -622,8 +595,8 @@ void AClimbingPawn::FollowStart(const FVector& Head)
 			Best = Distance;
 		}
 	}
-	// Commit to the new line before switching. When arriving from behind
-	// the slab, wait until the player's stance clears its footprint.
+	// Avoid switching back and forth where approaches meet. Allow room
+	// for a player leaning over a bare stone before moving the gear.
 	if (!Nearest || Best + 25. >= Current ||
 		Protection::FGearMat::BlocksAt(Nearest->Mat, Motion.Origin) ||
 		Protection::FGearMat::BlocksAt(Nearest->Mat, Feet)) return;
@@ -663,7 +636,6 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 	// Travelling from the van preserves the approach and the original
 	// walk-up start of The Nose. Selecting a page takes you to its crack.
 	if (bApproach && IsElCap(Level)) Choice = Level == EClimbLevel::Freerider ? 1 : 0;
-	SurveyStarts();
 	const auto Routes = ClimbRoutes::For(Level);
 	const bool bTwoPitch = Routes.IsValidIndex(Choice) && Routes[Choice].HasMiddleBelay() && Restart == Routes[Choice].MiddleStation();
 	if (bTwoPitch || (IsElCap(Level) && Restart >= 0 && Restart < ElCap::PitchCount - 1))
@@ -689,7 +661,7 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 	// An untracked walk-up returns to the clipped line without starting a scored attempt.
 	const int32 Index = Attempt.Line ? Attempt.Index : WalkUp;
 	if (bApproach && !Motion.bOnLedge) return;
-	for (const auto& Start : Starts)
+	for (const auto& Start : Wall->RouteStarts())
 	{
 		if (Start.Index != Index) continue;
 		PlaceGear(Start);

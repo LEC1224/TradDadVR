@@ -1,38 +1,62 @@
 #include "ProtectionRack.h"
+#include "ClimbRoutes.h"
+#include "Hallinden.h"
 #include "VanMesh.h"
 #include "CragSurface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 namespace
 {
-// Build the support and drape from the same crown. A sloping slab, two
-// weathered shoulders and a shallow seam, with a different tilt per start.
-double Crown(double X, double Y, double Phase)
+// The stone, the cloth, the stock and the feet of the book stand sample
+// one surface. Keep the mat and the climbing gear at their physical size.
+struct FRackStone
 {
-	const double Seam = X + .31 * Y - 7. * FMath::Cos(Phase);
-	return 1.4 * FMath::Sin(Phase + Y * .061) + 1.05 * FMath::Sin(X * .095 + Y * .027 + Phase)
-		- .64 * FMath::Exp(-Seam * Seam / 24.)
-		- 1.85 * FMath::Square(X / 27.) - 2.4 * FMath::Square(Y / 72.)
-		- 6. * FMath::SmoothStep(22., 33., FMath::Abs(X))
-		- 7. * FMath::SmoothStep(62., 82., FMath::Abs(Y));
-}
+	double Phase, HalfWidth, HalfLength, Tilt, Seam;
 
-double RockPhase(const FTransform& Frame)
-{
-	return Frame.GetLocation().Y * .047 + Frame.GetLocation().X * .019;
-}
+	explicit FRackStone(const FTransform& Frame)
+	{
+		const FVector P = Frame.GetLocation();
+		Phase = P.Y * .047 + P.X * .019 + P.Z * .17;
+		HalfWidth = 36. + 3.8 * FMath::Sin(1.7 * Phase);
+		HalfLength = 91.5 + 3.5 * FMath::Cos(2.4 * Phase);
+		Tilt = FMath::Sin(Phase);
+		Seam = FMath::Cos(Phase);
+	}
+
+	// One end of the back can run out into a broad wedge. Keep the
+	// working side narrow enough to reach the far edge of the cloth.
+	double Shoulder(double V) const
+	{
+		return 4. + (13. + 10. * Seam) * FMath::Max(0., 1. - 1.12 * FMath::Abs(V - .48 * Tilt));
+	}
+
+	double Crown(double X, double Y) const
+	{
+		const double Joint = X + .46 * Tilt * Y - 9. * Seam;
+		const double U = X / HalfWidth, V = Y / HalfLength;
+		return 1.2 * FMath::Sin(Phase + Y * .061) + .85 * FMath::Sin(X * .095 + Y * .027 + Phase)
+			- .64 * FMath::Exp(-Joint * Joint / 24.) + 1.8 * Tilt * U + 1.3 * Seam * V
+			- 3. * U * U - 3.2 * V * V - .46 * FMath::Max(0., X - HalfWidth)
+			- (6. + 2. * Tilt) * FMath::SmoothStep(.61, 1., FMath::Abs(U + .08 * V * Seam))
+			- (7. + 2. * Seam) * FMath::SmoothStep(.68, .99, FMath::Abs(V));
+	}
+};
 
 void Slab(Crag::FSurface& Mesh, const FTransform& Frame)
 {
-	static constexpr int32 Across = 18, Along = 42;
-	const double Phase = RockPhase(Frame);
+	static constexpr int32 Across = 30, Along = 54;
+	const FRackStone Stone(Frame);
+	const double Phase = Stone.Phase;
 	FRandomStream Random(482 + FMath::RoundToInt(Phase * 71.));
 	auto Top = [&](int32 I, int32 J)
 	{
 		const double U = 2. * I / Across - 1., V = 2. * J / Along - 1.;
-		const double X = U * (31.7 + 1.55 * FMath::Sin(Phase + V * 5.) - 4.1 * FMath::Pow(V, 6.));
-		const double Y = V * (80. + 2.3 * FMath::Cos(Phase + U * 3.) - 4.1 * FMath::Pow(U, 6.));
-		return FVector(X, Y, Crown(X,Y,Phase));
+		const double Cut = FMath::Max(0., FMath::Abs(V) + .38 * FMath::Abs(U) - 1.);
+		const double X = U * (Stone.HalfWidth + 1.5 * FMath::Sin(Phase + V * 5.) - Cut * (18. + V * 8. * Stone.Tilt))
+			+ FMath::Square(FMath::Max(0., U)) * Stone.Shoulder(V);
+		// Keep both stand feet on the crown even at a cut corner.
+		const double Y = V * (Stone.HalfLength + 1.6 * FMath::Cos(Phase + U * 3.) - Cut * (15. + U * 7. * Stone.Seam));
+		return FVector(X, Y, Stone.Crown(X,Y));
 	};
 	Mesh.Grid(Across, Along, [&](int32 I, int32 J)
 	{
@@ -51,9 +75,15 @@ void Slab(Crag::FSurface& Mesh, const FTransform& Frame)
 	for (int32 I = 0; I < Rim.Num(); I += 6)
 	{
 		const auto& P = Rim[I];
-		Rows[1].Emplace(P.X * Random.FRandRange(1.05f,1.21f), P.Y * 1.07, Random.FRandRange(-26.f,-18.f));
-		Rows[2].Emplace(P.X * Random.FRandRange(1.06f,1.32f), P.Y * 1.11, Random.FRandRange(-60.f,-39.f));
-		Rows[3].Emplace(P.X * Random.FRandRange(.96f,1.26f), P.Y * 1.09, -103.);
+		const double U = P.X / Stone.HalfWidth, V = P.Y / Stone.HalfLength;
+		const double Flank = FMath::Sin(Phase + 3.7 * V + 1.5 * U);
+		const double Lean = Stone.Tilt * V * 7.;
+		const double Break = FMath::Max(0., V * Stone.Seam + .48 * U);
+		Rows[1].Emplace(P.X * (1.07 + .09 * Flank), P.Y * 1.04, P.Z - Random.FRandRange(7.f,15.f));
+		Rows[2].Emplace(P.X * (1.08 + .15 * Flank) + Lean, P.Y * (1.02 + .08 * Flank),
+			-53. + 9. * Stone.Tilt * V - 5. * Flank);
+		Rows[3].Emplace(P.X * (1.08 - .29 * Break) + 1.5 * Lean,
+			P.Y * (.98 - .26 * Break) + 8. * Flank, -115.);
 	}
 	const float Shade[] = {1.f, .91f, .73f, .24f};
 	for (int32 J = 0; J < Rows[1].Num(); ++J)
@@ -71,6 +101,48 @@ void Slab(Crag::FSurface& Mesh, const FTransform& Frame)
 		});
 	}
 }
+
+FTransform StoneAt(const AClimbingCrag& Wall, const FVector& Feet, const ClimbRoutes::FRoute& Line, bool bStagger)
+{
+	const int32 Id = Line.Id;
+	const double Height = 76. + (Id * 11 + 4) % 27;
+	if (Line.Level == EClimbLevel::Hallinden)
+	{
+		// Angle Highway's block along the diagonal approach. On the two
+		// narrow eastern benches keep the uphill traverse behind Ettan
+		// and put the last block beyond the turn into I Andra Hand.
+		const double Y = Line.Crack().Y;
+		if (Y == 0.) return FTransform(FRotator(0., 50., 0.), Feet + FVector(-64., 204., Height));
+		if (Y == Hallinden::Ettan) return FTransform(FRotator(0., 180., 0.), Feet + FVector(-111., 124., Height));
+		if (Y == Hallinden::Corner) return FTransform(FRotator(0., 180., 0.), Feet + FVector(-134., 153., Height));
+	}
+	// Leave room for the feed, the reader and the main path from the van.
+	// WalkHeight also excludes the approach boulder and earlier stones.
+	for (double Back : {bStagger ? 176. : 125., 151., bStagger ? 125. : 176.})
+	for (double Side : {-78., 78., -114., 114., 0., -145., 145., -165., 165.})
+	{
+		const FVector Centre = Feet + FVector(-Back, Side, 0.);
+		if (FMath::Abs(Centre.Y) < 112.) continue;
+		const double Turn = FMath::Abs(Centre.Y) < 175. ? 0. : (Id % 2 ? -1. : 1.) * (15. + Id % 13);
+		const FQuat Orientation = FRotator(0., 180. + Turn, 0.).Quaternion();
+		double Floor = Feet.Z;
+		bool bClear = true;
+		for (double Y : {-92., 0., 92.})
+		for (double X : {-62., -53., 0., 60.})
+		{
+			const FVector P = Centre + Orientation.RotateVector(FVector(X, Y, 0.));
+			double Z;
+			if (!Wall.WalkHeight(P, false, Z) || FMath::Abs(Z - Feet.Z) > 5. ||
+				P.X > Wall.FaceDepth(P + FVector(0., 0., Height)) - 12.)
+				bClear = false;
+			else Floor = FMath::Min(Floor, Z);
+		}
+		if (!bClear) continue;
+		const FTransform Frame(Orientation, FVector(Centre.X, Centre.Y, Floor + Height));
+		if (!Protection::FGearMat::BlocksAt(Frame, Feet + FVector(-57., 42., 0.))) return Frame;
+	}
+	return Protection::FGearMat::Approach;
+}
 }
 
 void Crag::RackBoulder(FSurface& Mesh)
@@ -78,11 +150,52 @@ void Crag::RackBoulder(FSurface& Mesh)
 	Slab(Mesh, Protection::FGearMat::Approach);
 }
 
+void AClimbingCrag::BuildStarts(UMaterialInterface* Material)
+{
+	// Survey once after the ground and wall exist. Batch all the stones
+	// into a single section which stays put across mat moves and wall LODs.
+	constexpr int32 Section = 3;
+	if (ClimbLevel == EClimbLevel::BirchTutorial)
+	{
+		Landscape->ClearMeshSection(Section);
+		return;
+	}
+	Crag::FSurface Stones;
+	const auto Routes = ClimbRoutes::For(ClimbLevel);
+	for (int32 I = 0; I < Routes.Num(); ++I)
+	{
+		const auto& Line = Routes[I];
+		if (Line.Level != ClimbLevel) continue;
+		const FVector Start = Line.Point(145.);
+		for (double Back = 53.; Back <= 253.; Back += 10.)
+		{
+			FVector Feet(Start.X - Back, Start.Y, Line.Crack().BaseZ);
+			if (!WalkHeight(Feet, false, Feet.Z)) continue;
+			if (Feet.X > FaceDepth(Feet + FVector(0., 0., 163.)) - 25. ||
+				Feet.X > FaceDepth(Feet + FVector(0., 0., 85.)) - 20.) continue;
+			// Stagger tight neighbours in depth. In particular Black Wing
+			// and Pinion need room to read without entering the next start.
+			const bool bStagger = Routes.IsValidIndex(I + 1) && Routes[I + 1].Level == ClimbLevel &&
+				FMath::Abs(Routes[I + 1].Point(145.).Y - Start.Y) < 200.;
+			const FTransform Frame = StoneAt(*this, Feet, Line, bStagger);
+			Starts.Add({I, Feet, Frame});
+			if (!Frame.Equals(Protection::FGearMat::Approach)) Slab(Stones, Frame);
+			break;
+		}
+	}
+	Stones.Upload(Landscape.Get(), Material, Section);
+}
+
 namespace Protection
 {
+double FGearMat::StoneZ(const FTransform& Stone, double X, double Y)
+{
+	return FRackStone(Stone).Crown(X, Y);
+}
+
 double FGearMat::SurfaceZ(double X, double Y) const
 {
-	const double Ground = bOnTable ? -1. : Crown(X,Y,RockPhase(Frame));
+	const double Ground = bOnTable ? -1. : StoneZ(Frame, X, Y);
 	// Tight ripples along the binding, gentler creases under the gear.
 	const double Edge = FMath::SmoothStep(18., 30., FMath::Abs(X)) + FMath::SmoothStep(52., 76., FMath::Abs(Y));
 	return Ground + .64 + .14 * FMath::Sin(.39*X + .18*Y) + .09 * FMath::Sin(.51*Y - .15*X)
@@ -169,7 +282,6 @@ void FGearMat::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialI
 {
 	Table.Initialize(Owner, Camper);
 	Cloth.Initialize(Owner, Camper);
-	Boulder.Initialize(Owner, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Stone.M_Stone")));
 	Label.Initialize(Owner);
 	Stock.SetNum(Catalogue().Num());
 	for (FModel& Model : Stock) Model.Initialize(Owner, Surface);
@@ -247,43 +359,7 @@ void FGearMat::SetSurface(const FTransform& Location, bool bUseTable)
 		Cloth.Mesh->SetVisibility(true);
 		if (bOnTable) Table.Mesh->SetWorldTransform(Frame);
 		Table.Mesh->SetVisibility(bOnTable);
-		const bool bRouteStone = !bOnTable && !Frame.Equals(Approach);
-		if (bRouteStone)
-		{
-			Crag::FSurface Rock;
-			Boulder.Mesh->SetWorldTransform(FTransform::Identity);
-			Slab(Rock, Frame);
-			Rock.Upload(Boulder.Mesh.Get(), Boulder.Material.Get());
-		}
-		Boulder.Mesh->SetVisibility(bRouteStone);
 	}
-}
-
-FTransform FGearMat::AtStart(const AClimbingCrag& Wall, const FVector& Feet)
-{
-	// Choose a waist-high slab with room for a stance on the near side.
-	// Leave the rope feed and walking lane clear of the block.
-	for (double Back : {122., 150.})
-	for (double Side : {78., -78., 0.})
-	{
-		const FVector Centre = Feet + FVector(-Back, Side, 0.);
-		double Floor = Feet.Z;
-		bool bClear = true;
-		for (double Y : {-84., 0., 84.})
-		for (double X : {-60., 0., 32., 56.})
-		{
-			// Include the shoulders of the boulder and the stance at the front.
-			const FVector P = Centre + FVector(X, Y, 0.);
-			double Z;
-			if (!Wall.WalkHeight(P, false, Z) || FMath::Abs(Z - Feet.Z) > 5. ||
-				P.X > Wall.FaceDepth(P + FVector(0., 0., 89.)) - 12.)
-				bClear = false;
-			else Floor = FMath::Min(Floor, Z);
-		}
-		if (!bClear) continue;
-		return FTransform(FRotator(0., 180., 0.), FVector(Centre.X, Centre.Y, Floor + 89.));
-	}
-	return Approach;
 }
 
 void FGearMat::Hide()
@@ -291,7 +367,6 @@ void FGearMat::Hide()
 	bVisible = false;
 	if (Cloth.Mesh.IsValid()) Cloth.Mesh->SetVisibility(false);
 	if (Table.Mesh.IsValid()) Table.Mesh->SetVisibility(false);
-	if (Boulder.Mesh.IsValid()) Boulder.Mesh->SetVisibility(false);
 	for (FModel& Model : Stock) Model.Mesh->SetVisibility(false);
 	for (FModel& Model : Lifted) if (Model.Mesh.IsValid()) Model.Mesh->SetVisibility(false);
 	Label.Hide();
@@ -299,8 +374,7 @@ void FGearMat::Hide()
 
 bool FGearMat::BoulderBlocks(const FVector& Feet)
 {
-	const FVector P = Approach.InverseTransformPosition(Feet);
-	return P.X > -46. && P.X < 53. && FMath::Abs(P.Y) < 104. && P.Z < 0.;
+	return BlocksAt(Approach, Feet);
 }
 
 bool FGearMat::Blocks(const FVector& Feet) const
@@ -311,7 +385,11 @@ bool FGearMat::Blocks(const FVector& Feet) const
 bool FGearMat::BlocksAt(const FTransform& Location, const FVector& Feet, bool bTable)
 {
 	const FVector P = Location.InverseTransformPosition(Feet);
-	return P.X > -46. && P.X < (bTable ? 76. : 53.) && FMath::Abs(P.Y) < 98. && P.Z < 0.;
+	if (bTable) return P.X > -46. && P.X < 76. && FMath::Abs(P.Y) < 98. && P.Z < 0.;
+	if (P.Z >= 0. || P.X <= -54. || P.X >= 81. || FMath::Abs(P.Y) >= 111.) return false;
+	const FRackStone Stone(Location);
+	return P.X > -Stone.HalfWidth - 13. && P.X < Stone.HalfWidth + 13. + Stone.Shoulder(P.Y / Stone.HalfLength)
+		&& FMath::Abs(P.Y) < Stone.HalfLength + 15.;
 }
 
 bool FGearMat::Over(const FVector& Grip) const
