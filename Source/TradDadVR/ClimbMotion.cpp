@@ -271,9 +271,12 @@ void FClimbMotion::UpdateFear(const FClimbRope* Rope, const FVector& Head, float
 		// basket used for the catch, even on a pitch high above the valley.
 		const float Height = float(Origin.Z - GroundZ) / Boldness;
 		Target = FMath::SmoothStep(35.f, 395.f, Height);
-		// Ordinary fear saturates before a long runout begins. Keep short
-		// introductory walls forgiving, then narrow vision over the next 4 m.
-		PanicTarget = FMath::SmoothStep(450.f, 850.f, Height);
+		// Even a bold climber still feels exposed on a long pitch. Keep
+		// the ordinary fear curve separate from the onset of panic.
+		const float Scale = bCareerExposure ? FMath::Lerp(1.f, Boldness, .75f) : Boldness;
+		const float Start = bCareerExposure ? 310.f : 450.f;
+		const float Span = bCareerExposure ? 340.f : 400.f;
+		PanicTarget = FMath::SmoothStep(Start, Start + Span, float(Origin.Z - GroundZ) / Scale);
 		if (Rope && Rope->AnchorClip != INDEX_NONE)
 		{
 			const double TieZ = FClimbRope::Tie(Origin + Head, BodyRotation).Z;
@@ -281,7 +284,8 @@ void FClimbMotion::UpdateFear(const FClimbRope* Rope, const FVector& Head, float
 			const float Doubt = (1.f - Rope->Confidence) / Boldness;
 			const float Runout = FMath::SmoothStep(10.f, 560.f - 300.f * Doubt, Above);
 			Target = FMath::Min(Target, FMath::Lerp(.48f * Doubt * Doubt, 1.f, Runout));
-			PanicTarget = FMath::Min(PanicTarget, FMath::SmoothStep(540.f - 160.f * Doubt, 940.f - 160.f * Doubt, Above));
+			const float Onset = Start + 90.f - 160.f * Doubt;
+			PanicTarget = FMath::Min(PanicTarget, FMath::SmoothStep(Onset, Onset + Span, float(TieZ - Rope->Anchor.Z) / Scale));
 		}
 	}
 	// Let exposure build over a couple of moves. A clip provides faster relief.
@@ -352,6 +356,10 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 	Exertion = 0.f;
 	const bool bSupported = IsRestingOnFeet() || bOnLedge;
 	const float Stress = FMath::Square(Panic);
+	// Charge the actual rise against the current runout, even on a pull
+	// faster than the mask and breathing can react. Clipping or descending
+	// stops that charge immediately. Neither hand swaps nor rests erase it.
+	const float ExposedRise = bCareerExposure ? FMath::Square(PanicTarget) * FMath::Max(0.f, Rise) : 0.f;
 	if (bSupported && Load > 0.f)
 	{
 		const float Rate = bOnLedge || Rest == EClimbRest::Shelf ? 6.f : Rest == EClimbRest::Corner ? 5.f : 4.f;
@@ -366,16 +374,19 @@ void FClimbMotion::UpdateEffort(const FClimbInput (&Input)[2], const FVector& He
 		const float Effort = Load * (bSharing ? .4f : 1.f) + Burst;
 		Exertion = FMath::Min(1.f, Effort / 2.8f);
 		const float Tension = FMath::Lerp(.62f, 2.1f, Fear * Fear) + 1.8f * Stress;
-		Stamina = FMath::Max(0.f, Stamina - (Effort * Tension + 3.f * Stress) * Dt);
+		const float Tired = bCareerExposure ? 1.f / GripDuration : 1.f;
+		const float Drain = (Effort * Tension + 3.f * Stress) * Dt;
+		Stamina = FMath::Max(0.f, Stamina - Drain - Tired * (.085f * ExposedRise +
+			(bCareerExposure ? .012f * FMath::Max(0.f, Rise) : 0.f)));
 	}
 	else if (HasFooting())
 	{
 		Stamina = FMath::Min(MaxStamina, Stamina + 6.f * Dt);
 	}
-	// In career, charging for the actual rise prevents rapid alternating
-	// pulls from outrunning the fear response. Downclimbing stays possible.
-	const float GripStress = bCareerExposure ? Stress * (bSupported ? .5f : 1.f) : 0.f;
-	const float PullCost = bCareerExposure ? .0024f * FMath::Square(PanicTarget) * FMath::Max(0.f, Rise) : 0.f;
+	// Both skills at the cap let the climber work through panic. Vision,
+	// breathing and stamina costs still apply, and a long pause is costly.
+	const float GripStress = bCareerExposure ? Stress * (bRunoutMastery ? .36f : 1.f) : 0.f;
+	const float PullCost = (bRunoutMastery ? .00105f : .0054f) * ExposedRise;
 	for (FClimbAnchor& Hand : Hands)
 		Hand.UpdateGrip(bSharing, StaminaFraction(), Dt, bSupported, GripDuration, GripStress, PullCost);
 }
@@ -387,11 +398,13 @@ void FClimbMotion::Place(bool bSummit)
 	const float Duration = GripDuration;
 	const float Courage = Boldness;
 	const bool bCareer = bCareerExposure;
+	const bool bMastery = bRunoutMastery;
 	*this = FClimbMotion();
 	SetMaxStamina(Capacity);
 	SetBoldness(Courage);
 	GripDuration = Duration;
 	bCareerExposure = bCareer;
+	bRunoutMastery = bMastery;
 	bOnTop = bSummit;
 	Origin = Destination;
 }

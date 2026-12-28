@@ -29,7 +29,9 @@ The game uses the same four grades as the placement flash. Loose, unthreaded and
 
 Fear builds gradually and subsides faster after clipping, resting on the rope or standing on a ledge. Stamina cost scales from 0.62 times the old cost when calm to 2.1 times at full fear. Rest recovery is unchanged. Before the first clip, fear grows from 35 cm to 3.95 m above the ground. With a fixed draw, it takes 5.6 m above the basket to reach maximum fear. These are game tuning values.
 
-`AClimbingPawn::SetBoldness(Multiplier)` accepts finite values of 1 or higher. At 2, the climber tolerates twice the unprotected height and feels half as much doubt about marginal placements. Boldness survives level changes and respawns independently of stamina capacity.
+`AClimbingPawn::SetBoldness(Multiplier)` accepts finite values of 1 or higher. At 2, the climber tolerates twice the height before ordinary fear peaks and feels half as much doubt about marginal placements. Boldness survives level changes and respawns independently of stamina capacity.
+
+Career adds a second stage of fear. At starting Boldness, panic builds from 3.1 to 6.5 m above the ground, or 4 to 7.4 m above a perfect clip. At maximum Boldness those distances increase by 75%. Climbing up drains extra stamina and, as panic builds, grip. The cost follows the actual rise even when hands alternate faster than the visual effects respond. At level 5 in both Strength and Boldness the grip penalty eases enough for sustained runouts on good holds. Stamina drain and tunnel vision still apply.
 
 ## Game tuning
 

@@ -277,15 +277,18 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 			// A new career must be able to finish the introductory lines
 			// even before the first cam purchase or fingerboard session.
 			if (Level == EClimbLevel::BirchSlab && (I == 0 || I == 1)) Run.Rig.Motion.bCareerExposure = true;
-			if (Level == EClimbLevel::RavensEdge && Run.Line.Seam == 4)
+			if ((Level == EClimbLevel::RavensEdge && Run.Line.Seam == 4) ||
+				(Level == EClimbLevel::Greggered && Run.Line.Height() >= 1450.))
 			{
 				// Repeat the regular catch-and-shake route below with starter
 				// stats. Sustained exposure should defeat that same hand sequence.
 				RouteHolds::FRun Solo(*Wall, I);
 				Solo.Rig.Motion.bCareerExposure = true;
-				TestFalse(TEXT("Starter career cannot free solo Black Wing"), Solo.Pitch(Solo.Line.Crack().Height));
-				TestTrue(TEXT("Black Wing solo stalls in severe exposure above the introductory moves"),
-					Solo.Rig.Motion.Origin.Z > 700. && Solo.Rig.Motion.Panic > .85f);
+				TestFalse(FString::Printf(TEXT("Starter cannot solo %s"), Run.Line.Name), Solo.Pitch(Solo.Line.Crack().Height));
+				const double Rise = Solo.Rig.Motion.Origin.Z - Solo.Line.Crack().BaseZ;
+				AddInfo(FString::Printf(TEXT("Starter solo on %s stopped after %.2f m"), Run.Line.Name, Rise / 100.));
+				TestTrue(TEXT("Severe exposure stops the solo after introductory moves"),
+					Rise > 550. && Rise < 1100. && Solo.Rig.Motion.Panic > .85f);
 			}
 			bool bPassed = true;
 			if (Level == EClimbLevel::Hallinden && Run.Line.Crack().Y == 0.f)

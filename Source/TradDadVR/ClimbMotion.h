@@ -83,6 +83,7 @@ struct FClimbMotion
 	float Fear = 0.f;
 	float Panic = 0.f;
 	bool bCareerExposure = false;
+	bool bRunoutMastery = false;
 	float Exertion = 0.f;
 	void SetBoldness(float Multiplier);
 	float EdgeWarning = 0.f;

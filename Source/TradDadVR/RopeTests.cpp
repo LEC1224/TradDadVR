@@ -355,6 +355,66 @@ bool FDrawClearanceTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRunoutTest, "TradDadVR.Climbing.Runout",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FRunoutTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	// Best-case pulls, trading hands on perfect jugs every 35 cm. Even
+	// instant handoffs without a search for the next hold must cost effort.
+	auto Climb = [&](int32 Hz, int32 Strength, int32 Boldness, bool bClip, bool bFast)
+	{
+		FRopeRig Rig(*Wall);
+		auto& M = Rig.Motion;
+		M.bCareerExposure = true;
+		M.GripDuration = 1.f + .14f * Strength;
+		M.SetBoldness(1.f + .2f * Boldness);
+		M.bRunoutMastery = Strength == 5 && Boldness == 5;
+		M.Place(false);
+		M.Origin = {-160., 0., 200.};
+		Rig.Rope.AnchorClip = 1;
+		Rig.Rope.Confidence = 1.f;
+		Rig.Rope.Anchor = Rig.Tie();
+		const double Start = M.Origin.Z;
+		const int32 Frames = FMath::RoundToInt(Hz * (bFast ? .2f : .5f));
+		for (int32 Move = 0; Move < 86; ++Move)
+		{
+			const int32 I = Move % 2;
+			auto& Arm = M.Hands[I];
+			if (Arm.GripStrength < .18f) break;
+			Arm.Grip = EClimbGrip::Ledge;
+			Arm.Contact.Quality = 1.f;
+			Arm.LastGrip = {60., I ? 18. : -18., 178.};
+			Arm.BeginPull(M.Origin.Z, 15.);
+			Rig.Input[I] = {Arm.LastGrip, 1.f, true};
+			Rig.Input[1-I] = {{8.,0.,100.}, 0.f, true};
+			if (bClip && Move % 7 == 0) Rig.Rope.Anchor = Rig.Tie();
+			for (int32 J = 0; J < Frames && Arm.IsHolding(); ++J)
+			{
+				Rig.Input[I].Palm.Z -= 35. / Frames;
+				M.Step(*Wall, Rig.Input, Rig.Head, 1.f / Hz, &Rig.Rope);
+			}
+			if (!Arm.IsHolding()) break;
+		}
+		const double Rise = M.Origin.Z - Start;
+		AddInfo(FString::Printf(TEXT("%d Hz, S%d B%d, clips %d, fast %d: %.2f m, panic %.2f, stamina %.1f"),
+			Hz, Strength, Boldness, bClip, bFast, Rise / 100., M.Panic, M.Stamina));
+		if (!bClip) TestTrue(TEXT("Even the expert has to push through panic"), M.Panic > .85f);
+		return Rise;
+	};
+	for (int32 Hz : {45, 90})
+	{
+		TestTrue(TEXT("Runout defeats a fast starter"), Climb(Hz, 0, 0, false, true) < 1200.);
+		TestTrue(TEXT("Clipping makes the same wall manageable"), Climb(Hz, 0, 0, true, false) > 2900.);
+		TestTrue(TEXT("Strength alone is insufficient"), Climb(Hz, 5, 4, false, true) < 2000.);
+		TestTrue(TEXT("Boldness alone is insufficient"), Climb(Hz, 4, 5, false, true) < 2000.);
+		TestTrue(TEXT("Trained climbers can push beyond 20 m"), Climb(Hz, 5, 5, false, false) > 2000.);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFearTest, "TradDadVR.Climbing.Fear",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -475,10 +535,16 @@ bool FClimbFearTest::RunTest(const FString& Parameters)
 	Wait(90, 2);
 	TestTrue(TEXT("Strength preserves grip under the same exposure"),
 		Motion.Hands[0].GripStrength > Unprotected + .065f);
+	Hang(850.);
+	Wait(90, 2);
+	const float StarterPanic = Motion.Panic;
 	Motion.SetBoldness(2.f);
+	Hang(850.);
+	Wait(90, 2);
+	TestTrue(TEXT("Boldness delays tunnel vision on the same runout"), Motion.Panic < StarterPanic - .3f);
 	Hang(1450.);
 	Wait(90, 2);
-	TestTrue(TEXT("Boldness delays tunnel vision on the same runout"), Motion.Panic < .8f);
+	TestTrue(TEXT("Even maximum boldness cannot switch off deep exposure"), Motion.Panic > .95f);
 	Motion.Place(false);
 	TestTrue(TEXT("Respawn preserves training and clears panic"),
 		Motion.Panic == 0.f && Motion.GripDuration == 1.7f && Motion.bCareerExposure);
