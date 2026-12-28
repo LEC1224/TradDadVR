@@ -122,6 +122,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UInputAction> SelectMenu;
 	UPROPERTY()
+	TObjectPtr<UInputAction> CallTopo;
+	UPROPERTY()
 	TObjectPtr<UWidgetComponent> MenuPanel;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> Skin;
@@ -138,7 +140,7 @@ private:
 	ClimbAudio::FFall FallAudio;
 	FClimbMenu Menu;
 	FSaveMenu Saves;
-	bool bBackDown = true;
+	bool bBackDown = true, bTopoDown = true;
 	bool SelectClimber(int32 Entry);
 	void HandleCabinPanel(APlayerController& PC, const FRotator& View, float Across, float Axis, bool bSelect, bool bBack);
 	FVanMenu Camp;
@@ -195,7 +197,7 @@ private:
 	bool CanApproachStart() const;
 	bool CanChooseRoute() const;
 	bool HandleGuide(APlayerController& PC, const FClimbInput (&Input)[2], const FQuat& Look,
-		bool bToggle, bool bAccept, float Axis, float Dt);
+		bool bToggle, bool bAccept, bool bSummon, float Axis, float Dt);
 	void StartRoute(int32 Choice, int32 Restart, bool bApproach, int32 WalkUp);
 	void TrackRoute(int32 PreviousBelay, const FVector& Head, float Dt);
 	bool SaveProgress();

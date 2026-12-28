@@ -22,6 +22,7 @@ struct FRouteBook
 		int32 Selection = 0;
 		uint32 Completed = 0;
 		bool bShelf = false;
+		bool bReadOnly = false;
 		bool bHighlight = true;
 		FClimbControls Controls;
 	};

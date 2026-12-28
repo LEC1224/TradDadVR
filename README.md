@@ -114,7 +114,9 @@ Clip the summit anchor to restart the lesson at the mat. The lesson gives no rou
 
 In **Career**, walk up to the chalked start of an unlocked route and grab your first hold. The game tracks that line automatically. You can change lines on the ground before clipping in. Walking past a start leaves your first try intact.
 
-The **route guide** is on the stand beside the gear mat. Reach for the cover with either hand and squeeze the trigger or grip, then release. You can also press **A** anywhere on the ground with both hands free.
+The **route guide** is on the stand beside the gear mat. Reach for the cover with either hand and squeeze the trigger or grip, then release. You can also press **A** at the base with both hands free.
+
+Press **B** on the right controller to bring the topo to you from anywhere at the crag. Press **B** again to put it back. You can read it on the wall or on a ledge. To start a new route, return to the base and free both hands.
 
 Move your index fingertip over a route on the right page. The left page highlights the corresponding crack and shows its height. Squeeze the grip or trigger to start with your current rack. Select the **X** below the guide, move both hands away or press **Menu** to put it back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 

@@ -52,6 +52,7 @@ public:
 		};
 		Bind(TEXT("Left_Menu_Click"), TEXT("/user/hand/left/input/menu/click"), TEXT("/user/hand/right/input/menu/click"));
 		Bind(TEXT("Right_A_Click"), TEXT("/user/hand/right/input/a/click"));
+		Bind(TEXT("Right_B_Click"), TEXT("/user/hand/right/input/b/click"));
 		for (const FString& Side : {FString(TEXT("Left")), FString(TEXT("Right"))})
 		{
 			const FString Root = TEXT("/user/hand/") + Side.ToLower() + TEXT("/input/");

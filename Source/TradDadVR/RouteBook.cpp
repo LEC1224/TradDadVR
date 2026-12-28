@@ -111,7 +111,7 @@ struct FPrint
 	void List(const FSpread& Spread)
 	{
 		const auto Routes = ClimbRoutes::For(Spread.Level);
-		Text(25, 45, Spread.bShelf ? ClimbRoutes::CragName(Spread.Level) : TEXT("Choose a route"), 35, Ink, 330);
+		Text(25, 45, Spread.bShelf || Spread.bReadOnly ? ClimbRoutes::CragName(Spread.Level) : TEXT("Choose a route"), 35, Ink, 330);
 		Text(475, 45, FString::Printf(TEXT("%d / %d"), FMath::CountBits(Spread.Completed), Routes.Num()),
 			23, Tick, 80, 1.f);
 		Line({{365, 46}, {375, 56}, {392, 34}}, Tick, 6);
@@ -186,7 +186,8 @@ struct FPrint
 			}
 		}
 		Box(21, End, 458, 2, Border);
-		const TCHAR* Hint = !Spread.Controls.bVR ? TEXT("Up / Down     Enter to select     Esc to close") :
+		const TCHAR* Hint = Spread.bReadOnly ? TEXT("Choose a route at the base with free hands") :
+			!Spread.Controls.bVR ? TEXT("Up / Down     Enter to select     Esc to close") :
 			TEXT("Point and squeeze the grip or trigger");
 		Text(250, 660, Spread.bShelf ? TEXT("Select a route at the crag") : Hint, 21, Ink, 457, .5f);
 	}
@@ -443,7 +444,7 @@ const TCHAR* FRouteBook::ApproachHint() const
 	if (!Spread.Controls.bVR) return TEXT("G   Choose route");
 	if (Spread.Controls.bTrackpad) return TEXT("Click right pad   Choose route");
 	if (Spread.Controls.bClickToSelect) return TEXT("Click right stick   Choose route");
-	return TEXT("A   Choose route");
+	return TEXT("B   Open topo");
 }
 
 void FRouteBook::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Print)
@@ -587,7 +588,11 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 	{
 		Book.HighlightCover(bReach);
 		Stand.Highlight(bReach ? FLinearColor(.32f, .22f, .06f, .14f) : FLinearColor::Transparent);
-		if (!bReady || bBack || !(bPickUp || bShortcut || bFresh)) return INDEX_NONE;
+		// B and desktop G can bring the topo to a climber on the wall.
+		// Looking at a line from a hold or belay must never restart the pitch.
+		if (bBack || Motion.IsFalling() || Motion.IsMantling() ||
+			!(bShortcut || (bReady && (bPickUp || bFresh)))) return INDEX_NONE;
+		Spread.bReadOnly = !bReady;
 		Stand.Highlight(FLinearColor::Transparent);
 		bResume = false;
 		Spread.Selection = InitialRow;
@@ -601,7 +606,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 		FTransform LiftFrom = Book.Home;
 		// Calling up the guide at a distant start should not fly the book
 		// through the reader's head. Bring it up from below their field of view.
-		if (!bAtStand || ((Book.Home.GetLocation() - Eye) | Yaw.Vector()) < 12.)
+		if (bShortcut || !bAtStand || ((Book.Home.GetLocation() - Eye) | Yaw.Vector()) < 12.)
 			LiftFrom = FTransform(FRotator(-50., Yaw.Yaw, 0.), Eye + Yaw.RotateVector({28., 0., -69.}), FVector(1.45));
 		Book.Lift(Reading, bPickUp, LiftFrom);
 		if (Book.Topo.IsValid())
@@ -617,7 +622,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 			PrintSpread();
 		}
 	}
-	else if (!bReady || bBack || bCloseClick || (bClose && bFresh)) Book.bReading = false;
+	else if (bBack || bShortcut || bCloseClick || (bClose && bFresh)) Book.bReading = false;
 	else if (bCanRead)
 	{
 		const int32 Last = Spread.Selection;
@@ -645,7 +650,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 		Spread.bHighlight = (!bClose || Click != INDEX_NONE) &&
 			(!bPointerFocus || Hover[0] != INDEX_NONE || Hover[1] != INDEX_NONE);
 		if (Last != Spread.Selection || bHighlighted != Spread.bHighlight) PrintSpread();
-		if (Click != INDEX_NONE || (bFresh && !bStep && Spread.bHighlight))
+		if (bReady && !Spread.bReadOnly && (Click != INDEX_NONE || (bFresh && !bStep && Spread.bHighlight)))
 		{
 			const auto& Row = Spread.Rows[Spread.Selection];
 			if (!Row.Lock.IsEmpty()) return INDEX_NONE;

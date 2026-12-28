@@ -29,7 +29,7 @@ for %%F in (
     "%content%\Materials\M_Camper.uasset" "%content%\Materials\T_Camper.uasset"
     "%content%\Materials\M_Rope.uasset" "%content%\Materials\T_RopeSheath.uasset"
     "%content%\Input\IA_Menu.uasset" "%content%\Input\IA_Select.uasset"
-    "%content%\Input\IA_Navigate.uasset" "%content%\Input\IMC_Menu.uasset"
+    "%content%\Input\IA_Navigate.uasset" "%content%\Input\IA_Topo.uasset" "%content%\Input\IMC_Menu.uasset"
     "%content%\Materials\M_Hands.uasset" "%content%\Materials\T_HandDetail.uasset" "%content%\Materials\M_Stone.uasset"
     "%content%\Materials\T_ForestFloor.uasset" "%content%\Materials\T_Approach.uasset"
     "%content%\Materials\T_Valley.uasset"

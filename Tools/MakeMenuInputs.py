@@ -30,6 +30,7 @@ def action(name, description, kind=unreal.InputActionValueType.BOOLEAN):
 
 menu = action("IA_Menu", "Toggle climbing menu")
 select = action("IA_Select", "Select menu item")
+topo = action("IA_Topo", "Bring the crag topo to the reader")
 navigate = action("IA_Navigate", "Move through menu", unreal.InputActionValueType.AXIS1D)
 
 context = load_or_create("IMC_Menu", unreal.InputMappingContext, unreal.InputMappingContext_Factory)
@@ -48,7 +49,10 @@ profiles = (
 )
 expected = set()
 for profile, *buttons in profiles:
-    for obj, button in zip((menu, select, navigate), buttons):
+    bindings = list(zip((menu, select, navigate), buttons))
+    if profile in ("ValveIndex", "OculusTouch"):
+        bindings.append((topo, "Right_B_Click"))
+    for obj, button in bindings:
         name = f"{profile}_{button}"
         key = unreal.Key()
         key.set_editor_property("key_name", unreal.Name(name))

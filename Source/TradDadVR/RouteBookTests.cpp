@@ -100,7 +100,7 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 	Frame();
 	bAvailable = false;
 	Input[0].Trigger = 1.f;
-	Frame(0.f, true, false, true);
+	Frame(0.f, true);
 	bAvailable = true;
 	Frame();
 	TestFalse(TEXT("A pickup begun while carrying gear is not queued"), Guide.IsOpen());
@@ -163,8 +163,21 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 	Motion.Origin = FVector(-80., 610., 0.);
 	Motion.bOnLedge = true;
 	Frame(0.f, false, false, true);
-	TestFalse(TEXT("The shortcut cannot change routes on a ledge"), Guide.IsOpen());
+	TestTrue(TEXT("Summon brings the distant guide to a ledge"), Settle() && Guide.Spread.bReadOnly &&
+		FVector::Dist(Guide.Book.Pose.GetLocation(), Motion.Origin + FVector(0.,0.,163.)) < 65.);
+	TestTrue(TEXT("A ledge preview cannot change routes"), Frame(0.f,true) == INDEX_NONE && Guide.IsOpen());
+	Frame(0.f,false,false,true);
+	for (int32 J=0; J<40; ++J) Frame();
+	TestFalse(TEXT("The shortcut puts the guide back"), Guide.IsOpen());
 	Motion.bOnLedge = false;
+	Motion.Hands[0].Grip = EClimbGrip::HandJam;
+	bAvailable = false;
+	Frame(0.f,false,false,true);
+	TestTrue(TEXT("Read while hanging on one hand"), Settle() && Guide.Spread.bReadOnly);
+	Frame(0.f,false,true);
+	for (int32 J=0; J<40; ++J) Frame();
+	Motion.Hands[0].Grip = EClimbGrip::Free;
+	bAvailable = true;
 	Frame(0.f, false, false, true);
 	if (!TestTrue(TEXT("The desktop shortcut works from a distant start and preserves the active line"),
 		Settle() && Guide.Spread.Selection == 2)) return false;

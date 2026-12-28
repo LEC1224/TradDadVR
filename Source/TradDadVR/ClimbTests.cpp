@@ -2555,6 +2555,7 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		CheckKey(FCString::Strcmp(Profile,TEXT("ValveIndex"))==0 ? TEXT("Left_Thumbstick_Click") :
 			TEXT("Left_Menu_Click"), Pawn->ToggleMenu);
 		CheckKey(TEXT("Right_A_Click"), Pawn->SelectMenu);
+		CheckKey(TEXT("Right_B_Click"), Pawn->CallTopo);
 		CheckKey(TEXT("Right_Thumbstick_Y"), Pawn->NavigateMenu);
 	}
 
@@ -3137,6 +3138,18 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Respawn returns to the current belay with fresh hands"),
 			!Pawn->MenuPanel->IsVisible() && AtBelay(Checkpoint) && Pawn->Motion.StaminaFraction() == 1.f);
 	}, .56f));
+	Press(Pawn->CallTopo);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, AtBelay]()
+	{
+		TestTrue(TEXT("B brings the guide up at an El Cap belay without leaving it"),
+			Pawn->Guide.IsOpen() && Pawn->Guide.UsesOverlay() && AtBelay(Checkpoint));
+	}, .55f));
+	Shot(TEXT("SummonedTopo"));
+	Press(Pawn->CallTopo);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, AtBelay]()
+	{
+		TestTrue(TEXT("B puts the guide away without leaving the belay"), !Pawn->Guide.IsOpen() && AtBelay(Checkpoint));
+	}, .55f));
 	SwitchBook(0);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 	{

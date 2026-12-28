@@ -164,6 +164,7 @@ AClimbingPawn::AClimbingPawn()
 	ToggleMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Menu")).Object;
 	NavigateMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Navigate")).Object;
 	SelectMenu = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Select")).Object;
+	CallTopo = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Topo")).Object;
 	MenuPanel = CreateDefaultSubobject<UWidgetComponent>(TEXT("ClimbMenu"));
 	MenuPanel->SetupAttachment(RootComponent);
 	// Keep the menu at a comfortable stereo distance even in a corner.
@@ -189,6 +190,7 @@ void AClimbingPawn::SetupPlayerInputComponent(UInputComponent* Input)
 	Enhanced->BindActionValue(ToggleMenu);
 	Enhanced->BindActionValue(NavigateMenu);
 	Enhanced->BindActionValue(SelectMenu);
+	Enhanced->BindActionValue(CallTopo);
 }
 
 void AClimbingPawn::BeginPlay()
@@ -993,20 +995,31 @@ bool AClimbingPawn::CanChooseRoute() const
 }
 
 bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input)[2], const FQuat& Look,
-	bool bToggle, bool bAccept, float Axis, float Dt)
+	bool bToggle, bool bAccept, bool bSummon, float Axis, float Dt)
 {
 	if (Wall->GetClimbLevel() == EClimbLevel::BirchTutorial) return false;
 	const bool bWasOpen = Guide.IsOpen();
-	const int32 Selected = Guide.Update(Motion.Origin + Tracking.Head, Look, Motion, Input,
-		CanChooseRoute(), bAccept && !(bVR && bWasOpen), bToggle, Axis, Dt, PC.WasInputKeyJustPressed(EKeys::G));
+	// A hand supporting the climber or holding equipment stays anchored.
+	FClimbInput Reader[] = {Input[0], Input[1]};
+	for (int32 I : {0, 1})
+		Reader[I].bTracked &= !Motion.Hands[I].IsHolding() && !Gear.Hands[I].IsCarrying() &&
+			!Rope.Hands[I].IsHolding() && Rope.Device.Hand != I;
+	const int32 Selected = Guide.Update(Motion.Origin + Tracking.Head, Look, Motion, Reader,
+		CanChooseRoute(), bAccept && !(bVR && bWasOpen), bToggle, Axis, Dt, bSummon);
 	if (!bWasOpen && !Guide.IsOpen()) return false;
 	Laser.Hide();
 	Camp.ParkedVan.Highlight(FLinearColor::Transparent);
 
 	Camp.Prompt.Hide();
 	Tracking.Suspend();
+	Motion.bRebaseGrips = true;
 	for (int32 I : {0, 1})
 	{
+		if (!Reader[I].bTracked)
+		{
+			if (!Input[I].bTracked && !Motion.Hands[I].IsHolding()) Hands[I].SetVisible(false);
+			continue;
+		}
 		Gear.Hands[I].bWaitForRelease = true;
 		Motion.Hands[I].Preview = EClimbGrip::Free;
 		Motion.Hands[I].Contact = {};
@@ -1189,6 +1202,9 @@ void AClimbingPawn::Tick(float Dt)
 	const bool bSelect = PC->IsInputKeyDown(EKeys::Enter) || Enhanced->GetBoundActionValue(SelectMenu).Get<bool>();
 	const bool bBack = PC->IsInputKeyDown(EKeys::M) || PC->IsInputKeyDown(EKeys::Escape)
 		|| Enhanced->GetBoundActionValue(ToggleMenu).Get<bool>();
+	const bool bTopo = Enhanced->GetBoundActionValue(CallTopo).Get<bool>();
+	const bool bSummon = (bTopo && !bTopoDown) || PC->WasInputKeyJustPressed(EKeys::G);
+	bTopoDown = bTopo;
 	const float RightStickY = Enhanced->GetBoundActionValue(NavigateMenu).Get<float>();
 	// Keep the right stick for rappelling. Sample aim even when the
 	// simulation is paused, without rebasing either climbing grip.
@@ -1317,7 +1333,7 @@ void AClimbingPawn::Tick(float Dt)
 
 	const FQuat Look = Tracking.Calibration.GetRotation() * FRotator(0., View.Yaw, 0.).Quaternion();
 	if (bClimbing) FollowStart(Head);
-	if (bClimbing && !bSummitFade && HandleGuide(*PC, Input, Look, bBack, bSelect, Axis, Dt)) return;
+	if (bClimbing && !bSummitFade && HandleGuide(*PC, Input, Look, bBack, bSelect, bSummon, Axis, Dt)) return;
 	if (!bClimbing)
 	{
 		// Mouse clicks also select on desktop. Keep the original grips intact for racking.
