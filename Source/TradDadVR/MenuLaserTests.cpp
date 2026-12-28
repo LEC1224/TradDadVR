@@ -1,4 +1,4 @@
-#include "MenuBrush.h"
+#include "MenuLaser.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbMenu.h"
@@ -6,44 +6,61 @@
 #include "CatalogPage.h"
 #include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMenuBrushTest, "TradDadVR.Climbing.MenuBrush",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMenuLaserTest, "TradDadVR.Climbing.MenuLaser",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
-bool FMenuBrushTest::RunTest(const FString& Parameters)
+bool FMenuLaserTest::RunTest(const FString& Parameters)
 {
-	FMenuBrush::FRay Ray;
-	FMenuBrush::FHit Hit;
+	FMenuLaser::FRay Ray;
+	FMenuLaser::FHit Hit;
 	const FTransform Frame(FRotator(19.,-134.,6.), {147.,-190.,631.}, FVector(.0493));
 	const FVector Origin = Frame.TransformPosition({900.,65.,-15.});
 	const FVector Aim = Frame.TransformPosition({0.,-160.,-300.});
 	const FTransform Point((Aim-Origin).Rotation(),Origin);
 	const FTransform Grip(Origin+FVector(5.,3.,1.));
-	Ray.Sample(Grip,Point,true,.8f);
+	Ray.Sample(Grip,Point,true,.8f,1.f/90.f);
 	TestFalse(TEXT("Held trigger on acquire does not click"),Ray.bClicked);
-	Ray.Sample(Grip,Point,true,.17f);
-	Ray.Sample(Grip,Point,true,.7f);
+	Ray.Sample(Grip,Point,true,.17f,1.f/90.f);
+	Ray.Sample(Grip,Point,true,.7f,1.f/90.f);
 	TestTrue(TEXT("A fresh pull clicks"),Ray.bClicked);
-	TestTrue(TEXT("Aim hits a tilted, scaled, rotated catalog"),FMenuBrush::Intersect(Ray,Frame,{500,700},Hit));
-	TestTrue(TEXT("Bristles touch exactly the printed button"),Hit.World.Equals(Aim,.001) &&
+	TestTrue(TEXT("Aim hits a tilted, scaled, rotated catalog"),FMenuLaser::Intersect(Ray,Frame,{500,700},Hit));
+	TestTrue(TEXT("Cursor touches exactly the printed button"),Hit.World.Equals(Aim,.001) &&
 		Hit.Pixel.Equals({410.,650.},.001) && CatalogPage::Target(Hit.Pixel.X,Hit.Pixel.Y,false)==CatalogPage::Next);
 	FClimbInput Hands[2];
 	Hit.Hand=1;
 	Hit.bClick=true;
-	FMenuBrush::Project(Hands,Hit,Origin);
+	FMenuLaser::Project(Hands,Hit,Origin);
 	TestTrue(TEXT("Projected trigger arrives at the page"),Hands[1].Trigger==1.f &&
 		(Hands[1].Palm+Origin).Equals(Aim,.001));
-	FMenuBrush::Project(Hands,{},Origin);
+	FMenuLaser::Project(Hands,{},Origin);
 	TestEqual(TEXT("Missing the page cannot buy a nearby piece"),Hands[1].Trigger,0.f);
-	Ray.Sample(Grip,Point,true,.7f);
+	Ray.Sample(Grip,Point,true,.7f,1.f/90.f);
 	TestFalse(TEXT("Holding cannot buy again"),Ray.bClicked);
 	Ray.Aim *= -1.;
-	TestFalse(TEXT("No target behind controller"),FMenuBrush::Intersect(Ray,Frame,{500,700},Hit));
-	Ray.Sample(Grip,Point,false,.0f);
-	TestFalse(TEXT("Lost tracking drops pointer"),FMenuBrush::Intersect(Ray,Frame,{500,700},Hit));
+	TestFalse(TEXT("No target behind controller"),FMenuLaser::Intersect(Ray,Frame,{500,700},Hit));
+	Ray.Sample(Grip,Point,false,.0f,1.f/90.f);
+	TestFalse(TEXT("Lost tracking drops pointer"),FMenuLaser::Intersect(Ray,Frame,{500,700},Hit));
 
+	for (const int32 Hz : {45,90})
+	{
+		const float Dt = 1.f / Hz;
+		FMenuLaser::FRay Filter;
+		const FTransform Nudge(FRotator(0.,2.,0.), {0.,1.,0.});
+		Filter.Sample(Grip,FTransform::Identity,true,0.f,Dt);
+		Filter.Sample(Grip,Nudge,true,1.f,Dt);
+		TestTrue(TEXT("Damp jitter without delaying trigger"),Filter.bClicked &&
+			Filter.Aim.Y>0. && Filter.Aim.Y<Nudge.GetUnitAxis(EAxis::X).Y && Filter.Origin.Y>0. && Filter.Origin.Y<1.);
+		for (int32 I=1; I<=Hz/10; ++I) Filter.Sample(Grip,Nudge,true,1.f,Dt);
+		TestTrue(TEXT("Settled within a millimetre at two metres"),
+			(Filter.Origin+Filter.Aim*200.).Equals(Nudge.TransformPosition({200.,0.,0.}),.1));
+		Filter.Sample(Grip,Nudge,false,1.f,Dt);
+		Filter.Sample(Grip,FTransform::Identity,true,1.f,Dt);
+		TestTrue(TEXT("Tracking recovery starts at the new pose without a click"),
+			Filter.Origin.IsZero() && Filter.Aim.Equals(FVector::ForwardVector) && !Filter.bClicked);
+	}
 	FClimbMenu Pause;
 	Pause.Update(true,0.f,false,INDEX_NONE);
 	Pause.Update(false,-1.f,false,FClimbMenu::PointAt({480,280},true));
-	TestEqual(TEXT("Stick cannot override brush"),Pause.Selection,0);
+	TestEqual(TEXT("Stick cannot override laser"),Pause.Selection,0);
 	Pause.Update(false,0.f,true,FClimbMenu::PointAt({5,200},false));
 	TestTrue(TEXT("Miss leaves pause menu open"),Pause.bOpen);
 	Pause.Update(false,0.f,false,INDEX_NONE);

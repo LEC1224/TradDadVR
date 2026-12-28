@@ -4,16 +4,16 @@
 
 class UWidgetComponent;
 
-// Use OpenXR aim for selection, and the grip for the base of the pole.
+// Use the same filtered OpenXR aim for the cursor and the selected control.
 // All geometry is in world centimetres except Pixel, in Slate coordinates.
-struct FMenuBrush
+struct FMenuLaser
 {
 	struct FRay
 	{
 		FVector Base = FVector::ZeroVector, Origin = FVector::ZeroVector, Aim = FVector::ForwardVector;
 		bool bValid = false;
 		bool bDown = true, bClicked = false;
-		void Sample(const FTransform& Grip, const FTransform& Point, bool bTracked, float Pull);
+		void Sample(const FTransform& Grip, const FTransform& Point, bool bTracked, float Pull, float Dt);
 	};
 	struct FHit
 	{
@@ -28,16 +28,14 @@ struct FMenuBrush
 	void Hide();
 	void Reset();
 	static bool Intersect(const FRay& Ray, const FTransform& Panel, FVector2D Size, FHit& Out);
-	FHit Point(TConstArrayView<UWidgetComponent*> Pages);
-	FHit Point(UWidgetComponent* Page) { return Point(MakeArrayView(&Page, 1)); }
+	FHit Point(const UWidgetComponent* Panel);
 	// Feed a page contact to the existing physical reach tests without
 	// moving the actual tracked hands or forwarding a held trigger.
 	static void Project(FClimbInput (&Hands)[2], const FHit& Hit, const FVector& Origin);
-	void Draw(const FVector& Grip, const FVector& Tip);
+	void Draw(const FVector& Grip, const FVector& Tip, const FVector& Normal);
 
 private:
 	friend class FClimbMenuTest;
-	Protection::FModel Handle, Shaft, Head;
+	Protection::FModel Beam, Dot;
 	int32 Active = 1;
-	double Reach[2] = {40.,40.};
 };

@@ -1235,7 +1235,7 @@ bool FClimbRecenterTest::RunTest(const FString& Parameters)
 	TActorIterator<AClimbingPawn> Player(World);
 	if (!TestTrue(TEXT("Player has spawned"), bool(Player))) return false;
 	TInlineComponentArray<UMotionControllerComponent*> Sources(*Player);
-	TestEqual(TEXT("Grip, palm and brush aim on each hand"), Sources.Num(), 6);
+	TestEqual(TEXT("Grip, palm and laser aim on each hand"), Sources.Num(), 6);
 	TSet<FName> Bound;
 	for (auto* Source : Sources) Bound.Add(Source->GetTrackingMotionSource());
 	for (const TCHAR* Name : {TEXT("Left"),TEXT("Right"),TEXT("LeftPalm"),TEXT("RightPalm"),TEXT("LeftAim"),TEXT("RightAim")})
@@ -2649,41 +2649,41 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			const FVector Grip=Pose.GetLocation()+Pose.GetRotation().RotateVector({82.,23.,-21.});
 			auto Aim = [&](int32 I,float Pull)
 			{
-				Pawn->Brush.Rays[I].Sample(FTransform(Grip),FTransform((Goal-Grip).Rotation(),Grip),true,Pull);
+				Pawn->Laser.Rays[I].Sample(FTransform(Grip),FTransform((Goal-Grip).Rotation(),Grip),true,Pull,1.f/90.f);
 			};
 			Aim(0,0.f);
 			Aim(1,0.f);
-			const auto Hover=Pawn->Brush.Point(Panel);
-			TestTrue(TEXT("Right brush reaches selected game"),Hover.Hand==1 && Hover.World.Equals(Goal,.01));
+			const auto Hover=Pawn->Laser.Point(Panel);
+			TestTrue(TEXT("Right laser reaches selected game"),Hover.Hand==1 && Hover.World.Equals(Goal,.01));
 			Aim(0,1.f);
-			const auto Hit=Pawn->Brush.Point(Panel);
+			const auto Hit=Pawn->Laser.Point(Panel);
 			TestTrue(TEXT("Left trigger takes over"),Hit.Hand==0 && Hit.bClick);
 			Pawn->Saves.Selection=Pawn->Saves.PointAt(Hit.Pixel);
 			Pawn->Saves.Draw(*Panel,true);
 		}, 0.f));
-		Shot(TEXT("BrushPointer"));
+		Shot(TEXT("LaserPointer"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
 		{
-			for (auto* Part : {&Pawn->Brush.Head,&Pawn->Brush.Shaft,&Pawn->Brush.Handle})
+			for (auto* Part : {&Pawn->Laser.Beam,&Pawn->Laser.Dot})
 			{
 				auto* Mesh = Part->Mesh.Get();
-				TestTrue(TEXT("Brush visible"), Mesh && Mesh->IsVisible() && !Mesh->bHiddenInGame);
-				TestTrue(TEXT("Brush rendered over the panel"), Mesh && Mesh->WasRecentlyRendered(0.5f));
+				TestTrue(TEXT("Laser visible"), Mesh && Mesh->IsVisible() && !Mesh->bHiddenInGame);
+				TestTrue(TEXT("Laser rendered over the panel"), Mesh && Mesh->WasRecentlyRendered(0.5f));
 			}
 			const auto Pose=Pawn->MenuPanel->GetComponentTransform();
 			const FVector Goal=Pose.TransformPosition({0.,150.,160.});
 			const FVector Grip=Pose.GetLocation()+Pose.GetRotation().RotateVector({78.,-55.,-19.});
-			Pawn->Brush.Rays[0].bValid=false;
-			Pawn->Brush.Rays[1].Sample(FTransform(Grip),FTransform((Goal-Grip).Rotation(),Grip),true,0.f);
-			const auto Hit=Pawn->Brush.Point(Pawn->MenuPanel.Get());
+			Pawn->Laser.Rays[0].bValid=false;
+			Pawn->Laser.Rays[1].Sample(FTransform(Grip),FTransform((Goal-Grip).Rotation(),Grip),true,0.f,1.f/90.f);
+			const auto Hit=Pawn->Laser.Point(Pawn->MenuPanel.Get());
 			Pawn->Saves.Selection=Pawn->Saves.PointAt(Hit.Pixel);
 			Pawn->Saves.Draw(*Pawn->MenuPanel,true);
 		}, .65f));
-		Shot(TEXT("ExtendedBrush"));
+		Shot(TEXT("ExtendedLaser"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
 			Pawn->Saves.bOpen = false;
-			Pawn->Brush.Reset();
+			Pawn->Laser.Reset();
 			Pawn->MenuPanel->SetVisibility(false);
 			auto& C = Pawn->Camp;
 			C.Career.bActive = true;

@@ -132,14 +132,14 @@ AClimbingPawn::AClimbingPawn()
 		// These components supply simulation poses only. Both rendered
 		// hands are attached to the playspace, with contacts solved there.
 		// A second pose poll on the render thread has no children to move.
-		AimPoses[I] = CreateDefaultSubobject<UMotionControllerComponent>(I ? TEXT("RightBrushAim") : TEXT("LeftBrushAim"));
+		AimPoses[I] = CreateDefaultSubobject<UMotionControllerComponent>(I ? TEXT("RightLaserAim") : TEXT("LeftLaserAim"));
 		AimPoses[I]->SetupAttachment(RootComponent);
 		AimPoses[I]->SetTrackingMotionSource(I ? TEXT("RightAim") : TEXT("LeftAim"));
 		AimPoses[I]->bDisableLowLatencyUpdate = true;
 		Controllers[I]->bDisableLowLatencyUpdate = true;
 		PalmPoses[I]->bDisableLowLatencyUpdate = true;
 	}
-	BrushMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_MenuBrush")).Object;
+	PointerMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_MenuBrush")).Object;
 	Skin = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Hands")).Object;
 	LedgeEffects = ConstructorHelpers::FObjectFinder<UMaterialParameterCollection>(TEXT("/Game/Materials/MPC_Ledge")).Object;
 	Grab[0] = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_LeftGrab")).Object;
@@ -219,7 +219,7 @@ void AClimbingPawn::BeginPlay()
 		Hands[I].Initialize(this, RootComponent, Skin, I == 0);
 		Hands[I].SetVisible(false);
 	}
-	Brush.Initialize(this, BrushMaterial);
+	Laser.Initialize(this, PointerMaterial);
 	Gear.Initialize(this, GearMaterial, GearPreview, CamperMaterial);
 	Rope.Initialize(this, GearMaterial, RopeMaterial, BelayMaterial);
 	Camp.GearPrints = GearPrints;
@@ -453,7 +453,7 @@ void AClimbingPawn::HandleSaves(APlayerController& PC, const FRotator& View, flo
 	Camp.Prompt.Hide();
 	ClimbSounds->SetPaused(true);
 	for (auto& Hand : Hands) Hand.SetVisible(false);
-	const auto Hit = bVR && MenuPanel->IsVisible() ? Brush.Point(MenuPanel.Get()) : FMenuBrush::FHit{};
+	const auto Hit = bVR && MenuPanel->IsVisible() ? Laser.Point(MenuPanel.Get()) : FMenuLaser::FHit{};
 	if (Saves.Update(Across, Axis, bVR ? Hit.bClick : bSelect, bBack, bVR ? &Hit.Pixel : nullptr))
 	{
 		if (SelectClimber(Saves.Selection))
@@ -470,7 +470,7 @@ void AClimbingPawn::HandleSaves(APlayerController& PC, const FRotator& View, flo
 	}
 	if (!Saves.bOpen)
 	{
-		Brush.Hide();
+		Laser.Hide();
 		MenuPanel->SetVisibility(false);
 		MenuPanel->SetComponentTickEnabled(false);
 		return;
@@ -779,7 +779,7 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 void AClimbingPawn::StartTransition(APlayerController& PC, EClimbTransition Next)
 {
 	StopHaptics(PC);
-	Brush.Reset();
+	Laser.Reset();
 	FallAudio.Stop();
 	if (!Motion.IsFalling() && (Next == EClimbTransition::Stand || Next == EClimbTransition::TopOut))
 	{
@@ -844,7 +844,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 	TOptional<int32> Target;
 	if (bVR)
 	{
-		const auto Hit = bWasOpen ? Brush.Point(MenuPanel.Get()) : FMenuBrush::FHit{};
+		const auto Hit = bWasOpen ? Laser.Point(MenuPanel.Get()) : FMenuLaser::FHit{};
 		Target = FClimbMenu::PointAt(Hit.Pixel, Attempt.Line!=nullptr);
 		bAccept = Hit.bClick;
 	}
@@ -860,7 +860,7 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 		MenuPanel->SetVisibility(Menu.bOpen);
 		if (!Menu.bOpen)
 		{
-			Brush.Hide();
+			Laser.Hide();
 			MenuPanel->SetComponentTickEnabled(false);
 		}
 		// Controllers may move a long way during a pause. Resume with
@@ -1092,7 +1092,7 @@ void AClimbingPawn::Tick(float Dt)
 	if (bVR && FApp::UseVRFocus() && !FApp::HasVRFocus())
 	{
 		StopHaptics(*PC);
-		Brush.Reset();
+		Laser.Reset();
 		Guide.WaitForRelease();
 		Camp.WaitForRelease();
 		Tracking.Suspend();
@@ -1110,18 +1110,18 @@ void AClimbingPawn::Tick(float Dt)
 	// Keep the right stick for rappelling. Sample aim even when the
 	// simulation is paused, without rebasing either climbing grip.
 	const bool bReadVan = Camp.Scene == EPlayScene::Cabin && Camp.HasBookOut();
-	const bool bBrush = Saves.bOpen || Menu.bOpen || Camp.Scene == EPlayScene::Gym;
+	const bool bLaser = Saves.bOpen || Menu.bOpen || Camp.Scene == EPlayScene::Gym;
 	if (bVR)
 	{
-		if (!bBrush) Brush.Hide();
+		if (!bLaser) Laser.Hide();
 		for (int32 I : {0,1})
 		{
 			const bool bTracked = HasHandPose(*Controllers[I]);
 			const auto& Aim = HasHandPose(*AimPoses[I]) ? AimPoses[I] : Controllers[I];
 			const float Pull=Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
-			Brush.Rays[I].Sample(Controllers[I]->GetComponentTransform(),Aim->GetComponentTransform(),bTracked,Pull);
+			Laser.Rays[I].Sample(Controllers[I]->GetComponentTransform(),Aim->GetComponentTransform(),bTracked,Pull,Dt);
 			// A trigger used to resume must not also grab the wall or a draw.
-			if (bBrush && Pull>=.56f) bMenuTrigger[I]=true;
+			if (bLaser && Pull>=.56f) bMenuTrigger[I]=true;
 			else if (bTracked && Pull<.26f) bMenuTrigger[I]=false;
 		}
 	}
@@ -1164,7 +1164,7 @@ void AClimbingPawn::Tick(float Dt)
 		if (!Tracking.Update(Motion, bValid, Position, View.Yaw, HomeYaw))
 		{
 			StopHaptics(*PC);
-			Brush.Reset();
+			Laser.Reset();
 			Guide.WaitForRelease();
 			Camp.WaitForRelease();
 			ClimbSounds->SetPaused(true);
@@ -1205,7 +1205,7 @@ void AClimbingPawn::Tick(float Dt)
 			const FTransform Grip = Controllers[I]->GetRelativeTransform() * Calibration;
 			const FTransform Surface = HasHandPose(*PalmPoses[I]) ? PalmPoses[I]->GetRelativeTransform() * Calibration : Grip;
 			Input[I] = FClimbInput::FromController(Grip, Surface, I == 0, Enhanced->GetBoundActionValue(Grab[I]).Get<float>());
-			Input[I].Trigger = bMenuTrigger[I] && !bBrush ? 0.f : Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
+			Input[I].Trigger = bMenuTrigger[I] && !bLaser ? 0.f : Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
 			// A strafe or turn already in progress when picking up a piece
 			// must not select a different size.
 			if (Gear.Hands[I].Held == INDEX_NONE) bCenterSize[I] = true;
@@ -1234,9 +1234,9 @@ void AClimbingPawn::Tick(float Dt)
 		if (!bVR)
 			for (auto& Hand : MenuHands) Hand.Trigger = FMath::Max(Hand.Trigger, Hand.Squeeze);
 		if (bVR && Camp.Scene == EPlayScene::Gym)
-			FMenuBrush::Project(MenuHands, Brush.Point(Camp.Gym.Panel.Get()), Motion.Origin);
+			FMenuLaser::Project(MenuHands, Laser.Point(Camp.Gym.Panel.Get()), Motion.Origin);
 		PendingScene = Camp.Update(Motion.Origin + Head, Look, Motion, MenuHands, Gear,
-			bSelect && !(bVR && (bReadVan || bBrush)), bBack, Dt, Across);
+			bSelect && !(bVR && (bReadVan || bLaser)), bBack, Dt, Across);
 		if (PendingScene)
 		{
 			StartTransition(*PC, EClimbTransition::ReturnToBase);
@@ -1442,7 +1442,7 @@ void AClimbingPawn::PoseHand(int32 I, const FClimbInput& Sample, float Dt)
 		Gear.Hands[I].IsCarrying() || Rope.Device.Hand == I ? EClimbGrip::Gear : Pose;
 	// Near the wall the pages draw through rock. Keep the fingertip in front of them.
 	const bool bOverlay = HeldPose == EClimbGrip::Point && Guide.UsesOverlay();
-	Hands[I].SetMaterial(bOverlay ? BrushMaterial.Get() : Skin.Get(),
+	Hands[I].SetMaterial(bOverlay ? PointerMaterial.Get() : Skin.Get(),
 		bOverlay ? Frame.InverseTransformPosition(Motion.Origin + Tracking.Head).GetSafeNormal() : FVector::ZeroVector);
 	Hands[I].Update(Frame, Anchor.Contact, HeldPose,
 		Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel(),

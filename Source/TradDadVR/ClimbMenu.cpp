@@ -166,7 +166,7 @@ public:
 			Text(X + 15, 420 + Extra, Key, 22, Chalk, true);
 			Text(X + W + 45, 420 + Extra, Action, 23, Muted);
 		};
-		if (Controls.bVR) Hint(46, TEXT("Trigger"), TEXT("Select with the brush"));
+		if (Controls.bVR) Hint(46, TEXT("Trigger"), TEXT("Select"));
 		else
 		{
 			Hint(46, TEXT("Up / Down"), TEXT("Move"));

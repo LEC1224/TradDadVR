@@ -336,7 +336,7 @@ bool FTrainingGym::Update(FCareer& Career, const FVector& Eye, const FClimbInput
 		Focus = Target;
 		if (bPull) { Press = Target; break; }
 	}
-	// Keep the description fixed while the brush crosses the board.
+	// Keep the description fixed while the laser crosses the board.
 	if (Press == Training::Return) return true;
 	if (Press >= 0 && Press < Training::Upgrade) Selected = Press;
 	if (Press == Training::Upgrade && Career.Train(Training::Skills[Selected])) Career.Save();

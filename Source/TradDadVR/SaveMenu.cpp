@@ -235,7 +235,7 @@ public:
 			}
 			else Label(620,Y+48,TEXT("80 m rope   /   Unlimited gear"),24,Detail,530);
 		}
-		FString Hint = Controls.bVR ? TEXT("Point the brush and pull the trigger") : TEXT("Arrow keys to move     Enter to select");
+		FString Hint = Controls.bVR ? TEXT("Pull the trigger to select") : TEXT("Arrow keys to move     Enter to select");
 		if (State.Current.IsSet()) Hint += Controls.bVR ? FString::Printf(TEXT("     %s to return"), Controls.MenuKey()) : FString(TEXT("     Esc to return"));
 		if (Controls.bVR && State.Entries.Num()>State.VisibleRows)
 		{

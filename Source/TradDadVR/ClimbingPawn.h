@@ -2,7 +2,7 @@
 
 #include "ClimbAudio.h"
 #include "ClimbMenu.h"
-#include "MenuBrush.h"
+#include "MenuLaser.h"
 #include "ClimbMotion.h"
 #include "ClimbRope.h"
 #include "ClimbRoutes.h"
@@ -90,8 +90,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMotionControllerComponent> AimPoses[2];
 	UPROPERTY()
-	TObjectPtr<UMaterialInterface> BrushMaterial;
-	FMenuBrush Brush;
+	TObjectPtr<UMaterialInterface> PointerMaterial;
+	FMenuLaser Laser;
 	bool bMenuTrigger[2] = {};
 	UPROPERTY()
 	TObjectPtr<UInputAction> Grab[2];

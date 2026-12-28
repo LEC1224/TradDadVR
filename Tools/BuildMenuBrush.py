@@ -1,4 +1,4 @@
-"""Cookable vertex-colour overlay for the brush in front of menu panels."""
+"""Cookable vertex-colour overlay for the menu laser and pointing hand."""
 import unreal as ue
 
 assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
@@ -14,7 +14,7 @@ mat.set_editor_property("disable_depth_test", True)
 edit.delete_all_material_expressions(mat)
 
 # Match the pause panel's depth behaviour so a nearby rock face cannot
-# hide the handle or the bristles. A fixed key light picks out the ferrules.
+# hide the cursor or the fingertip. A fixed key light shades the hand.
 light = edit.create_material_expression(mat, ue.MaterialExpressionCustom, -400, 0)
 sources = [("Paint", ue.MaterialExpressionVertexColor),
            ("N", ue.MaterialExpressionPixelNormalWS),
