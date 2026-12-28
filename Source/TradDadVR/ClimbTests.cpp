@@ -62,6 +62,72 @@ static UWorld* ClimbTestWorld()
 	return nullptr;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGroundFallTest, "TradDadVR.Climbing.Career.GroundFall",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FGroundFallTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	auto* Player = World->SpawnActor<AClimbingPawn>();
+	if (!TestNotNull(TEXT("Test climber"), Player)) return false;
+	const FClimberSave Lost = FClimberSave::Create(true), Other = FClimberSave::Create(true);
+	ON_SCOPE_EXIT { Player->Destroy(); Lost.DeleteFiles(); Other.DeleteFiles(); };
+
+	using D = FClimbDifficulty;
+	FCareer C;
+	C.Load(Other.CareerName());
+	C.bDirty = true;
+	if (!TestTrue(TEXT("Independent career saved"), C.Save())) return false;
+	C.Load(Lost.CareerName());
+	C.Cash = 150;
+	C.bDirty = true;
+	if (!TestTrue(TEXT("Test career saved"), C.Save())) return false;
+	Player->Camp.LoadClimber(Lost, C);
+	Player->Saves.Current = Lost;
+	TestTrue(TEXT("Saved both rack files"), Player->Camp.SaveStandard(Player->Camp.Standard) &&
+		Player->Camp.SaveStandard(Player->Camp.Standard));
+	auto& Active = Player->Camp.Career;
+	auto& M = Player->Motion;
+	M = {};
+	M.Origin = FVector(-240., 0., 1050.);
+	const FClimbInput Open[2] = {{{}, 0.f, true}, {}};
+	EClimbTransition Next = EClimbTransition::None;
+	for (int32 I = 0; I < 300 && Next == EClimbTransition::None; ++I)
+		Next = M.Step(*Player->Wall, Open, FVector(0.,0.,163.), 1.f/90.f);
+	TestTrue(TEXT("Free fall reaches terrain"), Next == EClimbTransition::ReturnToBase);
+	TestEqual(TEXT("Drop starts after the release grace period"), M.FallStartZ, 1050.);
+	M.bCareerExposure = false;
+	Player->GroundFall();
+	TestEqual(TEXT("Tutorial has no fees"), Active.Cash, 150);
+	M.bCareerExposure = true;
+	Active.Difficulty = D::Preset(D::EMode::BoulderBro);
+	M.FallStartZ = M.Origin.Z + 5000.;
+	Player->GroundFall();
+	TestEqual(TEXT("Boulder Bro survives without fees"), Active.Cash, 150);
+	Active.Difficulty = D::Preset(D::EMode::SportClimber);
+	M.FallStartZ = M.Origin.Z + 1650.;
+	Player->GroundFall();
+	TestTrue(TEXT("Sport Climber survives a long fall and pays per metre"),
+		C.Load(Lost.CareerName()) && C.Cash == 84);
+	Active.Difficulty = D::Preset(D::EMode::TradDad);
+	M.FallStartZ = M.Origin.Z + 1499.;
+	Player->GroundFall();
+	TestTrue(TEXT("Just below the cutoff is survivable"), C.Load(Lost.CareerName()) && C.Cash == 24);
+	TestEqual(TEXT("No hospital debt"), Active.Difficulty.HospitalFee(1200., Active.Cash), 24);
+	M.FallStartZ = M.Origin.Z + 1500.;
+	Player->GroundFall();
+	TestTrue(TEXT("Fatal ground hit returns to save selection"), !Active.bActive && !Player->Saves.Current &&
+		Player->Saves.bOpen && Player->PendingScene == EPlayScene::Cabin);
+	Player->SaveProgress();
+	TestFalse(TEXT("Progress cannot be recreated at shutdown"), C.Load(Lost.CareerName()));
+	for (const FString& File : {Lost.CareerName()+TEXT("A"), Lost.CareerName()+TEXT("B"),
+		Lost.RackName(), Lost.RackName()+TEXT("_B")})
+		TestFalse(TEXT("Only the lost career files are removed"), UGameplayStatics::DoesSaveGameExist(File,0));
+	TestTrue(TEXT("Other career survives"), C.Load(Other.CareerName()));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCrackGastonTest, "TradDadVR.Climbing.CrackGaston",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

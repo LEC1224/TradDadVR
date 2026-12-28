@@ -678,6 +678,9 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 	auto Airborne = [&](double Time)
 	{
+		// One continuous drop can run through several failed pieces. An
+		// actual catch, ledge or controlled descent starts a new measurement.
+		if (!IsFalling()) FallStartZ = Origin.Z;
 		Rest = EClimbRest::None;
 		StillTime = 0.f;
 		if (!Rope || !Rope->bHanging)

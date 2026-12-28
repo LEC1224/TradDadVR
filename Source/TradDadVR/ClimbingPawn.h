@@ -154,6 +154,10 @@ private:
 	float Exposure = 0.f;
 	TArray<FVector> GoodPlacements;
 	FString Receipt;
+	float InjuryTime = 0.f;
+	FString Injury;
+	void GroundFall();
+	friend class FGroundFallTest;
 	void LoadBelays();
 	ClimbRoutes::FLogbook Logbook;
 	TOptional<int32> PendingRoute;

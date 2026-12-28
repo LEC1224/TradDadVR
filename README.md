@@ -58,6 +58,8 @@ Select **New career** and choose the rules for that save. Existing careers use *
 
 In **Custom**, pull the trigger to change a switch or drag a slider. On desktop use Up and Down to choose a setting, Left and Right to adjust it and Enter to toggle or start. Settings stay with the save. Sandbox and Climbing 101 keep their practice rules.
 
+Hospital fees are rounded to the nearest dollar, with a $1 minimum if you have cash. You never owe more than you have. Only an uncontrolled fall to the ground counts. A catch, a ledge landing or a controlled rappel costs nothing.
+
 You start with one nut of each size and room for five pieces per hip. Four nuts are on the harness and the rest are on the mat. Buy more protection, including duplicates, in the van’s catalog.
 
 In Career, the guide checks the longest pitch against your rope length and counts the cams you own, including those on the mat. Grey rows show what you’re missing.

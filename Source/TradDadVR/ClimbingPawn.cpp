@@ -676,6 +676,7 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 
 void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 {
+	if (PendingScene || PendingRoute) InjuryTime = 0.f;
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_PlacePlayer);
 	const bool bTravel = PendingScene.IsSet();
 	const int32 Choice = bTravel ? INDEX_NONE : PendingRoute.Get(Attempt.Index);
@@ -1018,6 +1019,37 @@ bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input
 	return true;
 }
 
+void AClimbingPawn::GroundFall()
+{
+	auto& Career = Camp.Career;
+	if (!Motion.bCareerExposure || !Career.bActive) return;
+	const double Drop = FMath::Max(0., Motion.FallStartZ - Motion.Origin.Z);
+	if (Career.Difficulty.Fatal(Drop))
+	{
+		// Only the selected career owns this fall. Disarm both paths that
+		// flush progress during the transition and shutdown before deleting.
+		if (!Saves.Current || !Camp.Slot.bCareer || *Saves.Current != Camp.Slot) return;
+		const FClimberSave Lost = Camp.Slot;
+		Saves.Current.Reset();
+		Career = {};
+		Logbook = {};
+		bBelaySavePending[0] = bBelaySavePending[1] = false;
+		const bool bRemoved = Lost.DeleteFiles();
+		PendingScene = EPlayScene::Cabin;
+		Saves.Open();
+		Saves.Error = bRemoved ? FString::Printf(TEXT("Fatal %.1f m ground fall. Career deleted."), Drop / 100.) :
+			TEXT("Fatal fall. Could not remove all save files.");
+		return;
+	}
+	if (!Career.Difficulty.bHospital) return;
+	const int32 Fee = Career.Difficulty.HospitalFee(Drop, Career.Cash);
+	Career.Cash -= Fee;
+	Career.bDirty = true;
+	Injury = FString::Printf(TEXT("%.1f m fall    Hospital $%d    $%d left"), Drop / 100., Fee, Career.Cash);
+	InjuryTime = 6.f;
+	SaveProgress();
+}
+
 void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float Dt)
 {
 	const auto Level = Wall->GetClimbLevel();
@@ -1061,6 +1093,16 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 		}
 	}
 	FinishTime = FMath::Max(0.f, FinishTime - Dt);
+	if (InjuryTime > 0.f)
+	{
+		InjuryTime -= Dt;
+		if (Motion.HasFooting())
+		{
+			Camp.Prompt.Show(Injury, Eye + Motion.BodyRotation.RotateVector(FVector(78.,0.,-13.)), Eye, 3.2);
+			return;
+		}
+		InjuryTime = 0.f;
+	}
 	if (Attempt.bFinished && FinishTime > 0.f)
 	{
 		const FString Status = Attempt.bComplete ?
@@ -1392,6 +1434,9 @@ void AClimbingPawn::Tick(float Dt)
 	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
 	EClimbTransition Next = bClimbing ? Tracking.Climb(Motion, *Wall, Rope, Input, Look, Dt) : EClimbTransition::None;
+	// Only the physics step returns this for a ground impact. A summit
+	// clip, travel or a menu restart can request the same transition later.
+	const bool bGroundFall = Next == EClimbTransition::ReturnToBase;
 	if (Motion.IsFalling())
 	{
 		// Free both hands for tracking. Keep placed pieces on the wall
@@ -1458,6 +1503,7 @@ void AClimbingPawn::Tick(float Dt)
 			}
 		}
 		TrackRoute(PreviousBelay, Head, Dt);
+		if (bGroundFall) GroundFall();
 	}
 	if (Tutorial.Step != FClimbTutorial::EStep::Off) Tutorial.Update(Motion, Gear, Rope, *Wall, Head, Dt, bVR);
 	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt,

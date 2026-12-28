@@ -53,6 +53,12 @@ struct FClimbDifficulty
 	}
 
 	bool operator==(const FClimbDifficulty&) const = default;
+	bool Fatal(double DropCm) const { return bFatal && DropCm >= 100. * FatalMetres; }
+	int32 HospitalFee(double DropCm, int32 Cash) const
+	{
+		if (!bHospital || DropCm <= 0. || Cash <= 0) return 0;
+		return FMath::Min(Cash, FMath::Max(1, FMath::RoundToInt(DropCm * FeePerMetre / 100.)));
+	}
 	friend FArchive& operator<<(FArchive& Ar, FClimbDifficulty& D)
 	{
 		Ar << D.Mode << D.Prices << D.Training << D.bHospital << D.bFatal << D.bDrop << D.bRip;

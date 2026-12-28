@@ -90,6 +90,7 @@ struct FClimbMotion
 	float EdgeWarning = 0.f;
 	// Downward cm/s. Retain the impact speed through the landing fade.
 	double FallSpeed = 0.;
+	double FallStartZ = 0.;
 	float UnheldTime = 0.f;
 	bool bOnTop = false;
 	bool bOnLedge = false;
