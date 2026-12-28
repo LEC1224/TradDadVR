@@ -68,6 +68,18 @@ bool FMenuLaserTest::RunTest(const FString& Parameters)
 		FClimbMenu::PointAt({480,396},true))==FClimbMenu::EAction::Van && !Pause.bOpen);
 	TestEqual(TEXT("Van without progress header"),FClimbMenu::PointAt({870,316},false),1);
 
+	const FVector Eye(-310., 46., 182.);
+	for (const double Pitch : {-57., -9., 7., 35.})
+	{
+		const FRotator View(Pitch,138.,-26.);
+		const FTransform Panel = FSaveMenu::PanelPose(Eye, View.Quaternion());
+		const FVector Centre = Panel.GetLocation()-Eye;
+		TestTrue(TEXT("Save rows are level and square to the eye"),
+			FMath::IsNearlyZero(Panel.GetUnitAxis(EAxis::Y).Z) &&
+			Centre.Equals(-120.*Panel.GetUnitAxis(EAxis::X),.001));
+		TestTrue(TEXT("Follow the headset without capturing extreme startup pitch"),
+			Centre.Rotation().Equals(FRotator(FMath::Clamp(Pitch,-30.,30.),138.,0.),.001));
+	}
 	FSaveMenu Menu;
 	Menu.Discover({});
 	auto AimAt = [&](FVector2D P, bool bClick)

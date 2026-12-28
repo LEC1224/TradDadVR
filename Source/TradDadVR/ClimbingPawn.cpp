@@ -198,7 +198,15 @@ void AClimbingPawn::BeginPlay()
 	Eyes->bLockToHmd = bVR;
 	if (bVR)
 	{
-		FCoreDelegates::VRHeadsetRecenter.AddWeakLambda(this, [this]() { Tracking.RequestRecenter(); });
+		FCoreDelegates::VRHeadsetRecenter.AddWeakLambda(this, [this]()
+		{
+			Tracking.RequestRecenter();
+			if (Saves.bOpen)
+			{
+				MenuPanel->SetVisibility(false);
+				Saves.bChanged = true;
+			}
+		});
 		const auto Space = UHeadMountedDisplayFunctionLibrary::GetTrackingOrigin();
 		if (Space != EHMDTrackingOrigin::LocalFloor && Space != EHMDTrackingOrigin::Stage)
 		{
@@ -477,9 +485,9 @@ void AClimbingPawn::HandleSaves(APlayerController& PC, const FRotator& View, flo
 	}
 	if (!MenuPanel->IsVisible())
 	{
-		const auto Facing = Tracking.Calibration.GetRotation() * View.Quaternion();
-		MenuPanel->SetWorldLocationAndRotation(Motion.Origin + Tracking.Head + Facing.GetAxisX() * 120.,
-			Facing * FRotator(0., 180., 0.).Quaternion());
+		const auto Pose = FSaveMenu::PanelPose(Motion.Origin + Tracking.Head,
+			Tracking.Calibration.GetRotation() * View.Quaternion());
+		MenuPanel->SetWorldLocationAndRotation(Pose.GetLocation(), Pose.GetRotation());
 		int32 W, H;
 		PC.GetViewportSize(W, H);
 		MenuPanel->SetWorldScale3D(FVector(bVR ? .115 : FMath::Min(.135, .215 * H / FMath::Max(1, W))));

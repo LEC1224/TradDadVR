@@ -21,7 +21,7 @@ The **fingerboard**, **finger board** or **hangboard** is the wooden board with 
 
 | Player’s words | Where to work |
 | --- | --- |
-| Main menu, switch game, original save | [SaveMenu.cpp](Source/TradDadVR/SaveMenu.cpp) draws the scrollable list. `AClimbingPawn::HandleSaves` and `SelectClimber` switch profiles. Use the menu control in the cabin with books closed to reopen the list. |
+| Main menu, switch game, original save | [SaveMenu.cpp](Source/TradDadVR/SaveMenu.cpp) draws the scrollable list. `AClimbingPawn::HandleSaves` and `SelectClimber` switch profiles. `FSaveMenu::PanelPose` faces the viewer on open or recenter, removes roll and limits pitch to ±30°. Use the menu control in the cabin with books closed to reopen the list. |
 | Van, camper, cabin, sliding door, lights | [VanInterior.cpp](Source/TradDadVR/VanInterior.cpp) assembles the shell. `VanCab.cpp` has the dash and swivel seats, `VanGalley.cpp` the kitchen and `VanBunk.cpp` the bed and drapes. [VanMenu.h](Source/TradDadVR/VanMenu.h) has `Site`, prop positions and `Destinations`. |
 | Bookshelf, topos, destination books | `FVanMenu::Update` lifts the nearest cover on a fresh grip or trigger press. Only that book opens. Its right page offers the map and **Visit crag**, or El Cap’s start and resume choices. `FVanMenu::RefreshGuides` in [RouteBook.cpp](Source/TradDadVR/RouteBook.cpp) prints the route lists. |
 | Guidebook, route guide, pick a line, Continue | At the **crag**, `FRouteBook` in [RouteBook.cpp](Source/TradDadVR/RouteBook.cpp) owns the stand, route diagram, row selection and resume choices. `AClimbingPawn::HandleGuide` starts travel. `Camp.Guide` in the **van** is Climbing 101. |

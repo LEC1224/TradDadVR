@@ -36,6 +36,8 @@ struct FSaveMenu
 	int32 Selection = 0, First = 0;
 	bool bOpen = false, bChanged = false;
 	FString Error;
+	// Level the row baselines while keeping the panel perpendicular to the sightline.
+	static FTransform PanelPose(const FVector& Eye, const FQuat& View);
 	void Open();
 	void Discover(const TArray<FString>& Files);
 	bool Update(float Across, float Vertical, bool bSelect, bool bBack, const FVector2D* Point = nullptr);

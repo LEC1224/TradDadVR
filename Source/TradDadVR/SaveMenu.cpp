@@ -21,6 +21,17 @@ FString FClimberSave::Label() const
 		*Id.Mid(14,2), *Id.Mid(17,2), *Id.Mid(19,2), *Id.Right(4));
 }
 
+FTransform FSaveMenu::PanelPose(const FVector& Eye, const FQuat& View)
+{
+	// Opening during headset startup can capture a steep downward glance.
+	// Keep the panel within a comfortable range and discard head roll.
+	FRotator Look = View.Rotator();
+	Look.Roll = 0.;
+	Look.Pitch = FMath::Clamp(Look.Pitch, -30., 30.);
+	const FQuat Facing = Look.Quaternion();
+	return FTransform(Facing * FRotator(0.,180.,0.).Quaternion(), Eye + Facing.GetAxisX() * 120.);
+}
+
 void FSaveMenu::Open()
 {
 	TArray<FString> Files;
