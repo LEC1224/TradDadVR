@@ -35,6 +35,17 @@ private:
 	bool bDown = true, bCentered = false;
 };
 
+struct FCareerSetup
+{
+	enum class EPage { Saves, Presets, Custom };
+	EPage Page = EPage::Saves;
+	FClimbDifficulty Rules;
+	int32 Focus = 1, Drag = INDEX_NONE;
+	bool bCentered = false;
+	bool Update(float Across, float Vertical, bool bAccept, bool bCancel, const FVector2D* Point,
+		bool bHeld, bool& Changed);
+};
+
 struct FSaveMenu
 {
 	static constexpr int32 VisibleRows = 5;
@@ -44,9 +55,11 @@ struct FSaveMenu
 	static constexpr int32 TrashX = 1136;
 	int32 PointAt(FVector2D Pixel) const;
 	FConfirmDialog Confirm;
+	FCareerSetup Setup;
 	struct FEntry
 	{
 		FClimberSave Game;
+		FClimbDifficulty::EMode Mode = FClimbDifficulty::EMode::SportClimber;
 		int32 Climbs = 0, Earned = 0, Strength = 0, Boldness = 0, Technique = 1, Cash = 0;
 		bool bUnreadable = false;
 	};
@@ -60,7 +73,8 @@ struct FSaveMenu
 	static FTransform PanelPose(const FVector& Eye, const FQuat& View);
 	void Open();
 	void Discover(const TArray<FString>& Files);
-	bool Update(float Across, float Vertical, bool bSelect, bool bBack, const FVector2D* Point = nullptr, bool bDelete = false);
+	bool Update(float Across, float Vertical, bool bSelect, bool bBack, const FVector2D* Point = nullptr,
+		bool bDelete = false, bool bHeld = false);
 	void Draw(UWidgetComponent& Panel, bool bVR) const;
 
 private:

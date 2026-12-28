@@ -47,6 +47,17 @@ Reach for a book until its cover has a yellow outline. Squeeze the **grip or tri
 
 ## Career
 
+Select **New career** and choose the rules for that save. Existing careers use **Sport Climber**. The prices and XP costs below are for that difficulty. Payouts and XP earned are the same in every mode.
+
+| Difficulty | Shop prices | Training XP | Ground falls | Dropped gear | Chance of holding at worst red / first yellow |
+|---|---:|---:|---|---|---|
+| Boulder Bro · Easy | 80% | 75% | No fee | Returns to harness | 100% / 100% |
+| Sport Climber · Medium | 100% | 100% | $4 per metre | Returns to harness | 50% / 80% |
+| Trad Dad · Hard | 110% | 125% | $4 per metre below 15 m. A fall of 15 m or more to the ground permanently deletes this career. | Stays down | 33% / 60% |
+| Custom | 50–150% | 50–200% | Optional fee and permanent death with adjustable thresholds | Your choice | Adjustable |
+
+In **Custom**, pull the trigger to change a switch or drag a slider. On desktop use Up and Down to choose a setting, Left and Right to adjust it and Enter to toggle or start. Settings stay with the save. Sandbox and Climbing 101 keep their practice rules.
+
 You start with one nut of each size and room for five pieces per hip. Four nuts are on the harness and the rest are on the mat. Buy more protection, including duplicates, in the van’s catalog.
 
 In Career, the guide checks the longest pitch against your rope length and counts the cams you own, including those on the mat. Grey rows show what you’re missing.

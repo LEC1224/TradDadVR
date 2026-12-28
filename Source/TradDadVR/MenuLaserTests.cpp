@@ -126,7 +126,12 @@ bool FMenuLaserTest::RunTest(const FString& Parameters)
 		return Menu.Update(1.f,-1.f,bClick,false,&P);
 	};
 	AimAt({200,148},false);
-	TestTrue(TEXT("Create career"),AimAt({200,148},true) && Menu.Selection==0);
+	TestTrue(TEXT("New career asks for rules before saving"), !AimAt({200,148},true) &&
+		Menu.Setup.Page == FCareerSetup::EPage::Presets && Menu.Selection == 0);
+	AimAt({200,340},false);
+	TestTrue(TEXT("Select Sport Climber"), AimAt({200,340},true) &&
+		Menu.Setup.Rules.Mode == FClimbDifficulty::EMode::SportClimber);
+	Menu.Discover({});
 	AimAt({970,148},false);
 	TestTrue(TEXT("Create sandbox"),AimAt({970,148},true) && Menu.Selection==1);
 	Menu.Entries.SetNum(11);

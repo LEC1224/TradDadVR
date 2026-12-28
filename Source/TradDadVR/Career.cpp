@@ -61,8 +61,9 @@ FString FCareer::Lock(const ClimbRoutes::FRoute& Route) const
 int32 FCareer::Price(int32 Item) const
 {
 	if (Item < 0) return 0;
-	if (Item < 4) return FMath::Max(0, RopePrices[Item + 1] - RopePrices[Rope]);
-	if (Item < 6) return FMath::Max(0, HarnessPrices[Item - 3] - HarnessPrices[Harness]);
+	auto Scale = [this](int32 Amount) { return FMath::DivideAndRoundNearest(Amount * Difficulty.Prices, 100); };
+	if (Item < 4) return FMath::Max(0, Scale(RopePrices[Item + 1]) - Scale(RopePrices[Rope]));
+	if (Item < 6) return FMath::Max(0, Scale(HarnessPrices[Item - 3]) - Scale(HarnessPrices[Harness]));
 
 	// Spread each price range evenly by width rank. The two smallest cams
 	// have the highest saved IDs, so catalogue order would invert their prices.
@@ -77,7 +78,7 @@ int32 FCareer::Price(int32 Item) const
 		if (Other.Width < Size.Width) ++Rank;
 	}
 	const int32 Low = Size.bCam ? 80 : 20, High = Size.bCam ? 120 : 30;
-	return Low + FMath::DivideAndRoundNearest((High - Low) * Rank, FMath::Max(1, Count - 1));
+	return Scale(Low + FMath::DivideAndRoundNearest((High - Low) * Rank, FMath::Max(1, Count - 1)));
 }
 
 bool FCareer::Buy(int32 Item)
@@ -166,6 +167,9 @@ void FCareer::Serialize(FArchive& Ar)
 	// Both older layouts end with a checksum. The starting Technique
 	// level is free and does not change the player's earned XP.
 	if (Ar.IsSaving() || Ar.TotalSize() - Ar.Tell() > int64(sizeof(uint32))) Ar << Technique;
+	// All previous formats inherit Sport Climber, including the first
+	// Technique saves which have only their checksum after the level.
+	if (Ar.IsSaving() || Ar.TotalSize() - Ar.Tell() > int64(sizeof(uint32))) Ar << Difficulty;
 }
 
 static FString CareerSlot(const FString& Prefix, int32 Serial)
@@ -209,7 +213,7 @@ bool FCareer::Load(const FString& Slot)
 		Reader << CRC;
 		if (!Reader.IsError() && Reader.AtEnd() && CRC == FCrc::MemCrc32(Data.GetData(), Data.Num() - 4)
 			&& Candidate.Sequence > Sequence && Candidate.Strength >= 0 && Candidate.Strength <= MaxLevel
-			&& Candidate.Technique >= 1 && Candidate.Technique <= MaxLevel
+			&& Candidate.Technique >= 1 && Candidate.Technique <= MaxLevel && Candidate.Difficulty.Valid()
 			&& Candidate.Boldness >= 0 && Candidate.Boldness <= MaxLevel && Candidate.Rope >= 0
 			&& Candidate.Rope < UE_ARRAY_COUNT(Ropes) && Candidate.Harness >= 0
 			&& Candidate.Harness < UE_ARRAY_COUNT(HarnessPrices)) *this = Candidate;

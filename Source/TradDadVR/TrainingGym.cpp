@@ -165,6 +165,7 @@ public:
 		Levels[1] = C.Boldness;
 		Levels[2] = C.Technique;
 		Selected = Choice;
+		Cost = C.Cost(Levels[Choice]);
 		Focus = Hover;
 		bFailed = C.bDirty;
 	}
@@ -232,7 +233,6 @@ public:
 
 		const int32 Level = Levels[Selected];
 		const bool bMax = Level == FCareer::MaxLevel;
-		const int32 Cost = FCareer::Cost(Level);
 		Paragraph(205,Overview[Selected]);
 		Box(36,293,928,2,Slate);
 		Text(36,322,FString::Printf(TEXT("At level %d"), bMax ? Level : Level + 1),22,Accent);
@@ -249,7 +249,7 @@ public:
 		return Layer;
 	}
 private:
-	int32 XP = 0, Levels[3] = {}, Selected = 0, Focus = INDEX_NONE;
+	int32 XP = 0, Levels[3] = {}, Selected = 0, Focus = INDEX_NONE, Cost = 0;
 	bool bFailed = false;
 };
 }

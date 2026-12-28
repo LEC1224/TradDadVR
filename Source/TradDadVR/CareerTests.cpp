@@ -8,6 +8,70 @@
 #include "Misc/ScopeExit.h"
 #include "Serialization/MemoryWriter.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerDifficultyTest, "TradDadVR.Climbing.Career.Difficulty",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FCareerDifficultyTest::RunTest(const FString& Parameters)
+{
+	using D = FClimbDifficulty;
+	using M = D::EMode;
+	const FString File = TEXT("Mode") + FGuid::NewGuid().ToString();
+	ON_SCOPE_EXIT { for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(File + Suffix, 0); };
+	FCareer C;
+	C.Load(File);
+	C.bActive = true;
+	C.Technique = 3;
+	C.Cash = 550;
+	C.XP = 420;
+	C.bDirty = true;
+	if (!TestTrue(TEXT("Write career"), C.Save())) return false;
+	TArray<uint8> Bytes, Tail;
+	FMemoryWriter Writer(Tail);
+	Writer << C.Difficulty;
+	if (!UGameplayStatics::LoadDataFromSlot(Bytes, File+TEXT("A"),0)) return false;
+	Bytes.SetNum(Bytes.Num()-Tail.Num());
+	const uint32 CRC = FCrc::MemCrc32(Bytes.GetData(),Bytes.Num()-4);
+	FMemory::Memcpy(Bytes.GetData()+Bytes.Num()-4,&CRC,4);
+	TestTrue(TEXT("Load pre-difficulty save as Sport Climber including Technique"), UGameplayStatics::SaveDataToSlot(Bytes,File+TEXT("A"),0) &&
+		C.Load(File) && C.Difficulty == D{} && C.Technique == 3 && C.Cash == 550 && C.XP == 420);
+
+	FSaveMenu Menu;
+	Menu.Discover({});
+	auto Click = [&](FVector2D P)
+	{
+		Menu.Update(0,0,false,false,&P);
+		return Menu.Update(0,0,true,false,&P);
+	};
+	TestFalse(TEXT("New career opens picker"),Click({200,148}));
+	TestFalse(TEXT("Custom opens rule editor"),Click({300,661}));
+	Click({1100,379});
+	Click({1100,507});
+	Click({506,121});
+	FVector2D Drag(1042,121);
+	Menu.Update(0,0,false,false,&Drag,false,true);
+	Click({1042,635});
+	TestEqual(TEXT("Drag to maximum price"),Menu.Setup.Rules.Prices,150);
+	TestTrue(TEXT("Fatal falls and drops toggled independently"),Menu.Setup.Rules.bDrop && Menu.Setup.Rules.bFatal);
+	TestEqual(TEXT("Red chance cannot exceed yellow"),Menu.Setup.Rules.Worst,80);
+	TestTrue(TEXT("Explicit start only"),Click({960,820}) && Menu.Setup.Rules.Mode == M::Custom);
+	for (auto Mode : {M::BoulderBro,M::SportClimber,M::TradDad,M::Custom})
+	{
+		const auto Rules = Mode == M::Custom ? Menu.Setup.Rules : D::Preset(Mode);
+		C.Difficulty = Rules;
+		C.bDirty = true;
+		TestTrue(TEXT("Mode and settings survive both slot copies"),C.Save() && C.Load(File) && C.Difficulty == Rules);
+		const int32 Price = C.Price(6);
+		TestTrue(TEXT("Matching refund for duplicates"),C.Buy(6) && C.Refund(0,{}) == Price && C.ReturnPiece(0,{}) && C.Cash == 550);
+		const int32 Direct = C.Price(3);
+		C.Rope = 1;
+		const int32 Remainder = C.Price(3);
+		C.Rope = 0;
+		TestEqual(TEXT("No trade-in rounding penalty"), C.Price(0)+Remainder,Direct);
+		TestEqual(TEXT("Difficulty affects XP"),C.Cost(0),2*Rules.Training);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerPriceTest, "TradDadVR.Climbing.Career.Prices",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -68,6 +132,16 @@ bool FCareerBudgetTest::RunTest(const FString& Parameters)
 		C.Buy(5) && C.Buy(LargeCam) && C.Buy(LargeCam) && C.Cash == 220);
 	for (const auto& Route : ClimbRoutes::For(L::ElCapitan))
 		TestTrue(TEXT("Both big walls open without a single clean ascent"), C.Lock(Route).IsEmpty());
+	C = FCareer{};
+	C.bActive = true;
+	C.Difficulty = FClimbDifficulty::Preset(FClimbDifficulty::EMode::TradDad);
+	FinishOpenRoutes();
+	TestTrue(TEXT("Trad Dad can still unlock the first wide routes on GOs"), C.Buy(LargeCam) && C.Buy(LargeCam));
+	FinishOpenRoutes();
+	TestTrue(TEXT("Trad Dad can afford the longest rope"), C.Buy(3));
+	FinishOpenRoutes();
+	TestTrue(TEXT("Even on hard, GOs cover the last harness and four cams before injuries"),
+		C.Buy(5) && C.Buy(LargeCam) && C.Buy(LargeCam));
 	return true;
 }
 
@@ -233,10 +307,13 @@ bool FTechniqueSaveTest::RunTest(const FString& Parameters)
 	C.XP = 2500;
 	TestTrue(TEXT("New career has basic technique and no training cost"), C.Technique == 1 && C.EarnedXP() == 2500);
 	TestTrue(TEXT("Save one prior purchase"), C.Train(FCareer::ESkill::Boldness) && C.Save());
-	// Recreate the previous size-priced record by removing the appended level.
+	// Recreate the previous size-priced record by removing the appended fields.
 	TArray<uint8> Data;
 	if (!UGameplayStatics::LoadDataFromSlot(Data, File + TEXT("A"), 0) || Data.Num() < 8) return false;
-	Data.SetNum(Data.Num() - sizeof(int32));
+	TArray<uint8> Extra;
+	FMemoryWriter ExtraWriter(Extra);
+	ExtraWriter << C.Technique << C.Difficulty;
+	Data.SetNum(Data.Num() - Extra.Num());
 	const uint32 CRC = FCrc::MemCrc32(Data.GetData(), Data.Num() - sizeof(uint32));
 	FMemory::Memcpy(Data.GetData() + Data.Num() - sizeof(CRC), &CRC, sizeof(CRC));
 	UGameplayStatics::SaveDataToSlot(Data, File + TEXT("A"), 0);

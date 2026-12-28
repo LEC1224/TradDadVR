@@ -1,5 +1,6 @@
 #pragma once
 #include "ClimbRoutes.h"
+#include "ClimbDifficulty.h"
 #include "ProtectionRack.h"
 
 struct FCareer
@@ -11,6 +12,7 @@ struct FCareer
 	static constexpr int32 RopePrices[] = {0, 60, 150, 300, 450};
 	static constexpr int32 HarnessPrices[] = {0, 120, 600};
 	bool bActive = false;
+	FClimbDifficulty Difficulty;
 	int32 Cash = 0, XP = 0, Rope = 0, Harness = 0, Strength = 0, Boldness = 0;
 	int32 Technique = 1;
 	uint32 Tried = 0;
@@ -22,7 +24,7 @@ struct FCareer
 	FCareer();
 	int32 Limit() const { return bActive ? 5 + Harness * 4 : 13; }
 	int32 Length() const { return bActive ? Ropes[Rope] : 80; }
-	static int32 Cost(int32 Level) { return 200 + Level * 150; }
+	int32 Cost(int32 Level) const { return FMath::DivideAndRoundNearest((200 + Level * 150) * Difficulty.Training, 100); }
 	static float GripDuration(int32 Level) { return 1.f + .14f * Level; }
 	static float FearTolerance(int32 Level) { return 1.f + .2f * Level; }
 	static int32 Pitch(const ClimbRoutes::FRoute& Route);

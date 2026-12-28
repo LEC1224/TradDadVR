@@ -437,6 +437,7 @@ bool AClimbingPawn::SelectClimber(int32 Entry)
 	{
 		const bool bLoaded = Next.Load(Selected.CareerName());
 		if (!bLoaded && !bNew) return false;
+		if (bNew) Next.Difficulty = Saves.Setup.Rules;
 		// Old saves could have been last used in Sandbox.
 		Next.bActive = true;
 		Next.bDirty = !bLoaded;
@@ -485,7 +486,7 @@ void AClimbingPawn::HandleCabinPanel(APlayerController& PC, const FRotator& View
 		}
 	}
 	else if (Saves.Update(Across, Axis, bAccept, bBack, Point,
-		!bVR && PC.WasInputKeyJustPressed(EKeys::Delete)))
+		!bVR && PC.WasInputKeyJustPressed(EKeys::Delete), bVR && Hit.IsValid() && Laser.Rays[Hit.Hand].bDown))
 	{
 		if (SelectClimber(Saves.Selection))
 		{

@@ -2663,13 +2663,30 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		Shot(TEXT("SaveMenu"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
+			Pawn->Saves.Setup.Page = FCareerSetup::EPage::Presets;
+			Pawn->Saves.bChanged = true;
+		}, 0.f));
+		Shot(TEXT("CareerDifficulty"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			auto& Setup = Pawn->Saves.Setup;
+			Setup.Page = FCareerSetup::EPage::Custom;
+			Setup.Rules = FClimbDifficulty::Preset(FClimbDifficulty::EMode::Custom);
+			Setup.Rules.bFatal = true;
+			Pawn->Saves.bChanged = true;
+		}, 0.f));
+		Shot(TEXT("CustomDifficulty"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
 			// A full, scrolled page without touching any player files.
 			auto& Menu = Pawn->Saves;
+			Menu.Setup = {};
 			Menu.Entries.Reset();
 			for (int32 I=0; I<8; ++I)
 			{
 				auto& Row = Menu.Entries.AddDefaulted_GetRef();
 				Row.Game = FClimberSave::Create(I%3!=0);
+				Row.Mode = FClimbDifficulty::EMode(I%4);
 				Row.Climbs = I*2;
 				Row.Earned = 415*I;
 				Row.Strength = I%6;
