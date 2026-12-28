@@ -5,6 +5,37 @@
 
 namespace Protection
 {
+double FaceOverlap(const AClimbingCrag& Wall, const FSize& Size, const FTransform& Head, double Trigger)
+{
+	// Use the same cached rock surface as the rope and quickdraws. Check
+	// the turned head, so a wrist roll or a size change can touch the wall.
+	double Push = 0.;
+	auto Check = [&](const FVector& P)
+	{
+		Push = FMath::Max(Push, P.X - Wall.RockFront(P));
+	};
+	if (Size.bCam)
+	{
+		const FVector Edge = Head.GetUnitAxis(EAxis::X) * Size.HalfPlate();
+		for (int32 I = 0; I < 4; ++I)
+		{
+			const FLobe Lobe(Size, I, Trigger);
+			for (int32 J = 0; J <= FSize::ArcSteps; ++J)
+			{
+				const FVector P = Head.TransformPosition(Lobe.Point(J));
+				Check(P - Edge);
+				Check(P + Edge);
+			}
+		}
+	}
+	else
+	{
+		for (const FVector2D& UV : FSize::NutRim())
+			for (double H : {0., 1.}) Check(Head.TransformPosition(Size.NutPoint(UV.X, UV.Y, H)));
+	}
+	return Push;
+}
+
 void FPiece::Seat()
 {
 	Location = ELocation::Placed;
@@ -343,12 +374,13 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 			const FTransform Goal = Hand.Offset * Aim;
 			const double Trigger = Size.bCam ? FMath::Clamp(double(Input[I].Trigger), 0., 1.) : 0.;
 			const FClimbCrack& Start = Wall.CrackAt(Piece.Head.GetLocation());
-			// A cross joint can be well proud of the nearest vertical seam.
-			// Use its own lip on approach. Stay in the same slot until clear.
-			const FClimbCrack* Arrival = !Start.IsCross() && Piece.Location == ELocation::InHand
-				? Wall.CrossCrack(Goal.GetLocation()) : nullptr;
-			const FClimbCrack& Crack = Arrival ? *Arrival : Start;
 			const bool bFromRack = Hand.bPressed && Piece.Location == ELocation::InHand;
+			// An inserted head must sweep out of its own slot. A loose one
+			// approaches the opening at the controller, even after a pose gap.
+			const FVector Previous = Start.Frame().InverseTransformPosition(Piece.Head.GetLocation());
+			const bool bEngaged = bWasPlaced || (!bFromRack && NearOpening(Start, Previous) &&
+				(Start.Inset(Previous) >= 0. || Piece.Fit.bTouching));
+			const FClimbCrack& Crack = bEngaged ? Start : Wall.CrackAt(Goal.GetLocation());
 			const bool bWasAssisted = Piece.CamGrab.IsSet() && Piece.Location == ELocation::InHand;
 			if (Piece.Location == ELocation::Placed)
 			{
@@ -383,18 +415,30 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 				}
 				if (WirePull < .08) Piece.bTriggerDown = false;
 				Piece.bRetracted |= WirePull > .08;
-				// Close first when squeezing. When releasing, move the existing
-				// envelope to the tracked pose before letting the springs open.
-				FFit Envelope = Piece.Fit;
-				for (double& Pull : Envelope.Pull) Pull = FMath::Max(Pull, WirePull);
-				bHitRock = !MoveHeld(Crack, Size, Envelope, Piece.Head, Goal, bFromRack);
 				const bool bTouch = Piece.Fit.bSeated;
-				if (Piece.CamGrab.IsSet() &&
-					Crack.Inset(Crack.Frame().InverseTransformPosition(Piece.Head.GetLocation())) < -Size.Width - 2.)
+				if (!bEngaged && !NearOpening(Crack, Crack.Frame().InverseTransformPosition(Goal.GetLocation())))
+				{
+					// The nearest open seam may be metres away on another buttress.
+					// Never push a free hand back to that seam's depth.
 					Piece.CamGrab.Reset();
-				const double Stop = Piece.CamGrab.IsSet() ? 1. : Trigger;
-				OpenCam(Crack, Size, Piece.Head, bWasAssisted ? 1. : Piece.Trigger, Stop);
-				Piece.Fit = Evaluate(Crack, Size, Piece.Head, Stop);
+					const double Push = FaceOverlap(Wall, Size, Goal, Trigger);
+					Piece.Head = Goal;
+					Piece.Head.AddToTranslation(-Push * FVector::ForwardVector);
+					bHitRock = Push > 0.;
+				}
+				else
+				{
+					// Close first when squeezing. When releasing, move the existing
+					// envelope to the tracked pose before letting the springs open.
+					FFit Envelope = Piece.Fit;
+					for (double& Pull : Envelope.Pull) Pull = FMath::Max(Pull, WirePull);
+					bHitRock = !MoveHeld(Crack, Size, Envelope, Piece.Head, Goal, bFromRack);
+					if (Piece.CamGrab.IsSet() &&
+						Crack.Inset(Crack.Frame().InverseTransformPosition(Piece.Head.GetLocation())) < -Size.Width - 2.)
+						Piece.CamGrab.Reset();
+					OpenCam(Crack, Size, Piece.Head, bWasAssisted ? 1. : Piece.Trigger, Piece.CamGrab.IsSet() ? 1. : Trigger);
+				}
+				Piece.Fit = Evaluate(Crack, Size, Piece.Head, Piece.CamGrab.IsSet() ? 1. : Trigger);
 				if (Piece.Fit.bSeated && !bTouch) Hand.Pulse = .35f;
 				if (Size.bCam && Piece.bRetracted && Piece.Fit.bSeated) Piece.Seat();
 			}

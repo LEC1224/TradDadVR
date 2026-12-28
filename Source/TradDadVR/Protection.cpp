@@ -290,6 +290,11 @@ void EvaluateCam(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const F
 }
 }
 
+bool NearOpening(const FClimbCrack& Crack, const FVector& P)
+{
+	return Crack.IsOpen(P.Z) && FMath::Abs(P.Y - Crack.Point(P.Z).Y) <= 12.;
+}
+
 FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& WorldHead, double Trigger)
 {
 	FFit Fit;
@@ -299,7 +304,7 @@ FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& Wor
 	Trigger = FMath::Clamp(Trigger, 0., 1.);
 	if (Size.bCam) for (double& Pull : Fit.Pull) Pull = Trigger;
 	if (D < -Size.Width - 2. || D > Crack.DepthAt(P.Z) || P.Z <= 0. || P.Z >= Crack.Height ||
-		!Crack.IsOpen(P.Z) || FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 12.) return Fit;
+		!NearOpening(Crack, P)) return Fit;
 
 	// The climber faces +X. Follow the local pitch of the wall when
 	// estimating a downward load slightly away from the face.
@@ -318,7 +323,7 @@ void OpenCam(const FClimbCrack& Crack, const FSize& Size, FTransform& WorldHead,
 	const FTransform Frame = Crack.Frame();
 	const FTransform Head = WorldHead.GetRelativeTransform(Frame);
 	const FVector Center = Head.GetLocation();
-	if (!Size.bCam || To >= From || Crack.Inset(Center) <= 0. || !Crack.IsOpen(Center.Z) ||
+	if (!Size.bCam || To >= From || Crack.Inset(Center) <= 0. || !NearOpening(Crack, Center) ||
 		FMath::Abs(Head.GetUnitAxis(EAxis::Y).Y) <= .52) return;
 
 	// Expand the opposing springs together until the second wall starts

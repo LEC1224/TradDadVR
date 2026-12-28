@@ -52,6 +52,10 @@ struct FFit
 constexpr float FlashSeconds = .5f;
 FLinearColor Flash(EGrade Grade, float SecondsLeft);
 
+// Slot coordinates. Beyond the lips a nearby panel can have a very
+// different face depth from the nearest open crack.
+bool NearOpening(const FClimbCrack& Crack, const FVector& P);
+
 // The fit solver never selects a placement or changes the head pose.
 FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger);
 

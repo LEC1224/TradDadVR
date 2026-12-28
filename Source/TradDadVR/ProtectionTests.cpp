@@ -565,6 +565,64 @@ bool FHarnessPickupTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
 	const FVector Eye(0., 0., 163.);
 	const FClimbCrack& Crack = FClimbCrack::Nearest(0.);
+	// High on Hallinden the main seam dies out. The nearest open crack
+	// is on a different buttress, metres in front of this stance.
+	for (int32 I : {0, 1})
+	for (int32 Id : {GoldNut, RedCam})
+	{
+		const double Side = I ? 1. : -1.;
+		FClimbMotion Motion;
+		Motion.Origin = Crack.Point(5096.) - Eye;
+		Motion.Origin.X = FMath::Min(Motion.Origin.X, Wall->FaceDepth(Motion.Origin + Eye)) - 48.;
+		FClimbAnchor& Support = Motion.Hands[1-I];
+		Support.Grip = EClimbGrip::Ledge;
+		Support.LastGrip = FVector(48., -20. * Side, 153.);
+		Support.Contact.Point = Motion.Origin + Support.LastGrip;
+		Support.BeginPull(Motion.Origin.Z, -10.);
+		FLoadout Kit;
+		const int32 J = Kit.Add(Id, I);
+		const int32 Larger = Kit.Add(Id + 1, 1-I);
+		FRack Gear(Kit);
+		const FQuat R = FRotator(0., 0., 90. * Side).Quaternion();
+		const FTransform Tip = FRack::Tool(FTransform(R), I);
+		const FVector Slot = Gear.Slot(J, Motion.Origin + Eye).GetLocation();
+		const FVector Pick = Slot - 4. * FVector::UpVector + Tip.GetUnitAxis(EAxis::Z) * 10.5;
+		auto Step = [&](const FVector& Aim, bool bTracked = true, float Axis = 0.f)
+		{
+			FClimbInput Input[2] = {};
+			Input[1-I] = {Support.LastGrip, 1.f, true};
+			Input[I] = {Aim - Tip.GetLocation() - Motion.Origin, 1.f, bTracked, R};
+			Input[I].SizeAxis = Axis;
+			Gear.Read(Motion, Eye, Input);
+			Motion.Step(**Wall, Input, Eye, 1.f / 90.f);
+			Gear.Update(Motion, Eye, Input, **Wall, 1.f / 90.f);
+		};
+		auto Follows = [&](int32 Index, const FVector& Aim)
+		{
+			const FPiece& Piece = Gear.Pieces[Index];
+			return Support.IsHolding() && Gear.Hands[I].Held == Index && Piece.Hand == I &&
+				Piece.Location == ELocation::InHand && Piece.Head.Equals(FTransform(Tip.GetRotation(), Aim), .01) &&
+				Motion.Hands[I].PalmWorld.Equals(FTransform(R, Aim - Tip.GetLocation()), .01);
+		};
+		Step(Pick);
+		TestTrue(TEXT("The loose piece starts at the tracked hip above the ledges"), Follows(J, Pick));
+		const FVector Inspect = Motion.Origin + Eye + FVector(22., 8. * Side, -3.);
+		for (int32 K = 1; K <= 12; ++K) Step(FMath::Lerp(Pick, Inspect, K / 12.));
+		TestTrue(TEXT("The hand and gear reach eye level without releasing"), Follows(J, Inspect));
+		const FVector Clear = Inspect + FVector(-4., 7. * Side, 3.);
+		Step(Inspect, false);
+		Step(Clear);
+		TestTrue(TEXT("Both follow the first valid pose with the grip still held"), Follows(J, Clear));
+		Step(Clear, true, 1.f);
+		TestTrue(TEXT("An unrelated crack cannot veto a size change in air"), Follows(Larger, Clear));
+		const FVector Press(Wall->RockFront(Clear) + 4., Clear.Y, Clear.Z);
+		Step(Press);
+		const FPiece& Stopped = Gear.Pieces[Larger];
+		TestTrue(TEXT("The actual face stops the hand and gear together"), Stopped.bTouching &&
+			Stopped.Head.GetLocation().X < Press.X && Follows(Larger, Stopped.Head.GetLocation()));
+		Step(Clear);
+		TestTrue(TEXT("Withdrawing from bare rock immediately frees the hand"), Follows(Larger, Clear));
+	}
 	for (int32 I : {0, 1})
 	for (int32 Id : {GoldNut, RedCam})
 	{

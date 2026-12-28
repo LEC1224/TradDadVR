@@ -65,7 +65,11 @@ void FRack::Browse(int32 I, const FClimbInput& Sample, const AClimbingCrag& Wall
 	FPiece& Old = Pieces[Hand.Held];
 	const FClimbCrack& Crack = Wall.CrackAt(Old.Head.GetLocation());
 	const float Trigger = Size(Next).bCam ? FMath::Clamp(Sample.Trigger, 0.f, 1.f) : 0.f;
-	if (!FitsInHand(Crack, Size(Next), Old.Head, Trigger)) return;
+	if (NearOpening(Crack, Crack.Frame().InverseTransformPosition(Old.Head.GetLocation())))
+	{
+		if (!FitsInHand(Crack, Size(Next), Old.Head, Trigger)) return;
+	}
+	else if (FaceOverlap(Wall, Size(Next), Old.Head, Trigger) > 0.) return;
 	FPiece& NewPiece = Pieces[Next];
 	NewPiece.Location = ELocation::InHand;
 	NewPiece.Head = Old.Head;

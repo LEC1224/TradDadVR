@@ -192,6 +192,9 @@ struct FHand
 	FTransform PalmOnPiece = FTransform::Identity;
 };
 
+// Outside openings, use the actual rock under the nut or cam.
+double FaceOverlap(const AClimbingCrag& Wall, const FSize& Size, const FTransform& Head, double Trigger);
+
 struct FRack
 {
 	explicit FRack(const FLoadout& Kit = FLoadout::Starter());
