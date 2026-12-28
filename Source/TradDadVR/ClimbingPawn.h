@@ -156,6 +156,7 @@ private:
 	void SurveyStarts();
 	void PlaceGear(const FRouteStart& Start);
 	void FollowStart(const FVector& Head);
+	void BeginAttempt(int32 Choice, bool bRestoreBelay);
 	ClimbRoutes::FAttempt Attempt;
 	bool bFirstTry = false, bFell = false;
 	float Exposure = 0.f;

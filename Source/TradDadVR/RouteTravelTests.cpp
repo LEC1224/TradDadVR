@@ -126,6 +126,45 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		// camera manager see the restored eyes before the next button.
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	};
+	// Try the first move in Career without opening either guide. Leave
+	// the floor underfoot so the test never spends a real first attempt.
+	Enter(L::Hallinden);
+	const auto SavedCareer = Player->Camp.Career;
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+	{
+		auto& Career = Player->Camp.Career;
+		Career = FCareer();
+		Career.bActive = true;
+		auto& Motion = Player->Motion;
+		const auto& Routes = ClimbRoutes::For(L::Hallinden);
+		const auto* First = Player->Starts.FindByPredicate([](const auto& Start){ return Start.Index == 0; });
+		if (!TestNotNull(TEXT("Career start"), First)) return;
+		Motion.Origin = First->Feet;
+		Motion.GroundZ = First->Feet.Z;
+		Player->FollowStart(Player->Tracking.Head);
+		TestTrue(TEXT("A walk-up respects the same rack requirements as the guide"),
+			!Career.Lock(Routes[0]).IsEmpty() && !Player->Attempt.Line);
+		Career.Owned[Protection::NutCount] = 2;
+		Motion.Origin = FVanMenu::Approach;
+		Motion.GroundZ = Motion.Origin.Z;
+		Motion.Walk(*Player->Wall, Player->Tracking.Head, FClimbMotion::Base - Motion.Origin);
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+	{
+		Player->GetWorld()->GetFirstPlayerController()->InputKey(
+			FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Pressed, 1.f));
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, SavedCareer]()
+	{
+		TestTrue(TEXT("An eligible walk-up catches and scores the first hold with the guide closed"),
+			!Player->Guide.IsOpen() && Player->Motion.Hands[0].IsHolding() && Player->Attempt.Index == 2 &&
+			Player->Attempt.SectionsClimbed() == 1 && Player->bFirstTry && !Player->Camp.Career.Tried);
+		Player->GetWorld()->GetFirstPlayerController()->InputKey(
+			FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
+		Player->Camp.Career = SavedCareer;
+	}, 0.f));
 	Enter(L::Hallinden);
 	Press(Player->ToggleMenu);
 	Press(Player->SelectMenu);

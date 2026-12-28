@@ -112,6 +112,8 @@ Clip the summit anchor to restart the lesson at the mat. The lesson gives no rou
 
 ## Choose a route at the crag
 
+In **Career**, walk up to the chalked start of an unlocked route and grab your first hold. The game tracks that line automatically. You can change lines on the ground before clipping in. Walking past a start leaves your first try intact.
+
 The **route guide** is on the stand beside the gear mat. Reach for the cover with either hand and squeeze the trigger or grip, then release. You can also press **A** anywhere on the ground with both hands free.
 
 Move your index fingertip over a route on the right page. The left page highlights the corresponding crack and shows its height. Squeeze the grip or trigger to start with your current rack. Select the **X** below the guide, move both hands away or press **Menu** to put it back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
@@ -129,7 +131,7 @@ Look for the chalked name and grade beside each starting crack. **First Step**, 
 
 On the five smaller crags, the breaks in the red line divide the route into **sections** up to 5 m high. Catch a hold in each section, working upwards, then pull over the rim at the end of the line. Face holds within a metre of the crack count when your route is the nearest one.
 
-Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. In **Sandbox** you can skip the guide and explore the five smaller crags without recording an ascent. In **Career** you need to choose a route there before you can grab the wall.
+Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. In **Sandbox** you can skip the guide and explore the five smaller crags without recording an ascent. Use the guide to select a line for your logbook.
 
 When you pull over the rim, the game scores **the route you selected**. Walking across the top won’t change the result. Clip the [summit anchor](#finish-a-climb) to return to the start.
 
@@ -220,7 +222,7 @@ The outer starts are about 94 m apart. Choose a line in the guide to move straig
 
 ## Rack at a climb
 
-At the approach, look left for the rope mat and route guide on the granite boulder. When you walk up to another start or choose one in the guide, turn around to find the mat, loose gear and book together behind you. Walking keeps your current route selection. Choose a line in the guide to change which ascent counts.
+At the approach, look left for the rope mat and route guide on the granite boulder. When you walk up to another start or choose one in the guide, turn around to find the mat, loose gear and book together behind you. In Sandbox, walking keeps your selected line.
 
 Reach for a piece to see its width. If another piece covers the head, you can pull it out by the cable. **Hold the grip**, move the piece to either hip and release when it glows green. Sandbox supplies unlimited copies. In Career, the count shows how many are left on the mat.
 

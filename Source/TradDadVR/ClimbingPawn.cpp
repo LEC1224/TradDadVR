@@ -626,6 +626,26 @@ void AClimbingPawn::FollowStart(const FVector& Head)
 		Protection::FGearMat::BlocksAt(Nearest->Mat, Motion.Origin) ||
 		Protection::FGearMat::BlocksAt(Nearest->Mat, Feet)) return;
 	PlaceGear(*Nearest);
+	// Walking up in Career is the same commitment as choosing the line
+	// in the book. Never reset a pitch that is still tied to protection.
+	if (Camp.Career.bActive && Rope.Belay == INDEX_NONE && Rope.Clips.IsEmpty() && Attempt.Index != Nearest->Index)
+	{
+		const auto& Line = ClimbRoutes::For(Wall->GetClimbLevel())[Nearest->Index];
+		BeginAttempt(Camp.Career.Lock(Line).IsEmpty() ? Nearest->Index : INDEX_NONE, false);
+	}
+}
+
+void AClimbingPawn::BeginAttempt(int32 Choice, bool bRestoreBelay)
+{
+	const auto Level = Wall->GetClimbLevel();
+	Attempt.Start(Level, Choice, Rope.Belay);
+	const auto& C = Camp.Career;
+	if (!C.bActive) return;
+	GoodPlacements.Reset();
+	if (Attempt.Belay == INDEX_NONE) bFell = false;
+	else if (IsElCap(Level) && bRestoreBelay)
+		bFell = C.BelayFalls[Level == EClimbLevel::Freerider ? 1 : 0];
+	bFirstTry = Attempt.Line && Attempt.Belay == INDEX_NONE && !(C.Tried & (1u << Attempt.Line->Id));
 }
 
 void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int32 WalkUp)
@@ -653,7 +673,7 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 			Motion.Stand();
 		}
 	}
-	Attempt.Start(Level, Choice, Rope.Belay);
+	BeginAttempt(Choice, bApproach || PendingRoute.IsSet());
 	auto& C = Camp.Career;
 	uint32 Ticks = Logbook.Ticks(Level);
 	if (C.bActive)
@@ -661,11 +681,6 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 		Ticks = 0;
 		for (int32 I = 0; I < Routes.Num(); ++I)
 			if (C.Best[Routes[I].Id] != FCareer::EResult::None) Ticks |= 1u << I;
-		GoodPlacements.Reset();
-		if (Attempt.Belay == INDEX_NONE) bFell = false;
-		else if (IsElCap(Level) && (bApproach || PendingRoute.IsSet()))
-			bFell = C.BelayFalls[Level == EClimbLevel::Freerider ? 1 : 0];
-		bFirstTry = Attempt.Line && Attempt.Belay == INDEX_NONE && !(C.Tried & (1u << Attempt.Line->Id));
 	}
 	Guide.Show(Level, Choice, Ticks, bVR, Camp.ElCapBelay(), FreeBelay, &C, Gear.Mat.Frame);
 	for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
@@ -1089,8 +1104,9 @@ void AClimbingPawn::TrackRoute(int32 PreviousBelay, const FVector& Head, float D
 	}
 	if (CanChooseRoute() && Guide.NearStand(Eye))
 	{
-		Camp.Prompt.Show(Camp.Career.bActive && !Attempt.Line ? TEXT("Choose a route in the guide") : Guide.ApproachHint(),
-			Guide.Home() + FVector(0., 0., 25.), Eye, 8.);
+		const FString Lock = Camp.Career.bActive && !Attempt.Line && MatRoute != INDEX_NONE ?
+			Camp.Career.Lock(ClimbRoutes::For(Level)[MatRoute]) : FString();
+		Camp.Prompt.Show(Lock.IsEmpty() ? FString(Guide.ApproachHint()) : Lock, Guide.Home() + FVector(0., 0., 25.), Eye, 8.);
 		return;
 	}
 	Camp.Prompt.Hide();
