@@ -116,9 +116,9 @@ bool FCareer::ReturnPiece(int32 Size, const Protection::FLoadout& Rack)
 	return true;
 }
 
-bool FCareer::Train(bool bPower)
+bool FCareer::Train(ESkill Skill)
 {
-	int32& Level = bPower ? Strength : Boldness;
+	int32& Level = Skill == ESkill::Strength ? Strength : Skill == ESkill::Boldness ? Boldness : Technique;
 	if (!bActive || Level >= MaxLevel) return false;
 	const int32 Amount = Cost(Level);
 	if (XP < Amount) return false;
@@ -163,6 +163,9 @@ void FCareer::Serialize(FArchive& Ar)
 	}
 	Ar << SpentXP;
 	for (auto& Count : LegacyOwned) Ar << Count;
+	// Both older layouts end with a checksum. The starting Technique
+	// level is free and does not change the player's earned XP.
+	if (Ar.IsSaving() || Ar.TotalSize() - Ar.Tell() > int64(sizeof(uint32))) Ar << Technique;
 }
 
 static FString CareerSlot(const FString& Prefix, int32 Serial)
@@ -206,6 +209,7 @@ bool FCareer::Load(const FString& Slot)
 		Reader << CRC;
 		if (!Reader.IsError() && Reader.AtEnd() && CRC == FCrc::MemCrc32(Data.GetData(), Data.Num() - 4)
 			&& Candidate.Sequence > Sequence && Candidate.Strength >= 0 && Candidate.Strength <= MaxLevel
+			&& Candidate.Technique >= 1 && Candidate.Technique <= MaxLevel
 			&& Candidate.Boldness >= 0 && Candidate.Boldness <= MaxLevel && Candidate.Rope >= 0
 			&& Candidate.Rope < UE_ARRAY_COUNT(Ropes) && Candidate.Harness >= 0
 			&& Candidate.Harness < UE_ARRAY_COUNT(HarnessPrices)) *this = Candidate;

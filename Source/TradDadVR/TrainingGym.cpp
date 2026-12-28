@@ -89,6 +89,20 @@ void Upload(FVanMesh& M, Protection::FModel& Model)
 
 namespace Training
 {
+constexpr FCareer::ESkill Skills[] = {FCareer::ESkill::Strength, FCareer::ESkill::Boldness, FCareer::ESkill::Technique};
+constexpr int32 Return = UE_ARRAY_COUNT(Skills);
+constexpr float HalfWidth = 152.f;
+constexpr float Centre(int32 I) { return 176.f + 324.f * I; }
+
+static int32 PointAt(double X, double Y)
+{
+	if (Y >= 461. && Y <= 526. && X >= 290. && X <= 710.) return Return;
+	if (Y >= 105. && Y <= 435.)
+		for (int32 I = 0; I < Return; ++I)
+			if (FMath::Abs(X - Centre(I)) <= HalfWidth) return I;
+	return INDEX_NONE;
+}
+
 class SBoard : public SLeafWidget
 {
 public:
@@ -100,6 +114,7 @@ public:
 		XP = C.XP;
 		Levels[0] = C.Strength;
 		Levels[1] = C.Boldness;
+		Levels[2] = C.Technique;
 		Focus = Choice;
 		bFailed = C.bDirty;
 	}
@@ -117,10 +132,10 @@ public:
 				FSlateLayoutTransform(FVector2f(X,Y))), &Brush, ESlateDrawEffect::None, Color);
 		};
 		const auto Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-		auto Text = [&](float X, float Y, const FString& String, int32 Size, FLinearColor Color)
+		auto Text = [&](float X, float Y, const FString& String, int32 Size, FLinearColor Color, float Width = 416.f)
 		{
 			auto Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), Size);
-			while (Size > 16 && Measure->Measure(String,Font).X > 416) Font.Size = --Size;
+			while (Size > 14 && Measure->Measure(String,Font).X > Width) Font.Size = --Size;
 			const FVector2f Extent = Measure->Measure(String, Font);
 			FSlateDrawElement::MakeText(Out, Layer++, Geo.ToPaintGeometry(Extent,
 				FSlateLayoutTransform(FVector2f(X,Y) - Extent*.5f)), String, Font, ESlateDrawEffect::None, Color);
@@ -128,34 +143,45 @@ public:
 		Box(0,0,1000,546,Ink);
 		Text(254,51,TEXT("Training"),38,Paper);
 		Text(746,51,bFailed ? FString(TEXT("Save failed")) : FString::Printf(TEXT("%d XP available"), XP),29,Aqua);
-		for (int32 I : {0,1})
+		const TCHAR* Names[] = {TEXT("Strength"), TEXT("Boldness"), TEXT("Technique")};
+		const TCHAR* Stance[] = {TEXT(""), TEXT(""), TEXT("Rest on slab steps or"),
+			TEXT("Rest on vertical walls"), TEXT("Rest on vertical walls"), TEXT("Rest on overhangs and roofs")};
+		const TCHAR* Support[] = {TEXT(""), TEXT(""), TEXT("big vertical ledges"),
+			TEXT("with two good holds"), TEXT("with any two holds"), TEXT("with two good holds")};
+		for (int32 I : {0,1,2})
 		{
 			const int32 Level = Levels[I];
 			const bool bMax = Level == FCareer::MaxLevel;
 			const int32 Cost = FCareer::Cost(Level);
-			const float X = 253 + 494*I;
-			const auto Accent = I ? Aqua : Amber;
+			const float X = Centre(I);
+			const auto Accent = I == 0 ? Amber : I == 1 ? Aqua : FCampMesh::Paint(0xb4db86,1.f);
 			const auto Label = I == Focus ? Ink : Paper;
-			Box(X-232,105,464,330,I == Focus ? Accent : Slate);
-			Text(X,153,I ? TEXT("Boldness") : TEXT("Strength"),38,Label);
-			Text(X,210,I ? TEXT("Stay calmer above your last clip") : TEXT("Hold on longer"),25,Label);
+			Box(X-HalfWidth,105,2*HalfWidth,330,I == Focus ? Accent : Slate);
+			Text(X,bMax ? 148 : 136,Names[I],30,Label,282);
+			const int32 Next = FMath::Min(Level + 1, FCareer::MaxLevel);
+			if (!bMax) Text(X,174,TEXT("Next level"),17,I == Focus ? Ink : Accent);
+			const TCHAR* Benefit = I == 0 ? TEXT("Hold on longer") : I == 1 ? TEXT("Stay calmer") :
+				Stance[Next];
+			const TCHAR* Detail = I == 0 ? TEXT("before slipping") : I == 1 ? TEXT("above your last clip") : Support[Next];
+			Text(X,204,Benefit,19,Label,282);
+			Text(X,232,Detail,19,Label,282);
 			for (int32 J=0; J<FCareer::MaxLevel; ++J)
 			{
-				Box(X-185+J*76,252,66,23,Ink);
-				if (J < Level) Box(X-182+J*76,255,60,17,Accent);
+				Box(X-126+J*52,263,44,19,Ink);
+				if (J < Level) Box(X-123+J*52,266,38,13,Accent);
 			}
-			Text(X,310,FString::Printf(TEXT("Level %d / %d"), Level, FCareer::MaxLevel),23,Label);
-			Box(X-191,350,382,62,Ink);
+			Text(X,315,FString::Printf(TEXT("Level %d / %d"), Level, FCareer::MaxLevel),21,Label);
+			Box(X-139,350,278,62,Ink);
 			const FString Action = bMax ? FString(TEXT("Maximum level")) : XP < Cost ?
 				FString::Printf(TEXT("Need %d more XP"), Cost-XP) : FString::Printf(TEXT("Upgrade for %d XP"), Cost);
-			Text(X,381,Action,26,XP >= Cost && !bMax ? Accent : Paper);
+			Text(X,381,Action,20,XP >= Cost && !bMax ? Accent : Paper,262);
 		}
-		Box(290,461,420,65,Focus == 2 ? Paper : Slate);
-		Text(500,493,TEXT("Return to van"),28,Focus == 2 ? Ink : Paper);
+		Box(290,461,420,65,Focus == Return ? Paper : Slate);
+		Text(500,493,TEXT("Return to van"),28,Focus == Return ? Ink : Paper);
 		return Layer;
 	}
 private:
-	int32 XP = 0, Levels[2] = {}, Focus = INDEX_NONE;
+	int32 XP = 0, Levels[3] = {}, Focus = INDEX_NONE;
 	bool bFailed = false;
 };
 }
@@ -222,7 +248,8 @@ bool FTrainingGym::Update(FCareer& Career, const FVector& Eye, const FClimbInput
 	if (FMath::Abs(Across) < .3f) bCentered = true;
 	if (bCentered && FMath::Abs(Across) > .6f)
 	{
-		Focus = Across > 0.f ? 1 : 0;
+		Focus = Focus == INDEX_NONE || Focus == Training::Return ? (Across > 0.f ? 0 : 2) :
+			FMath::Clamp(Focus + (Across > 0.f ? 1 : -1), 0, 2);
 		bCentered = false;
 	}
 	for (int32 I : {0,1})
@@ -234,13 +261,13 @@ bool FTrainingGym::Update(FCareer& Career, const FVector& Eye, const FClimbInput
 		bPressed[I] = Squeeze >= (bPressed[I] ? .26f : .56f);
 		const FVector P = Board.InverseTransformPosition(Site.GetLocation() + Hand.Palm);
 		if (P.X < -15. || P.X > 5. || FMath::Abs(P.Y) > 30.) continue;
-		if (P.Z >= -9.72 && P.Z <= 11. && FMath::Abs(P.Y) >= .9) Focus = P.Y > 0. ? 1 : 0;
-		else if (P.Z < -10.7 && P.Z >= -16. && FMath::Abs(P.Y) <= 13.) Focus = 2;
-		else continue;
+		const int32 Target = Training::PointAt(500. + P.Y / .06, 273. - P.Z / .06);
+		if (Target == INDEX_NONE) continue;
+		Focus = Target;
 		if (bPull) { bAction = true; break; }
 	}
-	if (bAction && Focus == 2) return true;
-	if (bAction && Focus != INDEX_NONE && Career.Train(Focus == 0)) Career.Save();
+	if (bAction && Focus == Training::Return) return true;
+	if (bAction && Focus != INDEX_NONE && Career.Train(Training::Skills[Focus])) Career.Save();
 	if (Panel.IsValid() && (!bReady || bAction || Last != Focus))
 		FTopoBook::Print(*Panel, SNew(Training::SBoard, Career, Focus));
 	bReady = true;
@@ -260,7 +287,7 @@ bool FGymTest::RunTest(const FString& Parameters)
 	const FString File = TEXT("TrainingTest") + FGuid::NewGuid().ToString();
 	C.Load(File);
 	C.bActive = true;
-	C.XP = 400;
+	C.XP = 750;
 	const auto Eye = Gym.Site.TransformPosition({0,0,163});
 	FClimbInput Hands[2];
 	Hands[0].bTracked = true;
@@ -272,17 +299,23 @@ bool FGymTest::RunTest(const FString& Parameters)
 		return Gym.Update(C, Eye, Hands, false, false, 0.f);
 	};
 	Step(1,0);
-	TestEqual(TEXT("Entering with the board gripped cannot spend XP"), C.XP,400);
+	TestEqual(TEXT("Entering with the board gripped cannot spend XP"), C.XP,750);
 	Step(0,0);
 	Step(1,0);
 	Step(1,0);
 	Step(0,0);
-	TestTrue(TEXT("One grip buys one strength level"), C.XP == 200 && C.Strength == 1);
+	TestTrue(TEXT("One grip buys one strength level"), C.XP == 550 && C.Strength == 1);
+	Hands[0].Palm = Gym.Site.TransformVector({45,0,150});
+	Step(0,1);
+	Step(0,0);
+	TestTrue(TEXT("Middle card trains boldness"), C.XP == 350 && C.Boldness == 1);
 	Hands[0].Palm = Gym.Site.TransformVector({45,16,150});
 	Step(0,1);
 	FCareer Loaded;
-	TestTrue(TEXT("Trigger buys boldness in the selected career"), Loaded.Load(File) &&
-		Loaded.Boldness == 1 && Loaded.Strength == 1 && Loaded.XP == 0 && Loaded.EarnedXP() == 400);
+	TestTrue(TEXT("Right card trains technique in the selected career"), Loaded.Load(File) &&
+		Loaded.Boldness == 1 && Loaded.Strength == 1 && Loaded.Technique == 2 && Loaded.XP == 0 && Loaded.EarnedXP() == 750);
+	TestTrue(TEXT("Blank space between cards cannot spend XP"),
+		Training::PointAt(338., 337.) == INDEX_NONE && Training::PointAt(662., 337.) == INDEX_NONE);
 	Step(0,0);
 	Hands[0].Palm = Gym.Site.TransformVector({45,0,137});
 	TestTrue(TEXT("Return to van"), Step(0,1));

@@ -27,7 +27,7 @@ struct FSaveMenu
 	struct FEntry
 	{
 		FClimberSave Game;
-		int32 Climbs = 0, Earned = 0, Strength = 0, Boldness = 0, Cash = 0;
+		int32 Climbs = 0, Earned = 0, Strength = 0, Boldness = 0, Technique = 1, Cash = 0;
 		bool bUnreadable = false;
 	};
 	TArray<FEntry> Entries;

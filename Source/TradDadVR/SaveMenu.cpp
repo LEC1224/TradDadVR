@@ -61,6 +61,7 @@ void FSaveMenu::Discover(const TArray<FString>& Files)
 			E.Earned = C.EarnedXP();
 			E.Strength = C.Strength;
 			E.Boldness = C.Boldness;
+			E.Technique = C.Technique;
 			E.Cash = C.Cash;
 		}
 		else
@@ -227,11 +228,12 @@ public:
 			Label(458,Y+48,FString::Printf(TEXT("%d climb%s"), E.Climbs, E.Climbs == 1 ? TEXT("") : TEXT("s")),26,Text,145);
 			if (E.Game.bCareer)
 			{
-				Label(645,Y+28,FString::Printf(TEXT("%d XP earned"), E.Earned),24,Text,385);
-				Label(645,Y+68,FString::Printf(TEXT("Strength %d     Boldness %d"), E.Strength,E.Boldness),22,Detail,385);
+				Label(620,Y+28,FString::Printf(TEXT("%d XP earned"), E.Earned),24,Text,385);
+				Label(620,Y+68,FString::Printf(TEXT("Strength %d   Boldness %d   Technique %d"),
+					E.Strength,E.Boldness,E.Technique),21,Detail,434);
 				Label(1202,Y+48,FString::Printf(TEXT("$%d"), E.Cash),27,Text,164,true);
 			}
-			else Label(645,Y+48,TEXT("80 m rope   /   Unlimited gear"),24,Detail,530);
+			else Label(620,Y+48,TEXT("80 m rope   /   Unlimited gear"),24,Detail,530);
 		}
 		FString Hint = Controls.bVR ? TEXT("Point the brush and pull the trigger") : TEXT("Arrow keys to move     Enter to select");
 		if (State.Current.IsSet()) Hint += Controls.bVR ? FString::Printf(TEXT("     %s to return"), Controls.MenuKey()) : FString(TEXT("     Esc to return"));

@@ -141,11 +141,11 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	for (int32 Cost : {200, 350, 500, 650, 800})
 	{
 		C.XP += Cost - 1;
-		TestTrue(TEXT("One XP short of training"), !C.Train(true) && C.XP == Cost - 1);
+		TestTrue(TEXT("One XP short of training"), !C.Train(FCareer::ESkill::Strength) && C.XP == Cost - 1);
 		++C.XP;
-		TestTrue(TEXT("Train at the exact cost"), C.Train(true) && C.XP == 0);
+		TestTrue(TEXT("Train at the exact cost"), C.Train(FCareer::ESkill::Strength) && C.XP == 0);
 	}
-	TestTrue(TEXT("Level cap"), !C.Train(true) && C.XP == 0);
+	TestTrue(TEXT("Level cap"), !C.Train(FCareer::ESkill::Strength) && C.XP == 0);
 	TestEqual(TEXT("Spent XP stays in the lifetime total"), C.EarnedXP(), 2500);
 	TestTrue(TEXT("Save career"), C.Save());
 	// The seven new routes use existing unused mask bits and result slots.
@@ -205,7 +205,8 @@ bool FCareerLegacyPriceTest::RunTest(const FString& Parameters)
 	FCareer C;
 	TestTrue(TEXT("Old levels and balances survive repricing"), C.Load(Slot) && C.Strength == 2 &&
 		C.Boldness == 1 && C.XP == 500 && C.EarnedXP() == 845 && C.Cash == 200 && C.Owned == Old.Owned);
-	TestTrue(TEXT("New prices apply to future training and purchases"), C.Train(true) && C.XP == 0 &&
+	TestTrue(TEXT("Original career gets basic technique"), C.Technique == 1);
+	TestTrue(TEXT("New prices apply to future training and purchases"), C.Train(FCareer::ESkill::Strength) && C.XP == 0 &&
 		C.EarnedXP() == 845 && C.Buy(6 + 15) && C.Cash == 200 - C.Price(6 + 15) && C.Save());
 	FCareer Reloaded;
 	Protection::FLoadout Empty;
@@ -216,6 +217,36 @@ bool FCareerLegacyPriceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Replacing the old cam does not revive its old price"), Reloaded.Buy(6 + 15) &&
 		Reloaded.ReturnPiece(15, Empty) && Reloaded.Cash == 248);
 	for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(Slot + Suffix, 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTechniqueSaveTest, "TradDadVR.Climbing.Career.Technique",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FTechniqueSaveTest::RunTest(const FString& Parameters)
+{
+	const FString File = TEXT("Technique") + FGuid::NewGuid().ToString();
+	FCareer C;
+	C.Load(File);
+	C.bActive = true;
+	C.XP = 2500;
+	TestTrue(TEXT("New career has basic technique and no training cost"), C.Technique == 1 && C.EarnedXP() == 2500);
+	TestTrue(TEXT("Save one prior purchase"), C.Train(FCareer::ESkill::Boldness) && C.Save());
+	// Recreate the previous size-priced record by removing the appended level.
+	TArray<uint8> Data;
+	if (!UGameplayStatics::LoadDataFromSlot(Data, File + TEXT("A"), 0) || Data.Num() < 8) return false;
+	Data.SetNum(Data.Num() - sizeof(int32));
+	const uint32 CRC = FCrc::MemCrc32(Data.GetData(), Data.Num() - sizeof(uint32));
+	FMemory::Memcpy(Data.GetData() + Data.Num() - sizeof(CRC), &CRC, sizeof(CRC));
+	UGameplayStatics::SaveDataToSlot(Data, File + TEXT("A"), 0);
+	TestTrue(TEXT("Existing profiles keep XP and levels"), C.Load(File) && C.Technique == 1 &&
+		C.Boldness == 1 && C.XP == 2300 && C.EarnedXP() == 2500);
+	for (int32 Level = 1; Level < 5; ++Level)
+		TestTrue(TEXT("Each technique upgrade buys exactly one tier"), C.Train(FCareer::ESkill::Technique) &&
+			C.Technique == Level + 1 && C.EarnedXP() == 2500);
+	TestTrue(TEXT("Maximum training persists"), !C.Train(FCareer::ESkill::Technique) && C.Save() &&
+		C.Load(File) && C.Technique == 5 && C.XP == 0 && C.EarnedXP() == 2500);
+	for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(File + Suffix, 0);
 	return true;
 }
 
@@ -237,6 +268,7 @@ bool FSaveSelectorTest::RunTest(const FString& Parameters)
 			C.bActive = C.bDirty = true;
 			C.Cash = I * 100;
 			C.XP = I * 300;
+			C.Technique = 1 + I % 5;
 			TestTrue(TEXT("Independent career created"), C.Save());
 			Files.Add(S.CareerName() + TEXT("A"));
 			Files.Add(S.CareerName() + TEXT("B"));
@@ -262,7 +294,8 @@ bool FSaveSelectorTest::RunTest(const FString& Parameters)
 	{
 		const auto& E = Menu.Entries[I];
 		const int32 Original = Saves.IndexOfByKey(E.Game);
-		if (E.Game.bCareer) TestTrue(TEXT("Independent totals"), E.Cash == Original * 100 && E.Earned == Original * 300);
+		if (E.Game.bCareer) TestTrue(TEXT("Independent totals"), E.Cash == Original * 100 &&
+			E.Earned == Original * 300 && E.Technique == 1 + Original % 5);
 		else
 		{
 			FVanMenu Reload;

@@ -23,11 +23,11 @@ Each hand tires separately. Shake one out while the other holds, or find a ledge
 ### Choose a save
 
 - **New sandbox** gives you all 29 routes, unlimited copies of 11 nut sizes and 12 cam sizes, an 80 m rope and 13 slots per hip.
-- **New career** starts you with nuts and a 20 m rope. Earn cash for better finishes, buy gear to unlock routes and spend XP on Strength and Boldness in the gym. See [Career](#career) for prices and rewards.
+- **New career** starts you with nuts and a 20 m rope. Earn cash for better finishes, buy gear to unlock routes and spend XP on Strength, Boldness and Technique in the gym. See [Career](#career) for prices and rewards.
 
 Point either controller at a new game or a save. The climbing brush extends to the item. Pull that controller’s trigger to select it. Use **Next** and **Previous** to browse. On desktop, use the arrow keys and **Enter**.
 
-Each save keeps its own rack, route history and belays. The list shows creation time and completed climbs, plus lifetime XP, Strength, Boldness and cash for each career. Progress from before the save menu was introduced appears as **Original save**. To switch saves, close any open book in the van and press **Menu** on the right Frame controller (**M** or **Esc** on desktop).
+Each save keeps its own rack, route history and belays. The list shows creation time and completed climbs, plus lifetime XP, all three skill levels and cash for each career. Progress from before the save menu was introduced appears as **Original save**. To switch saves, close any open book in the van and press **Menu** on the right Frame controller (**M** or **Esc** on desktop).
 
 ## In the van
 
@@ -39,7 +39,7 @@ Reach for a book until its cover has a yellow outline. Squeeze the **grip or tri
 - **Topo books** on the left let you choose a crag. Open the book you want directly from the shelf. Select the map or **Visit crag** on the right page to travel there. If you have a saved belay on The Nose, choose **Continue The Nose** or **Start at base**.
 - **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Select the van’s sliding door to save and go inside. The game loads that rack each time you choose a crag, even after restarting.
 - Open the **Gear catalog** between the kettle and Climbing 101. Point at a row on the right page to see the gear on the left. In Career, select a row to buy that item. Use **Prev** and **Next** to browse the sizes.
-- In Career, grab or pull the trigger at the **fingerboard** above the side door to enter the gym. Point at Strength or Boldness and pull the trigger to spend XP. Press **Menu** to return. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds.
+- In Career, grab or pull the trigger at the **fingerboard** above the side door to enter the gym. Point at a skill and pull the trigger to spend XP. Press **Menu** to return. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds. Technique lets you rest in more positions.
 
 ## Career
 
@@ -63,6 +63,18 @@ Highway to Hell is 60 m tall, but its three belay ledges split the climb into pi
 While you’re off the ground on a selected route, you earn **1 XP per second** and **12 XP** for each good or perfect placement at least 50 cm from all previously rewarded placements on this attempt. XP pauses while you pull over a lip or stand on a ledge. You keep XP even if you fall or leave early.
 
 Strength and Boldness each cost **200, 350, 500, 650 and 800 XP** for levels 1 through 5. Maxing out one skill takes 2,500 XP. For example, two minutes on the wall and seven good placements earn 204 XP, enough for your first upgrade.
+
+**Technique** starts at level 1, including on existing saves. Each level adds new ways to recover on the wall.
+
+| Technique | XP to unlock | New resting positions |
+|---|---:|---|
+| 1 | Free | Broad ledges on slabs |
+| 2 | 350 | Smaller steps on slabs and broad ledges on vertical walls |
+| 3 | 500 | Two good handholds on a vertical wall |
+| 4 | 650 | Any two handholds on a vertical wall |
+| 5 | 800 | Two good handholds on overhangs and roofs |
+
+Hold still until the stamina bar turns green. As you climb farther above protection, settling takes longer and recovery slows. Severe fear blocks rest. Clip a solid piece or downclimb to regain composure.
 
 | Finish | Birch Slab and Greggered | Raven's Edge | Hallinden and Häller | El Capitan |
 | --- | ---: | ---: | ---: | ---: |
@@ -179,7 +191,7 @@ The seven lines follow [TheTopo’s Häller guide](https://thetopo.com/topos/hal
 
 The central crack, **Highway to Hell**, has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height. You’ll rise and move forward onto the ledge, just as you do at the summit. Release both grips and rest while your stamina recovers.
 
-To rest between belays, keep a hand on the wall and settle over a shelf or opposing edges for about a second. With two solid handholds you can also rest on one good step or two smaller edges. Feel for a pulse and watch the stamina bar turn green. Keep your grip for balance.
+To rest between belays, keep a hand on the wall and settle into a stance your [Technique](#career) allows. In Sandbox you can balance on a shelf or opposing edges, or use two solid handholds with a high step or two smaller edges. Keep your grip for balance.
 
 While standing on a belay ledge, you can lean your head up to **40 cm past the edge** to look down. Starting 20 cm inside the edge, the ground appears to recede and the scenery loses colour. Lean back to reverse the effect. Beyond the 40 cm limit, lean back or catch a hold within 0.32 seconds to avoid falling.
 

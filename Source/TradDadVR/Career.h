@@ -5,12 +5,14 @@
 struct FCareer
 {
 	enum class EResult : uint8 { None, Go, Redpoint, Onsight };
+	enum class ESkill : uint8 { Strength, Boldness, Technique };
 	static constexpr int32 MaxLevel = 5;
 	static constexpr int32 Ropes[] = {20, 30, 40, 60, 80};
 	static constexpr int32 RopePrices[] = {0, 60, 150, 300, 450};
 	static constexpr int32 HarnessPrices[] = {0, 120, 600};
 	bool bActive = false;
 	int32 Cash = 0, XP = 0, Rope = 0, Harness = 0, Strength = 0, Boldness = 0;
+	int32 Technique = 1;
 	uint32 Tried = 0;
 	EResult Best[32] = {};
 	TArray<int32> Owned;
@@ -27,7 +29,7 @@ struct FCareer
 	bool Buy(int32 Item);
 	int32 Refund(int32 Size, const Protection::FLoadout& Rack) const;
 	bool ReturnPiece(int32 Size, const Protection::FLoadout& Rack);
-	bool Train(bool bPower);
+	bool Train(ESkill Skill);
 	int32 Award(const ClimbRoutes::FRoute& Route, EResult Result);
 	int32 EarnedXP() const { return XP + SpentXP; }
 	bool Save();

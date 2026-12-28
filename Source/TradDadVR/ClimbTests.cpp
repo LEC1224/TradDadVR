@@ -592,6 +592,65 @@ bool FClimbWalkTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbTechniqueTest, "TradDadVR.Climbing.RestTechnique",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbTechniqueTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const FVector Head(0., 0., 163.);
+	auto Settle = [&](int32 Skill, float Terrain, float Quality, double Runout, float Courage, float Time)
+	{
+		FClimbMotion M;
+		M.bCareerExposure = true;
+		M.Technique = Skill;
+		M.SetBoldness(Courage);
+		M.Place(false);
+		M.Origin = {-200., 0., 850.};
+		M.Stamina = 50.f;
+		FClimbRope Rope;
+		Rope.AnchorClip = 1;
+		Rope.Confidence = 1.f;
+		Rope.Anchor = FClimbRope::Tie(M.Origin + Head, M.BodyRotation) - FVector(0.,0.,Runout);
+		FClimbInput Samples[2];
+		for (int32 I : {0, 1})
+		{
+			auto& Arm = M.Hands[I];
+			Arm.Grip = EClimbGrip::Ledge;
+			Arm.LastGrip = {52., I ? 18. : -18., 160.};
+			Arm.Contact.Quality = Quality;
+			Arm.TerrainLoad = Terrain;
+			Arm.BeginPull(M.Origin.Z, -3.);
+			Samples[I] = {Arm.LastGrip, 1.f, true};
+		}
+		for (int32 J = 0; J < FMath::RoundToInt(90.f * Time); ++J)
+			M.Step(**Wall, Samples, Head, 1.f / 90.f, &Rope);
+		const bool bRest = M.IsResting();
+		if (bRest)
+		{
+			TestTrue(TEXT("Rest restores stamina without standing"), M.Stamina > 50.f && !M.HasFooting());
+			Samples[0].Squeeze = 0.f;
+			M.Step(**Wall, Samples, Head, 1.f / 90.f, &Rope);
+			TestFalse(TEXT("Losing one hand ends a brace immediately"), M.IsResting());
+		}
+		return bRest;
+	};
+	for (int32 Skill = 1; Skill <= 5; ++Skill)
+	{
+		TestEqual(TEXT("Vertical jugs"), Settle(Skill, 1.f, .85f, 0., 1.f, 3.f), Skill >= 3);
+		TestEqual(TEXT("Vertical crimps"), Settle(Skill, 1.f, .35f, 0., 1.f, 3.f), Skill >= 4);
+		TestEqual(TEXT("Steep jugs"), Settle(Skill, 1.65f, .85f, 0., 1.f, 3.f), Skill == 5);
+		TestFalse(TEXT("Poor roof holds"), Settle(Skill, 1.65f, .35f, 0., 1.f, 3.f));
+	}
+	TestFalse(TEXT("Stress delays a good rest"), Settle(5, 1.f, .85f, 400., 1.f, 1.6f));
+	TestTrue(TEXT("Boldness settles earlier at the same height"), Settle(5, 1.f, .85f, 400., 2.f, 1.6f));
+	TestFalse(TEXT("Panic prevents even expert rests"), Settle(5, 1.f, .85f, 1800., 2.f, 4.f));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFootTest, "TradDadVR.Climbing.FootRests",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -641,17 +700,43 @@ bool FClimbFootTest::RunTest(const FString& Parameters)
 					{
 						const double Lean = J < 60 ? 10. * FMath::Sin(UE_PI * J / 60.) : 0.;
 						M.Step(**Wall, Samples, Head + FVector(0., Lean, 0.), Dt);
-						if (J == 80) TestTrue(TEXT("Looking around with two jams still settles on I Andra Hand"), M.IsRestingOnFeet());
+						if (J == 80) TestTrue(TEXT("Looking around with two jams still settles on I Andra Hand"), M.IsResting());
 					}
 					TestTrue(TEXT("A single good step and two jams refill the cuff"), M.Stamina > 34.f && !M.CanWalk());
 					Samples[0].Squeeze = 0.f;
 					M.Step(**Wall, Samples, Head, Dt);
-					TestFalse(TEXT("Losing the second balancing hand ends a high step"), M.IsRestingOnFeet());
+					TestFalse(TEXT("Losing the second balancing hand ends a high step"), M.IsResting());
 					bTestedHighStep = true;
 				}
 			}
 			if (Tried[int32(Support)]) continue;
 			Tried[int32(Support)] = true;
+			if (Support != EClimbRest::None)
+			{
+				for (int32 Skill : {1,2})
+				for (float Terrain : {.68f, 1.f, 1.65f})
+				{
+					FClimbMotion Balance;
+					Balance.bCareerExposure = true;
+					Balance.Technique = Skill;
+					Balance.Origin = Feet;
+					FClimbRope Rope;
+					Rope.AnchorClip = 0;
+					Rope.Anchor = FClimbRope::Tie(Feet + Head, Balance.BodyRotation);
+					Rope.Confidence = 1.f;
+					auto& Arm = Balance.Hands[0];
+					Arm.Grip = EClimbGrip::Ledge;
+					Arm.TerrainLoad = Terrain;
+					Arm.Contact.Quality = .9f;
+					Arm.LastGrip = {50.,-18.,155.};
+					Arm.BeginPull(H, -8.);
+					FClimbInput Hold[2] = {{Arm.LastGrip,1.f,true},{}};
+					for (int32 J = 0; J < 140; ++J) Balance.Step(**Wall, Hold, Head, Dt, &Rope);
+					const bool bShelf = Support == EClimbRest::Shelf;
+					TestEqual(TEXT("Technique and slope gate a real step"), Balance.IsResting(),
+						Terrain < 1.f ? Skill >= 2 || bShelf : Terrain == 1.f && Skill >= 2 && bShelf);
+				}
+			}
 			FClimbMotion M;
 			M.Origin = Feet;
 			M.Stamina = 52.f;
@@ -664,24 +749,24 @@ bool FClimbFootTest::RunTest(const FString& Parameters)
 			FClimbInput Samples[2] = {{Hand.LastGrip, 1.f, true}, {}};
 			auto Step = [&]() { M.Step(**Wall, Samples, Head, Dt); };
 			for (int32 J = 0; J < 90; ++J) Step();
-			TestTrue(TEXT("No recovery while passing a ledge"), !M.IsRestingOnFeet() && M.Stamina < 52.f);
+			TestTrue(TEXT("No recovery while passing a ledge"), !M.IsResting() && M.Stamina < 52.f);
 			const float Before = M.Stamina;
 			for (int32 J = 0; J < 145; ++J) Step();
 			if (Support == EClimbRest::None)
 			{
-				TestTrue(TEXT("A motionless hang still costs stamina"), !M.IsRestingOnFeet() && M.Stamina < Before);
+				TestTrue(TEXT("A motionless hang still costs stamina"), !M.IsResting() && M.Stamina < Before);
 				continue;
 			}
 			TestTrue(TEXT("Foot rests recharge after settling, without enabling a walk"),
-				M.IsRestingOnFeet() && M.Stamina > Before + 3.f && !M.HasFooting());
+				M.IsResting() && M.Stamina > Before + 3.f && !M.HasFooting());
 			const auto Resting = M;
 			Samples[0].Palm.Z -= 12.;
 			Step();
-			TestFalse(TEXT("Pulling off the stance ends recovery"), M.IsRestingOnFeet());
+			TestFalse(TEXT("Pulling off the stance ends recovery"), M.IsResting());
 			M = Resting;
 			Samples[0].Squeeze = 0.f;
 			for (int32 J = 0; J < 39; ++J) Step();
-			TestTrue(TEXT("Letting go of natural rests starts a fall"), !M.IsRestingOnFeet() && M.IsFalling());
+			TestTrue(TEXT("Letting go of natural rests starts a fall"), !M.IsResting() && M.IsFalling());
 		}
 		AddInfo(FString::Printf(TEXT("Foot samples at %.0f: %d blank, %d shelf, %d opposing, %d extra with good hands"),
 			Line.Y, Counts[0] - Counts[3], Counts[1], Counts[2], Counts[3]));

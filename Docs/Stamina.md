@@ -1,10 +1,12 @@
 # Grip and stamina
 
-The five marks on a cuff belong to that hand. Both cuffs show the same stamina bar above them. You can shake out a tired hand while the other supports you. To recover shared stamina on the wall, let your feet take the load.
+The five marks on a cuff belong to that hand. Both cuffs show the same stamina bar above them. You can shake out a tired hand while the other supports you. To recover shared stamina on the wall, settle into a supported position.
 
-## Resting on footholds
+## Resting on the wall
 
-Settle over a shelf or two opposing footholds for about a second. You can look around and stagger your feet. With two solid handholds or jams, you can balance on a single good step or two small edges after about three quarters of a second. You still need some rock underfoot. A soft pulse and a green stamina bar signal a rest.
+In Career the [Technique table](../README.md#career) lists the available stances. The steeper of the two loaded grips determines the terrain. Good holds need at least 55% purchase each. When calm, settling takes 1.23 seconds at level 1 and 0.75 seconds at level 5. Fear can add up to about two seconds. At 95% fear or immediate panic, you cannot settle. A green stamina bar signals a rest.
+
+In Sandbox and the lesson, settle over a shelf or two opposing footholds for about a second. With two solid handholds or jams, you can balance on a single good step or two small edges after about three quarters of a second.
 
 You still need a hand for balance. Pulling on to the next hold ends the rest. Releasing both hands starts the usual fall countdown. On a standing belay ledge you can let go once the mantle finishes.
 
@@ -27,7 +29,7 @@ The climber gets tense with height above the ground. Once the rope runs through 
 
 The game uses the same four grades as the placement flash. Loose, unthreaded and moving pieces give no protection. A higher grade changes the climber's fear response. Every seated and clipped piece can still catch a fall. Spending time on one hand while placing and clipping gear costs stamina as usual.
 
-Fear builds gradually and subsides faster after clipping, resting on the rope or standing on a ledge. Stamina cost scales from 0.62 times the old cost when calm to 2.1 times at full fear. Rest recovery is unchanged. Before the first clip, fear grows from 35 cm to 3.95 m above the ground. With a fixed draw, it takes 5.6 m above the basket to reach maximum fear. These are game tuning values.
+Fear builds gradually and subsides faster after clipping, resting on the rope or standing on a ledge. Stamina cost scales from 0.62 times the old cost when calm to 2.1 times at full fear. Before the first clip, fear grows from 35 cm to 3.95 m above the ground. With a fixed draw, it takes 5.6 m above the basket to reach maximum fear. These are game tuning values.
 
 `AClimbingPawn::SetBoldness(Multiplier)` accepts finite values of 1 or higher. At 2, the climber tolerates twice the height before ordinary fear peaks and feels half as much doubt about marginal placements. Boldness survives level changes and respawns independently of stamina capacity.
 
@@ -35,8 +37,8 @@ Career adds a second stage of fear. At starting Boldness, panic builds from 3.1 
 
 ## Game tuning
 
-The starting capacity is 100 points. A stance requiring both hands restores four points per second, paired corner edges restore five and broad footholds restore six. Standing on a belay ledge or resting hands-free at the base restores six. Stepping onto a ledge preserves your remaining stamina. Releasing both hands in midair grants no stamina. Respawning and starting a new level refill the bar.
+The starting capacity is 100 points. Base recovery rates are four points per second on a two-hand brace, five on smaller steps and six on broad footholds. Career multiplies these rates by 0.66 to 1.10 as Technique improves, then reduces recovery under stress. Standing on a belay ledge or resting hands-free at the base restores six. Stepping onto a ledge preserves your remaining stamina. Releasing both hands in midair grants no stamina. Respawning and starting a new level refill the bar.
 
 As the bar empties, weaker holds tire each arm faster and strong holds lose their recovery benefit. At zero stamina a fresh hand still has about 9.5 seconds on a perfect jug or 2.9 seconds on a poor hold with 20% purchase, assuming one hand carries the full load. Only the hand that loses its grip slips. These rates are gameplay choices.
 
-`AClimbingPawn::SetMaxStamina(Points)` changes capacity while preserving the fraction remaining. Costs stay in points and the new maximum survives respawns and level changes for the lifetime of the pawn. Progression and saving are separate work.
+`AClimbingPawn::SetMaxStamina(Points)` changes capacity while preserving the fraction remaining. Costs stay in points and the new maximum survives respawns and level changes for the lifetime of the pawn.

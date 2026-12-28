@@ -61,7 +61,7 @@ struct FClimbAnchor
 	void BeginPull(double OriginZ, double PalmAboveEyes);
 	bool UpdateFingerLock(const FClimbInput& Sample, const FVector& Palm, bool bLeft,
 		EClimbLevel Level = EClimbLevel::Hallinden);
-	void UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bOnFeet = false, float Endurance = 1.f,
+	void UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool bResting = false, float Endurance = 1.f,
 		float Stress = 0.f, float PullCost = 0.f);
 };
 
@@ -84,6 +84,7 @@ struct FClimbMotion
 	float Panic = 0.f;
 	bool bCareerExposure = false;
 	bool bRunoutMastery = false;
+	int32 Technique = 1;
 	float Exertion = 0.f;
 	void SetBoldness(float Multiplier);
 	float EdgeWarning = 0.f;
@@ -95,8 +96,8 @@ struct FClimbMotion
 	bool bWalked = false;
 	bool bRebaseGrips = false;
 
-	// Foot support unloads the hands but never grants a standing state.
-	bool IsRestingOnFeet() const { return Rest != EClimbRest::None; }
+	// A climbing rest never grants a standing state.
+	bool IsResting() const { return Rest != EClimbRest::None; }
 	bool IsFalling() const { return FallSpeed > 0.; }
 	bool IsMantling() const { return MantleTime >= 0.; }
 	bool HasFooting() const { return !IsFalling() && (bOnTop || bOnLedge || Origin.Z <= GroundZ + .01); }
@@ -122,7 +123,7 @@ private:
 	float StillTime = 0.f;
 	bool bMissedStep = false;
 	FVector RestFeet = FVector::ZeroVector;
-	void CheckFeet(const AClimbingCrag& Wall, const FVector& Head, float Dt, bool bHolding);
+	void CheckRest(const AClimbingCrag& Wall, const FVector& Head, float Dt, bool bHolding);
 	void UpdateFear(const FClimbRope* Rope, const FVector& Head, float Dt);
 	void UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt, float Rise = 0.f);
 	void UpdateEdgeWarning(float Target, float Dt);

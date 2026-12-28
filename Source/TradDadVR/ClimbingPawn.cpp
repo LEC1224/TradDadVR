@@ -1236,7 +1236,7 @@ void AClimbingPawn::Tick(float Dt)
 	if (bClimbing && Camp.Career.bActive && !Attempt.Line && Wall->GetClimbLevel() != EClimbLevel::BirchTutorial)
 		for (auto& Sample : Input) Sample.bUsingGear = true;
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
-	const bool bWasResting = Motion.IsRestingOnFeet();
+	const bool bWasResting = Motion.IsResting();
 	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
 	const float PreviousGripStrength[2] = {Motion.Hands[0].GripStrength, Motion.Hands[1].GripStrength};
 	EClimbTransition Next = bClimbing ? Tracking.Climb(Motion, *Wall, Rope, Input, Look, Dt) : EClimbTransition::None;
@@ -1347,7 +1347,7 @@ void AClimbingPawn::Tick(float Dt)
 				PulseTime[I] = .033f;
 				PulseStrength[I] = Gear.Hands[I].Pulse;
 			}
-			if (!bWasResting && Motion.IsRestingOnFeet() && Anchor.IsHolding() && PulseTime[I] <= 0.f)
+			if (!bWasResting && Motion.IsResting() && Anchor.IsHolding() && PulseTime[I] <= 0.f)
 			{
 				PulseTime[I] = .09f;
 				PulseStrength[I] = .18f;
@@ -1420,5 +1420,5 @@ void AClimbingPawn::PoseHand(int32 I, const FClimbInput& Sample, float Dt)
 		bOverlay ? Frame.InverseTransformPosition(Motion.Origin + Tracking.Head).GetSafeNormal() : FVector::ZeroVector);
 	Hands[I].Update(Frame, Anchor.Contact, HeldPose,
 		Dt, Anchor.GripStrength, Motion.StaminaFraction(), Wall->GetClimbLevel(),
-		Motion.IsRestingOnFeet() || Motion.bOnLedge);
+		Motion.IsResting() || Motion.bOnLedge);
 }

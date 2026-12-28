@@ -204,6 +204,7 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 		for (int32 J = 0; J < Protection::FLoadout::Capacity; ++J)
 			if (Standard[J].Size != INDEX_NONE) --Gear.Mat.Available[Standard[J].Size];
 	Motion.bCareerExposure = bLimited;
+	Motion.Technique = bLimited ? Career.Technique : 1;
 	Motion.bRunoutMastery = bLimited && Career.Strength == FCareer::MaxLevel && Career.Boldness == FCareer::MaxLevel;
 	Motion.GripDuration = bLimited ? 1.f + .14f * Career.Strength : 1.f;
 	Motion.SetBoldness(bLimited ? 1.f + .2f * Career.Boldness : 1.f);
