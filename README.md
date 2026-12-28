@@ -280,7 +280,7 @@ A **single fixed quickdraw** is ready to clip. Put the rope through its lower ca
 
 Green and white placements, fixed draws and belay anchors always hold. Red and yellow placements use the weakest part of the fit. In Sport Climber the chance of holding rises from 50% at the weakest red to 80% at the start of yellow, then to 100% at green. In Trad Dad the same points are 33%, 60% and 100%. All seated placements hold in Boulder Bro.
 
-Each placement gets one roll when the rope pulls tight. If you hear a snap, the piece has pulled out. You keep falling until another clip takes the load or you land. The next clip gets its own check when the rope tightens again. Ripped pieces are recovered undamaged with the rest of the gear at the end of the attempt.
+Each placement gets one roll when the rope pulls tight. A metallic scrape followed by the whip of the rope means a piece has pulled out. You keep falling until another clip takes the load or you land. The next clip gets its own check when the rope tightens again. Ripped pieces are recovered undamaged with the rest of the gear at the end of the attempt.
 
 If you’re moving a piece, the rope relies on the highest clip still seated in the rock. The belayer feeds rope as you climb and takes in loose loops. If you fall with your knot 1.5 m above your highest clipped draw and it holds, expect to pass it and hang roughly 1.5 m below it, plus slack and stretch. Hitting a ledge or the ground first still counts as a landing.
 

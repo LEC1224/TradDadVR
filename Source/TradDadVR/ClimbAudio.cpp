@@ -105,26 +105,6 @@ static TArray<int16> Synthesize(float Quality, int32 Seed)
 	return PCM;
 }
 
-static TArray<int16> RipSound(int32 Seed)
-{
-	// A short broadband crack, then the loose hardware striking the draw.
-	FRandomStream Random(Seed);
-	FResonance Snap(310.f, 12.f), Ring(1730.f, 62.f), Edge(3275.f, 41.f), Click(4850.f, 26.f);
-	TArray<int16> PCM;
-	PCM.SetNumUninitialized(340 * SamplesPerMs);
-	float Burst = .64f;
-	for (int32 I = 0; I < PCM.Num(); ++I)
-	{
-		float Value = .36f * Snap.Next() + Burst * Random.FRandRange(-1.f, 1.f);
-		Burst *= .993f;
-		if (I >= 18 * SamplesPerMs) Value += .23f * Ring.Next() + .18f * Edge.Next();
-		if (I >= 52 * SamplesPerMs) Value += .16f * Click.Next();
-		Value *= FMath::Min(1.f, float(PCM.Num() - 1 - I) / (20 * SamplesPerMs));
-		PCM[I] = int16(32767.f * FMath::Clamp(Value, -.88f, .88f));
-	}
-	return PCM;
-}
-
 static USoundWaveProcedural* MakeWave(const TArray<int16>& PCM)
 {
 	USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>();
@@ -264,6 +244,8 @@ UClimbAudioComponent::UClimbAudioComponent()
 	Clip = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Clip")).Object;
 	RopeClip = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/RopeClip")).Object;
 	RopeCatch = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/RopeCatch")).Object;
+	GearRip[0] = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/GearRipA")).Object;
+	GearRip[1] = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/GearRipB")).Object;
 	Tension = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Tension")).Object;
 	Strain = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/Strain")).Object;
 	SlipGasp = ConstructorHelpers::FObjectFinder<USoundWave>(TEXT("/Game/Audio/SlipGasp")).Object;
@@ -327,11 +309,13 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 	{
 		if (Sound.Type == Protection::EGearSound::Rip)
 		{
-			// A cascade gets one independent snap per failed piece, including
-			// during flight while the ordinary contact sounds are muted.
-			auto* Wave = ClimbAudio::MakeWave(ClimbAudio::RipSound(FMath::Rand()));
-			Gate = UGameplayStatics::SpawnSound2D(this, Wave, .95f, FMath::FRandRange(.92f, 1.06f));
-			if (Gate.IsValid()) Gate->StopDelayed(Wave->Duration / .92f + .05f);
+			// Let each rope whip finish over the next piece pulling out.
+			// Keep both audible in flight when ordinary contacts are muted.
+			ActiveRips.RemoveAllSwap([](const auto& Source) { return !Source.IsValid(); });
+			const float Volume = ActiveRips.IsEmpty() ? .96f : .80f;
+			if (auto* Source = UGameplayStatics::SpawnSound2D(this, GearRip[NextRip], Volume, FMath::FRandRange(.96f, 1.04f)))
+				ActiveRips.Add(Source);
+			NextRip = 1 - NextRip;
 			GateTime = .32f;
 			continue;
 		}
@@ -437,6 +421,7 @@ void UClimbAudioComponent::SetPaused(bool bPause)
 	bPaused = bPause;
 	if (Vocal.IsValid()) Vocal->SetPaused(bPause);
 	if (Gate.IsValid()) Gate->SetPaused(bPause);
+	for (auto Source : ActiveRips) if (Source.IsValid()) Source->SetPaused(bPause);
 	PauseBackground(bPause || PeakFallSpeed > 0.);
 }
 
@@ -450,6 +435,8 @@ void UClimbAudioComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
 	for (auto Source : {ForestLoop, WindLoop, BreathLoop, Ambient, Vocal, Gate})
 		if (Source.IsValid()) Source->Stop();
+	for (auto Source : ActiveRips) if (Source.IsValid()) Source->Stop();
+	ActiveRips.Reset();
 	Super::EndPlay(Reason);
 }
 
@@ -464,6 +451,7 @@ bool FClimbSoundscapeTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Ambience and breathing have long looping waves"), Wave && Wave->bLooping && Wave->Duration > 6.f);
 	for (const auto& Wave : {Sounds->Raven, Sounds->GrabEdge, Sounds->GrabJam, Sounds->GrabPalm, Sounds->CamRock,
 		Sounds->NutRock, Sounds->Clip, Sounds->Trigger, Sounds->RopeClip, Sounds->RopeCatch,
+		Sounds->GearRip[0], Sounds->GearRip[1],
 		Sounds->Tension, Sounds->Strain, Sounds->SlipGasp, Sounds->FallScream, Sounds->CliffGust, Sounds->Songbirds})
 		TestTrue(TEXT("Each cue is a mono one-shot"), Wave && !Wave->bLooping &&
 			Wave->NumChannels == 1 && Wave->Duration > .1f && Wave->Duration < 8.f);
@@ -611,8 +599,17 @@ bool FClimbSoundscapeTest::RunTest(const FString& Parameters)
 		Gear.Sounds.Reset();
 		Gear.Sounds.Add({Protection::EGearSound::Rip, Motion.Origin});
 		Update();
-		TestTrue(TEXT("Gear ripping during a fall plays a separate snap"),
-			Audio->Gate.IsValid() && Cast<USoundWaveProcedural>(Audio->Gate->Sound) != nullptr);
+		Update();
+		const auto& Rips = Audio->ActiveRips;
+		if (TestTrue(TEXT("Two failures in flight play overlapping sounds"),
+			Rips.Num() == 2 && Rips[0].IsValid() && Rips[1].IsValid()))
+		{
+			TestTrue(TEXT("A cascade alternates metal and rope recordings"),
+				Rips[0]->Sound == Sounds->GearRip[0] && Rips[1]->Sound == Sounds->GearRip[1] &&
+				Rips[0]->Sound != Rips[1]->Sound);
+			Audio->SetPaused(true);
+			TestTrue(TEXT("The menu pauses both tails"), Rips[0]->bIsPaused && Rips[1]->bIsPaused);
+		}
 		Probe->Destroy();
 	}
 	return true;

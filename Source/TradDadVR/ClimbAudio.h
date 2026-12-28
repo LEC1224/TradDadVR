@@ -71,6 +71,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<USoundWave> RopeCatch;
 	UPROPERTY()
+	TObjectPtr<USoundWave> GearRip[2];
+	UPROPERTY()
 	TObjectPtr<USoundWave> Tension;
 	UPROPERTY()
 	TObjectPtr<USoundWave> Strain;
@@ -85,6 +87,8 @@ private:
 
 	TWeakObjectPtr<UAudioComponent> ForestLoop, WindLoop, BreathLoop;
 	TWeakObjectPtr<UAudioComponent> Vocal, Ambient, Gate;
+	TArray<TWeakObjectPtr<UAudioComponent>, TInlineAllocator<3>> ActiveRips;
+	int32 NextRip = 0;
 	float GateTime = 0.f;
 	float VoiceLevel = 0.f;
 	int32 BreathStage = 0;

@@ -1,12 +1,15 @@
 """Reimport local ElevenLabs takes with Unreal Python. Makes no network requests.
 
 Put each original <name>.mp3 in Saved/ClimbSound/ELEJSABiBAB2zb9l1His.
+The rip layers Cam, Nut, Whip, Scrape and Rock are MP3s in Saved/ClimbSound/Rip.
 Requires ffmpeg on PATH. The cooked game only uses the imported Sound Waves.
 """
 
+from array import array
 from pathlib import Path
 import re
 import subprocess
+import wave
 
 import unreal as ue
 
@@ -43,7 +46,58 @@ takes = {
 loops = {"Woods", "Wind", "BreathCalm", "BreathEffort", "BreathFear"}
 
 
+# Trim first, then pitch the isolated layers. Place the metal release
+# just before the rope rush so the whip can be heard over the ring.
+# source, trim in/out (s), playback rate, onset (ms), peak, filtering
+rip_mixes = {
+    "GearRipA": [
+        ("Rock", .232, .671, .82, 0, .76, "highpass=f=140"),
+        ("Scrape", .235, .945, .86, 0, .84, "highpass=f=180,lowpass=f=10500"),
+        ("Cam", .475, .766, .91, 4, .52, "highpass=f=145"),
+        ("Whip", .070, .56, .87, 45, .90, "highpass=f=100,highshelf=f=1400:g=5"),
+        ("Nut", .562, .855, .9, 285, .26, "highpass=f=350"),
+    ],
+    "GearRipB": [
+        ("Nut", .080, .285, .72, 0, .48, "highpass=f=170"),
+        ("Rock", .256, .73, .75, 0, .78, "highpass=f=125"),
+        ("Scrape", .204, .97, .96, 20, .79, "highpass=f=200"),
+        ("Whip", .079, .559, .99, 114, .88, "highpass=f=103,highshelf=f=1320:g=4"),
+        ("Cam", .468, .809, .83, 226, .47, "highpass=f=150"),
+    ]
+}
+
+
+def mix_rip(name):
+    rate = 44100
+    output = []
+    for source, start, end, speed, delay, peak, eq in rip_mixes[name]:
+        track = root / "Rip" / (source + ".mp3")
+        filters = (f"atrim=start={start}:end={end},asetpts=PTS-STARTPTS,"
+                   f"asetrate={round(rate*speed)},aresample={rate},{eq},afade=t=in:d=0.003,"
+                   "areverse,afade=t=in:d=0.050,areverse")
+        raw = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-i", str(track), "-af", filters,
+             "-ac", "1", "-f", "f32le", "-"], check=True, capture_output=True,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        ).stdout
+        samples = array("f", raw)
+        gain = peak / max(map(abs, samples))
+        offset = round(rate * delay / 1000)
+        output.extend([0.] * (offset + len(samples) - len(output)))
+        for i, sample in enumerate(samples, offset):
+            output[i] += sample * gain
+
+    path = root / f"{name}.wav"
+    gain = 32767 * .67 / max(map(abs, output))
+    with wave.open(str(path), "wb") as wav:
+        wav.setparams((1, 2, rate, 0, "NONE", "NONE"))
+        wav.writeframes(array("h", (round(s * gain) for s in output)).tobytes())
+    return path
+
+
 def prepare(name):
+    if name in rip_mixes:
+        return mix_rip(name)
     _, start, end, effect = takes[name]
     track = originals / f"{name}.mp3"
     wav = root / f"{name}.wav"
@@ -68,7 +122,7 @@ def prepare(name):
 
 assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 tools = ue.AssetToolsHelpers.get_asset_tools()
-for name in takes:
+for name in (*takes, *rip_mixes):
     if "-MissingSounds" in ue.SystemLibrary.get_command_line() and assets.does_asset_exist("/Game/Audio/" + name):
         continue
     task = ue.AssetImportTask()
