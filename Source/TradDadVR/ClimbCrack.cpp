@@ -208,7 +208,8 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 	static constexpr FOpening ThinRuns[] = {
 		{-100, 1496}, {1560, 1870}, {1990, 3815}, {3910, 4940}, {5060, 5620}
 	};
-	static constexpr FOpening PrismNuts[] = {{1882, 1960}, {4960, 5042}};
+	// Keep the full constriction and its flared entry above the tread.
+	static constexpr FOpening PrismNuts[] = {{1910, 1988}, {4960, 5042}};
 	static constexpr FOpening HighRuns[] = {
 		{1180, 1560}, {1890, 2260}, {2775, 3210}, {3546, 3921}, {4770, 5045}, {5160, 5398}
 	};
@@ -406,8 +407,9 @@ double FClimbCrack::MouthX(double Z) const
 		// Ease forward over the first twenty metres so a climber can
 		// look back along the wall past the intervening spurs.
 		const float Bow = Y == Hallinden::Prismaster ? 119.f : Y == Hallinden::Corner ? 94.f : 0.f;
+		const auto* Shelf = Hallinden::ShelfAt(Y);
 		return X + Interpolate(Path, Local).Relief - Bow * FMath::SmoothStep(230.f, 2210.f, Local)
-			+ (Y == Hallinden::Corner ? Hallinden::Apron(float(H)) : 0.f);
+			+ (Shelf ? Shelf->Apron(float(H)) : 0.f);
 	}
 	// Shallow changes of angle leave the wall upright for the first
 	// placements from each landing and for the final pull over the rim.
@@ -452,7 +454,8 @@ double FClimbCrack::MouthX(double Z) const
 		{
 			// The flake joins the same sheet as the left-leaning corner.
 			const double Original = Base + .027 * Lower + Interpolate(Path, float(H)).Relief;
-			const double Panel = All(EClimbLevel::Hallinden)[2].MouthX(H) - 13. + 5. * FMath::Sin(H / 91.);
+			const double Panel = All(EClimbLevel::Hallinden)[2].MouthX(H) - Hallinden::PrismasterShelf.Apron(float(H))
+				- 13. + 5. * FMath::Sin(H / 91.);
 			return FMath::Lerp(Original, Panel, FMath::SmoothStep(675., 2550., H));
 		}
 		if (!Openings.IsEmpty() && H > ClimbLedges::Heights[0])

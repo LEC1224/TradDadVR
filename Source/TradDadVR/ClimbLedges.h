@@ -9,10 +9,13 @@
 namespace ClimbLedges
 {
 inline constexpr float Heights[] = {1000.f, 2500.f, 4500.f};
-// The fourth station belongs to I Andra Hand on the raised terrace.
+// Keep station IDs stable for saved climbs. These two ledges are local
+// to their respective seams and do not cut across the central wall.
 inline constexpr int32 CornerStation = UE_ARRAY_COUNT(Heights);
-inline constexpr float CornerZ = Hallinden::CornerBase + Hallinden::CornerPitch;
-inline constexpr float MainWall[] = {Heights[0], Heights[1], Heights[2], CornerZ};
+inline constexpr int32 PrismasterStation = CornerStation + 1;
+inline constexpr float MainWall[] = {
+	Heights[0], Heights[1], Heights[2], Hallinden::CornerShelf.Z, Hallinden::PrismasterShelf.Z
+};
 inline constexpr int32 CanapeStation = 0, TorStation = 1;
 inline constexpr float HallerWall[] = {Haller::CanapeBelay, Haller::TorBelay};
 inline constexpr double HalfWidth = 80.;

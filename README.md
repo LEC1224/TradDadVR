@@ -71,8 +71,8 @@ In Career, the guide checks the longest pitch against your rope length and count
 | Bell Mouth, Updraft and Black Wing | 1 | 20 m |
 | Highway to Hell, Minaret, Offline and Canapé | 2 | 20 m |
 | Rätt Lätt | 2 | 30 m |
-| I Andra Hand, Tor Line, Trampoline and Mallorol | 2 | 40 m |
-| Tangoläraren, Prismaster and Ettan | 2 | 60 m |
+| Prismaster, I Andra Hand, Tor Line, Trampoline and Mallorol | 2 | 40 m |
+| Tangoläraren and Ettan | 2 | 60 m |
 | The Nose and Free Rider | 4 | 60 m |
 
 Highway to Hell is 60 m tall, but its three belay ledges split the climb into pitches of 10, 15, 20 and 15 m.
@@ -225,7 +225,7 @@ Above the 10 m ledge, follow the right arch until it pinches out and move left o
 The outer starts are about 94 m apart. Choose a line in the guide to move straight to its start.
 
 - **Tangoläraren** starts 45 m left of centre on a stepped rib.
-- **Prismaster** starts 24.4 m left of centre. Follow the flake into a shallow corner. The line bends another 10 m left and passes the small roof on its left side.
+- **Prismaster** starts 24.4 m left of centre. Follow the flake into a shallow corner. At **19 m**, mantle onto the ledge and **clip both draws** to set your respawn point. The final **36 m** trend left and pass the small roof on its left side.
 - **Ettan** starts 12.4 m right of centre on the lower part of the sloping shelf. Both cracks beside the blocks count. Expect mostly fist jams with hand-sized constrictions and short offwidths. From about 30 to 34 m, move onto small edges where the cracks close.
 - **I Andra Hand** starts 49.2 m right of centre on the upper part of the shelf. Step left to the crack and climb past the chockstone. At **20 m**, pull onto the broad ledge and **clip both draws**. Follow the left crack for the final **35 m**. The belay is required for the check mark and gives you a respawn point until you leave the climb.
 
@@ -292,9 +292,9 @@ Once caught, **grip the rope and pull down**. Slide your hand up or regrip highe
 
 ## Start the next pitch
 
-Look for two quickdraws on the back wall of each belay ledge. Highway to Hell has three ledges. I Andra Hand, Tor Line and Canapé each have one. Both El Capitan climbs have 19. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
+Look for two quickdraws on the back wall of each belay ledge. Highway to Hell has three ledges. Prismaster, I Andra Hand, Tor Line and Canapé each have one. Both El Capitan climbs have 19. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
 
-The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. Your nuts and cams return to the harness. You can rest without clipping, but you need both clips for route credit on I Andra Hand, Tor Line and Canapé and at every intermediate belay on El Capitan. On Highway to Hell the changeovers are optional.
+The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. Your nuts and cams return to the harness. You can rest without clipping, but you need both clips for route credit on Prismaster, I Andra Hand, Tor Line and Canapé and at every intermediate belay on El Capitan. On Highway to Hell the changeovers are optional.
 
 The rope already runs through the left quickdraw. If you fall before clipping another piece, you’ll swing out past the ledge and the belay will catch you. With only that draw clipped, you can fall about twice as far as you climbed above it, plus slack and stretch. Pull up on the rope or grab the rock to get back on route.
 

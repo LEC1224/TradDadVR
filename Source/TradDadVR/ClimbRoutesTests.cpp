@@ -18,6 +18,10 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 	FAttempt Attempt;
 	Attempt.Start(EClimbLevel::BirchTutorial, 2);
 	TestFalse(TEXT("The lesson cannot tick a route"), Attempt.Finish(FVector::ZeroVector));
+	const auto& Prismaster = For(EClimbLevel::Hallinden)[1];
+	TestTrue(TEXT("Prismaster's fourth section ends on its own 19 m shelf"),
+		Prismaster.MiddleStation() == ClimbLedges::PrismasterStation && Prismaster.FirstPitch() == 1900. &&
+		Prismaster.SectionHeight(4) == 1900. && Prismaster.Height() - Prismaster.FirstPitch() == 3600.);
 	const auto& Ettan = For(EClimbLevel::Hallinden)[3];
 	const auto& Twin = FClimbCrack::All(Ettan.Level)[6];
 	const FVector Right = Twin.Point(Twin.BaseZ + 2120.) + FVector(0., 52., 0.);

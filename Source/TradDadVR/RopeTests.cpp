@@ -847,26 +847,28 @@ bool FHallindenCornerTest::RunTest(const FString& Parameters)
 {
 	auto* Wall = RopeWall();
 	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
-	FRopeRig Rig(*Wall);
-	auto& Rope = Rig.Rope;
-	constexpr int32 Index = ClimbLedges::CornerStation;
-	Rig.StandAt(Index);
-	const auto& Station = Rope.Stations[Index];
-	if (!TestTrue(TEXT("Both studs seated on the second pitch"), Station.IsPlaced())) return false;
-	for (int32 Side : {1, 0})
+	for (int32 Index : {ClimbLedges::CornerStation, ClimbLedges::PrismasterStation})
 	{
-		const auto Draw = Station.Draw(Side);
-		FClimbContact Surface;
-		TestTrue(TEXT("Anchor sits on solid rock"), Wall->FindSloper(Station.Bolts[Side], Surface, true) &&
-			Surface.Point.Equals(Station.Bolts[Side], .01));
-		TestTrue(TEXT("Gate within reach from the stance"), FVector::Dist(Draw.Gate(),
-			Wall->StandingBase(Index) + FVector(0., Side ? 18. : -18., 143.)) < 60.);
-		Rig.ClipAt(Side, Draw.Gate());
-		TestEqual(TEXT("Only both draws commit the pitch"), Rope.Belay, Side ? INDEX_NONE : Index);
-		TestTrue(TEXT("Both anchor gates have their own click, including the changeover"),
-			Rig.Rack.Sounds.Num() == 1 && Rig.Rack.Sounds[0].Type == Protection::EGearSound::RopeClip);
+		FRopeRig Rig(*Wall);
+		auto& Rope = Rig.Rope;
+		Rig.StandAt(Index);
+		const auto& Station = Rope.Stations[Index];
+		if (!TestTrue(TEXT("Both studs seated on the second pitch"), Station.IsPlaced())) return false;
+		for (int32 Side : {1, 0})
+		{
+			const auto Draw = Station.Draw(Side);
+			FClimbContact Surface;
+			TestTrue(TEXT("Anchor sits on solid rock"), Wall->FindSloper(Station.Bolts[Side], Surface, true) &&
+				Surface.Point.Equals(Station.Bolts[Side], .01));
+			TestTrue(TEXT("Gate within reach from the stance"), FVector::Dist(Draw.Gate(),
+				Wall->StandingBase(Index) + FVector(0., Side ? 18. : -18., 143.)) < 60.);
+			Rig.ClipAt(Side, Draw.Gate());
+			TestEqual(TEXT("Only both draws commit the pitch"), Rope.Belay, Side ? INDEX_NONE : Index);
+			TestTrue(TEXT("Both anchor gates have their own click, including the changeover"),
+				Rig.Rack.Sounds.Num() == 1 && Rig.Rack.Sounds[0].Type == Protection::EGearSound::RopeClip);
+		}
+		TestTrue(TEXT("Fresh pitch starts on anchor"), Rope.OnBelayDraw() && Rope.Clips.Num() == 1);
 	}
-	TestTrue(TEXT("Fresh pitch starts on anchor"), Rope.OnBelayDraw() && Rope.Clips.Num() == 1);
 	return true;
 }
 

@@ -172,6 +172,7 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Nuts alone do not open Häller"), C.Lock(HallerRoutes[0]).IsEmpty());
 	TestTrue(TEXT("Nuts only"), C.Length() == 20 && C.Limit() == 5 && C.Owned[10] == 1 && C.Owned[11] == 0);
 	TestEqual(TEXT("Highway uses all three ledges"), C.Pitch(Main[2]), 20);
+	TestEqual(TEXT("Prismaster requires its longer second pitch"), C.Pitch(Main[1]), 36);
 	TestEqual(TEXT("Second pitch controls the whole corner"), C.Pitch(Main[4]), 35);
 	TestEqual(TEXT("Longest El Cap pitch"), C.Pitch(Wall[0]), 55);
 	TestFalse(TEXT("No credit"), C.Buy(0));
@@ -193,7 +194,9 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("30 m suffices for Rätt Lätt but not Tor Line"),
 		C.Buy(0) && C.Lock(HallerRoutes[1]).IsEmpty() && !C.Lock(HallerRoutes[3]).IsEmpty());
 	TestFalse(TEXT("30 m cannot start a 20 + 35"), C.Lock(Main[4]).IsEmpty());
-	TestTrue(TEXT("40 m opens the corner but not Tango"), C.Buy(1) && C.Lock(Main[4]).IsEmpty() && !C.Lock(Main[0]).IsEmpty());
+	TestFalse(TEXT("30 m cannot start Prismaster"), C.Lock(Main[1]).IsEmpty());
+	TestTrue(TEXT("40 m opens both corners and keeps Tango locked"),
+		C.Buy(1) && C.Lock(Main[1]).IsEmpty() && C.Lock(Main[4]).IsEmpty() && !C.Lock(Main[0]).IsEmpty());
 	for (const auto& Route : HallerRoutes)
 		TestTrue(FString::Printf(TEXT("40 m and two cams open %s"), Route.Name), C.Lock(Route).IsEmpty());
 	C.Award(Main[2], R::Go);

@@ -26,14 +26,27 @@ inline constexpr float EastEnd = 5850.f;
 // are relative to the rock at the start, including the upper break.
 inline constexpr float EttanBase = 820.f;
 inline constexpr float CornerBase = 1980.f;
-inline constexpr float CornerPitch = 2000.f;
-// The lower slab projects in front of the second pitch. Carry the
-// offset through both the surveyed seam and the face around it.
-inline float Apron(float Z)
+// Local belays follow an existing joint in the wall grid (Bed). Z is
+// the elevation after scaling the panel to its own foot and skyline.
+struct FShelf
 {
-	const float H = Z - CornerBase;
-	return -90.f * FMath::SmoothStep(1310.f, 1840.f, H)
-		* (1.f - FMath::Clamp((H - CornerPitch) / 2.f, 0.f, 1.f));
+	float Y, Bed, Z;
+
+	// Carry the lower slab out in front of the upper pitch. Roll the
+	// lip through the same two centimetres on the seam and the face.
+	float Apron(float Height) const
+	{
+		const float H = Height - Z;
+		return -90.f * FMath::SmoothStep(-690.f, -160.f, H)
+			* (1.f - FMath::Clamp(H / 2.f, 0.f, 1.f));
+	}
+};
+inline constexpr FShelf PrismasterShelf{Prismaster, 1995.f, 1900.f};
+inline constexpr FShelf CornerShelf{Corner, 2098.f, CornerBase + 2000.f};
+
+inline const FShelf* ShelfAt(float Y)
+{
+	return Y == Prismaster ? &PrismasterShelf : Y == Corner ? &CornerShelf : nullptr;
 }
 float Foot(float Y);
 inline constexpr float CruxBottom = 3030.f;

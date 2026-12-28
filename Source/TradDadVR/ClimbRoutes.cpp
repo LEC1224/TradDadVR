@@ -16,7 +16,7 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 	using L = EClimbLevel;
 	static constexpr FRoute MainWall[] = {
 		{TEXT("Tangoläraren"), TEXT("7a"), TEXT("Stepped crack"), L::Hallinden, 0, 0},
-		{TEXT("Prismaster"), TEXT("6a+"), TEXT("Left-leaning corner"), L::Hallinden, 2, 1},
+		{TEXT("Prismaster"), TEXT("6a+"), TEXT("2 pitches, 19 + 36 m"), L::Hallinden, 2, 1},
 		{TEXT("Highway to Hell"), TEXT("6b"), TEXT("Roof and ledges"), L::Hallinden, 4, 2},
 		{TEXT("Ettan"), TEXT("6b"), TEXT("Twin fist cracks"), L::Hallinden, 5, 3, 6},
 		{TEXT("I Andra Hand"), TEXT("5+"), TEXT("2 pitches, 20 + 35 m"), L::Hallinden, 7, 4}
@@ -79,7 +79,11 @@ bool FRoute::IsExpert() const
 
 int32 FRoute::MiddleStation() const
 {
-	if (Level == EClimbLevel::Hallinden && Seam == 7) return ClimbLedges::CornerStation;
+	if (Level == EClimbLevel::Hallinden)
+	{
+		if (Seam == 2) return ClimbLedges::PrismasterStation;
+		if (Seam == 7) return ClimbLedges::CornerStation;
+	}
 	if (Level == EClimbLevel::Haller)
 	{
 		if (Seam == Haller::Tor) return ClimbLedges::TorStation;

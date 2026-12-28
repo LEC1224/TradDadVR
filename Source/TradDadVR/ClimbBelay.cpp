@@ -44,7 +44,8 @@ bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 		{{-28., 139.5}, {34., 144.}},
 		{{-27., 153.}, {31., 146.}},
 		{{-14., 158.}, {20., 164.}},
-		{{-26., 150.}, {30., 154.}}
+		{{-26., 150.}, {30., 154.}},
+		{{-24., 150.}, {35., 154.}}
 	};
 	static constexpr double RecessedSites[][2] = {{-21., 152.}, {28., 156.}};
 	static_assert(UE_ARRAY_COUNT(Sites) == UE_ARRAY_COUNT(ClimbLedges::MainWall));
