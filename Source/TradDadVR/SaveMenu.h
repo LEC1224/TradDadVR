@@ -16,14 +16,34 @@ struct FClimberSave
 	FString RackName() const { return Name(bCareer ? TEXT("CareerRack") : TEXT("StandardRack")); }
 	FString Name(const FString& Base) const { return Id.IsEmpty() ? Base : Id + TEXT("_") + Base; }
 	FString Label() const;
+	bool DeleteFiles() const;
 	bool operator==(const FClimberSave&) const = default;
+};
+
+struct FConfirmDialog
+{
+	enum class EResult { Waiting, Cancel, Accept };
+	FString Title, Detail, Action;
+	int32 Focus = 0;
+	bool bOpen = false;
+
+	void Open(FString Question, FString Info, FString Button);
+	EResult Update(float Across, bool bSelect, bool bBack, const FVector2D* Point);
+	void Draw(UWidgetComponent& Panel, bool bVR) const;
+
+private:
+	bool bDown = true, bCentered = false;
 };
 
 struct FSaveMenu
 {
 	static constexpr int32 VisibleRows = 5;
 	static constexpr int32 Previous = -2, Next = -3;
+	// Negative targets keep destructive actions distinct from load and create.
+	static constexpr int32 Trash(int32 Index) { return -4 - Index; }
+	static constexpr int32 TrashX = 1136;
 	int32 PointAt(FVector2D Pixel) const;
+	FConfirmDialog Confirm;
 	struct FEntry
 	{
 		FClimberSave Game;
@@ -40,10 +60,13 @@ struct FSaveMenu
 	static FTransform PanelPose(const FVector& Eye, const FQuat& View);
 	void Open();
 	void Discover(const TArray<FString>& Files);
-	bool Update(float Across, float Vertical, bool bSelect, bool bBack, const FVector2D* Point = nullptr);
+	bool Update(float Across, float Vertical, bool bSelect, bool bBack, const FVector2D* Point = nullptr, bool bDelete = false);
 	void Draw(UWidgetComponent& Panel, bool bVR) const;
 
 private:
 	bool bSelected = true, bClosing = true, bCentered = false;
 	int32 LastCreate = 0;
+	FClimberSave PendingDelete;
+	void AskDelete(int32 Index);
+	void DeleteConfirmed();
 };

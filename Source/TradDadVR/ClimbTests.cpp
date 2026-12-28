@@ -2680,6 +2680,15 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			Pawn->Saves.Draw(*Pawn->MenuPanel,true);
 		}, .65f));
 		Shot(TEXT("ExtendedLaser"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+		{
+			Pawn->Laser.Reset();
+			const FVector2D Bin(1184.,307.);
+			Pawn->Saves.Update(0,0,false,false,&Bin);
+			Pawn->Saves.Update(0,0,true,false,&Bin);
+			TestTrue(TEXT("Bin opens the confirmation screen"), Pawn->Saves.Confirm.bOpen);
+		}, 0.f));
+		Shot(TEXT("ConfirmDelete"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
 			Pawn->Saves.bOpen = false;

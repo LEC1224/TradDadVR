@@ -27,6 +27,8 @@ Each hand tires separately. Shake one out while the other holds, or find a ledge
 
 Point either controller at a new game or a save. The laser dot marks your selection. Pull that controller’s trigger to select it. Use **Next** and **Previous** to browse. On desktop, use the arrow keys and **Enter**.
 
+To delete a save, select its red bin or highlight it and press **Delete** on desktop. Check the game and date, then choose **Delete** or **Cancel**. Deleting the current save leaves you on the list to choose another game.
+
 Each save keeps its own rack, route history and belays. The list shows creation time and completed climbs, plus lifetime XP, all three skill levels and cash for each career. Progress from before the save menu was introduced appears as **Original save**. To switch saves, close any open book in the van and press **Menu** on the right Frame controller (**M** or **Esc** on desktop).
 
 ## In the van

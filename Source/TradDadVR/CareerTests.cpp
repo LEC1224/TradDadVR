@@ -5,6 +5,7 @@
 #include "Misc/AutomationTest.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Crc.h"
+#include "Misc/ScopeExit.h"
 #include "Serialization/MemoryWriter.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerPriceTest, "TradDadVR.Climbing.Career.Prices",
@@ -247,6 +248,71 @@ bool FTechniqueSaveTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Maximum training persists"), !C.Train(FCareer::ESkill::Technique) && C.Save() &&
 		C.Load(File) && C.Technique == 5 && C.XP == 0 && C.EarnedXP() == 2500);
 	for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(File + Suffix, 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDeleteSaveTest, "TradDadVR.Climbing.Career.DeleteSave",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FDeleteSaveTest::RunTest(const FString& Parameters)
+{
+	// Share an ID to exercise the same mode isolation as unprefixed legacy
+	// games. Never use a real save or empty ID for destructive tests.
+	const FClimberSave Career = FClimberSave::Create(true), Sandbox{false, Career.Id};
+	const TArray<FString> Slots = {Career.CareerName()+TEXT("A"), Career.CareerName()+TEXT("B"),
+		Career.RackName(), Career.RackName()+TEXT("_B"), Sandbox.RackName(), Sandbox.RackName()+TEXT("_B"),
+		Sandbox.Name(TEXT("RouteTicks")), Sandbox.Name(TEXT("RouteTicks_B")),
+		Sandbox.Name(TEXT("ElCapitan")), Sandbox.Name(TEXT("ElCapitan_B")),
+		Sandbox.Name(TEXT("FreeRider")), Sandbox.Name(TEXT("FreeRider_B"))};
+	ON_SCOPE_EXIT
+	{
+		for (const auto& Slot : Slots)
+			if (UGameplayStatics::DoesSaveGameExist(Slot,0)) UGameplayStatics::DeleteGameInSlot(Slot,0);
+	};
+	for (const auto& Slot : Slots)
+		if (!TestTrue(TEXT("Create disposable copies"),UGameplayStatics::SaveDataToSlot({1},Slot,0))) return false;
+	FSaveMenu Menu;
+	Menu.Current = Sandbox;
+	Menu.Discover({});
+	Menu.Entries.SetNum(7);
+	Menu.Entries[5].Game = Career;
+	Menu.Entries[5].bUnreadable = true;
+	Menu.Entries[6].Game = Sandbox;
+	Menu.First = 5;
+	const FVector2D Bin(1184,307), Yes(655,250), No(242,250);
+	auto Point = [&](FVector2D P, bool bClick)
+	{
+		TestFalse(TEXT("Delete cannot start a game"),Menu.Update(0,0,bClick,false,&P));
+	};
+	TestTrue(TEXT("Separate load and delete with a gap"),Menu.PointAt({1080,307})==7 &&
+		Menu.PointAt({1130,307})==INDEX_NONE && Menu.PointAt(Bin)==FSaveMenu::Trash(5));
+	Point(Bin,false);
+	Point(Bin,true);
+	Point(Yes,true);
+	TestTrue(TEXT("A held click cannot confirm"),Menu.Confirm.bOpen && Menu.Confirm.Detail.Contains(Career.Label()));
+	Point(No,false);
+	Point(No,true);
+	TestTrue(TEXT("Cancel returns to the same page"),!Menu.Confirm.bOpen && Menu.First==5);
+	for (const auto& Slot : Slots) TestTrue(TEXT("Cancel preserves data"),UGameplayStatics::DoesSaveGameExist(Slot,0));
+	Point(Bin,false);
+	Point(Bin,true);
+	Menu.Entries.Swap(5,6);
+	Point(Yes,false);
+	Point(Yes,true);
+	TestTrue(TEXT("A reordered row still removes only the requested game"),
+		Menu.Current && *Menu.Current==Sandbox && Menu.Entries.Num()==6 && Menu.Entries.Last().Game==Sandbox);
+	for (int32 I=0; I<Slots.Num(); ++I)
+		TestEqual(TEXT("Only career files removed"),UGameplayStatics::DoesSaveGameExist(Slots[I],0),I>=4);
+	Menu.Update(0,0,false,false,nullptr,true);
+	Menu.Update(0,0,false,true);
+	TestTrue(TEXT("Back cancels confirmation and keeps selector open"),Menu.bOpen && !Menu.Confirm.bOpen && Menu.Current.IsSet());
+	Menu.Update(0,0,false,false,nullptr,true);
+	Menu.Update(0,0,false,false);
+	Menu.Update(1,0,false,false);
+	Menu.Update(0,0,true,false);
+	Menu.Update(0,0,false,true);
+	TestTrue(TEXT("Deleting the current save requires a new selection"),Menu.bOpen && !Menu.Current && Menu.Entries.Num()==5 && Menu.First==0);
+	for (const auto& Slot : Slots) TestFalse(TEXT("All backups gone"),UGameplayStatics::DoesSaveGameExist(Slot,0));
 	return true;
 }
 

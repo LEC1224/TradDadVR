@@ -115,6 +115,8 @@ Keep three numbers distinct. A **catalogue ID** identifies one size, e.g. gold n
 
 [FClimberSave](Source/TradDadVR/SaveMenu.h) gives each new game a permanent ID. `FSaveMenu::Discover` scans `Saved/SaveGames`, including the original unprefixed files. `SelectClimber` flushes pending writes before switching. Career uses alternating `Career1A` and `Career1B` records plus `CareerRack`. Sandbox uses `StandardRack`, `FLogbook` for `RouteTicks` and the El Cap helpers in `ClimbingPawn.cpp` for `ElCapitan` and `FreeRider`. Career stores both belays and fall flags in `FCareer`.
 
+The bin opens `FConfirmDialog` with the selected mode and save ID. `FClimberSave::DeleteFiles` removes only that mode’s named slots and backups. Removing the active game clears pending writes in `HandleSaves` and keeps the selector open. Extend discovery and deletion together when adding a slot.
+
 **Save compatibility matters when adding content.** Preserve permanent route IDs, catalogue IDs and station order. `Tried`, the logbook mask and `Best[32]` have room for 32 route IDs. `FCareer::Serialize` writes one count per catalogue entry with no stored array length. Adding a size requires an old-save reader or migration, even if appended. Test an old save, a damaged newest copy and a switch between independent saves using disposable test IDs. See [CareerTests.cpp](Source/TradDadVR/CareerTests.cpp).
 
 ## Runtime

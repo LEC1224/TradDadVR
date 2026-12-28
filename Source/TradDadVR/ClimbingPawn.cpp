@@ -462,7 +462,9 @@ void AClimbingPawn::HandleSaves(APlayerController& PC, const FRotator& View, flo
 	ClimbSounds->SetPaused(true);
 	for (auto& Hand : Hands) Hand.SetVisible(false);
 	const auto Hit = bVR && MenuPanel->IsVisible() ? Laser.Point(MenuPanel.Get()) : FMenuLaser::FHit{};
-	if (Saves.Update(Across, Axis, bVR ? Hit.bClick : bSelect, bBack, bVR ? &Hit.Pixel : nullptr))
+	const bool bHadCurrent = Saves.Current.IsSet();
+	if (Saves.Update(Across, Axis, bVR ? Hit.bClick : bSelect, bBack, bVR ? &Hit.Pixel : nullptr,
+		!bVR && PC.WasInputKeyJustPressed(EKeys::Delete)))
 	{
 		if (SelectClimber(Saves.Selection))
 		{
@@ -475,6 +477,14 @@ void AClimbingPawn::HandleSaves(APlayerController& PC, const FRotator& View, flo
 			Saves.Error = TEXT("Could not read or write save data. Select again to retry.");
 			Saves.bChanged = true;
 		}
+	}
+	else if (bHadCurrent && !Saves.Current)
+	{
+		// Deleting the active game keeps this screen open. Discard its pending
+		// writes before SelectClimber or EndPlay can recreate the deleted slots.
+		Camp.Career = {};
+		Logbook = {};
+		bBelaySavePending[0] = bBelaySavePending[1] = false;
 	}
 	if (!Saves.bOpen)
 	{
