@@ -6,7 +6,9 @@ When a hand drops to two marks, its controller pulses twice in quick succession.
 
 ## Resting on the wall
 
-In Career the [Technique table](../README.md#career) lists the available stances. The steeper of the two loaded grips determines the terrain. Good holds need at least 55% purchase each. When calm, settling takes 1.23 seconds at level 1 and 0.75 seconds at level 5. Fear can add up to about two seconds. At 95% fear or immediate panic, you cannot settle. An exhale and a green stamina bar signal a rest.
+In Career the [Technique table](../README.md#career) gives examples. Each hand contributes according to its purchase and how far the arm extends. A great jam can make up for a weak edge. The steeper of the two grips determines the angle. A shelf, opposing footholds or a high step help you balance, with less benefit as the wall gets steeper. Without useful footholds, you need both hands. The closer you are to the limit of your Technique, the slower you recover.
+
+When calm, settling takes 1.23 seconds at level 1 and 0.75 seconds at level 5. Fear makes precarious rests harder, can add about two seconds and slows recovery. At 95% fear or immediate panic, you cannot settle. An exhale and a green stamina bar signal a rest.
 
 In Sandbox and the lesson, settle over a shelf or two opposing footholds for about a second. With two solid handholds or jams, you can balance on a single good step or two small edges after about three quarters of a second.
 
@@ -39,7 +41,7 @@ Career adds a second stage of fear. At starting Boldness, panic builds from 3.1 
 
 ## Game tuning
 
-The starting capacity is 100 points. Base recovery rates are four points per second on a two-hand brace, five on smaller steps and six on broad footholds. Career multiplies these rates by 0.66 to 1.10 as Technique improves, then reduces recovery under stress. Standing on a belay ledge or resting hands-free at the base restores six. Stepping onto a ledge preserves your remaining stamina. Releasing both hands in midair grants no stamina. Respawning and starting a new level refill the bar.
+The starting capacity is 100 points. Base recovery rates are four points per second on a two-hand brace, five on smaller steps and six on broad footholds. In Career the base rate varies from four to six with foot support. A marginal stance can reduce it by up to 35%. Technique multiplies the rate by 0.66 to 1.10 before the reduction for fear. Standing on a belay ledge or resting hands-free at the base restores six. Stepping onto a ledge preserves your remaining stamina. Releasing both hands in midair grants no stamina. Respawning and starting a new level refill the bar.
 
 As the bar empties, weaker holds tire each arm faster and strong holds lose their recovery benefit. At zero stamina a fresh hand still has about 9.5 seconds on a perfect jug or 2.9 seconds on a poor hold with 20% purchase, assuming one hand carries the full load. Only the hand that loses its grip slips. These rates are gameplay choices.
 

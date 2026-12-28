@@ -633,7 +633,8 @@ bool FClimbTechniqueTest::RunTest(const FString& Parameters)
 	TActorIterator<AClimbingCrag> Wall(World);
 	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
 	const FVector Head(0., 0., 163.);
-	auto Settle = [&](int32 Skill, float Terrain, float Quality, double Runout, float Courage, float Time)
+	auto Settle = [&](int32 Skill, float Terrain, float Quality, double Runout, float Courage, float Time,
+		float OtherQuality = -1.f, double Reach = 52.)
 	{
 		FClimbMotion M;
 		M.bCareerExposure = true;
@@ -651,8 +652,8 @@ bool FClimbTechniqueTest::RunTest(const FString& Parameters)
 		{
 			auto& Arm = M.Hands[I];
 			Arm.Grip = EClimbGrip::Ledge;
-			Arm.LastGrip = {52., I ? 18. : -18., 160.};
-			Arm.Contact.Quality = Quality;
+			Arm.LastGrip = {Reach, I ? 18. : -18., 160.};
+			Arm.Contact.Quality = I && OtherQuality >= 0.f ? OtherQuality : Quality;
 			Arm.TerrainLoad = Terrain;
 			Arm.BeginPull(M.Origin.Z, -3.);
 			Samples[I] = {Arm.LastGrip, 1.f, true};
@@ -676,6 +677,12 @@ bool FClimbTechniqueTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Steep jugs"), Settle(Skill, 1.65f, .85f, 0., 1.f, 3.f), Skill == 5);
 		TestFalse(TEXT("Poor roof holds"), Settle(Skill, 1.65f, .35f, 0., 1.f, 3.f));
 	}
+	TestTrue(TEXT("A great hold can offset a poor second grip"), Settle(3, 1.f, .95f, 0., 1.f, 3.f, .32f));
+	TestFalse(TEXT("Locking off makes a marginal stance too tiring"), Settle(3, 1.f, .50f, 0., 1.f, 3.f, .50f, 28.));
+	TestTrue(TEXT("Extending the same arms finds a rest"), Settle(3, 1.f, .50f, 0., 1.f, 3.f, .50f, 70.));
+	TestTrue(TEXT("Good holds work on a gentle slab before vertical"), Settle(2, .70f, .85f, 0., 1.f, 3.f));
+	TestTrue(TEXT("A moderate overhang can work before roofs"), Settle(4, 1.32f, .8f, 0., 1.f, 3.f));
+	TestFalse(TEXT("Stress rules out marginal stances even after waiting"), Settle(3, 1.f, .65f, 400., 1.f, 5.f));
 	TestFalse(TEXT("Stress delays a good rest"), Settle(5, 1.f, .85f, 400., 1.f, 1.6f));
 	TestTrue(TEXT("Boldness settles earlier at the same height"), Settle(5, 1.f, .85f, 400., 2.f, 1.6f));
 	TestFalse(TEXT("Panic prevents even expert rests"), Settle(5, 1.f, .85f, 1800., 2.f, 4.f));

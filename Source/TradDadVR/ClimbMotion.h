@@ -120,12 +120,15 @@ private:
 	float Boldness = 1.f;
 	float PanicTarget = 0.f;
 	EClimbRest Rest = EClimbRest::None;
+	float RestRate = 0.f;
 	float StillTime = 0.f;
 	bool bMissedStep = false;
 	FVector RestFeet = FVector::ZeroVector;
-	void CheckRest(const AClimbingCrag& Wall, const FVector& Head, float Dt, bool bHolding);
+	struct FRestStance;
+	void CheckRest(const AClimbingCrag& Wall, const FVector& Head, float Dt, const FRestStance& Stance);
 	void UpdateFear(const FClimbRope* Rope, const FVector& Head, float Dt);
-	void UpdateEffort(const FClimbInput (&Input)[2], const FVector& Head, float PullSpeed, float Dt, float Rise = 0.f);
+	void UpdateEffort(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head,
+		float PullSpeed, float Dt, float Rise = 0.f);
 	void UpdateEdgeWarning(float Target, float Dt);
 	EClimbTransition Fall(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, double Dt);
 };

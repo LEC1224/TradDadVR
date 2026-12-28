@@ -64,17 +64,17 @@ While you’re off the ground on a selected route, you earn **1 XP per second** 
 
 Strength and Boldness each cost **200, 350, 500, 650 and 800 XP** for levels 1 through 5. Maxing out one skill takes 2,500 XP. For example, two minutes on the wall and seven good placements earn 204 XP, enough for your first upgrade.
 
-**Technique** starts at level 1, including on existing saves. Each level adds new ways to recover on the wall.
+**Technique** starts at level 1, including on existing saves. Each level helps you settle sooner, recover faster and rest in more awkward positions. The examples below show what to try. The game weighs your whole stance, so two climbers at the same level can find different rests.
 
-| Technique | XP to unlock | New resting positions |
+| Technique | XP to unlock | Resting positions to try |
 |---|---:|---|
 | 1 | Free | Broad ledges on slabs |
-| 2 | 350 | Smaller steps on slabs and broad ledges on vertical walls |
-| 3 | 500 | Two good handholds on a vertical wall |
-| 4 | 650 | Any two handholds on a vertical wall |
-| 5 | 800 | Two good handholds on overhangs and roofs |
+| 2 | 350 | Smaller steps on slabs, larger ledges on vertical walls or two very good holds on a slab |
+| 3 | 500 | Two good holds on a vertical wall, or a solid jam paired with a smaller edge |
+| 4 | 650 | Weaker handholds on vertical walls or good holds on moderate overhangs |
+| 5 | 800 | Good holds on steep overhangs and roofs |
 
-Hold still until you hear an exhale and the stamina bar turns green. As you climb farther above protection, settling takes longer and recovery slows. Severe fear blocks rest. Clip a solid piece or downclimb to regain composure.
+Try straightening your arms or moving onto a better foothold. Hold still until you hear an exhale and the stamina bar turns green. As you climb farther above protection, settling takes longer and recovery slows. Severe fear blocks rest. Clip a solid piece or downclimb to regain composure.
 
 | Finish | Birch Slab and Greggered | Raven's Edge | Hallinden and Häller | El Capitan |
 | --- | ---: | ---: | ---: | ---: |
