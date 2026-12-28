@@ -190,6 +190,7 @@ private:
 
 	void PlacePlayer(EClimbTransition Destination);
 	bool HandleMenu(APlayerController& PC, bool bToggle, bool bAccept, float Axis);
+	bool PointAtVan(const FClimbInput (&Input)[2], const FVector& Forward);
 	bool CanApproachStart() const;
 	bool CanChooseRoute() const;
 	bool HandleGuide(APlayerController& PC, const FClimbInput (&Input)[2], const FQuat& Look,

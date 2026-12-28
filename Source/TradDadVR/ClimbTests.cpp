@@ -2924,6 +2924,15 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				!Pawn->Camp.Van.Mesh->IsVisible() && !Pawn->Camp.Harness.Mesh->IsVisible() &&
 				!Pawn->Camp.Bulbs.Mesh->IsVisible() && Pawn->Gear.Loadout.Count(1) == 7 &&
 				Pawn->Motion.Origin.Equals(FVanMenu::Approach));
+			TestTrue(TEXT("The exterior is parked clear of the arrival stance"),
+				Pawn->Camp.ParkedVan.Mesh->IsVisible() && Pawn->Camp.BlocksWalk(Pawn->Camp.Parking.GetLocation()) &&
+				!Pawn->Camp.BlocksWalk(Pawn->Motion.Origin));
+			for (double X : {-147.,153.})
+			for (double Y : {-97.,97.})
+			{
+				const FVector P = Pawn->Camp.Parking.TransformPosition({X,Y,0.});
+				TestTrue(TEXT("Each tyre meets the local ground"), FMath::Abs(P.Z-Pawn->Wall->GroundHeight(P)) < 5.);
+			}
 			for (const auto& Book : Pawn->Camp.Books)
 				TestFalse(TEXT("Closed books do not tick during a climb"),
 					Book.Title->IsComponentTickEnabled() || Book.Topo->IsComponentTickEnabled() ||
@@ -3078,6 +3087,39 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			!Pawn->MenuPanel->IsVisible() && AtBelay(Checkpoint) && Pawn->Motion.StaminaFraction() == 1.f);
 	}, .56f));
 	SwitchBook(0);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+	{
+		const FQuat Turn = FRotator(0.,180.,0.).Quaternion();
+		Pawn->Tracking.Calibration.SetRotation(Turn);
+		Pawn->Motion.BodyRotation = Turn;
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	Shot(TEXT("ParkedVan"));
+	auto Key = [Pawn](FKey Button, bool bDown)
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Button, bDown]()
+		{
+			Pawn->GetWorld()->GetFirstPlayerController()->InputKey(
+				FInputKeyEventArgs::CreateSimulated(Button,bDown ? IE_Pressed : IE_Released,bDown ? 1.f : 0.f));
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	};
+	Key(EKeys::T,true);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+	{
+		TestTrue(TEXT("Pointing from the approach lights the camper green"),
+			Pawn->Camp.ParkedVan.Glow.G > .3f && Pawn->Laser.Dot.Mesh->IsVisible());
+	}, 0.f));
+	Shot(TEXT("PointAtVan"));
+	Key(EKeys::RightMouseButton,true);
+	Key(EKeys::RightMouseButton,false);
+	Key(EKeys::T,false);
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this,Pawn]()
+	{
+		TestTrue(TEXT("Grip travels to the cabin and clears the target"),
+			Pawn->Camp.Scene == EPlayScene::Cabin && !Pawn->Camp.ParkedVan.Mesh->IsVisible() &&
+			Pawn->Camp.Van.Mesh->IsVisible() && !Pawn->Laser.Dot.Mesh->IsVisible());
+	}, .55f));
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Original, OriginalBelay, Slot]()
 	{
 		UGameplayStatics::DeleteGameInSlot(Pawn->Camp.SaveSlot, 0);

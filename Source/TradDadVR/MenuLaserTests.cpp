@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbMenu.h"
 #include "SaveMenu.h"
+#include "VanMenu.h"
 #include "CatalogPage.h"
 #include "Misc/AutomationTest.h"
 
@@ -57,6 +58,29 @@ bool FMenuLaserTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Tracking recovery starts at the new pose without a click"),
 			Filter.Origin.IsZero() && Filter.Aim.Equals(FVector::ForwardVector) && !Filter.bClicked);
 	}
+	FMenuLaser Laser;
+	const FTransform Van(FRotator(2.,-76.,1.),{-895.,25.,0.});
+	const FBox& Body = FVanMenu::Exterior;
+	const FVector Camera(0.,0.,3000.);
+	const FVector Towards = (Van.TransformPosition(Body.GetCenter())-Camera).GetSafeNormal();
+	const FTransform From(Towards.Rotation(),Camera);
+	bool Free[] = {true,true};
+	auto AimVan = [&]() { return Laser.PointBox(Van,Body,Free,Camera,Towards); };
+	for (auto& R : Laser.Rays) R.Sample(From,From,true,0.f,.011f);
+	TestTrue(TEXT("A real-size van is targetable from thirty metres away"),AimVan().IsValid());
+	Laser.Rays[0].Sample(From,From,true,0.f,.011f,1.f);
+	TestTrue(TEXT("Left grip takes priority over an idle right hand"),AimVan().Hand==0 && AimVan().bClick);
+	Free[0]=false;
+	TestFalse(TEXT("Busy grip cannot activate through another hand"),AimVan().bClick);
+	Laser.Rays[1].Sample(From,From,true,1.f,.011f);
+	TestTrue(TEXT("Right trigger can travel"),AimVan().bClick);
+	TestFalse(TEXT("An unseen van behind the headset cannot be selected"),
+		Laser.PointBox(Van,Body,Free,Camera,-Towards).IsValid());
+	Laser.Rays[1].Sample(From,From,true,1.f,.011f);
+	TestFalse(TEXT("A held trigger does not repeat"),AimVan().bClick);
+	Laser.Rays[1].Sample(From,FTransform(Camera),true,1.f,.011f);
+	TestFalse(TEXT("Missing the van clears focus"),AimVan().IsValid());
+
 	FClimbMenu Pause;
 	Pause.Update(true,0.f,false,INDEX_NONE);
 	Pause.Update(false,-1.f,false,FClimbMenu::PointAt({480,280},true));

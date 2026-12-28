@@ -151,6 +151,7 @@ void FVanMenu::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialI
 	Catalog.Bind(Owner, Surface, Catalog.Home, 0x123e40);
 	PrintCatalog();
 	BuildVan(Owner, Surface, Trim, Sheath);
+	BuildParkedVan(Owner, Surface);
 	Gym.Initialize(Owner, Trim);
 	Prompt.Initialize(Owner);
 	Guide.Initialize(Owner, Surface);
@@ -182,6 +183,8 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	Gym.Show(bGym);
 	const bool bVan = !bGym && Scene != EPlayScene::Crag;
 	const bool bInside = Scene == EPlayScene::Cabin;
+	if (ParkedVan.Mesh.IsValid()) ParkedVan.Mesh->SetVisibility(Scene == EPlayScene::Crag);
+	ParkedVan.Highlight(FLinearColor::Transparent);
 	if (bVan) ResumeBelay = INDEX_NONE;
 	if (bInside) Books[ElCapBook].HighlightChoice(FTopoBook::EChoice::None, SavedBelay);
 	Catalog.Rest(bInside);

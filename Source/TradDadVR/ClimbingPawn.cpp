@@ -604,6 +604,7 @@ void AClimbingPawn::FollowStart(const FVector& Head)
 void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int32 WalkUp)
 {
 	const auto Level = Wall->GetClimbLevel();
+	Camp.Park(*Wall);
 	MatRoute = INDEX_NONE;
 	if (Level == EClimbLevel::BirchTutorial)
 	{
@@ -886,6 +887,8 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 		Motion.bRebaseGrips = true;
 		if (Menu.bOpen)
 		{
+			Camp.ParkedVan.Highlight(FLinearColor::Transparent);
+			Laser.Hide();
 			// A held Resume or a grip begun while paused cannot pick up the guide.
 			Guide.WaitForRelease();
 			PeripheralMask->SetVisibility(false);
@@ -919,6 +922,23 @@ bool AClimbingPawn::HandleMenu(APlayerController& PC, bool bToggle, bool bAccept
 	return Menu.bOpen || (bVR && bWasOpen) || Action != FClimbMenu::EAction::None;
 }
 
+bool AClimbingPawn::PointAtVan(const FClimbInput (&Input)[2], const FVector& Forward)
+{
+	// Local pickups and climbing controls take priority over a distant target.
+	bool Free[2];
+	for (int32 I : {0,1})
+	{
+		const auto& GearHand = Gear.Hands[I];
+		Free[I] = Input[I].bTracked && !Input[I].bUsingGear && !GearHand.bWaitForRelease &&
+			GearHand.Near == INDEX_NONE && GearHand.NearSupply == INDEX_NONE &&
+			!Rope.Hands[I].IsHolding() && !Rope.Hands[I].bNear && Rope.Device.Hand != I && !Rope.Device.bNear[I] &&
+			!Motion.Hands[I].IsHolding() && Motion.Hands[I].Preview == EClimbGrip::Free;
+	}
+	const auto Hit = Laser.PointBox(Camp.Parking,FVanMenu::Exterior,Free,Motion.Origin + Tracking.Head,Forward);
+	Camp.ParkedVan.Highlight(Hit.IsValid() ? FLinearColor(.008f,.34f,.055f,.34f) : FLinearColor::Transparent);
+	return Hit.bClick;
+}
+
 bool AClimbingPawn::CanApproachStart() const
 {
 	return Motion.CanWalk() && !Motion.bOnTop && !Motion.bOnLedge && !Motion.IsMantling() &&
@@ -938,6 +958,8 @@ bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input
 	const int32 Selected = Guide.Update(Motion.Origin + Tracking.Head, Look, Motion, Input,
 		CanChooseRoute(), bAccept && !(bVR && bWasOpen), bToggle, Axis, Dt, PC.WasInputKeyJustPressed(EKeys::G));
 	if (!bWasOpen && !Guide.IsOpen()) return false;
+	Laser.Hide();
+	Camp.ParkedVan.Highlight(FLinearColor::Transparent);
 
 	Camp.Prompt.Hide();
 	Tracking.Suspend();
@@ -1131,13 +1153,14 @@ void AClimbingPawn::Tick(float Dt)
 	const bool bLaser = Saves.bOpen || Menu.bOpen || Camp.Scene == EPlayScene::Gym;
 	if (bVR)
 	{
-		if (!bLaser) Laser.Hide();
+		if (!bLaser && !bClimbing) Laser.Hide();
 		for (int32 I : {0,1})
 		{
 			const bool bTracked = HasHandPose(*Controllers[I]);
 			const auto& Aim = HasHandPose(*AimPoses[I]) ? AimPoses[I] : Controllers[I];
 			const float Pull=Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
-			Laser.Rays[I].Sample(Controllers[I]->GetComponentTransform(),Aim->GetComponentTransform(),bTracked,Pull,Dt);
+			Laser.Rays[I].Sample(Controllers[I]->GetComponentTransform(),Aim->GetComponentTransform(),bTracked,Pull,Dt,
+				Enhanced->GetBoundActionValue(Grab[I]).Get<float>());
 			// A trigger used to resume must not also grab the wall or a draw.
 			if (bLaser && Pull>=.56f) bMenuTrigger[I]=true;
 			else if (bTracked && Pull<.26f) bMenuTrigger[I]=false;
@@ -1212,7 +1235,7 @@ void AClimbingPawn::Tick(float Dt)
 	const FVector BeforeWalk = Motion.Origin;
 	if (!Guide.IsOpen() && !bReadVan && Camp.Scene != EPlayScene::Gym)
 		Tracking.Drive(Motion, *Wall, View.Yaw, Stick, Turn, Busy[0], Busy[1], Dt, bClimbing ? nullptr : &Camp);
-	if (Gear.Mat.Blocks(Motion.Origin)) Motion.Origin = BeforeWalk;
+	if (Gear.Mat.Blocks(Motion.Origin) || Camp.BlocksWalk(Motion.Origin)) Motion.Origin = BeforeWalk;
 	const FVector Head = Tracking.Head;
 	if (bVR)
 	{
@@ -1235,10 +1258,13 @@ void AClimbingPawn::Tick(float Dt)
 	{
 		Shortcut = ReadDesktop(*PC, Input, Dt);
 		View = Eyes->GetRelativeRotation();
-		for (FClimbInput& Sample : Input)
+		for (int32 I : {0,1})
 		{
+			auto& Sample = Input[I];
 			Sample.Palm = Tracking.Calibration.TransformPosition(Sample.Palm);
 			Sample.Rotation = Tracking.Calibration.GetRotation() * Sample.Rotation;
+			const FTransform Aim(Sample.Rotation,Motion.Origin + Sample.Palm);
+			Laser.Rays[I].Sample(Aim,Aim,Sample.bTracked,Sample.Trigger,Dt,Sample.Squeeze);
 		}
 	}
 
@@ -1266,6 +1292,11 @@ void AClimbingPawn::Tick(float Dt)
 	}
 
 	const bool bWasFalling = Motion.IsFalling();
+	if (bClimbing && (bWasFalling || Motion.IsMantling() || bSummitFade))
+	{
+		Camp.ParkedVan.Highlight(FLinearColor::Transparent);
+		Laser.Hide();
+	}
 	if (Motion.IsMantling())
 	{
 		// A squeeze carried over the lip must not take gear or grab the back wall.
@@ -1279,6 +1310,12 @@ void AClimbingPawn::Tick(float Dt)
 		{
 			const float Rappel = !bVR && PC->IsInputKeyDown(EKeys::NumPadThree) ? -1.f : RightStickY;
 			Rope.Read(Motion, Gear, Head, Input, Rappel);
+			if (!bSummitFade && PointAtVan(Input,Tracking.Calibration.GetRotation().RotateVector(View.Vector())))
+			{
+				PendingScene = EPlayScene::Cabin;
+				StartTransition(*PC, EClimbTransition::ReturnToBase);
+				return;
+			}
 		}
 	}
 	if (bClimbing && Camp.Career.bActive && !Attempt.Line && Wall->GetClimbLevel() != EClimbLevel::BirchTutorial)

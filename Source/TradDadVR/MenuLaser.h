@@ -12,8 +12,8 @@ struct FMenuLaser
 	{
 		FVector Base = FVector::ZeroVector, Origin = FVector::ZeroVector, Aim = FVector::ForwardVector;
 		bool bValid = false;
-		bool bDown = true, bClicked = false;
-		void Sample(const FTransform& Grip, const FTransform& Point, bool bTracked, float Pull, float Dt);
+		bool bDown = true, bClicked = false, bGripped = true, bGrabbed = false;
+		void Sample(const FTransform& Grip, const FTransform& Point, bool bTracked, float Pull, float Dt, float Squeeze = 0.f);
 	};
 	struct FHit
 	{
@@ -29,6 +29,9 @@ struct FMenuLaser
 	void Reset();
 	static bool Intersect(const FRay& Ray, const FTransform& Panel, FVector2D Size, FHit& Out);
 	FHit Point(const UWidgetComponent* Panel);
+	// A world target may be much farther away than the menu panels.
+	FHit PointBox(const FTransform& Frame, const FBox& Bounds, const bool (&Free)[2],
+		const FVector& Eye, const FVector& Forward);
 	// Feed a page contact to the existing physical reach tests without
 	// moving the actual tracked hands or forwarding a held trigger.
 	static void Project(FClimbInput (&Hands)[2], const FHit& Hit, const FVector& Origin);

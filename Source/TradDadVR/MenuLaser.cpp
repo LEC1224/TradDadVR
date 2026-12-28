@@ -3,7 +3,7 @@
 #include "CampMesh.h"
 #include "Components/WidgetComponent.h"
 
-void FMenuLaser::FRay::Sample(const FTransform& Grip, const FTransform& Point, bool bTracked, float Pull, float Dt)
+void FMenuLaser::FRay::Sample(const FTransform& Grip, const FTransform& Point, bool bTracked, float Pull, float Dt, float Squeeze)
 {
 	// About one frame of inertia at 90 Hz. Apply it only to aim, never to
 	// button edges or the tracked climbing hands. Snap on reacquisition,
@@ -14,6 +14,8 @@ void FMenuLaser::FRay::Sample(const FTransform& Grip, const FTransform& Point, b
 	bValid = bTracked;
 	bClicked = bTracked && !bDown && Pull >= .56f;
 	bDown = !bTracked || Pull >= (bDown ? .26f : .56f);
+	bGrabbed = bTracked && !bGripped && Squeeze >= .56f;
+	bGripped = !bTracked || Squeeze >= (bGripped ? .26f : .56f);
 	if (!bTracked) return;
 	const double Blend = bSmooth ? 1. - FMath::Exp(-Dt / .018) : 1.;
 	Base = Grip.GetLocation();
@@ -102,6 +104,41 @@ FMenuLaser::FHit FMenuLaser::Point(const UWidgetComponent* Panel)
 	if (!Ray.bValid) Hide();
 	else if (Best.IsValid()) Draw(Ray.Base, Best.World, Panel->GetForwardVector());
 	else Draw(Ray.Base, Ray.Origin + Ray.Aim * 150., FVector::ZeroVector);
+	return Best;
+}
+
+FMenuLaser::FHit FMenuLaser::PointBox(const FTransform& Frame, const FBox& Bounds, const bool (&Free)[2],
+	const FVector& Eye, const FVector& Forward)
+{
+	FHit Best;
+	FVector Normal = FVector::ZeroVector;
+	for (int32 I : {Active,1-Active})
+	{
+		const auto& Ray = Rays[I];
+		if (!Ray.bValid || !Free[I]) continue;
+		const bool bPress = Ray.bClicked || Ray.bGrabbed;
+		if (Best.IsValid() && !bPress) continue;
+		const FVector Start = Frame.InverseTransformPosition(Ray.Origin);
+		const double Length = FVector::Distance(Start,Bounds.GetCenter()) + Bounds.GetExtent().Size() + 1.;
+		const FVector End = Start + Frame.InverseTransformVectorNoScale(Ray.Aim) * Length;
+		FVector P, N;
+		float T;
+		if (!FMath::LineExtentBoxIntersection(Bounds,Start,End,FVector::ZeroVector,P,N,T)) continue;
+		const FVector World = Frame.TransformPosition(P);
+		// Avoid activating an unseen van behind the player while handling gear.
+		if (((World-Eye).GetSafeNormal() | Forward) < .55) continue;
+		Best.Hand = I;
+		Best.World = World;
+		Best.bClick = bPress;
+		Normal = Frame.TransformVectorNoScale(N);
+		if (bPress) break;
+	}
+	if (Best.IsValid())
+	{
+		Active = Best.Hand;
+		Draw(Rays[Active].Base,Best.World,Normal);
+	}
+	else Hide();
 	return Best;
 }
 

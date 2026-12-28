@@ -104,7 +104,11 @@ struct FVanMenu
 	int32 ElCapBelay() const { return SavedBelay; }
 	void SetElCapBelay(int32 Belay);
 	Protection::FLoadout Standard = Protection::FLoadout::Starter();
-	Protection::FModel Van, Harness, Bulbs;
+	Protection::FModel Van, Harness, Bulbs, ParkedVan;
+	inline static const FBox Exterior{FVector(-236.,-105.,12.),FVector(236.,105.,264.)};
+	FTransform Parking = FTransform::Identity;
+	void Park(const AClimbingCrag& Wall);
+	bool BlocksWalk(const FVector& Feet) const;
 	FTopoBook Books[UE_ARRAY_COUNT(Destinations)];
 	FTopoBook Guide, Catalog;
 	FCareer Career;
@@ -144,6 +148,7 @@ private:
 	bool bSelecting = false;
 	bool bClosing = false;
 
+	void BuildParkedVan(AActor* Owner, UMaterialInterface* Surface);
 	void BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath);
 	FTopoBook* CoverAt(const FVector& Palm);
 	void OpenBook(FTopoBook& Book, const FVector& Eye, const FQuat& Look);
