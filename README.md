@@ -39,7 +39,7 @@ Reach for a book until its cover has a yellow outline. Squeeze the **grip or tri
 - **Topo books** on the left let you choose a crag. Open the book you want directly from the shelf. Select the map or **Visit crag** on the right page to travel there. If you have a saved belay on The Nose, choose **Continue The Nose** or **Start at base**.
 - **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Select the van’s sliding door to save and go inside. The game loads that rack each time you choose a crag, even after restarting.
 - Open the **Gear catalog** between the kettle and Climbing 101. Point at a row on the right page to see the gear on the left. In Career, select a row to buy that item. Use **Prev** and **Next** to browse the sizes.
-- In Career, grab or pull the trigger at the **fingerboard** above the side door to enter the gym. Point at a skill and pull the trigger to spend XP. Press **Menu** to return. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds. Technique lets you rest in more positions.
+- In Career, grab or pull the trigger at the **fingerboard** above the side door to enter the gym. Select a skill with the brush to see how it works, what the next level changes and how much it costs. Pull the trigger on **Upgrade** to spend XP. On desktop, use Left and Right to browse and Enter to upgrade. Press **Menu** to return. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds. Technique lets you rest in more positions.
 
 ## Career
 

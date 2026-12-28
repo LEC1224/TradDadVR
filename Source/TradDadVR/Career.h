@@ -23,6 +23,8 @@ struct FCareer
 	int32 Limit() const { return bActive ? 5 + Harness * 4 : 13; }
 	int32 Length() const { return bActive ? Ropes[Rope] : 80; }
 	static int32 Cost(int32 Level) { return 200 + Level * 150; }
+	static float GripDuration(int32 Level) { return 1.f + .14f * Level; }
+	static float FearTolerance(int32 Level) { return 1.f + .2f * Level; }
 	static int32 Pitch(const ClimbRoutes::FRoute& Route);
 	FString Lock(const ClimbRoutes::FRoute& Route) const;
 	int32 Price(int32 Item) const;

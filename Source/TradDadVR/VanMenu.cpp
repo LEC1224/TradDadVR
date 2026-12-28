@@ -206,8 +206,8 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	Motion.bCareerExposure = bLimited;
 	Motion.Technique = bLimited ? Career.Technique : 1;
 	Motion.bRunoutMastery = bLimited && Career.Strength == FCareer::MaxLevel && Career.Boldness == FCareer::MaxLevel;
-	Motion.GripDuration = bLimited ? 1.f + .14f * Career.Strength : 1.f;
-	Motion.SetBoldness(bLimited ? 1.f + .2f * Career.Boldness : 1.f);
+	Motion.GripDuration = bLimited ? FCareer::GripDuration(Career.Strength) : 1.f;
+	Motion.SetBoldness(bLimited ? FCareer::FearTolerance(Career.Boldness) : 1.f);
 	if (Gear.Belt.Mesh.IsValid()) Gear.Belt.Mesh->SetVisibility(!bInside && !bGym);
 	for (auto& Model : Gear.Models) Model.Mesh->SetVisibility(false);
 	if (bInside || bGym) Gear.Mat.Hide();

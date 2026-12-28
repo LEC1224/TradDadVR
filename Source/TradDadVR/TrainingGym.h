@@ -17,6 +17,6 @@ struct FTrainingGym
 		bool bAccept, bool bCancel, float Across);
 
 private:
-	int32 Focus = INDEX_NONE;
+	int32 Selected = 0, Focus = INDEX_NONE;
 	bool bReady = false, bCentered = false, bPressed[2] = {};
 };

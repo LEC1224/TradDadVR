@@ -2691,9 +2691,31 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			C.Enter(EPlayScene::Gym, Pawn->Motion, Pawn->Gear);
 		}, 0.f));
 		Shot(TEXT("TrainingGym"));
+		auto TrainingShot = [Pawn, &Shot](const TCHAR* Name, int32 Level, int32 XP, float Across)
+		{
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Level, XP, Across]()
+			{
+				auto& C = Pawn->Camp;
+				C.Career.XP = XP;
+				C.Career.Boldness = Level == 5 ? 5 : 0;
+				C.Career.Technique = Level;
+				FClimbInput Hands[2];
+				const FVector Eye = Pawn->Motion.Origin + Pawn->Tracking.Head;
+				C.Gym.Update(C.Career, Eye, Hands, false, false, 0.f);
+				C.Gym.Update(C.Career, Eye, Hands, false, false, Across);
+			}, 0.f));
+			Shot(Name);
+		};
+		TrainingShot(TEXT("TrainingBoldness"),1,450,1.f);
+		TrainingShot(TEXT("TrainingTechnique"),1,450,1.f);
+		TrainingShot(TEXT("TrainingBoldnessMax"),5,450,-1.f);
+		TrainingShot(TEXT("TrainingRoof"),5,450,1.f);
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
 			auto& C = Pawn->Camp;
+			C.Career.Boldness = 0;
+			C.Career.Technique = 1;
+			C.Career.XP = 138;
 			C.Enter(EPlayScene::Cabin, Pawn->Motion, Pawn->Gear);
 			C.Career.Cash = 145;
 			FClimbInput Hand[2];
