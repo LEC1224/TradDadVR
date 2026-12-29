@@ -107,7 +107,7 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 						const TWeakObjectPtr<UProceduralMeshComponent> Ref(Mesh);
 						if (!Results->BirchMeshes.Contains(Ref)) Results->StreamedMeshes.Add(Ref);
 					}
-					TestFalse(TEXT("El Capitan added streaming components"), Results->StreamedMeshes.IsEmpty());
+					TestFalse(TEXT("Captain Rock added streaming components"), Results->StreamedMeshes.IsEmpty());
 				}
 				else
 				{

@@ -6,7 +6,7 @@ The game loads the baked assets in `Content/Materials`. Playing or packaging a c
 | --- | --- |
 | Sky or cloud density | `BakeDaylight.py`, then `BuildDaylight.py` |
 | Granite grain or mineral masks | `BakeGranite.py`, then `BuildGranite.py` |
-| El Capitan rock shader or hand shadow decoding | `BuildElCap.py` after the shared granite and ledge materials exist |
+| Captain Rock rock shader or hand shadow decoding | `BuildElCap.py` after the shared granite and ledge materials exist |
 | Field layout, farm footprints or water ripples | `BakeValley.py`, then `BuildValley.py` |
 | Foliage cutouts | `BakeFoliage.py`, then `BuildFoliage.py`, then the approach shadows below |
 | Forest floor, static trees, boulders or cliff geometry | Rebuild the approach shadows below |
@@ -14,7 +14,7 @@ The game loads the baked assets in `Content/Materials`. Playing or packaging a c
 
 Use Python 3 with NumPy and Pillow for the `Bake` scripts. Run the `Build` scripts in Unreal's Python commandlet. They update existing material assets in place. The commandlet reads the generated images from `Saved`. The valley bake also writes `Source/TradDadVR/BohusSites.inl` so the buildings and driveways line up.
 
-Yosemite uses the same `T_Granite` texture with a separate `M_ElCap` material. If the palm coordinates change, keep `ShadePalms` and both granite shaders in sync. El Capitan stores the 64 cm interval number in blue and the remaining centimetres in alpha so a hand at 900 m fits in the mobile parameters. A zero alpha hides that hand.
+Yosemite uses the same `T_Granite` texture with a separate `M_ElCap` material. If the palm coordinates change, keep `ShadePalms` and both granite shaders in sync. Captain Rock stores the 64 cm interval number in blue and the remaining centimetres in alpha so a hand at 900 m fits in the mobile parameters. A zero alpha hides that hand.
 
 ## Rebuild approach shadows
 
@@ -44,7 +44,7 @@ foreach ($script in 'BuildFoliage.py', 'BuildForestFloor.py') {
 }
 ```
 
-The editor exports `Saved/Approach-0.bin`, `Approach-1.bin` and `Approach-2.bin`. Confirm that all three were refreshed and that the sloper test passed. The red, green and blue channels of `T_Approach` hold Hallinden, Birch Slab and Raven's Edge respectively. Alpha carries the repeating variation in the forest floor. Check each crag from the approach with cascaded shadows off.
+The editor exports `Saved/Approach-0.bin`, `Approach-1.bin` and `Approach-2.bin`. Confirm that all three were refreshed and that the sloper test passed. The red, green and blue channels of `T_Approach` hold Lindhallen, Birch Slab and Raven's Edge respectively. Alpha carries the repeating variation in the forest floor. Check each crag from the approach with cascaded shadows off.
 
 `AClimbingCrag::BuildLevel` sets `WeatheringPhase` to `CragOf(ClimbLevel)` on the shared `M_Stone` and `M_Granite` instances. This selects the baked shadow channel on mobile and the mineral pattern on the forest crags. The lesson shares Birch Slab's value. Keep this scalar on the material instances. Reading it from custom primitive data on Frame allowed small head turns to switch both effects.
 

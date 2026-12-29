@@ -475,7 +475,7 @@ FVector2D Shear(float Y, float Z, EClimbLevel Level)
 		const auto& A = Joints[I - 1];
 		const auto& B = Joints[I];
 		if (Y < A.Y || Y > B.Y) continue;
-		// Moving corners on Prismaster and Tangoläraren converge high
+		// Moving corners on Prize Master and Foxtrot Tutor converge high
 		// up the face. Keep the two banks of each crack incompressible.
 		const float Pin = Level == EClimbLevel::Hallinden && B.Y - A.Y > 260.f ? 34.f : 0.f;
 		const float T = FMath::Clamp((Y - A.Y - Pin) / (B.Y - A.Y - 2.f * Pin), 0.f, 1.f);
@@ -909,7 +909,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const float Cool = FMath::SmoothStep(-.14f, .51f, Wash + .32f * Weather);
 	const FLinearColor Stone = bHallinden ? Hallinden::Granite(Y, WorldZ, Cool)
 		: FMath::Lerp(Granite, FLinearColor(.166f, .161f, .16f), Cool);
-	// The Hallinden material carries the fine mineral grain. Keep the
+	// The Lindhallen material carries the fine mineral grain. Keep the
 	// larger wet streaks continuous onto the coarser shoulders.
 	const float SideBlend = bHallinden ? 1.f - FMath::SmoothStep(370.f, 870.f, Hallinden::Margin(BaseY)) : 0.f;
 	Shade = FMath::Lerp(Shade, .89f, FMath::Max(.85f * SideBlend, .86f * Slab));
@@ -1893,7 +1893,7 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 	if (ClimbLevel == EClimbLevel::Hallinden || ClimbLevel == EClimbLevel::Haller) Material = HallindenGranite;
 	const bool bYosemite = IsElCap(ClimbLevel);
 	// The eastern buttress recedes well behind the back of the summit
-	// slab. Keep the whole 24 m of ground behind the base of the Nose.
+	// slab. Keep the whole 24 m of ground behind the base of The Snout.
 	WalkMap.Reach = ClimbLevel == EClimbLevel::Haller ? 8200. : FCragWalk::Radius;
 	WalkMap.MaxX = bYosemite ? 2400. : 800.;
 	SetAtmosphere(bYosemite);
@@ -2181,14 +2181,14 @@ void AClimbingCrag::VisitStone(const FBox& Box,
 const FRockFrontTile& AClimbingCrag::FrontTile(int32 Y, int32 Z) const
 {
 	using namespace Crag;
-	// A full 1 cm map of Hallinden would be ~80 MB. Cache only the tiles
+	// A full 1 cm map of Lindhallen would be ~80 MB. Cache only the tiles
 	// the rope and hardware visit.
 	constexpr int32 Slots = 2048, N = FRockFrontTile::Size;
 	if (RockTiles.IsEmpty()) RockTiles.SetNum(Slots);
 	const FIntPoint Key(Y >> FRockFrontTile::Shift, Z >> FRockFrontTile::Shift);
 	// The single-pitch hash aliases every five tiles across and 103
 	// tiles up. On a near-vertical 55 m lead this can evict the entire
-	// line each frame. Group four adjacent columns per height on El Cap
+	// line each frame. Group four adjacent columns per height on Captain Rock
 	// so 81.92 m of rope can share the same 2048 slots without wrapping.
 	const uint32 Index = Stream ? 4u * uint32(Key.Y) + (uint32(Key.X) & 3u)
 		: uint32(Key.X) * 389u + uint32(Key.Y);
@@ -2822,7 +2822,7 @@ static bool TestHallinden(FAutomationTestBase& Test, const AClimbingCrag& Wall, 
 		if (FMath::Abs(P.Y) < 50.) return Test.TestTrue(TEXT("Plants leave the restart clear"), false);
 		bGrowth = true;
 	}
-	if (!Test.TestTrue(TEXT("Soil pockets on the I andra hand ledge carry plants"), bGrowth)) return false;
+	if (!Test.TestTrue(TEXT("Soil pockets on the I Tredje Hand ledge carry plants"), bGrowth)) return false;
 	double West = 0., East = 0., Foot = 0., Terrace = -10000.;
 	for (const auto& Vertex : Ridge.ProcVertexBuffer)
 	{

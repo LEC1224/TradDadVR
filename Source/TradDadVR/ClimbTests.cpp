@@ -813,7 +813,7 @@ bool FClimbFootTest::RunTest(const FString& Parameters)
 					{
 						const double Lean = J < 60 ? 10. * FMath::Sin(UE_PI * J / 60.) : 0.;
 						M.Step(**Wall, Samples, Head + FVector(0., Lean, 0.), Dt);
-						if (J == 80) TestTrue(TEXT("Looking around with two jams still settles on I Andra Hand"), M.IsResting());
+						if (J == 80) TestTrue(TEXT("Looking around with two jams still settles on I Tredje Hand"), M.IsResting());
 					}
 					TestTrue(TEXT("A single good step and two jams refill the cuff"), M.Stamina > 34.f && !M.CanWalk());
 					Samples[0].Squeeze = 0.f;
@@ -884,7 +884,7 @@ bool FClimbFootTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("Foot samples at %.0f: %d blank, %d shelf, %d opposing, %d extra with good hands"),
 			Line.Y, Counts[0] - Counts[3], Counts[1], Counts[2], Counts[3]));
 	}
-	TestTrue(TEXT("Found a high step on I Andra Hand"), bTestedHighStep);
+	TestTrue(TEXT("Found a high step on I Tredje Hand"), bTestedHighStep);
 	TestTrue(TEXT("Real blank rock, wide treads and paired edges"), Tried[0] && Tried[1] && Tried[2]);
 	return true;
 }
@@ -2048,7 +2048,7 @@ bool FClimbRouteTest::RunTest(const FString& Parameters)
 
 	constexpr double Summit = 6000.;
 	const FClimbCrack& Crack = FClimbCrack::Nearest(0.);
-	if (!TestTrue(TEXT("Hallinden's central crack reaches the 60 m rim"), Crack.Height == Summit &&
+	if (!TestTrue(TEXT("Lindhallen's central crack reaches the 60 m rim"), Crack.Height == Summit &&
 		FMath::IsNearlyEqual(Wall->RimAt(Crack.Point(Summit).Y).Z, Summit, .01))) return false;
 	constexpr int32 Ledges = UE_ARRAY_COUNT(ClimbLedges::Heights);
 	for (int32 I = 0; I < Ledges; ++I)
@@ -3285,7 +3285,7 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	Press(Pawn->CallTopo);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, AtBelay]()
 	{
-		TestTrue(TEXT("B brings the guide up at an El Cap belay without leaving it"),
+		TestTrue(TEXT("B brings the guide up at a Captain Rock belay without leaving it"),
 			Pawn->Guide.IsOpen() && Pawn->Guide.UsesOverlay() && AtBelay(Checkpoint));
 	}, .55f));
 	Shot(TEXT("SummonedTopo"));

@@ -15,11 +15,11 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 	// not estimates of difficulty with the game's hand model.
 	using L = EClimbLevel;
 	static constexpr FRoute MainWall[] = {
-		{TEXT("Tangoläraren"), TEXT("7a"), TEXT("Stepped crack"), L::Hallinden, 0, 0},
-		{TEXT("Prismaster"), TEXT("6a+"), TEXT("2 pitches, 19 + 36 m"), L::Hallinden, 2, 1},
-		{TEXT("Highway to Hell"), TEXT("6b"), TEXT("Roof and ledges"), L::Hallinden, 4, 2},
-		{TEXT("Ettan"), TEXT("6b"), TEXT("Twin fist cracks"), L::Hallinden, 5, 3, 6},
-		{TEXT("I Andra Hand"), TEXT("5+"), TEXT("2 pitches, 20 + 35 m"), L::Hallinden, 7, 4}
+		{TEXT("Foxtrot Tutor"), TEXT("7a"), TEXT("Stepped crack"), L::Hallinden, 0, 0},
+		{TEXT("Prize Master"), TEXT("6a+"), TEXT("2 pitches, 19 + 36 m"), L::Hallinden, 2, 1},
+		{TEXT("Sideways to Hell"), TEXT("6b"), TEXT("Roof and ledges"), L::Hallinden, 4, 2},
+		{TEXT("Tvåan"), TEXT("6b"), TEXT("Twin fist cracks"), L::Hallinden, 5, 3, 6},
+		{TEXT("I Tredje Hand"), TEXT("5+"), TEXT("2 pitches, 20 + 35 m"), L::Hallinden, 7, 4}
 	};
 	// Game grades for the two fictional crags.
 	static constexpr FRoute Birch[] = {
@@ -37,27 +37,27 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 		{TEXT("Needlepoint"), TEXT("6b"), TEXT("Thin seam and edges"), L::RavensEdge, 7, 14}
 	};
 	static constexpr FRoute Yosemite[] = {
-		{TEXT("The Nose"), TEXT("5.14a"), TEXT("Traverse right under the Great Roof"), L::ElCapitan, 4, 15},
-		{TEXT("Free Rider"), TEXT("5.13a"), TEXT("Bolted slabs, offwidths and corners"), L::Freerider, 4, 16}
+		{TEXT("The Snout"), TEXT("5.14a"), TEXT("Traverse right under the Great Roof"), L::ElCapitan, 4, 15},
+		{TEXT("Slow Rider"), TEXT("5.13a"), TEXT("Bolted slabs, offwidths and corners"), L::Freerider, 4, 16}
 	};
-	// Häller, left to right across Klart Svår, Main Wall and Mallorol.
-	// Keep the earlier logbook bits intact, including both El Cap faces.
+	// Håller routes in left-to-right order across the three sectors.
+	// Keep the earlier logbook bits intact, including both Captain Rock faces.
 	static constexpr FRoute HallerWall[] = {
-		{TEXT("Minaret"), TEXT("7c+"), TEXT("Runout from ledge"), L::Haller, 0, 17},
-		{TEXT("Rätt Lätt"), TEXT("7c+"), TEXT("Low crux, runout"), L::Haller, 1, 18},
-		{TEXT("Trampoline"), TEXT("6c+"), TEXT("Bulge to traverse"), L::Haller, 2, 19},
-		{TEXT("Tor Line"), TEXT("6c+"), TEXT("Hand jam roof"), L::Haller, 4, 20},
-		{TEXT("Offline"), TEXT("7a"), TEXT("Steep offwidth"), L::Haller, 5, 21},
-		{TEXT("Mallorol"), TEXT("6a"), TEXT("Left-facing flake"), L::Haller, 6, 22},
-		{TEXT("Canapé"), TEXT("7a"), TEXT("Slab to cracks"), L::Haller, 7, 23}
+		{TEXT("Dinaret"), TEXT("7c+"), TEXT("Runout from ledge"), L::Haller, 0, 17},
+		{TEXT("Right Lite"), TEXT("7c+"), TEXT("Low crux, runout"), L::Haller, 1, 18},
+		{TEXT("Trampolin"), TEXT("6c+"), TEXT("Bulge to traverse"), L::Haller, 2, 19},
+		{TEXT("Odin Line"), TEXT("6c+"), TEXT("Hand jam roof"), L::Haller, 4, 20},
+		{TEXT("Online"), TEXT("7a"), TEXT("Steep offwidth"), L::Haller, 5, 21},
+		{TEXT("Alvedon"), TEXT("6a"), TEXT("Left-facing flake"), L::Haller, 6, 22},
+		{TEXT("Canopy"), TEXT("7a"), TEXT("Slab to cracks"), L::Haller, 7, 23}
 	};
 	// Hyllan, in topo order. Adapt the short trad lines to a longer practice wall.
 	static constexpr FRoute Hyllan[] = {
-		{TEXT("Pepparkakshuset"), TEXT("4"), TEXT("Jugs and nut slots"), L::Greggered, 0, 24},
-		{TEXT("Den fula ankungen"), TEXT("5"), TEXT("Left-leaning edges"), L::Greggered, 2, 25},
-		{TEXT("Mormor"), TEXT("4+"), TEXT("Slab and flakes"), L::Greggered, 4, 26},
-		{TEXT("Hans"), TEXT("5"), TEXT("Stepped corner"), L::Greggered, 5, 27},
-		{TEXT("Tre små grisar"), TEXT("5"), TEXT("Three horizontal breaks"), L::Greggered, 7, 28}
+		{TEXT("Pepparkaksbruset"), TEXT("4"), TEXT("Jugs and nut slots"), L::Greggered, 0, 24},
+		{TEXT("Fina Ankungen"), TEXT("5"), TEXT("Left-leaning edges"), L::Greggered, 2, 25},
+		{TEXT("Farmor"), TEXT("4+"), TEXT("Slab and flakes"), L::Greggered, 4, 26},
+		{TEXT("Hänsel"), TEXT("5"), TEXT("Stepped corner"), L::Greggered, 5, 27},
+		{TEXT("Två små grisar"), TEXT("5"), TEXT("Three horizontal breaks"), L::Greggered, 7, 28}
 	};
 	switch (Level)
 	{
@@ -116,7 +116,7 @@ double FRoute::SectionHeight(int32 Completed) const
 	if (Completed <= 0) return 0.;
 	if (Completed >= Count) return Height();
 	if (!HasMiddleBelay()) return Height() * Completed / Count;
-	// Tor Line's 22 m ledge would otherwise fall inside a 5 m section.
+	// Odin Line's 22 m ledge would otherwise fall inside a 5 m section.
 	// Never require a hold below a ledge when resuming above it.
 	const double First = FirstPitch();
 	const int32 Lower = SectionsFor(First);

@@ -8,7 +8,7 @@ namespace Haller::Valley
 using Crag::Noise;
 using Crag::Span;
 
-// Keep the full approach under the wall level, even at Minaret. Its
+// Keep the full approach under the wall level, even at Dinaret. Its
 // raised terrace is a separate surface with its own walkable lip.
 float Apron(float X, float Y)
 {

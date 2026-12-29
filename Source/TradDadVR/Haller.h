@@ -6,7 +6,7 @@ namespace Crag { struct FSurface; struct FJoint; struct FColumn; }
 struct FCragWalk;
 struct FProcMeshVertex;
 
-// The toe of Tor Line is the local origin. World Z and the offsets along
+// The toe of Odin Line is the local origin. World Z and the offsets along
 // the cliff are centimetres. The exterior shoulders are scenery.
 namespace Haller
 {

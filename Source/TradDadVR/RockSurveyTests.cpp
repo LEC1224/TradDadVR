@@ -140,7 +140,7 @@ bool FRockSurvey::RunTest(const FString&)
 				Near += Gap < 80.;
 				++Total;
 			}
-			AddInfo(FString::Printf(TEXT("Hallinden open panel: %d/%d within 80 cm of a hold centre, max %.1f cm"), Near, Total, Worst));
+			AddInfo(FString::Printf(TEXT("Lindhallen open panel: %d/%d within 80 cm of a hold centre, max %.1f cm"), Near, Total, Worst));
 			TestTrue(TEXT("Dense enough for lateral recovery"), Near > .95 * Total && Worst < 160.);
 		}
 		TestTrue(TEXT("Both kinds of off-route holds"), Slopers > 10 && Crimps > 10);

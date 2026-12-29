@@ -75,7 +75,7 @@ struct FSection
 		return FMath::Lerp(Apron, Water + 2.5f + Relief, Edge);
 	}
 
-	// El Capitan Meadow is a long, open patch on the north bank. A few
+	// Captain Rock Meadow is a long, open patch on the north bank. A few
 	// smaller clearings follow old bends of the river up the valley.
 	float Meadow(float X) const
 	{
@@ -259,7 +259,7 @@ void ValleyFloor(FSurface& GroundMesh, FProcMeshSection& Woods)
 	}
 }
 
-// Connect the two drives at El Capitan Bridge. Rise gently from the loop
+// Connect the two drives at Captain Rock Bridge. Rise gently from the loop
 // roads over the river, with pale kerbs and a darker fascia below the deck.
 void Crossing(FSurface& GroundMesh)
 {
@@ -461,7 +461,7 @@ struct FWoodland
 			const FVector N = W ^ U;
 			const float D2 = P.SizeSquared2D();
 			if (N.Z < .33 * N.Size() || D2 < 141.f * 141.f || D2 > 6500.f * 6500.f) continue;
-			// Skip the portion of the north apron behind the El Capitan
+			// Skip the portion of the north apron behind the Captain Rock
 			// massif and the floor buried inside the Cathedral buttresses.
 			// Their crowns are supplied by the actual summit meshes.
 			const double Across = FMath::Abs(P.Y);

@@ -37,9 +37,9 @@ bool FMainWallTest::RunTest(const FString& Parameters)
 		Wide += Gap > 10.5;
 		Paired += Left.IsOpen(Z) && Slots[6].IsOpen(Z) && Q.Y - P.Y > 45. && Q.Y - P.Y < 95.;
 	}
-	TestTrue(TEXT("Ettan has fist jams, hand pinches and short offwidths"),
+	TestTrue(TEXT("Tvåan has fist jams, hand pinches and short offwidths"),
 		Fists > Hands && Hands > 60 && Wide > 15);
-	TestTrue(TEXT("Twin slots bound blocks over most of Ettan"), Paired > 365);
+	TestTrue(TEXT("Twin slots bound blocks over most of Tvåan"), Paired > 365);
 	for (int32 Z = Slots[5].BaseZ + Hallinden::CruxBottom + 10; Z < Slots[5].BaseZ + Hallinden::CruxTop; Z += 10)
 	{
 		for (int32 Index : {5, 6})

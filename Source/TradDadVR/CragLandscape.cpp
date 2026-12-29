@@ -38,7 +38,7 @@ struct FValley
 
 	FVector2D Map(float X, float Y) const
 	{
-		// Looking right from Mallorol the first farm lies well along
+		// Looking right from Alvedon the first farm lies well along
 		// the slope. Move the crop map and all its landmarks together.
 		const FVector2D P(.01f * (Y * Cos - X * Sin), -.01f * (X * Cos + Y * Sin));
 		return bHaller ? P + FVector2D(-96., 60.) : P;
@@ -355,9 +355,9 @@ TConstArrayView<FProfile> Profile(EClimbLevel Level)
 		{1740,540,252}, {2210,60,412}, {2600,-155,645}, {3070,130,705},
 		{3660,520,960}, {4240,510,805}, {5080,920,513}, {6380,2380,-690}
 	};
-	// West of Minaret a deep notch opens to the camping farm. The
-	// columns rise behind Rätt Lätt and Offline, then the rim descends
-	// in broken steps to the separate, lower wall beyond Mallorol.
+	// West of Dinaret a deep notch opens to the camping farm. The
+	// columns rise behind Right Lite and Online, then the rim descends
+	// in broken steps to the separate, lower wall beyond Alvedon.
 	static constexpr FProfile HallerWall[] = {
 		{-16300,3500,-700}, {-14700,1620,1320}, {-12700,1350,2660}, {-11050,2360,3010},
 		{-9860,2740,1880}, {-9260,2270,930}, {-8700,603,1070}, {-8130,840,1850},

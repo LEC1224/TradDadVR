@@ -102,7 +102,7 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			FClimbMotion Walk;
 			const FVector Diagonal = FVector(-1., 1., 0.).GetSafeNormal() * 225.;
 			Walk.Walk(Wall, Head, Diagonal);
-			TestTrue(TEXT("The diagonal from Highway stays open"), Walk.Origin.Equals(FClimbMotion::Base + Diagonal, .01));
+			TestTrue(TEXT("The diagonal from Sideways to Hell stays open"), Walk.Origin.Equals(FClimbMotion::Base + Diagonal, .01));
 			// Leave room to physically pivot around a forward lean, then step toward the wall.
 			const FVector Lean = FRotator(0., 37., 0.).RotateVector({18., 22., 0.});
 			const FRotator Snap(0., 30., 0.);
@@ -110,10 +110,10 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			const FVector Ahead = Snap.Vector() * 22.5;
 			const FVector Expected = Walk.Origin + Ahead;
 			Walk.Walk(Wall, Head + Snap.RotateVector(Lean), Ahead);
-			TestTrue(TEXT("The turn back toward Highway stays clear"), Walk.Origin.Equals(Expected, .01));
+			TestTrue(TEXT("The turn back toward Sideways to Hell stays clear"), Walk.Origin.Equals(Expected, .01));
 			Walk.Origin = {-343., 0., 0.};
 			Walk.Walk(Wall, Head, {0., 4920., 0.});
-			TestTrue(FString::Printf(TEXT("The eastern path stays open past Ettan at %s"), *Walk.Origin.ToString()),
+			TestTrue(FString::Printf(TEXT("The eastern path stays open past Tvåan at %s"), *Walk.Origin.ToString()),
 				Walk.Origin.Equals(FVector(-343., 4920., 1980.), 1.));
 		}
 		const auto Pile = Mat.Layers;

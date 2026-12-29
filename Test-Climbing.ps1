@@ -23,7 +23,8 @@ param(
     [Parameter(ParameterSetName='Ascent')]
     [switch] $Unpaced,
     [Parameter(ParameterSetName='Ascent')]
-    [switch] $FreeRider
+    [Alias('FreeRider')]
+    [switch] $SlowRider
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,7 +35,7 @@ $project = Join-Path $PSScriptRoot 'TradDadVR.uproject'
 $specific = if ($SoakCycles) { 'TradDadVR.Soak.SceneChanges' } elseif ($VanShots) { 'TradDadVR.Climbing.Menu' }
     elseif ($RouteShots) { 'TradDadVR.Climbing.Routes.Travel' }
     elseif ($ElCapReplayHz) {
-        if ($FreeRider) { 'TradDadVR.Endurance.ElCapitan.FreeRider' } else { 'TradDadVR.Endurance.ElCapitan.Nose' }
+        if ($SlowRider) { 'TradDadVR.Endurance.ElCapitan.FreeRider' } else { 'TradDadVR.Endurance.ElCapitan.Nose' }
     }
 if ($specific) {
     if ($PSBoundParameters.ContainsKey('Filter') -and $Filter -ne $specific) {
@@ -138,7 +139,7 @@ $errors = $messages -match 'LogAutomationController: Error:|Fatal error:|Ensure 
 # A crashed replay is also short of landings. Show the engine failure first.
 if ($exitCode -or !$complete -or $errors -or $passed -eq 0 -or $passed -ne $expected) {
     if ($ElCapReplayHz) {
-        $messages -match 'El Cap playback P[0-9]+ reached ' | Select-Object -Last 1 | Write-Host
+        $messages -match 'Captain Rock playback P[0-9]+ reached ' | Select-Object -Last 1 | Write-Host
     }
     $messages -match 'Error:|Fatal error:|Ensure condition failed:|Result=\{Fail|No automation tests matched' |
         Select-Object -Last 25 | Write-Host
@@ -147,7 +148,7 @@ if ($exitCode -or !$complete -or $errors -or $passed -eq 0 -or $passed -ne $expe
     throw "Incomplete or failed test run ($passed of $expected passed, process exit $exitCode). See $log"
 }
 if ($ElCapReplayHz) {
-    $stances = @($messages | Select-String 'El Cap playback P([0-9]+) reached ')
+    $stances = @($messages | Select-String 'Captain Rock playback P([0-9]+) reached ')
     $stances | ForEach-Object { Write-Host $_.Line }
     $reached = @($stances | ForEach-Object { [int]$_.Matches[0].Groups[1].Value })
     $required = if ($ElCapPitch) { $ElCapPitch } else { 1..20 }

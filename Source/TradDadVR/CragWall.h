@@ -25,7 +25,7 @@ constexpr float ExtentY = 1740.f;
 // The jam slots and the small starting flake need denser sampling.
 constexpr int32 Seams[] = {-177, -133, -91, -58, 0, 74, 120, 166};
 // More of the same 505 columns go into the approaches to the outlying
-// lines. The close pair on Ettan only needs a short block between slots.
+// lines. The close pair on Tvåan only needs a short block between slots.
 constexpr int32 MainWallSeams[] = {-216, -166, -118, -58, 0, 98, 132, 217};
 constexpr int32 HallerSeams[] = {-216, -166, -118, -58, 0, 68, 135, 208};
 constexpr const auto& SeamColumns(EClimbLevel Level)
@@ -41,7 +41,7 @@ struct FColumn
 	float Y;
 	float X;
 	float Top; // Height of the first band.
-	float Rim = 0.f; // Independently measured on Hallinden.
+	float Rim = 0.f; // Independently measured on Lindhallen.
 };
 
 struct FJoint

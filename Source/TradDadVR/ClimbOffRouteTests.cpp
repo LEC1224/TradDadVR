@@ -111,7 +111,7 @@ bool FClimbOffRouteTest::RunTest(const FString&)
 			int32(Level), Held[0], Tried[0], Held[1], Tried[1], Held[2], Tried[2]));
 		for (int32 K : {0, 1, 2}) TestTrue(TEXT("Off-route features take real hand placements"), Held[K] > 0 && Held[K] * 2 >= Tried[K]);
 	}
-	TestTrue(TEXT("Caught a chip on the open Hallinden slab"), bSwung);
+	TestTrue(TEXT("Caught a chip on the open Lindhallen slab"), bSwung);
 	return true;
 }
 
@@ -156,7 +156,7 @@ bool FClimbWallPressTest::RunTest(const FString&)
 	};
 	bool bFound = false;
 	for (double Y = 2210.; Y < 4100. && !bFound; Y += 13.) bFound = Panel(Y);
-	if (!TestTrue(TEXT("Found blank granite on Hallinden"), bFound)) return false;
+	if (!TestTrue(TEXT("Found blank granite on Lindhallen"), bFound)) return false;
 
 	auto Run = [&](int32 Hz, int32 Mask, double Speed)
 	{

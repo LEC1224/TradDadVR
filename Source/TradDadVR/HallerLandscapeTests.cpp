@@ -31,7 +31,7 @@ bool FHallerValleyTest::RunTest(const FString& Parameters)
 	const auto& Nose = Haller::Survey()[Haller::Tor];
 	const double Run = Nose.MouthX(Haller::RoofHeel) - Nose.MouthX(Haller::RoofLip);
 	const double RoofRise = Haller::RoofLip - Haller::RoofHeel;
-	TestTrue(TEXT("Tor Line has over a metre of roof within six degrees of horizontal"),
+	TestTrue(TEXT("Odin Line has over a metre of roof within six degrees of horizontal"),
 		Run > 100. && RoofRise > 0. && FMath::RadiansToDegrees(FMath::Atan2(RoofRise, Run)) < 6.);
 	const auto& Roof = Haller::RoofSlot();
 	// Sample the rendered underside and the buried floor in the slot's
@@ -54,27 +54,27 @@ bool FHallerValleyTest::RunTest(const FString& Parameters)
 			++Samples;
 		}
 	}
-	TestTrue(TEXT("Tor roof has dense rows for the entire horizontal traverse"), Samples >= 20);
+	TestTrue(TEXT("Odin Line roof has dense rows for the entire horizontal traverse"), Samples >= 20);
 	for (double Along : {18., 49., 79., 108.})
 	{
 		const FVector Hand = Roof.Frame().TransformPosition(Roof.Point(Along) + FVector(7., 0., 0.));
-		TestTrue(TEXT("An upward insertion selects the ceiling slot on Tor Line"),
+		TestTrue(TEXT("An upward insertion selects the ceiling slot on Odin Line"),
 			&Wall->CrackAt(Hand) == &Roof && Roof.DepthAt(Along) >= 20.);
 	}
 	for (const auto& Site : ClimbBolts::Survey(EClimbLevel::Haller))
 	{
 		ClimbBolts::FBolt Bolt;
-		TestTrue(FString::Printf(TEXT("A draw hangs clear of Canapé at %.1f m"), Site.Z * .01),
+		TestTrue(FString::Printf(TEXT("A draw hangs clear of Canopy at %.1f m"), Site.Z * .01),
 			Site.Seam == Haller::Canape && Site.Z < Haller::CanapeBelay && Bolt.Place(*Wall, Site));
 	}
 	const auto& Fin = Haller::Survey()[Haller::Minaret];
 	const FVector Feet = Fin.Point(Fin.BaseZ) - FVector(44., 0., 0.);
 	double Shelf;
-	TestTrue(TEXT("Minaret starts on the walkable high terrace"),
+	TestTrue(TEXT("Dinaret starts on the walkable high terrace"),
 		Wall->WalkHeight(Feet, false, Shelf) && FMath::Abs(Shelf - Haller::Terrace) < .1);
 	for (int32 Rise = 0; Rise < 900; ++Rise)
 		if (Fin.IsOpen(Fin.BaseZ + Rise))
-			return TestTrue(TEXT("First nine metres of Minaret are sealed"), false);
+			return TestTrue(TEXT("First nine metres of Dinaret are sealed"), false);
 
 	const auto* Terrain = Wall->Landscape->GetProcMeshSection(0);
 	const auto* Ridge = Wall->Landscape->GetProcMeshSection(1);
@@ -132,7 +132,7 @@ bool FHallerValleyTest::RunTest(const FString& Parameters)
 		return V.UV1.X > .9 && (V.UV0 - Drive).Size() < .005;
 	});
 	if (!TestNotNull(TEXT("Eastern farm sits on the field atlas"), Yard)) return false;
-	TestTrue(TEXT("House alongside the lane below Mallorol"), Yard->Position.Y > 10000. &&
+	TestTrue(TEXT("House alongside the lane below Alvedon"), Yard->Position.Y > 10000. &&
 		Fields.ContainsByPredicate([&](const FProcMeshVertex& V)
 		{
 			return V.UV1.Y < 0. && FVector::Dist2D(V.Position, Yard->Position) < 950. &&

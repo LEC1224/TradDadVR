@@ -65,7 +65,7 @@ bool FClimbViewTest::RunTest(const FString& Parameters)
 			Draws.Sort();
 			Primitives.Sort();
 			TestTrue(TEXT("Renderer submitted geometry"), Draws[Middle] > 0 && Primitives[Middle] > 0);
-			AddInfo(FString::Printf(TEXT("Benchmark Hallinden %s: median %d draws, %d primitives per frame"),
+			AddInfo(FString::Printf(TEXT("Benchmark Lindhallen %s: median %d draws, %d primitives per frame"),
 				View.Name, Draws[Middle], Primitives[Middle]));
 			return true;
 		}));

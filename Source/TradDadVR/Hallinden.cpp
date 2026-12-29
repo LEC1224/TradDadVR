@@ -191,7 +191,7 @@ void Fault(float Spacing, float Z, float& X, float& Y, float& Light)
 
 // The same strata pass through the climbable panels, the far face
 // and the short cliff under the right-hand wood. A dark underside
-// follows the crossing under the headwall of Highway to Hell.
+// follows the crossing under the headwall of Sideways to Hell.
 FLinearColor Granite(float Y, float Z, float Mineral)
 {
 	const float Dip = Z + .206f * Y;
@@ -239,8 +239,8 @@ float Meadow(float X, float Y)
 		Span(Y + Wobble, -3560.f + .16f * X, 2090.f - .29f * X, 780.f);
 }
 
-// Fissures retain small pockets of soil on the lap of Prismaster,
-// the broken right wall of Ettan and the high steps of I andra hand.
+// Fissures retain small pockets of soil on the lap of Prize Master,
+// the broken right wall of Tvåan and the high steps of I Tredje Hand.
 // Place the roots on the rendered edges. Both detail levels sample
 // row 0 and row 3 of each bed. Reserve shrubs for the shared columns.
 void LedgePlants(FProcMeshSection& Woods, TConstArrayView<FClimbBand> Bands)

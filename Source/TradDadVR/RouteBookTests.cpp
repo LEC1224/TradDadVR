@@ -25,8 +25,8 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 		}
 		if (R.IsExpert()) ++Expert;
 	}
-	TestEqual(TEXT("Three Birch Slab and five Greggered starter lines"), Beginner, 8);
-	TestEqual(TEXT("Both big walls and two hard Häller lines"), Expert, 4);
+	TestEqual(TEXT("Three Birch Slab and five Groggyred starter lines"), Beginner, 8);
+	TestEqual(TEXT("Both big walls and two hard Håller lines"), Expert, 4);
 	FRouteBook Guide;
 	FClimbMotion Motion;
 	FClimbInput Input[2];
@@ -156,7 +156,7 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 	Frame();
 	Frame(-1.f);
 	Frame();
-	TestTrue(TEXT("The Nose has its own continuation"),
+	TestTrue(TEXT("The Snout has its own continuation"),
 		Guide.Spread.Rows[Guide.Spread.Selection].Belay == 6 && Frame(0.f, true) == 0 && Guide.Resume());
 
 	Guide.Show(EClimbLevel::Freerider, 1, 0, false, 6, 18);

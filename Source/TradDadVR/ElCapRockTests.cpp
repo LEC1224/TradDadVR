@@ -29,7 +29,7 @@ bool FElCapRouteTest::RunTest(const FString& Parameters)
 	{
 		const auto& NoseLine = ElCap::Survey()[ElCap::Main];
 		for (float Lip : ElCap::Belays)
-			TestTrue(TEXT("Free Rider has its own rock and anchors"), FVector::Dist(Line.Point(Lip), NoseLine.Point(Lip)) > 100.);
+			TestTrue(TEXT("Slow Rider has its own rock and anchors"), FVector::Dist(Line.Point(Lip), NoseLine.Point(Lip)) > 100.);
 		int32 FistMoves = 0, Stacks = 0;
 		for (float Z = ElCap::Bottom(9); Z < ElCap::Top(9); Z += 20.f)
 		{

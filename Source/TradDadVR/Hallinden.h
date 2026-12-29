@@ -13,7 +13,7 @@ namespace Hallinden
 {
 inline constexpr float HighPoint = 6000.f;
 // Local stations in the Main Wall panorama. The horizontal scale is
-// about 20 cm per source pixel, with Highway to Hell at the origin.
+// about 20 cm per source pixel, with Sideways to Hell at the origin.
 inline constexpr float WestEnd = -5600.f;
 inline constexpr float Tango = -4500.f;
 inline constexpr float Flake = -3600.f;

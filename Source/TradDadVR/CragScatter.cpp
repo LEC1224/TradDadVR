@@ -172,7 +172,7 @@ bool ChipAt(FSurface& Mesh, FClimbBand& Band, const FVector2D& Centre, const FBe
 	Chip.Start = Mesh.Section.ProcVertexBuffer.Num();
 	Chip.bSloper = bSlope;
 	// All vertices of this flake recede to one point just inside the bed.
-	// Store small relative offsets to preserve precision high on El Cap.
+	// Store small relative offsets to preserve precision high on Captain Rock.
 	// The actual positions and normals still drive hand and rope contact.
 	const FVector Buried(Bed.X + 1.6, Centre.X, Centre.Y);
 	for (int32 Row = 0; Row <= FClimbChip::Rows; ++Row)

@@ -42,7 +42,7 @@ bool FElCapRopeBenchmark::RunTest(const FString& Parameters)
 			Bytes += S.ProcVertexBuffer.GetAllocatedSize() + S.ProcIndexBuffer.GetAllocatedSize();
 		}
 	}
-	AddInfo(FString::Printf(TEXT("Benchmark El Cap built in %.1f ms, %d triangles, %d enabled before culling, %.2f MiB of mesh arrays"),
+	AddInfo(FString::Printf(TEXT("Benchmark Captain Rock built in %.1f ms, %d triangles, %d enabled before culling, %.2f MiB of mesh arrays"),
 		BuildMs, Triangles, Enabled, Bytes / 1048576.));
 
 	// Freeze the full 84-link lead in place to isolate the contact pass
@@ -86,7 +86,7 @@ bool FElCapRopeBenchmark::RunTest(const FString& Parameters)
 			Times.Add(1.e6 * (FPlatformTime::Seconds() - Begin) / Repeats);
 		}
 		Times.Sort();
-		AddInfo(FString::Printf(TEXT("Benchmark El Cap P%02d, %d links, %.1f us cold, %.1f us warm (median of 5 x %d), checksum %.6f"),
+		AddInfo(FString::Printf(TEXT("Benchmark Captain Rock P%02d, %d links, %.1f us cold, %.1f us warm (median of 5 x %d), checksum %.6f"),
 			Pitch, Links, Cold * 1.e6, Times[2], Repeats, First));
 
 		// Check tile skips against a separate half-centimetre march. Keep

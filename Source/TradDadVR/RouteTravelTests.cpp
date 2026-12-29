@@ -278,9 +278,9 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 			}, 0.f));
 		};
 		View({-8700., -1900., 1540.}, {0., 180., 2970.});
-		Shot(TEXT("Hallinden"));
+		Shot(TEXT("Lindhallen"));
 		View({-4930., 0., 180.}, {0., 0., 2450.});
-		Shot(TEXT("HallindenField"));
+		Shot(TEXT("LindhallenField"));
 		View({-345., 0., 154.}, FRouteBook::OnStand().GetLocation());
 		Shot(TEXT("GuideStand"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
@@ -291,11 +291,11 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	}
 	Open();
 	Press(Player->NavigateMenu, 1.f);
-	Shot(TEXT("GuideHallinden"));
+	Shot(TEXT("GuideLindhallen"));
 	if (bShots)
 	{
 		for (int32 I = 0; I < 2; ++I) Press(Player->NavigateMenu, 1.f);
-		Shot(TEXT("GuideIAndraHand"));
+		Shot(TEXT("GuideITredjeHand"));
 	}
 	Press(Player->ToggleMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
@@ -370,22 +370,22 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Open();
 	Press(Player->NavigateMenu, 1.f);
 	Confirm(L::Hallinden, 1);
-	Shot(TEXT("Prismaster"));
+	Shot(TEXT("PrizeMaster"));
 	Detail(TEXT("RouteMat"), L::Hallinden, 1, 145., {-53., 0., 18.}, {-175., 78., -56.});
-	Detail(TEXT("PrismasterBelay"), L::Hallinden, 1, 1910., {-156., -86., 172.}, {-37., 0., 74.});
-	Detail(TEXT("PrismasterCorner"), L::Hallinden, 1, 3470., {-155., 50., -84.}, {0., -32., 90.});
-	Detail(TEXT("FromPrismaster"), L::Hallinden, 1, 3470., {-54., 0., 0.}, {-119., 408., -94.});
-	Detail(TEXT("EttanBlocks"), L::Hallinden, 3, 2140., {-166., 4., -38.}, {0., 34., 64.});
-	Detail(TEXT("EttanCrux"), L::Hallinden, 3, 3180., {-118., 45., -65.}, {0., 21., 40.});
-	Detail(TEXT("IAndraHand"), L::Hallinden, 4, 2010., {-302., -77., -118.}, {0., -21., 108.});
-	Detail(TEXT("IAndraHandBelay"), L::Hallinden, 4, 2010., {-134., 67., 165.}, {-19., -17., 77.});
-	Detail(TEXT("FromIAndraHand"), L::Hallinden, 4, 3220., {-54., 0., 0.}, {-130., -391., -106.});
-	Detail(TEXT("IAndraHandStart"), L::Hallinden, 4, 253., {-92., 66., -35.}, {0., 4., 7.});
-	Detail(TEXT("IAndraHandLip"), L::Hallinden, 4, 260., {-42., 67., 23.}, {0., 4., -12.});
-	Detail(TEXT("HallindenOffRoute"), L::Hallinden, 4, 3370., {-224., -461., -18.}, {0., -474., 46.});
-	Detail(TEXT("HallindenReach"), L::Hallinden, 4, 3370., {-64., -461., 74.}, {0., -461., 74.});
-	Detail(TEXT("HallindenSloper"), L::Hallinden, 4, 3370., {-66., -591., 33.}, {0., -591., 33.});
-	Detail(TEXT("HallindenShelf"), L::Hallinden, 4, 0., {-235., 12., 163.}, {-496., -778., -29.});
+	Detail(TEXT("PrizeMasterBelay"), L::Hallinden, 1, 1910., {-156., -86., 172.}, {-37., 0., 74.});
+	Detail(TEXT("PrizeMasterCorner"), L::Hallinden, 1, 3470., {-155., 50., -84.}, {0., -32., 90.});
+	Detail(TEXT("FromPrizeMaster"), L::Hallinden, 1, 3470., {-54., 0., 0.}, {-119., 408., -94.});
+	Detail(TEXT("TvaanBlocks"), L::Hallinden, 3, 2140., {-166., 4., -38.}, {0., 34., 64.});
+	Detail(TEXT("TvaanCrux"), L::Hallinden, 3, 3180., {-118., 45., -65.}, {0., 21., 40.});
+	Detail(TEXT("ITredjeHand"), L::Hallinden, 4, 2010., {-302., -77., -118.}, {0., -21., 108.});
+	Detail(TEXT("ITredjeHandBelay"), L::Hallinden, 4, 2010., {-134., 67., 165.}, {-19., -17., 77.});
+	Detail(TEXT("FromITredjeHand"), L::Hallinden, 4, 3220., {-54., 0., 0.}, {-130., -391., -106.});
+	Detail(TEXT("ITredjeHandStart"), L::Hallinden, 4, 253., {-92., 66., -35.}, {0., 4., 7.});
+	Detail(TEXT("ITredjeHandLip"), L::Hallinden, 4, 260., {-42., 67., 23.}, {0., 4., -12.});
+	Detail(TEXT("LindhallenOffRoute"), L::Hallinden, 4, 3370., {-224., -461., -18.}, {0., -474., 46.});
+	Detail(TEXT("LindhallenReach"), L::Hallinden, 4, 3370., {-64., -461., 74.}, {0., -461., 74.});
+	Detail(TEXT("LindhallenSloper"), L::Hallinden, 4, 3370., {-66., -591., 33.}, {0., -591., 33.});
+	Detail(TEXT("LindhallenShelf"), L::Hallinden, 4, 0., {-235., 12., 163.}, {-496., -778., -29.});
 	Press(Player->ToggleMenu);
 	Shot(TEXT("RoutePause"));
 	Confirm(L::Hallinden, 1);
@@ -564,37 +564,37 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.44f));
 	Enter(L::Greggered);
 	Open();
-	Shot(TEXT("GuideGreggered"));
+	Shot(TEXT("GuideGroggyred"));
 	Confirm(L::Greggered, 2);
-	Detail(TEXT("Greggered"), L::Greggered, 2, 0., {-2050., -370., 550.}, {35., 0., 720.});
+	Detail(TEXT("Groggyred"), L::Greggered, 2, 0., {-2050., -370., 550.}, {35., 0., 720.});
 	Detail(TEXT("Hyllan"), L::Greggered, 2, 0., {-1110., 1260., 242.}, {105., 155., 694.});
-	Detail(TEXT("GreggeredView"), L::Greggered, 2, 1500., {-240., 200., 90.}, {-6500., -1000., -1500.});
-	Detail(TEXT("Mormor"), L::Greggered, 2, 135., {-178., -42., 28.}, {0., 6., 89.});
-	Detail(TEXT("GreggeredNuts"), L::Greggered, 0, 347., {-65., 27., -20.}, {0., 0., 2.});
+	Detail(TEXT("GroggyredView"), L::Greggered, 2, 1500., {-240., 200., 90.}, {-6500., -1000., -1500.});
+	Detail(TEXT("Farmor"), L::Greggered, 2, 135., {-178., -42., 28.}, {0., 6., 89.});
+	Detail(TEXT("GroggyredNuts"), L::Greggered, 0, 347., {-65., 27., -20.}, {0., 0., 2.});
 	Enter(L::Haller);
 	Open();
 	Shot(TEXT("GuideHaller"));
-	// The seven-line guide opens on Tor Line. Preview the ledge start,
+	// The seven-line guide opens on Odin Line. Preview the ledge start,
 	// then wrap around to the bottom row to exercise the other changeover.
 	for (int32 I = 0; I < 3; ++I) Press(Player->NavigateMenu, 1.f);
-	Shot(TEXT("GuideMinaret"));
+	Shot(TEXT("GuideDinaret"));
 	Press(Player->NavigateMenu, 1.f);
-	Shot(TEXT("GuideCanape"));
+	Shot(TEXT("GuideCanopy"));
 	Confirm(L::Haller, 6);
 	Detail(TEXT("Haller"), L::Haller, 3, 0., {-14100., -4790., 3250.}, {0., -480., 1580.});
 	Detail(TEXT("HallerValley"), L::Haller, 3, 0., {-610., 3750., 3650.}, {-9800., 13300., 45.});
-	Detail(TEXT("TorRoof"), L::Haller, 3, 1500., {-325., -295., -169.}, {0., 4., 7.});
-	Detail(TEXT("Mallorol"), L::Haller, 5, 2650., {-180., -85., -112.}, {0., 35., 270.});
-	Detail(TEXT("Minaret"), L::Haller, 0, 0., {-395., 175., 147.}, {0., 0., 405.});
+	Detail(TEXT("OdinRoof"), L::Haller, 3, 1500., {-325., -295., -169.}, {0., 4., 7.});
+	Detail(TEXT("Alvedon"), L::Haller, 5, 2650., {-180., -85., -112.}, {0., 35., 270.});
+	Detail(TEXT("Dinaret"), L::Haller, 0, 0., {-395., 175., 147.}, {0., 0., 405.});
 	Enter(L::ElCapitan);
 	Open();
-	Shot(TEXT("GuideNose"));
-	// Rows are The Nose, continue The Nose, Free Rider, continue Free Rider.
+	Shot(TEXT("GuideSnout"));
+	// Rows are The Snout, continue The Snout, Slow Rider, continue Slow Rider.
 	Press(Player->NavigateMenu, -1.f);
 	Press(Player->NavigateMenu, -1.f);
-	Shot(TEXT("GuideFreeRider"));
+	Shot(TEXT("GuideSlowRider"));
 	Confirm(L::Freerider, 1);
-	Shot(TEXT("FreeRiderBase"));
+	Shot(TEXT("SlowRiderBase"));
 	Detail(TEXT("FreeblastStart"), L::Freerider, 1, 505., {-170., 38., -66.}, {0., 0., 199.});
 	Detail(TEXT("FreeblastRoof"), L::Freerider, 1, 4660., {-286., -210., -123.}, {0., -53., 32.});
 	Detail(TEXT("FreeblastSlab"), L::Freerider, 1, 6855., {-142., 112., -118.}, {0., 0., 130.});
@@ -603,9 +603,9 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("Monster"), L::Freerider, 1, 42580., {-130., -77., -90.}, {0., 0., 70.});
 	Open();
 	Press(Player->NavigateMenu, -1.f);
-	Shot(TEXT("FreeRiderContinue"));
+	Shot(TEXT("SlowRiderContinue"));
 	Confirm(L::Freerider, 1, 14);
-	Shot(TEXT("FreeRiderAnchor"));
+	Shot(TEXT("SlowRiderAnchor"));
 	if (bShots)
 	{
 		const auto Camera = MakeShared<FTransform>();
@@ -616,7 +616,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 			Player->SetActorTickEnabled(false);
 			Player->Eyes->SetRelativeRotation(FRotator(-27., 105., 0.));
 		}, 0.f));
-		Shot(TEXT("FreeRiderLedge"));
+		Shot(TEXT("SlowRiderLedge"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
 		{
 			Player->Eyes->SetRelativeTransform(*Camera);
@@ -625,7 +625,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	}
 	Press(Player->ToggleMenu);
-	Shot(TEXT("FreeRiderPause"));
+	Shot(TEXT("SlowRiderPause"));
 	Confirm(L::Freerider, 1, 14);
 	Enter(L::ElCapitan);
 	Open();

@@ -14,12 +14,12 @@ struct FDestination
 };
 
 inline constexpr FDestination Destinations[] = {
-	{EClimbLevel::Hallinden, TEXT("Hallinden"), TEXT("Mixed cracks"), 0xb54a29},
+	{EClimbLevel::Hallinden, TEXT("Lindhallen"), TEXT("Mixed cracks"), 0xb54a29},
 	{EClimbLevel::BirchSlab, TEXT("Birch Slab"), TEXT("Hand jams"), 0x16645a},
 	{EClimbLevel::RavensEdge, TEXT("Raven's Edge"), TEXT("Hands and fists"), 0x304966},
-	{EClimbLevel::ElCapitan, TEXT("El Capitan"), TEXT("20 pitches"), 0x57374d},
-	{EClimbLevel::Haller, TEXT("Häller"), TEXT("Steep granite"), 0x855026},
-	{EClimbLevel::Greggered, TEXT("Greggered"), TEXT("Nut placements"), 0x506829}
+	{EClimbLevel::ElCapitan, TEXT("Captain Rock"), TEXT("20 pitches"), 0x57374d},
+	{EClimbLevel::Haller, TEXT("Håller"), TEXT("Steep granite"), 0x855026},
+	{EClimbLevel::Greggered, TEXT("Groggyred"), TEXT("Nut placements"), 0x506829}
 };
 
 class SWidget;

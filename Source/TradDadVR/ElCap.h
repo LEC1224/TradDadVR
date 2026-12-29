@@ -3,7 +3,7 @@
 #include "ClimbCrack.h"
 
 // The lines share a 20-pitch vertical scale. One coordinate system all the way
-// from El Cap Meadow to the rim, in cm like the hands, gear and rope.
+// from Captain Rock Meadow to the rim, in cm like the hands, gear and rope.
 namespace ElCap
 {
 inline constexpr float Height = 90000.f;
@@ -42,7 +42,7 @@ inline const TCHAR* PitchName(int32 Index, EClimbLevel Level = EClimbLevel::ElCa
 {
 	static constexpr const TCHAR* Names[] = {
 		TEXT("Lower slabs"), TEXT("Right corner"), TEXT("Sickle Ledge"), TEXT("The traverse"),
-		TEXT("Stovelegs"), TEXT("Twin splitters"), TEXT("Dolt Tower"), TEXT("El Cap Tower"),
+		TEXT("Stovelegs"), TEXT("Twin splitters"), TEXT("Dolt Tower"), TEXT("Captain Rock Tower"),
 		TEXT("Texas Flake"), TEXT("Boot Flake"), TEXT("West traverse"), TEXT("Grey bands"),
 		TEXT("The dihedral"), TEXT("Quartz seam"), TEXT("The headwall"), TEXT("Great Roof"),
 		TEXT("Pancake Flake"), TEXT("Changing Corners"), TEXT("Final overhang"), TEXT("Summit slabs")
@@ -50,7 +50,7 @@ inline const TCHAR* PitchName(int32 Index, EClimbLevel Level = EClimbLevel::ElCa
 	static constexpr const TCHAR* FreeRiderNames[] = {
 		TEXT("Freeblast twin cracks"), TEXT("Roof to Triangle Ledge"), TEXT("Freeblast slabs"), TEXT("Half Dollar"),
 		TEXT("Mammoth Terraces"), TEXT("Heart Ledges"), TEXT("Lung Ledge"), TEXT("Hollow Flake"),
-		TEXT("The Ear"), TEXT("Monster Offwidth"), TEXT("El Cap Spire"), TEXT("Boulder Problem"),
+		TEXT("The Ear"), TEXT("Monster Offwidth"), TEXT("Captain Rock Spire"), TEXT("Boulder Problem"),
 		TEXT("Sewer to the Block"), TEXT("Enduro Corner"), TEXT("Upper Enduro"), TEXT("Round Table traverse"),
 		TEXT("Round Table Ledge"), TEXT("Scotty Burk"), TEXT("Final chimney"), TEXT("Summit jugs")
 	};

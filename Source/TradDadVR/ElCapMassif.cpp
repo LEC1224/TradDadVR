@@ -9,7 +9,7 @@ namespace Flank
 {
 using Crag::Noise;
 
-// Long buttresses seen obliquely from the Nose. The west wall carries
+// Long buttresses seen obliquely from The Snout. The west wall carries
 // near-vertical water stains, the east wall a branching body of diorite.
 // Use metres for the large forms, then return to the game's cm grid.
 struct FButtress

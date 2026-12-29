@@ -561,7 +561,7 @@ bool FClimbFearTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Resting on a tight rope calms the climber"), Rope.bHanging && Motion.Fear < .01f);
 	Motion.Place(false);
 	TestEqual(TEXT("Respawn clears fear"), Motion.Fear, 0.f);
-	// Use a clean stance between Hallinden's first two ledges. Hold one
+	// Use a clean stance between Lindhallen's first two ledges. Hold one
 	// ordinary edge at the same height with gear, without it and after training.
 	Motion.SetBoldness(1.f);
 	Motion.bCareerExposure = true;

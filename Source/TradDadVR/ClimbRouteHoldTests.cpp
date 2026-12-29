@@ -45,7 +45,7 @@ struct FRun
 		M.Origin.Z = M.GroundZ = Wall.GroundHeight(M.Origin);
 	}
 
-	// Step across the central stack on Ettan, use the smaller slot
+	// Step across the central stack on Tvåan, use the smaller slot
 	// beside the wide bay, then return to the left-hand fist crack.
 	double SideStep(double Z) const
 	{
@@ -302,14 +302,14 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 			{
 				++Ticks;
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Tor)
-					TestTrue(TEXT("Jam by hand through the underside of Tor Line"), Run.RoofJams == 5);
+					TestTrue(TEXT("Jam by hand through the underside of Odin Line"), Run.RoofJams == 5);
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Offline)
-					TestTrue(TEXT("Stack through the wide crack on Offline"), Run.Stacks >= 3);
+					TestTrue(TEXT("Stack through the wide crack on Online"), Run.Stacks >= 3);
 				if (Run.Line.Partner != INDEX_NONE)
 				{
-					AddInfo(FString::Printf(TEXT("Ettan used %d fist moves, %d second-crack jams and %d crux edges"),
+					AddInfo(FString::Printf(TEXT("Tvåan used %d fist moves, %d second-crack jams and %d crux edges"),
 						Run.Fists, Run.TwinJams, Run.CruxEdges));
-					TestTrue(TEXT("Fists make up most jams on Ettan"), 2 * Run.Fists > Run.Jams);
+					TestTrue(TEXT("Fists make up most jams on Tvåan"), 2 * Run.Fists > Run.Jams);
 					TestTrue(TEXT("Use the second crack over the wide bay"), Run.TwinJams >= 3);
 					TestTrue(TEXT("Use edges through the blank crux"), Run.CruxEdges >= 3);
 				}

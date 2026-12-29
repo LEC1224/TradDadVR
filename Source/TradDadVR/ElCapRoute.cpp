@@ -51,7 +51,7 @@ static constexpr FPitch FreeRider[] = {
 	{-832, 288,  -61, -30, 6.15f, 1.77f,  -31, -157}, // Hollow Flake
 	{-285, 114,   74,  38, 4.77f, 1.35f,  -71, -126}, // The Ear
 	{-526, -76,  -73,  49, 7.03f, 1.81f, -144,  -52}, // Monster Offwidth
-	{-182,-202,   89, -29, 5.29f, 1.63f,   14,   66}, // El Cap Spire
+	{-182,-202,   89, -29, 5.29f, 1.63f,   14,   66}, // Captain Rock Spire
 	{  68,  12,  -44,  21, 4.29f, 1.38f,  -91,   46}, // Boulder Problem
 	{ 276,  43,  -72, -67, 4.58f, 1.51f,  -36,  -55},
 	{ 539, -64,   84, -25, 3.88f, 1.28f,   16, -162}, // Enduro Corner
@@ -231,7 +231,7 @@ struct FSurvey
 						+ 54.f * Grain(Z / 462.f, Phase) - 78.f * Free;
 				}
 				// A projecting blade to the right of the Ear drops away
-				// as the line turns into the wide slot under El Cap Spire.
+				// as the line turns into the wide slot under Captain Rock Spire.
 				const float Blade = bFreeRider && Seams[I] > 0.f ?
 					-193.f * FMath::SmoothStep(0.f, 350.f, Seams[I]) *
 					FMath::SmoothStep(37100.f, 39600.f, Z) * (1.f - FMath::SmoothStep(40050.f, 40500.f, Z)) : 0.f;
@@ -258,7 +258,7 @@ struct FSurvey
 					const float Along = FMath::Sign(Rail.ToY - Rail.FromY) * (Seams[I] + Offset - Rail.ToY);
 					// The underside follows a tilted fracture. The lip is
 					// broken into overlapping plates, deepest to the left
-					// on the Nose, and thinning towards the exit corner.
+					// on The Snout, and thinning towards the exit corner.
 					const float BladeWidth = FMath::SmoothStep(-1180.f, -780.f, Along) * (1.f - FMath::SmoothStep(-170.f, -28.f, Along));
 					const float Rake = 62.f - .081f * Along + 12.f * Grain(Along / 176.f, 3.2f);
 					const float Wing = .74f + .29f * FMath::SmoothStep(112.f, 516.f, -Along);

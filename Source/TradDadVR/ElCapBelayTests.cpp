@@ -104,7 +104,7 @@ bool FElCapBelayTest::RunTest(const FString& Parameters)
 	for (int32 I = 0; I < Ledges.Num(); ++I)
 	{
 		const float Z = Ledges[I];
-		const FString Label = FString::Printf(TEXT("El Capitan at %.0f m"), Z * .01);
+		const FString Label = FString::Printf(TEXT("Captain Rock at %.0f m"), Z * .01);
 		// Leave both clipped and unclipped gear on the preceding pitch.
 		for (int32 J : {4, 15})
 		{
@@ -241,9 +241,9 @@ bool FElCapBelayTest::RunTest(const FString& Parameters)
 
 	if (Route == EClimbLevel::Freerider)
 	{
-		// Sharing elevations must not let Free Rider reuse a Nose anchor.
+		// Sharing elevations must not let Slow Rider reuse a Snout anchor.
 		Wall->UpdateDetail(ElCap::Belays[0] + Head.Z);
-		if (!TestTrue(TEXT("Rig Free Rider after the runout"), Rope.StartPitch(*Wall, 0))) return false;
+		if (!TestTrue(TEXT("Rig Slow Rider after the runout"), Rope.StartPitch(*Wall, 0))) return false;
 		const FVector PreviousAnchor = Rope.Anchor;
 		Wall->SetClimbLevel(EClimbLevel::ElCapitan);
 		Wall->UpdateDetail(ElCap::Belays[0] + Head.Z);
@@ -252,7 +252,7 @@ bool FElCapBelayTest::RunTest(const FString& Parameters)
 			FVector::Dist2D(Rope.Anchor, Wall->StandingBase(0)) < 80.);
 	}
 	Wall->SetClimbLevel(EClimbLevel::Hallinden);
-	TestTrue(TEXT("Returning to Hallinden invalidates El Capitan's station coordinates"),
+	TestTrue(TEXT("Returning to Lindhallen invalidates Captain Rock's station coordinates"),
 		Rope.StartPitch(*Wall, 0) && Rope.Stations[High].Bolts[0].IsZero() &&
 		FMath::IsNearlyEqual(Rope.Stations[0].Bolts[0].Z, ClimbLedges::Heights[0] + 139.5, .01));
 	return true;

@@ -217,7 +217,7 @@ void Farmyard(Crag::FSurface& Terrain, FProcMeshSection& Woods, FCragWalk& Walk)
 		EUse Use, FLinearColor Paint, FLinearColor RoofPaint)
 	{
 		Building(Terrain, Base, X, Y, Length, Width, Eaves, Rise, Use, Paint, RoofPaint);
-		// The longer walk from Minaret can reach the barn and north shed.
+		// The longer walk from Dinaret can reach the barn and north shed.
 		// Keep the lane open between the buildings.
 		const int32 N = FMath::CeilToInt(Length / (Width * .6f));
 		for (int32 I = 0; I <= N; ++I)

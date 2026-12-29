@@ -59,7 +59,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 	// Main Wall courses. Z, lateral offset, opening behind the bevel,
 	// and relief from the toe, all in cm. Width changes and undercuts
 	// are shared by the two visible banks, placements and hand contacts.
-	// 5. Tangoläraren steps right onto the slab, then straightens out.
+	// 5. Foxtrot Tutor steps right onto the slab, then straightens out.
 	static constexpr FStation Tango[] = {
 		{0, 0, 4, 0}, {133, 8, 4.7f, 9}, {197, 15, 2.2f, 16}, {242, 19, 5, 23},
 		{287, 28, 4.7f, 25}, {394, 46, 7.8f, 32}, {489, 59, 5, 28},
@@ -95,7 +95,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{4828,-1002,4.1f,173}, {4960,-1020,2.4f,177}, {5076,-1041,1.9f,190},
 		{5200,-1048,4.6f,211}, {5330,-1053,4.5f,232}, {5500,-1060,4.7f,247}
 	};
-	// 15. Ettan turns right through a stack of blocks. The opening
+	// 15. Tvåan turns right through a stack of blocks. The opening
 	// runs predominantly at fist width with hand pinches and short
 	// offwidth bays. Both slots die out at a band of small face holds.
 	static constexpr FStation Ettan[] = {

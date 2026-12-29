@@ -19,13 +19,13 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 	Attempt.Start(EClimbLevel::BirchTutorial, 2);
 	TestFalse(TEXT("The lesson cannot tick a route"), Attempt.Finish(FVector::ZeroVector));
 	const auto& Prismaster = For(EClimbLevel::Hallinden)[1];
-	TestTrue(TEXT("Prismaster's fourth section ends on its own 19 m shelf"),
+	TestTrue(TEXT("Prize Master's fourth section ends on its own 19 m shelf"),
 		Prismaster.MiddleStation() == ClimbLedges::PrismasterStation && Prismaster.FirstPitch() == 1900. &&
 		Prismaster.SectionHeight(4) == 1900. && Prismaster.Height() - Prismaster.FirstPitch() == 3600.);
 	const auto& Ettan = For(EClimbLevel::Hallinden)[3];
 	const auto& Twin = FClimbCrack::All(Ettan.Level)[6];
 	const FVector Right = Twin.Point(Twin.BaseZ + 2120.) + FVector(0., 52., 0.);
-	TestTrue(TEXT("A reach to the right of Ettan's blocks still follows the second crack"),
+	TestTrue(TEXT("A reach to the right of Tvåan's blocks still follows the second crack"),
 		Right.Y > Ettan.Crack().Point(Right.Z).Y + 100. && Ettan.OnLine(Right) && Ettan.OffsetFrom(Right) == -52.);
 	TestFalse(TEXT("Climbing past the second crack can still go off route"), Ettan.OnLine(Right + FVector(0., 60., 0.)));
 	TestTrue(TEXT("Follow the face between the two cracks at the crux"),
@@ -38,21 +38,21 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 	const auto Slab = For(EClimbLevel::BirchSlab);
 	TestTrue(TEXT("Only Switchback shows the Birch start bolt"), Slab[1].FixedDraws() == 1 && Slab[2].FixedDraws() == 0);
 	const auto HallerRoutes = For(EClimbLevel::Haller);
-	if (!TestEqual(TEXT("Seven Häller lines"), HallerRoutes.Num(), 7)) return false;
+	if (!TestEqual(TEXT("Seven Håller lines"), HallerRoutes.Num(), 7)) return false;
 	const auto& Minaret = HallerRoutes[0];
 	const auto& Tor = HallerRoutes[3];
 	const auto& Canape = HallerRoutes[6];
-	TestTrue(TEXT("Minaret stays trad while Canapé has running bolts"),
+	TestTrue(TEXT("Dinaret stays trad while Canopy has running bolts"),
 		Minaret.FixedDraws() == 0 && Canape.FixedDraws() > 1);
-	TestTrue(TEXT("Minaret starts on the big ledge and counts only the climbing above it"),
+	TestTrue(TEXT("Dinaret starts on the big ledge and counts only the climbing above it"),
 		Minaret.Seam == Haller::Minaret && Minaret.Point(0.).Z == Haller::Terrace && Minaret.Height() == 2000.);
 	Attempt.Start(EClimbLevel::Haller, 0);
 	Attempt.Catch(Minaret.Point(-1.));
-	TestEqual(TEXT("Approach holds do not start Minaret"), Attempt.SectionsClimbed(), 0);
-	TestTrue(TEXT("The two Häller belays belong to different routes"),
+	TestEqual(TEXT("Approach holds do not start Dinaret"), Attempt.SectionsClimbed(), 0);
+	TestTrue(TEXT("The two Håller belays belong to different routes"),
 		Tor.MiddleStation() == ClimbLedges::TorStation && Tor.MiddleHeight() == Haller::TorBelay &&
 		Canape.MiddleStation() == ClimbLedges::CanapeStation && Canape.MiddleHeight() == Haller::CanapeBelay);
-	TestTrue(TEXT("The fifth section of Tor Line ends at the 22 m belay"),
+	TestTrue(TEXT("The fifth section of Odin Line ends at the 22 m belay"),
 		Tor.SectionCount() == 12 && Tor.SectionHeight(5) == Haller::TorBelay);
 	uint32 Ids = 0;
 	for (const auto& Crag : Destinations)
@@ -168,24 +168,24 @@ bool FRouteTicksTest::RunTest(const FString& Parameters)
 	Book.Load();
 	TestFalse(TEXT("Verified logbook save"), Book.Pending());
 	TestEqual(TEXT("Each crag has its own check marks"), Book.Ticks(EClimbLevel::Hallinden), 1u);
-	TestEqual(TEXT("The Nose and Free Rider are independent"), Book.Ticks(EClimbLevel::Freerider), 2u);
-	TestEqual(TEXT("Earlier ticks leave Häller blank"), Book.Ticks(EClimbLevel::Haller), 0u);
+	TestEqual(TEXT("The Snout and Slow Rider are independent"), Book.Ticks(EClimbLevel::Freerider), 2u);
+	TestEqual(TEXT("Earlier ticks leave Håller blank"), Book.Ticks(EClimbLevel::Haller), 0u);
 	TestEqual(TEXT("The lesson has no check marks"), Book.Ticks(EClimbLevel::BirchTutorial), 0u);
 	TestTrue(TEXT("Simulate an interrupted write"), UGameplayStatics::SaveDataToSlot(TArray<uint8>{1}, Other, 0));
 	Book.Load();
 	TestEqual(TEXT("Recover the previous ascent"), Book.Ticks(EClimbLevel::Hallinden), 1u);
 	TestEqual(TEXT("No ticks from a damaged save"), Book.Ticks(EClimbLevel::ElCapitan), 0u);
-	// A version-one sandbox with all 17 previous climbs, including Free Rider.
+	// A version-one sandbox with all 17 previous climbs, including Slow Rider.
 	const TArray<uint8> Legacy{1, 0xff, 0xff, 1, 0, 0, 0, 0xfe, 0xff};
-	TestTrue(TEXT("Load a pre-Häller mask"), UGameplayStatics::SaveDataToSlot(Legacy, Slot, 0));
+	TestTrue(TEXT("Load a pre-Håller mask"), UGameplayStatics::SaveDataToSlot(Legacy, Slot, 0));
 	Book.Load();
 	TestTrue(TEXT("All earlier IDs are still in use"), Book.Count() == 17 &&
 		Book.Ticks(EClimbLevel::ElCapitan) == 3u && !Book.Ticks(EClimbLevel::Haller));
 	Book.Record(For(EClimbLevel::Haller)[6]);
 	TestEqual(TEXT("Old ticks leave the new Hyllan page blank"), Book.Ticks(EClimbLevel::Greggered), 0u);
 	Book.Load();
-	TestEqual(TEXT("Canapé uses the seventh tick on the page"), Book.Ticks(EClimbLevel::Haller), 64u);
-	TestEqual(TEXT("Häller ticks preserve earlier ascents"), Book.Ticks(EClimbLevel::Hallinden), 31u);
+	TestEqual(TEXT("Canopy uses the seventh tick on the page"), Book.Ticks(EClimbLevel::Haller), 64u);
+	TestEqual(TEXT("Håller ticks preserve earlier ascents"), Book.Ticks(EClimbLevel::Hallinden), 31u);
 	for (const auto& Crag : Destinations)
 		for (const auto& Route : For(Crag.Level)) Book.Record(Route);
 	Book.Load();

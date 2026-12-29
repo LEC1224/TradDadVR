@@ -163,4 +163,4 @@ for i, name in enumerate(palms):
 color.set_editor_property("code", COLOR)
 runpy.run_path(str(Path(__file__).with_name("WallMaterials.py")))["connect_rock_mask"](material)
 assert assets.save_loaded_asset(material, False)
-ue.log("El Capitan granite saved with ledge effects")
+ue.log("Captain Rock granite saved with ledge effects")

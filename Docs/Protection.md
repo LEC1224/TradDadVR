@@ -22,7 +22,7 @@ As you ease the trigger, the first lobes to touch can push the axle sideways unt
 - **Size and travel.** The usable interval depends on the device. The [Metolius range chart](https://www.metoliusclimbing.com/pages/cam-range-chart) distinguishes the mechanical endpoints from usable ranges. [Black Diamond's laboratory testing](https://eu.blackdiamondequipment.com/blogs/stories/qc-lab-the-beauty-and-limitations-of-big-cams) found size-dependent effects of limited retraction and uneven loading. Near-full closure makes removal harder, so the game treats that differently from running out of expansion. The twelve virtual cams have overlapping ranges and a 13.75° spiral profile inspired by the [Wild Country Friend](https://www.wildcountry.com/en-us/friend-40-0000003005).
 - **Depth and access.** The [British Mountaineering Council](https://services.thebmc.co.uk/climb-skills-how-to-build-a-belay) discusses engagement with the rock and balanced contact. [REI's placement guide](https://www.rei.com/learn/expert-advice/place-trad-gear.html) also describes the removal tradeoff. The simulation rewards clearing the weathered edge of the opening while keeping the stem or wire accessible.
 - **Contact and stability.** [DMM's Wallnut design](https://us.dmmwales.com/products/wallnuts) uses two tapers and spaced contacts to resist disturbance. The game approximates contact with sampled patches. Its nuts can sit on either pair of faces. The [American Alpine Club on micro-cams](https://publications.americanalpineclub.org/articles/13201214432/Essentials-Micro-Cams) explains why small contact areas, little remaining travel and rotation are a problematic combination.
-- **Load direction.** The [American Alpine Club's protection review](https://americanalpineclub.org/publications/accidents/know-the-ropes-protection/) distinguishes a narrowing that resists the expected pull from a parallel feature suitable for a cam. The game grades the piece before clipping and estimates a pull down and out from the local wall, about 22° out from vertical at the start of Hallinden.
+- **Load direction.** The [American Alpine Club's protection review](https://americanalpineclub.org/publications/accidents/know-the-ropes-protection/) distinguishes a narrowing that resists the expected pull from a parallel feature suitable for a cam. The game grades the piece before clipping and estimates a pull down and out from the local wall, about 22° out from vertical at the start of Lindhallen.
 
 ## Game tuning
 
@@ -41,7 +41,7 @@ Each hip loop sorts nuts and cams together by head width, smallest first. The in
 - **Nuts** — purple, green, silver, pale gold, dark blue, red, graphite, turquoise, gold, silver, mint green.
 - **Cams** — orange, mint green, blue, silver, purple, green, red, yellow, blue, grey, violet, green.
 
-## Try the four grades in Hallinden
+## Try the four grades in Lindhallen
 
 These are repeatable examples from the contact tests in the starting crack. Centre the head about 5 cm inside the opening and aim the cable down and about 25° out. Heights refer to the centre of the head above the ground. Small wrist movements can change the result.
 

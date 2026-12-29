@@ -108,9 +108,9 @@ FTransform StoneAt(const AClimbingCrag& Wall, const FVector& Feet, const ClimbRo
 	const double Height = 76. + (Id * 11 + 4) % 27;
 	if (Line.Level == EClimbLevel::Hallinden)
 	{
-		// Angle Highway's block along the diagonal approach. On the two
-		// narrow eastern benches keep the uphill traverse behind Ettan
-		// and put the last block beyond the turn into I Andra Hand.
+		// Angle Sideways to Hell's block along the diagonal approach. On the two
+		// narrow eastern benches keep the uphill traverse behind Tvåan
+		// and put the last block beyond the turn into I Tredje Hand.
 		const double Y = Line.Crack().Y;
 		if (Y == 0.) return FTransform(FRotator(0., 50., 0.), Feet + FVector(-64., 204., Height));
 		if (Y == Hallinden::Ettan) return FTransform(FRotator(0., 180., 0.), Feet + FVector(-111., 124., Height));

@@ -7,7 +7,7 @@ namespace Haller
 using Crag::Noise;
 using Crag::Span;
 
-// Modelled from the drone approach and Mallorol footage. Distances are
+// Modelled from approach and climbing footage. Distances are
 // game dimensions, not a measured topo. Each section gives rise from the
 // start, traverse, jaw width and setback in cm. A negative setback leans out.
 TConstArrayView<FClimbCrack> Survey()
@@ -41,7 +41,7 @@ TConstArrayView<FClimbCrack> Survey()
 		{1850,-98,1,-381}, {2860,145,5,-322}, {3330,18,4,-407}, {4550,-259,3,-466}, {5200,-312,6,-433}
 	};
 	static constexpr F::FOpening RibRuns[] = {{0,1090},{1280,1930},{2410,2920},{3210,3560},{4130,4830}};
-	// Tor Line. The crack follows the underside of the overhang, through
+	// Odin Line. The crack follows the underside of the overhang, through
 	// the lip and up to a recessed stance. The top corner breaks left.
 	static constexpr F::FStation Roof[] = {
 		{0,0,4}, {173,0,4}, {399,-15,3.1f,-23}, {558,-8,2.7f,-39}, {650,14,4.4f,-81},
@@ -61,7 +61,7 @@ TConstArrayView<FClimbCrack> Survey()
 		{1198,94,8.7f,-164}, {1344,83,9.9f,-221}, {1470,93,11.8f,-265},
 		{1625,81,8.3f,-307}, {1740,71,7.4f,-344}, {1900,69,6.2f,-350}, {2000,70,5,-350}
 	};
-	// Mallorol's opening slab, a long flake above a shelf, then the
+	// Alvedon's opening slab, a long flake above a shelf, then the
 	// leftward sidestep round the overlap before the last rising diagonal.
 	static constexpr F::FStation Flake[] = {
 		{0,0,3.5f}, {175,0,3.6f}, {440,-64,2.4f,70}, {670,-70,3.7f,101}, {865,-43,5.2f,144},
@@ -195,7 +195,7 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 	const float Panel = Break ? Span(H, Break - 10.f, Break + 175.f, 18.f) * (1.f - FMath::SmoothStep(85.f, 123.f, D)) : 0.f;
 	const float Local = H - C.Crack->BaseZ;
 	const bool bThin = C.Crack == &Survey()[Minaret] || C.Crack == &Survey()[Ratt];
-	// Blocks beside Offline's two pods offer opposing edges where
+	// Blocks beside Online's two pods offer opposing edges where
 	// the opening gets too large even for stacked fists.
 	const float Pod = C.Crack == &Survey()[Offline] ? Span(H, 840.f, 1030.f, 55.f)
 		+ Span(H, 1310.f, 1610.f, 50.f) : 0.f;
@@ -206,13 +206,13 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 	const float BankSide = C.Offset < 0 ? -1.f : 1.f;
 	const float Broken = FMath::SmoothStep(-.16f, .24f, BankSide * Bias + .5f * Scatter + .24f * Bank)
 		* (1.f - FMath::SmoothStep(5.f, 20.f, Chip));
-	// A small overlap on Rätt Lätt lets the climber change hands
+	// A small overlap on Right Lite lets the climber change hands
 	// above the low crux before reaching the first sustained seam.
 	const float Overlap = C.Crack == &Survey()[Ratt] ? Span(H, 686.f, 724.f, 18.f) : 0.f;
 	const float Edge = (1.f - C.Crack->Exposure(H)) * Broken
 		+ (1.28f * Pod + 1.14f * Overlap) * (1.f - FMath::SmoothStep(37.f, 65.f, D));
 	// Short edges on either bank of the sealed sections. Keep the first
-	// nine metres of Minaret intact, without horizontal gear pockets.
+	// nine metres of Dinaret intact, without horizontal gear pockets.
 	const float Cut = FMath::SmoothStep(.23f, .53f, Bank + .54f * Scatter + .26f * Bed);
 	const float Flake = FMath::SmoothStep(.39f, .6f, -Bank + .22f * Bed);
 	const float Lip = FMath::Max(Cut * (5.f + 4.f * Bed), Edge * (bThin ? 3.8f : 5.2f) * (1.f + .38f * Scatter));
@@ -345,7 +345,7 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 		+ Span(C.Y - .09f * Z, 378.f, 560.f, 197.f);
 	Relief += Turn * (346.f * Gully - 177.f * Span(C.Y + .13f * Z, -2260.f, -1940.f, 295.f));
 	// The west fin rolls away on the left. A second nose projects beside
-	// Tor's lip, and a long flake stands proud of Mallorol's sunny slab.
+	// Odin Line's lip, and a long flake stands proud of Alvedon's sunny slab.
 	Relief += 198.f * Span(C.Y, -6460.f, -6030.f, 215.f) - 137.f * Span(Dip, 690.f, 920.f, 190.f) * Turn;
 	Relief -= 103.f * Span(C.Y, 2270.f, 2460.f, 75.f) * Span(Z, 1750.f, 3010.f, 220.f) * Turn;
 	Relief += 255.f * Far * FMath::SmoothStep(4200.f, 6300.f, FMath::Abs(C.Y));
@@ -362,7 +362,7 @@ void BuildTerrace(Crag::FSurface& Terrain, FCragWalk& Walk)
 	constexpr int32 Columns = 108, Rows = 38;
 	const int32 Start = Terrain.Section.ProcIndexBuffer.Num();
 	// The skirt and the walk surface meet at a single lip, wide enough
-	// to move the gear mat and belay on the Minaret shelf.
+	// to move the gear mat and belay on the Dinaret shelf.
 	Terrain.Grid(Columns, Rows + 12, [&](int32 I, int32 J)
 	{
 		const float Y = FMath::Lerp(-6600.f, -5110.f, float(I) / Columns);

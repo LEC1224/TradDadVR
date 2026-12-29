@@ -83,7 +83,7 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 			const double Here = Width(Crack, Z);
 			for (int32 Id = 0; Id < Sizes.Num(); ++Id)
 			{
-				// Require a real offwidth placement on Ettan. A large
+				// Require a real offwidth placement on Tvåan. A large
 				// cam can also fit a fist crack when nearly retracted.
 				if (Level == L::Hallinden && Route.Seam == 5 && Id == 20 && Here <= 10.5) continue;
 				// Stop after the first example for this size on each line
@@ -128,20 +128,20 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 					else Runout += 10.;
 					Longest = FMath::Max(Longest, Runout);
 				}
-				TestTrue(TEXT("Minaret's isolated slots leave long stretches of unbroken rock"),
+				TestTrue(TEXT("Dinaret's isolated slots leave long stretches of unbroken rock"),
 					Open < .4 * Route.Height() && Longest >= 350.);
 			}
 			if (Route.Seam == Haller::Tor)
-				TestTrue(TEXT("A hand-size cam fits on the first pitch of Tor Line"),
+				TestTrue(TEXT("A hand-size cam fits on the first pitch of Odin Line"),
 					(Last[15] > 0. && Last[15] < Haller::TorBelay) || (Last[16] > 0. && Last[16] < Haller::TorBelay));
 			if (Route.Seam == Haller::Offline)
-				TestTrue(TEXT("A large cam fits the offwidth on Offline"), Last[18] > 0. || Last[19] > 0. || Last[20] > 0.);
+				TestTrue(TEXT("A large cam fits the offwidth on Online"), Last[18] > 0. || Last[19] > 0. || Last[20] > 0.);
 		}
 		if (Level == L::Hallinden && Route.Seam == 5)
 			for (int32 Id : {18, 19, 20})
-				TestTrue(FString::Printf(TEXT("Ettan takes the %.1f cm cam"), Sizes[Id].Width), Last[Id] > 0.);
+				TestTrue(FString::Printf(TEXT("Tvåan takes the %.1f cm cam"), Sizes[Id].Width), Last[Id] > 0.);
 		if (Level == L::Hallinden && Route.Seam == 2)
-			TestTrue(TEXT("Prismaster takes a small wire and a micro cam"),
+			TestTrue(TEXT("Prize Master takes a small wire and a micro cam"),
 				(Last[0] > 0. || Last[1] > 0. || Last[2] > 0.) && (Last[21] > 0. || Last[22] > 0.));
 		if (Level == L::BirchSlab && Route.Seam == 7)
 			for (int32 Id : {18, 19, 20})

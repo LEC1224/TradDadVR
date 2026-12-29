@@ -816,7 +816,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	{
 		Origin += Pull / Pullers;
 		Origin.Z = FMath::Min(Origin.Z, Limit);
-		// At Tor's roof a few cm of rise can move the face over a metre.
+		// At Odin Line's roof a few cm of rise can move the face over a metre.
 		// Stop the upward stroke at the underside until the climber
 		// actually pulls out past the lip, before applying wall clearance.
 		if (Level == EClimbLevel::Haller && PreviousZ + Head.Z <= Haller::RoofLip &&

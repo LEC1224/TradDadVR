@@ -637,7 +637,7 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 		return;
 	}
 	// Travelling from the van preserves the approach and the original
-	// walk-up start of The Nose. Selecting a page takes you to its crack.
+	// walk-up start of The Snout. Selecting a page takes you to its crack.
 	if (bApproach && IsElCap(Level)) Choice = Level == EClimbLevel::Freerider ? 1 : 0;
 	const auto Routes = ClimbRoutes::For(Level);
 	const bool bTwoPitch = Routes.IsValidIndex(Choice) && Routes[Choice].HasMiddleBelay() && Restart == Routes[Choice].MiddleStation();

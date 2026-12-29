@@ -69,7 +69,7 @@ FTransform FrontCover(float Open)
 	return FTransform(Hinge, Spine + Hinge.RotateVector({0., .5 * PageWidth, 0.}));
 }
 
-// Two faces meet along the Nose. The west wall is cool in the morning
+// Two faces meet along The Snout. The west wall is cool in the morning
 // shadow, with the lighter southeast wall and a dark intrusion to its right.
 void ElCapPlate(TFunctionRef<void(float, float, float, float, FLinearColor)> Box)
 {
@@ -216,7 +216,7 @@ public:
 				++Layer;
 				if (bContinue)
 				{
-					Print(TEXT("Continue The Nose"), 250, Y - 30.f, 34, Label, .5f, 350.f);
+					Print(FString::Printf(TEXT("Continue %s"), Routes[0].Name), 250, Y - 30.f, 34, Label, .5f, 350.f);
 					Print(FString::Printf(TEXT("Pitch %d   /   %.0f m"), SavedBelay + 2,
 						ElCap::Top(SavedBelay) / 100.f), 250, Y + 38.f, 28, Label, .5f, 350.f);
 				}
@@ -258,7 +258,7 @@ public:
 				Print(ElCap::PitchName(Pitch), 199, CaptionY + 15, 22, Ink, 0.f, 265.f);
 				CaptionY += 66.f;
 			}
-			Print(TEXT("Choose Free Rider at the base"), 250, 669, 22, Binding, .5f);
+			Print(FString::Printf(TEXT("Choose %s at the base"), Routes[1].Name), 250, 669, 22, Binding, .5f);
 			if (SavedBelay != INDEX_NONE)
 			{
 				const auto P = Map(ElCap::Top(SavedBelay));
@@ -276,7 +276,7 @@ public:
 			Print(Routes[Routes.Num() / 2].Name, 276, 66, 35, Binding, .5f, 355.f);
 			Box(41, 111, 418, 4, Binding);
 			const auto& Seam = FClimbCrack::Nearest(0., Crag.Level);
-			// Frame the whole line, including Highway's long leftward finish.
+			// Frame the whole line, including Sideways to Hell's long leftward finish.
 			double MinY = -65., MaxY = 65.;
 			for (int32 J = 0; J <= 128; ++J)
 			{

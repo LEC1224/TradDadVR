@@ -3,7 +3,7 @@
 
 namespace Protection
 {
-// The upper panels on Highway to Hell lean left. A stud straight above
+// The upper panels on Sideways to Hell lean left. A stud straight above
 // the stance can land in the slot, or leave the lower gate behind a lip.
 // Survey once, favouring the nominal pair and moving away from the seam.
 static bool SurveyHallinden(const AClimbingCrag& Wall, const FVector& Base, int32 Side, FVector& Stud)
@@ -37,7 +37,7 @@ static bool SurveyHallinden(const AClimbingCrag& Wall, const FVector& Base, int3
 bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 {
 	if (IsPlaced()) return true;
-	// Hallinden has irregular panels. El Cap and Häller have a setback with a smooth
+	// Lindhallen has irregular panels. Captain Rock and Håller have a setback with a smooth
 	// panel on each side of the crack. The eye hangs 3.5 cm left of the
 	// stud and the rope gate is a further 25 cm below the stud.
 	static constexpr double Sites[][2][2] = {

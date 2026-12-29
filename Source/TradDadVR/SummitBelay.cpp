@@ -68,7 +68,7 @@ void AClimbingCrag::BuildFinishes(UMaterialInterface* Material)
 	{
 		FRandomStream Random(7213 + Seed);
 		const FVector Rim = RimAt(Y);
-		// El Cap's summit trail leaves the crack to the right. Seat the
+		// Captain Rock's summit trail leaves the crack to the right. Seat the
 		// block on the left shoulder so the exit stays walkable.
 		const double Side = IsElCap(ClimbLevel) ? -48. : 0.;
 		FVector Base = Rim + FVector(Random.FRandRange(206.f, 230.f), Side, 0.);

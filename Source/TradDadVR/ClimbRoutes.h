@@ -21,7 +21,7 @@ struct FRoute
 	double Height() const { return Crack().Height - Crack().BaseZ; }
 	FVector Point(double Z) const { return Crack().Point(Crack().BaseZ + Z); }
 	// Each small route has at least two sections. Count from the toe, with
-	// an exact break at the ledge on a two-pitch line. El Cap uses belays.
+	// an exact break at the ledge on a two-pitch line. Captain Rock uses belays.
 	int32 SectionCount() const;
 	double SectionHeight(int32 Completed) const;
 	int32 MiddleStation() const;

@@ -5,7 +5,7 @@
 #include "Hallinden.h"
 #include "Haller.h"
 
-// Hallinden's three breaks in the central crack, in centimetres.
+// Lindhallen's three breaks in the central crack, in centimetres.
 namespace ClimbLedges
 {
 inline constexpr float Heights[] = {1000.f, 2500.f, 4500.f};

@@ -565,7 +565,7 @@ bool FHarnessPickupTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
 	const FVector Eye(0., 0., 163.);
 	const FClimbCrack& Crack = FClimbCrack::Nearest(0.);
-	// High on Hallinden the main seam dies out. The nearest open crack
+	// High on Lindhallen the main seam dies out. The nearest open crack
 	// is on a different buttress, metres in front of this stance.
 	for (int32 I : {0, 1})
 	for (int32 Id : {GoldNut, RedCam})

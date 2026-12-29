@@ -129,7 +129,7 @@ FMenuLaser::FHit FMenuLaser::PointBox(const FTransform& Frame, const FBox& Bound
 		float T;
 		if (!FMath::LineExtentBoxIntersection(Bounds,Start,Start + Direction * Length,FVector::ZeroVector,P,N,T))
 		{
-			// A real-size van subtends less than a degree high on El Cap.
+			// A real-size van subtends less than a degree high on Captain Rock.
 			// For a near miss, land the dot on the van itself and still test visibility.
 			if (MinHalfAngle <= 0. || (Direction | ToCentre) < Distance * FMath::Cos(FMath::DegreesToRadians(MinHalfAngle)) ||
 				!FMath::LineExtentBoxIntersection(Bounds,Start,Bounds.GetCenter(),FVector::ZeroVector,P,N,T)) continue;

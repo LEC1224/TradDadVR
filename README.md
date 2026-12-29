@@ -2,23 +2,23 @@
 
 Trad Dad VR is a single-player traditional climbing game for **Steam Frame**. Wedge a hand into a crack, pull yourself up and use your free hand to place a nut or cam. Do you stop to clip the rope while your grip holds, or reach for a better handhold and risk a longer fall?
 
-The game’s **29 routes across six crags** range from short practice cracks on Birch Slab to two 900 m climbs on El Capitan. Play directly on the headset, stream from a Windows PC or try the desktop controls with a keyboard and mouse.
+The game’s **29 routes across six crags** range from short practice cracks on Birch Slab to two 900 m climbs on Captain Rock. Play directly on the headset, stream from a Windows PC or try the desktop controls with a keyboard and mouse.
 
 [First climb](#first-climb) · [Routes](#choose-a-route-at-the-crag) · [Hand techniques](#climb) · [Gear](#place-protection) · [Build from source](#set-up-the-project) · [Steam Frame](#run-on-steam-frame-without-a-pc) · [Desktop controls](#desktop-testing)
 
-![One hand jammed in a crack above a two-bolt belay, with the rope and gear rack in view](Docs/Screenshots/nose-belay.jpg)
+![One hand jammed in a crack above a two-bolt belay, with the rope and gear rack in view](Docs/Screenshots/snout-belay.jpg)
 
-*Leaving the 665 m belay on The Nose, El Capitan. Captured during a [simulated climb](#el-capitan-endurance-tests) in the desktop game.*
+*Leaving the 665 m belay on The Snout, Captain Rock. Captured during a [simulated climb](#captain-rock-endurance-tests) in the desktop game.*
 
 ## First climb
 
 Choose **New sandbox** or **New career**, then open [Climbing 101](#climbing-101) beside the mug in the camper van. Blue hands show you how to carry gear, protect the climb and pull over the rim. For your first recorded ascent, return to the van, take the **Birch Slab** book from the shelf and choose **First Step** in the guide at the cliff.
 
-| The camper van | Hallinden’s Main Wall |
+| The camper van | Lindhallen’s Main Wall |
 | --- | --- |
-| ![Destination books above the sink and a harness on the passenger seat](Docs/Screenshots/van.jpg) | ![Hallinden’s granite cracks and wooded terrace seen from the field](Docs/Screenshots/hallinden.jpg) |
+| ![Destination books above the sink and a harness on the passenger seat](Docs/Screenshots/van.jpg) | ![Lindhallen’s granite cracks and wooded terrace seen from the field](Docs/Screenshots/lindhallen.jpg) |
 
-Each hand tires separately. Shake one out while the other holds, or find a ledge where you can rest both. Climbing far above your gear [narrows your vision](#grip-stamina-and-fear) and drains stamina faster. On El Capitan, clip both draws at a belay to save your progress and come back for the next pitch.
+Each hand tires separately. Shake one out while the other holds, or find a ledge where you can rest both. Climbing far above your gear [narrows your vision](#grip-stamina-and-fear) and drains stamina faster. On Captain Rock, clip both draws at a belay to save your progress and come back for the next pitch.
 
 ### Choose a save
 
@@ -40,7 +40,7 @@ To quit, point at the bed behind you or reach for the quilt and press **trigger*
 Reach for a book until its cover has a yellow outline. Squeeze the **grip or trigger** to open it, then release. Your hand points as it approaches the open pages. Move your index fingertip over a choice until it turns yellow, then squeeze the grip or trigger on that hand to select it. To put the book back, select the **X** below it, press **Menu**, move both hands away or open another book.
 
 - **Climbing 101** lies flat beside the mug on the kitchen counter. Select **Yes** to start the lesson or **No** to put the book back.
-- **Topo books** on the left let you choose a crag. Open the book you want directly from the shelf. Select the map or **Visit crag** on the right page to travel there. If you have a saved belay on The Nose, choose **Continue The Nose** or **Start at base**.
+- **Topo books** on the left let you choose a crag. Open the book you want directly from the shelf. Select the map or **Visit crag** on the right page to travel there. If you have a saved belay on The Snout, choose **Continue The Snout** or **Start at base**.
 - **Harness** on the swivelled passenger chair opens your standard rack outside. Take gear from the table, put it on either hip and return unwanted pieces to the mat. Point at the sliding door from anywhere by the rack. When it turns green, pull the trigger or squeeze the grip to save and go inside. You can also reach for the door as before. The game loads that rack each time you choose a crag, even after restarting.
 - Open the **Gear catalog** between the kettle and Climbing 101. Point at a row on the right page to see the gear on the left. In Career, select a row to buy that item. Use **Prev** and **Next** to browse the sizes.
 - In Career, grab or pull the trigger at the **fingerboard** above the side door to enter the gym. Select a skill with the laser to see how it works, what the next level changes and how much it costs. Pull the trigger on **Upgrade** to spend XP. On desktop, use Left and Right to browse and Enter to upgrade. Press **Menu** to return. Each level of Strength extends grip duration by 14% of its base value. Boldness increases the distance you can climb above protection before fear builds. Technique lets you rest in more positions.
@@ -66,16 +66,16 @@ In Career, the guide checks the longest pitch against your rope length and count
 
 | Routes | Cams required | Shortest rope you can use |
 | --- | ---: | ---: |
-| All Greggered routes | 0 | 20 m |
+| All Groggyred routes | 0 | 20 m |
 | First Step, Switchback, Silver Birch, Double Take, Split Feather, Pinion and Needlepoint | 0 | 20 m |
 | Bell Mouth, Updraft and Black Wing | 1 | 20 m |
-| Highway to Hell, Minaret, Offline and Canapé | 2 | 20 m |
-| Rätt Lätt | 2 | 30 m |
-| Prismaster, I Andra Hand, Tor Line, Trampoline and Mallorol | 2 | 40 m |
-| Tangoläraren and Ettan | 2 | 60 m |
-| The Nose and Free Rider | 4 | 60 m |
+| Sideways to Hell, Dinaret, Online and Canopy | 2 | 20 m |
+| Right Lite | 2 | 30 m |
+| Prize Master, I Tredje Hand, Odin Line, Trampolin and Alvedon | 2 | 40 m |
+| Foxtrot Tutor and Tvåan | 2 | 60 m |
+| The Snout and Slow Rider | 4 | 60 m |
 
-Highway to Hell is 60 m tall, but its three belay ledges split the climb into pitches of 10, 15, 20 and 15 m.
+Sideways to Hell is 60 m tall, but its three belay ledges split the climb into pitches of 10, 15, 20 and 15 m.
 
 While you’re off the ground on a selected route, you earn **1 XP per second** and **12 XP** for each good or perfect placement at least 50 cm from all previously rewarded placements on this attempt. XP pauses while you pull over a lip or stand on a ledge. You keep XP even if you fall or leave early.
 
@@ -93,7 +93,7 @@ Strength and Boldness each cost **200, 350, 500, 650 and 800 XP** for levels 1 t
 
 Try straightening your arms or moving onto a better foothold. Hold still until you hear an exhale and the stamina bar turns green. As you climb farther above protection, settling takes longer and recovery slows. Severe fear blocks rest. Clip a solid piece or downclimb to regain composure.
 
-| Finish | Birch Slab and Greggered | Raven's Edge | Hallinden and Häller | El Capitan |
+| Finish | Birch Slab and Groggyred | Raven's Edge | Lindhallen and Håller | Captain Rock |
 | --- | ---: | ---: | ---: | ---: |
 | Gold check · Onsight (clean first attempt) | $60 | $100 | $200 | $480 |
 | Red check · Redpoint (clean retry) | $45 | $75 | $150 | $360 |
@@ -133,16 +133,16 @@ Press **B** on the right controller to bring the topo to you from anywhere at th
 
 Move your index fingertip over a route on the right page. The left page highlights the corresponding crack and shows its height. Squeeze the grip or trigger to start with your current rack. Select the **X** below the guide, move both hands away or press **Menu** to put it back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 
-Look for the chalked name and grade beside each starting crack. **First Step**, **Switchback** and **Double Take** at Birch Slab and all five lines at Greggered are marked as beginner climbs. Both El Capitan routes are marked as expert climbs.
+Look for the chalked name and grade beside each starting crack. **First Step**, **Switchback** and **Double Take** at Birch Slab and all five lines at Groggyred are marked as beginner climbs. Both Captain Rock routes are marked as expert climbs.
 
 | Crag | Height in game | Routes in guide order |
 | --- | ---: | --- |
-| Hallinden | 55–60 m | Tangoläraren, Prismaster, Highway to Hell, Ettan, I Andra Hand |
+| Lindhallen | 55–60 m | Foxtrot Tutor, Prize Master, Sideways to Hell, Tvåan, I Tredje Hand |
 | Birch Slab | 5.2–7 m | First Step, Switchback, Silver Birch, Double Take, Bell Mouth |
 | Raven's Edge | 15.9–20 m | Split Feather, Updraft, Black Wing, Pinion, Needlepoint |
-| Häller | 20–55 m | Minaret, Rätt Lätt, Trampoline, Tor Line, Offline, Mallorol, Canapé |
-| Greggered | 12–17 m | Pepparkakshuset, Den fula ankungen, Mormor, Hans, Tre små grisar |
-| El Capitan | 900 m each | The Nose, Free Rider |
+| Håller | 20–55 m | Dinaret, Right Lite, Trampolin, Odin Line, Online, Alvedon, Canopy |
+| Groggyred | 12–17 m | Pepparkaksbruset, Fina Ankungen, Farmor, Hänsel, Två små grisar |
+| Captain Rock | 900 m each | The Snout, Slow Rider |
 
 On the five smaller crags, the breaks in the red line divide the route into **sections** up to 5 m high. Catch a hold in each section, working upwards, then pull over the rim at the end of the line. Face holds within a metre of the crack count when your route is the nearest one.
 
@@ -150,29 +150,29 @@ Pause to check your progress, find the direction back to your line or see how fa
 
 When you pull over the rim, the game scores **the route you selected**. Walking across the top won’t change the result. Clip the [summit anchor](#finish-a-climb) to return to the start.
 
-Hallinden's stepped granite, wooded terrace and five lines draw on [TheTopo's Main Wall](https://thetopo.com/topos/hallinden-bohuslan/spots/sector-1-4275) and [Sverigeföraren's Hallinden guide](https://nicemd.github.io/Sverigeforaren/html/Hallinden.html). Hallinden and [El Capitan](https://publications.americanalpineclub.org/articles/13201217429) use the grades of the real free climbs. The cracks, hand placements, ledges and graphics are designed for the game. Birch Slab and Raven's Edge are original crags with estimated game grades.
+Lindhallen's stepped granite, wooded terrace and five lines draw on [TheTopo's Main Wall](https://thetopo.com/topos/hallinden-bohuslan/spots/sector-1-4275) and [Sverigeföraren's cliff guide](https://nicemd.github.io/Sverigeforaren/html/Hallinden.html). The grades at Lindhallen and Captain Rock reflect the original free climbs, including [the Yosemite routes](https://publications.americanalpineclub.org/articles/13201217429). The game gives these routes original names and adapts their cracks, holds and ledges for VR. Birch Slab and Raven's Edge are original crags with estimated game grades.
 
-### Greggered
+### Groggyred
 
-Choose the green **Greggered** book at the right end of the shelf for five beginner routes near Gothenburg. All five are available with the starting Career gear. At the mat, rack the ten smallest nuts, five on each hip. You can protect all five lines with that set. Look for a wider opening above a pinch, slide a nut in and let it settle. Use the jugs and crimps beside the crack to keep the seam clear for protection.
+Choose the green **Groggyred** book at the right end of the shelf for five beginner routes near Gothenburg. All five are available with the starting Career gear. At the mat, rack the ten smallest nuts, five on each hip. You can protect all five lines with that set. Look for a wider opening above a pinch, slide a nut in and let it settle. Use the jugs and crimps beside the crack to keep the seam clear for protection.
 
-| Hyllan from the approach | A nut slot on Pepparkakshuset |
+| Groggyred from the approach | A nut slot on Pepparkaksbruset |
 | --- | --- |
-| ![Greggered’s grey slabs and horizontal breaks from the grassy shelf](Docs/Screenshots/greggered.jpg) | ![A thin crack flanked by incut holds](Docs/Screenshots/greggered-nuts.jpg) |
+| ![Groggyred’s grey slabs and horizontal breaks from the grassy shelf](Docs/Screenshots/groggyred.jpg) | ![A thin crack flanked by incut holds](Docs/Screenshots/groggyred-nuts.jpg) |
 
-The game adapts five trad climbs from [Hyllan at Greggered](https://thetopo.com/topos/greggered/routelist). Their names, grades and order come from the topo. The longer walls and nut placements are designed for the game.
+Groggyred takes its inspiration from [five trad climbs at Hyllan](https://thetopo.com/topos/greggered/routelist). The routes follow the grades and order in the topo. The names, longer walls and nut placements are original to the game.
 
-### El Capitan
+### Captain Rock
 
-Choose the fourth book in the van. The walk-up starts on **The Nose**. To climb **Free Rider**, start at the base and open the route guide there. Each route loads its own 34.8 m wide climbable face with eight crack systems. Both rise **900 m in 20 pitches** of 33–55 m.
+Choose the fourth book in the van. The walk-up starts on **The Snout**. To climb **Slow Rider**, start at the base and open the route guide there. Each route loads its own 34.8 m wide climbable face with eight crack systems. Both rise **900 m in 20 pitches** of 33–55 m.
 
-**The Nose** follows the prow past the Stovelegs, Great Roof and Changing Corners. On pitch 16, follow the crack to the underside of the Great Roof. Turn your palms up and traverse right along the lip for nearly four metres. Two single draws protect the traverse. Look for the exit crack above the far end. See the real traverse in [Google’s Yosemite Street View tour](https://www.google.com/maps/about/behind-the-scenes/streetview/treks/yosemite/).
+**The Snout** follows the prow past the Stovelegs, Great Roof and Changing Corners. On pitch 16, follow the crack to the underside of the Great Roof. Turn your palms up and traverse right along the lip for nearly four metres. Two single draws protect the traverse. Look for the exit crack above the far end. See the real traverse in [Google’s Yosemite Street View tour](https://www.google.com/maps/about/behind-the-scenes/streetview/treks/yosemite/).
 
-**Free Rider** opens with a short slab, a wide crack and a thin seam. Traverse left under a roof just above the first belay. On pitches 2 and 3, follow the bolts up the leaning slabs on small crimps. Higher up, look for the Hollow Flake, the Monster Offwidth, three bolts at the Boulder Problem, the Enduro Corner and the jug traverse to Round Table.
+**Slow Rider** opens with a short slab, a wide crack and a thin seam. Traverse left under a roof just above the first belay. On pitches 2 and 3, follow the bolts up the leaning slabs on small crimps. Higher up, look for the Hollow Flake, the Monster Offwidth, three bolts at the Boulder Problem, the Enduro Corner and the jug traverse to Round Table.
 
-The game groups [theCrag’s 32 Free Rider pitches](https://www.thecrag.com/en/climbing/united-states/yosemite-national-park/route/20684809) into 20 leads to keep existing belay saves. Two downclimbs become rising traverses. Both El Cap lines have fewer reachable edges and longer gaps between protection as you climb. The holds, distances and bolts here describe the game.
+Slow Rider groups [the 32 pitches described on theCrag](https://www.thecrag.com/en/climbing/united-states/yosemite-national-park/route/20684809) into 20 leads to keep existing belay saves. Two downclimbs become rising traverses. Both Captain Rock lines have fewer reachable edges and longer gaps between protection as you climb. The holds, distances and bolts here describe the game.
 
-Pull onto each ledge and **clip both fixed draws** to save the belay and get your gear back. Complete all 19 belays in order and mantle onto the summit for the check mark. Pause to check the pitch and elevation. Each route keeps its own highest belay. The guide at the base offers **Continue** for either saved climb. **Continue The Nose** in the van also works with existing saves. **Start at base** preserves both high points. Moves and placements above a belay are lost when you leave.
+Pull onto each ledge and **clip both fixed draws** to save the belay and get your gear back. Complete all 19 belays in order and mantle onto the summit for the check mark. Pause to check the pitch and elevation. Each route keeps its own highest belay. The guide at the base offers **Continue** for either saved climb. **Continue The Snout** in the van also works with existing saves. **Start at base** preserves both high points. Moves and placements above a belay are lost when you leave.
 
 ## Walk around the crag
 
@@ -192,27 +192,27 @@ Press **Menu** on the right Frame controller to pause. Point the laser at a choi
 
 On Oculus Touch, Vive and Windows Mixed Reality, use the left menu button. On Valve Index, click the left stick.
 
-## Find a line at Häller
+## Find a line at Håller
 
-The seven lines follow [TheTopo’s Häller guide](https://thetopo.com/topos/haller/routelist) and the shape of the cliff in local climbing and drone footage. Distances, protection and belays below describe the game.
+The seven lines follow [TheTopo’s route list](https://thetopo.com/topos/haller/routelist) and the shape of the cliff in local climbing and drone footage. Distances, protection and belays below describe the game.
 
-| Häller from the fields | Tor Line, looking up at the hand crack |
+| Håller from the fields | Odin Line, looking up at the hand crack |
 | --- | --- |
-| ![The main buttresses above the farmhouse and tree line](Docs/Screenshots/haller.jpg) | ![The crack turns out beneath the first-pitch roof and continues above the lip](Docs/Screenshots/tor-line.jpg) |
+| ![The main buttresses above the farmhouse and tree line](Docs/Screenshots/håller.jpg) | ![The crack turns out beneath the first-pitch roof and continues above the lip](Docs/Screenshots/odin-line.jpg) |
 
 | Left to right | Grade | Height | What to look for |
 | --- | --- | ---: | --- |
-| Minaret | 7c+ | 20 m | Start on the high ledge and follow small edges up the arête. The first opening for gear is 9 m above the ledge. |
-| Rätt Lätt | 7c+ | 25 m | A steep face crux low down, then a broken corner that trends right. |
-| Trampoline | 6c+ | 35 m | Cross the bulge into a finger crack. Traverse right and come back left. |
-| Tor Line | 6c+ | 55 m | Jam upward and pull out under the nearly horizontal 1.28 m roof on pitch one. Change over at 22 m and follow the upper corner left. |
-| Offline | 7a | 20 m | Climb past the shelf into a steep offwidth. Look for face holds around the widest pods. |
-| Mallorol | 6a | 40 m | Start on the slab. Above the large shelf, follow the flake and skirt the overlap on its left. |
-| Canapé | 7a | 40 m | Clip the fixed draws on the first pitch, change over at 20 m and finish up the cracks. |
+| Dinaret | 7c+ | 20 m | Start on the high ledge and follow small edges up the arête. The first opening for gear is 9 m above the ledge. |
+| Right Lite | 7c+ | 25 m | A steep face crux low down, then a broken corner that trends right. |
+| Trampolin | 6c+ | 35 m | Cross the bulge into a finger crack. Traverse right and come back left. |
+| Odin Line | 6c+ | 55 m | Jam upward and pull out under the nearly horizontal 1.28 m roof on pitch one. Change over at 22 m and follow the upper corner left. |
+| Online | 7a | 20 m | Climb past the shelf into a steep offwidth. Look for face holds around the widest pods. |
+| Alvedon | 6a | 40 m | Start on the slab. Above the large shelf, follow the flake and skirt the overlap on its left. |
+| Canopy | 7a | 40 m | Clip the fixed draws on the first pitch, change over at 20 m and finish up the cracks. |
 
-## Find a line at Hallinden
+## Find a line at Lindhallen
 
-The central crack, **Highway to Hell**, has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height. You’ll rise and move forward onto the ledge, just as you do at the summit. Release both grips and rest while your stamina recovers.
+The central crack, **Sideways to Hell**, has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height. You’ll rise and move forward onto the ledge, just as you do at the summit. Release both grips and rest while your stamina recovers.
 
 To rest between belays, keep a hand on the wall and settle into a stance your [Technique](#career) allows. In Sandbox you can balance on a shelf or opposing edges, or use two solid handholds with a high step or two smaller edges. Keep your grip for balance.
 
@@ -224,14 +224,14 @@ Above the 10 m ledge, follow the right arch until it pinches out and move left o
 
 The outer starts are about 94 m apart. Choose a line in the guide to move straight to its start.
 
-- **Tangoläraren** starts 45 m left of centre on a stepped rib.
-- **Prismaster** starts 24.4 m left of centre. Follow the flake into a shallow corner. At **19 m**, mantle onto the ledge and **clip both draws** to set your respawn point. The final **36 m** trend left and pass the small roof on its left side.
-- **Ettan** starts 12.4 m right of centre on the lower part of the sloping shelf. Both cracks beside the blocks count. Expect mostly fist jams with hand-sized constrictions and short offwidths. From about 30 to 34 m, move onto small edges where the cracks close.
-- **I Andra Hand** starts 49.2 m right of centre on the upper part of the shelf. Step left to the crack and climb past the chockstone. At **20 m**, pull onto the broad ledge and **clip both draws**. Follow the left crack for the final **35 m**. The belay is required for the check mark and gives you a respawn point until you leave the climb.
+- **Foxtrot Tutor** starts 45 m left of centre on a stepped rib.
+- **Prize Master** starts 24.4 m left of centre. Follow the flake into a shallow corner. At **19 m**, mantle onto the ledge and **clip both draws** to set your respawn point. The final **36 m** trend left and pass the small roof on its left side.
+- **Tvåan** starts 12.4 m right of centre on the lower part of the sloping shelf. Both cracks beside the blocks count. Expect mostly fist jams with hand-sized constrictions and short offwidths. From about 30 to 34 m, move onto small edges where the cracks close.
+- **I Tredje Hand** starts 49.2 m right of centre on the upper part of the shelf. Step left to the crack and climb past the chockstone. At **20 m**, pull onto the broad ledge and **clip both draws**. Follow the left crack for the final **35 m**. The belay is required for the check mark and gives you a respawn point until you leave the climb.
 
-| First hold on Highway to Hell | Rappel device on the harness |
+| First hold on Sideways to Hell | Rappel device on the harness |
 | --- | --- |
-| ![Hands on either side of the starting crack beside the chalked name and grade 6b](Docs/Screenshots/highway-to-hell.jpg) | ![Looking down at the orange rope threaded through the teal device between the two gear loops](Docs/Screenshots/rappel.jpg) |
+| ![Hands on either side of the starting crack beside the chalked name and grade 6b](Docs/Screenshots/sideways-to-hell.jpg) | ![Looking down at the orange rope threaded through the teal device between the two gear loops](Docs/Screenshots/rappel.jpg) |
 
 *Desktop gameplay with simulated grips. The cuff marks show each hand’s remaining grip strength.*
 
@@ -249,20 +249,20 @@ To try the ends of the size range, swap pieces at the mat before starting.
 | --- | --- |
 | Birch Slab · Bell Mouth | Try the largest grey, purple or green cam around 1.2 m. Retract the lobes and push the whole head past the lip before releasing the trigger. |
 | Birch Slab · Switchback | Try a micro cam at 1.1–1.3 m or a small nut just above the narrowing. |
-| Hallinden · Prismaster | Look for micro cam and nut seats between 10 and 16 m in the thin seam. |
-| Hallinden · Ettan | Try the big grey around 3.3 m, purple around 9 m and green around 17.7 m. |
+| Lindhallen · Prize Master | Look for micro cam and nut seats between 10 and 16 m in the thin seam. |
+| Lindhallen · Tvåan | Try the big grey around 3.3 m, purple around 9 m and green around 17.7 m. |
 
 ## Place protection
 
 Look down at your hips. Nuts and cams hang in order of head width, with the largest at the back. Reach for a piece with either hand and **hold the grip** when it lights up. The compact piece opens to full size in your hand, with its quickdraw attached. Start with your thumb up and fingers pointing toward the wall.
 
 - **Change size** — While holding a piece, nudge that hand’s thumbstick sideways to preview nearby sizes. Push left for smaller or right for larger. Hold to keep scrolling. The picker skips gear in use and stays within the same type. If the next size hits rock, pull clear before switching.
-- **Cam** — Squeeze that hand's index trigger to retract the lobes. Guide the head into the crack, then ease off the trigger while holding the grip. Once all four lobes bear on rock, let go of the grip. Try the red cam in Hallinden's central crack around 1.65 m.
+- **Cam** — Squeeze that hand's index trigger to retract the lobes. Guide the head into the crack, then ease off the trigger while holding the grip. Once all four lobes bear on rock, let go of the grip. Try the red cam in Lindhallen's central crack around 1.65 m.
 - **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the larger gold nut (24.5 mm) around 1.44 m in the same crack.
 - **Remove** — Grip the stem or wire. Pull a cam about 1.5 cm to retract the lobes, or squeeze the index trigger to retract them yourself. The trigger takes over once the cam clears the rock. Lift a nut out of its constriction. Once clear, keep holding the piece to place it elsewhere.
 - **Bump** — Grip the head, stem or wire of a clipped piece. Slide a cam along the crack and let go where you want it to open, or withdraw it and use the trigger to place it again. The rope stays threaded. Only seated pieces catch a fall. Dropping a loose piece clears that clip. You can't jam through a piece or change its size while it's clipped.
 - **Horizontal cracks** — Turn the axle along the seam so the cam opens against the floor and roof. Aim the stem out over the lower lip. Slide a nut in from a wider pocket, pull outward into the narrowing and push back in to free it.
-- **Thin seams** — Look for short cracks that taper to a hairline at both ends. Try the smallest nuts just above the middle. At Hallinden there's one around chest height about 1.6 m left of the starting crack.
+- **Thin seams** — Look for short cracks that taper to a hairline at both ends. Try the smallest nuts just above the middle. At Lindhallen there's one around chest height about 1.6 m left of the starting crack.
 
 In Boulder Bro and Sport Climber, loose gear returns to your harness. In Trad Dad or with **Dropped gear stays down** enabled, a piece you drop above the ground falls away. A catch or the next belay won’t bring it back. You recover it on finishing, rappelling to the ground or starting a new attempt.
 
@@ -278,7 +278,7 @@ The orange rope starts at a doubled figure eight on the front of your harness. C
 
 Bring the held rope to the gate or basket of the **lower carabiner**. A sharp double click and a stronger pulse confirm the rope is clipped. Release the grip before grabbing again. You can reach into an open crack to clip. If rock blocks the rope or the draw hangs beyond reach, reposition the piece.
 
-A **single fixed quickdraw** is ready to clip. Put the rope through its lower carabiner for a white flash and bomber protection. It uses no rack space and leaves your pitch and checkpoint unchanged. Look for these draws on Free Rider, The Nose, Switchback, Updraft and Needlepoint. The guide and pause panel show bolt counts for El Cap pitches.
+A **single fixed quickdraw** is ready to clip. Put the rope through its lower carabiner for a white flash and bomber protection. It uses no rack space and leaves your pitch and checkpoint unchanged. Look for these draws on Slow Rider, The Snout, Switchback, Updraft and Needlepoint. The guide and pause panel show bolt counts for Captain Rock pitches.
 
 Green and white placements, fixed draws and belay anchors always hold. Red and yellow placements use the weakest part of the fit. In Sport Climber the chance of holding rises from 50% at the weakest red to 80% at the start of yellow, then to 100% at green. In Trad Dad the same points are 33%, 60% and 100%. All seated placements hold in Boulder Bro.
 
@@ -294,9 +294,9 @@ Once caught, **grip the rope and pull down**. Slide your hand up or regrip highe
 
 ## Start the next pitch
 
-Look for two quickdraws on the back wall of each belay ledge. Highway to Hell has three ledges. Prismaster, I Andra Hand, Tor Line and Canapé each have one. Both El Capitan climbs have 19. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
+Look for two quickdraws on the back wall of each belay ledge. Sideways to Hell has three ledges. Prize Master, I Tredje Hand, Odin Line and Canopy each have one. Both Captain Rock climbs have 19. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
 
-The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. Your nuts and cams return to the harness. You can rest without clipping, but you need both clips for route credit on Prismaster, I Andra Hand, Tor Line and Canapé and at every intermediate belay on El Capitan. On Highway to Hell the changeovers are optional.
+The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. Your nuts and cams return to the harness. You can rest without clipping, but you need both clips for route credit on Prize Master, I Tredje Hand, Odin Line and Canopy and at every intermediate belay on Captain Rock. On Sideways to Hell the changeovers are optional.
 
 The rope already runs through the left quickdraw. If you fall before clipping another piece, you’ll swing out past the ledge and the belay will catch you. With only that draw clipped, you can fall about twice as far as you climbed above it, plus slack and stretch. Pull up on the rope or grab the rock to get back on route.
 
@@ -325,7 +325,7 @@ The placement grades, catches and automatic brake are game mechanics. Do not use
 ### Finger locks and jams
 
 - In cracks below 3.4 cm, slide your fingers in with the thumb up or down. A light tick marks insertion. Roll the controller about 25° in either direction until you feel a second tick. Lower your wrist a few centimetres below the fingers and squeeze. You can also squeeze throughout the move. Wait for the stronger pulse and sound before pulling.
-- More fingers and deeper insertion give a better lock. On Highway to Hell, try four fingers in the 2 cm sections near 1.15 and 7.65 m, or two in the 1.5 cm section near 4.4 m.
+- More fingers and deeper insertion give a better lock. On Sideways to Hell, try four fingers in the 2 cm sections near 1.15 and 7.65 m, or two in the 1.5 cm section near 4.4 m.
 - For a thumbs-up hand jam, face your right palm left or your left palm right. Reverse those directions for thumbs down. A hand fits from 3.4 cm and works best around 4.5 cm. Bury the base of your thumb when the rock allows. Squeeze to tuck your thumb toward your pinky and press your fingertips and knuckles against opposite faces.
 - From 6 cm, you can also turn your palm toward the rock for a thumbs-up fist or toward yourself for a thumbs-down fist. A fist fits best at 8 cm. In wider flares, the thumb moves outside the fist to span the gap. This thumb-fist stack works best around 9 cm and costs more effort.
 - Some splits take gear even when your hand cannot span them. Beyond 10.5 cm even a stacked fist is too narrow. Try the lip, the face beside it or a second crack.
@@ -344,9 +344,9 @@ The placement grades, catches and automatic brake are game mechanics. Do not use
 
 | Above the belay | Farther up without another clip |
 | --- | --- |
-| ![A hand in the crack, the rope leading down to the belay and the valley floor beyond](Docs/Screenshots/nose-crack.jpg) | ![Tunnel vision darkens the edges of the view around the climber’s hand and harness](Docs/Screenshots/tunnel-vision.jpg) |
+| ![A hand in the crack, the rope leading down to the belay and the valley floor beyond](Docs/Screenshots/snout-crack.jpg) | ![Tunnel vision darkens the edges of the view around the climber’s hand and harness](Docs/Screenshots/tunnel-vision.jpg) |
 
-*In this desktop replay on The Nose, the climber leaves the 665 m belay and keeps climbing without placing protection.*
+*In this desktop replay on The Snout, the climber leaves the 665 m belay and keeps climbing without placing protection.*
 
 ### Falls and recovery
 
@@ -479,7 +479,7 @@ Use `-Render` to exercise the renderer offscreen. To check for leaks during repe
 .\Test-Climbing.ps1 -SkipBuild -RouteShots
 ```
 
-Each cycle visits Climbing 101, Birch Slab, Raven's Edge, Hallinden, the 850 m belay on El Capitan and Birch Slab again, returning to the van between climbs. Odd cycles visit The Nose and even cycles visit Free Rider. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse.
+Each cycle visits Climbing 101, Birch Slab, Raven's Edge, Lindhallen, the 850 m belay on Captain Rock and Birch Slab again, returning to the van between climbs. Odd cycles visit The Snout and even cycles visit Slow Rider. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse.
 
 Both screenshot commands print their output directory under `Saved/Automation`. The van test captures the cabin, save menu, training gym, gear catalog and fingertip book controls. The route test includes the guides, chalked starts, threaded rappel device, belays, summit and two views of the Great Roof.
 
@@ -492,26 +492,26 @@ To find a stall, start with a short recording such as `.\Test-Climbing.ps1 -Isol
 Run `.\Test-Climbing.ps1 -Filter TradDadVR.Performance` to measure CPU work at startup. Compare medians on the same machine and build target. Use the checksums to spot changes in the results.
 
 - `BirchTravel` times switching between Climbing 101 and Birch Slab and checks the approach, obstacles and summit.
-- `Contacts` times face grips and gear placements on Hallinden.
-- `ElCapitanRope` reports the El Capitan build time and geometry, then measures rope contact over pitches 7 and 20.
+- `Contacts` times face grips and gear placements on Lindhallen.
+- `ElCapitanRope` reports the Captain Rock build time and geometry, then measures rope contact over pitches 7 and 20.
 - `Geometry` counts triangles in enabled sections before view culling and reports memory allocated for mesh arrays.
 - `RopeMesh` times the moving rope surface builder, excluding physics and the upload to the renderer.
 
-Run `.\Test-Climbing.ps1 -Render -Filter TradDadVR.Rendering` for four fixed views on Hallinden. Each view settles for 45 frames, then reports median draw calls and primitives over 31 frames. These are desktop renderer counters across all passes, including shadows. Compare the same camera and graphics settings between builds. Headset frame time needs a separate measurement.
+Run `.\Test-Climbing.ps1 -Render -Filter TradDadVR.Rendering` for four fixed views on Lindhallen. Each view settles for 45 frames, then reports median draw calls and primitives over 31 frames. These are desktop renderer counters across all passes, including shadows. Compare the same camera and graphics settings between builds. Headset frame time needs a separate measurement.
 
-Run `.\Test-Climbing.ps1 -Isolated -Filter TradDadVR.Survey.Rock` to scan every fine wall, including the tutorial and every streamed section of both El Cap climbs. The generator smooths narrow folds before indexing grips or rope contact. The survey reads the resulting triangle indices and reports the positions of remaining folds under 22° with both faces extending at least 9 mm from the edge.
+Run `.\Test-Climbing.ps1 -Isolated -Filter TradDadVR.Survey.Rock` to scan every fine wall, including the tutorial and every streamed section of both Captain Rock climbs. The generator smooths narrow folds before indexing grips or rope contact. The survey reads the resulting triangle indices and reports the positions of remaining folds under 22° with both faces extending at least 9 mm from the edge.
 
-The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of the smaller crags, El Capitan’s crack survey, belays and checkpoints, hands-free rests on Hallinden's ledges, the summit clip, return fade and menu controls.
+The tests check controller alignment, mirrored palm directions, crack profiles, entry and locking, contact against both crack faces, sloper angles, reach, stamina, fatigue slips, hand transfers, tracking interruptions, traverses to both shoulders, full ascents of the smaller crags, Captain Rock’s crack survey, belays and checkpoints, hands-free rests on Lindhallen's ledges, the summit clip, return fade and menu controls.
 
-### El Capitan endurance tests
+### Captain Rock endurance tests
 
 Run these separately from the standard suite. Add `-Render` to exercise the renderer offscreen during playback. The standard replay verifies the ascent without saving screenshots.
 
 ```powershell
 .\Test-Climbing.ps1 -Filter TradDadVR.Endurance
 .\Test-Climbing.ps1 -ElCapReplayHz 90
-.\Test-Climbing.ps1 -FreeRider -ElCapReplayHz 90
-.\Test-Climbing.ps1 -FreeRider -ElCapReplayHz 45 -Unpaced -Isolated
+.\Test-Climbing.ps1 -SlowRider -ElCapReplayHz 90
+.\Test-Climbing.ps1 -SlowRider -ElCapReplayHz 45 -Unpaced -Isolated
 .\Test-Climbing.ps1 -ElCapReplayHz 45 -ElCapPitch 16
 ```
 

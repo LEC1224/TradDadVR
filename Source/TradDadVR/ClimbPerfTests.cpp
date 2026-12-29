@@ -29,7 +29,7 @@ bool FClimbContactBenchmark::RunTest(const FString& Parameters)
 {
 	AClimbingCrag* Wall = BenchmarkCrag();
 	if (!TestNotNull(TEXT("Run in game world"), Wall)) return false;
-	if (!TestTrue(TEXT("Start at Hallinden"), Wall->GetClimbLevel() == EClimbLevel::Hallinden)) return false;
+	if (!TestTrue(TEXT("Start at Lindhallen"), Wall->GetClimbLevel() == EClimbLevel::Hallinden)) return false;
 
 	auto Measure = [this](const TCHAR* Name, int32 Count, auto Query)
 	{
@@ -101,7 +101,7 @@ bool FClimbGeometryBenchmark::RunTest(const FString& Parameters)
 {
 	AClimbingCrag* Wall = BenchmarkCrag();
 	if (!TestNotNull(TEXT("Run in game world"), Wall)) return false;
-	if (!TestTrue(TEXT("Start at Hallinden"), Wall->GetClimbLevel() == EClimbLevel::Hallinden)) return false;
+	if (!TestTrue(TEXT("Start at Lindhallen"), Wall->GetClimbLevel() == EClimbLevel::Hallinden)) return false;
 
 	// Count the geometry held by the game and enabled for submission before
 	// any per-view culling. This does not measure rendered triangles or GPU time.

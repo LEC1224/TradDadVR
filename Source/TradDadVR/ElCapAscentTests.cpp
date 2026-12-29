@@ -531,7 +531,7 @@ class FPlayback final : public IAutomationLatentCommand
 
 	bool Finish(const TCHAR* Error = nullptr)
 	{
-		if (Error) Test.AddError(FString::Printf(TEXT("El Cap playback P%d frame %d at %s. %s"),
+		if (Error) Test.AddError(FString::Printf(TEXT("Captain Rock playback P%d frame %d at %s. %s"),
 			Pitch + 1, Frame, *Motion.Origin.ToString(), Error));
 		Player->PendingScene = EPlayScene::Cabin;
 		Player->PlacePlayer(EClimbTransition::ReturnToBase);
@@ -592,7 +592,7 @@ public:
 			if (Pitch == 0) Motion.Place(false); // approach to first hand position
 			else if (Rope.Belay != Pitch - 1) return Finish(TEXT("Cannot restore station"));
 			Start = FPlatformTime::Seconds();
-			UE_LOG(LogTemp, Display, TEXT("El Cap playback starting P%d with %d samples"), Pitch + 1, Samples.Num());
+			UE_LOG(LogTemp, Display, TEXT("Captain Rock playback starting P%d with %d samples"), Pitch + 1, Samples.Num());
 		}
 		if (ClipStep != INDEX_NONE)
 		{
@@ -615,7 +615,7 @@ public:
 		if (!FMath::IsFinite(Rope.LeadLength) || Rope.bHanging) return Finish(TEXT("Unexpected rope load"));
 		if (Motion.CanWalk() && Motion.Origin.Z >= ElCap::Top(Pitch) - 1.)
 		{
-			UE_LOG(LogTemp, Display, TEXT("El Cap playback P%02d reached %.0f m at frame %d, %.1f s elapsed, %.1f MiB resident, step %.3f ms mean / %.3f ms max"),
+			UE_LOG(LogTemp, Display, TEXT("Captain Rock playback P%02d reached %.0f m at frame %d, %.1f s elapsed, %.1f MiB resident, step %.3f ms mean / %.3f ms max"),
 				Pitch + 1, Motion.Origin.Z / 100., Frame, FPlatformTime::Seconds() - Start,
 				double(FPlatformMemory::GetStats().UsedPhysical) / 1048576., StepMs / SamplesTimed, SlowestMs);
 			SamplesTimed = 0;
