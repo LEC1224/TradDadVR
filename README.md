@@ -237,7 +237,7 @@ The outer starts are about 94 m apart. Choose a line in the guide to move straig
 
 ## Rack at a climb
 
-At the approach, look left for the rope mat and route guide on the granite boulder. Each route has its own racking stone. When you walk up to a start or choose it in the guide, turn around to find the mat, loose gear and book on that stone. The cloth follows its slope and the gear keeps its place on the mat. In Sandbox, walking keeps your selected line.
+At the approach, look left for the gear mat and route guide on the granite boulder. Each route has its own racking stone. When you walk up to a start or choose it in the guide, turn around to find the mat, loose gear and book on that stone. The cloth follows its slope and the gear keeps its place on the mat. In Sandbox, walking keeps your selected line.
 
 Reach for a piece to see its width. If another piece covers the head, you can pull it out by the cable. **Hold the grip**, move the piece to either hip and release when it glows green. Sandbox supplies unlimited copies. In Career, the count shows how many are left on the mat.
 
@@ -271,6 +271,8 @@ A metal tap means the piece touched rock. The carabiner clicks when the piece se
 The piece and its draw flash for half a second. **White** means perfect, **green** good, **yellow** okay and **red** bad. Aim the stem or wire down and slightly out. The [placement model](Docs/Protection.md) scores fit, depth, contact and orientation. Respawning or changing levels clears your placements. When you respawn at a belay, the rope starts on the outgoing draw.
 
 ## Clip the rope
+
+At the foot of the climb, the spare rope lies flaked back and forth on a separate mat. The loose end has a single figure-eight stopper knot beside the pile. The folds give you a rough idea of how much rope is left as the belayer pays it out or takes it in. Only the live strand responds to your grip.
 
 The orange rope starts at a doubled figure eight on the front of your harness. Close either **grip** on the strand near the knot or farther along the rope. A light pulse marks pickup range. Pull up a loop while keeping the grip closed. The rope feeds freely through your hand. The index trigger alone still grips the wall.
 
@@ -444,7 +446,7 @@ You can also run `.\Play.cmd build`, open `TradDadVR.uproject` and choose **VR P
 
 ## Desktop testing
 
-Run `.\Play.cmd desktop` from the project folder. Use the numeric keypad with Num Lock on to walk with **8/2** and strafe with **4/6**. Tap **7/9** to turn 30° left or right. In the van, move a hand to a book cover, harness or sliding door and press that hand’s mouse button or **Enter**. Move the fingertip over a book choice and click again. Press **M** or **Esc** to close the book. At a rope mat, hold the mouse button to pick up a piece, move that hand to a hip, then release. From the rack table, turn toward the sliding door and hold **T** to aim horizontally. Click when the door turns green. With empty hands at the base, press **G** to open the route guide, **Up/Down** to browse and **Enter** to start.
+Run `.\Play.cmd desktop` from the project folder. Use the numeric keypad with Num Lock on to walk with **8/2** and strafe with **4/6**. Tap **7/9** to turn 30° left or right. In the van, move a hand to a book cover, harness or sliding door and press that hand’s mouse button or **Enter**. Move the fingertip over a book choice and click again. Press **M** or **Esc** to close the book. At a gear mat, hold the mouse button to pick up a piece, move that hand to a hip, then release. From the rack table, turn toward the sliding door and hold **T** to aim horizontally. Click when the door turns green. With empty hands at the base, press **G** to open the route guide, **Up/Down** to browse and **Enter** to start.
 
 Move the left hand with **WASD** and the right hand with the **arrow keys**. Use **F/C** for left-hand depth and **period/comma** for right-hand depth. Tap **Q** or **E** to turn the left or right palm a quarter turn. Hold the corresponding **Shift** key for an undercling. Hold the corresponding mouse button to grip, then move that hand down. For finger cracks, turn the palm sideways first. The mouse button twists the fingers as you lower the wrist. Press **R** to reset.
 

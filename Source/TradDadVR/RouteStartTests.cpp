@@ -126,6 +126,24 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			Player->PlacePlayer(EClimbTransition::ReturnToBase);
 			const FVector Feet = Player->Motion.Origin;
 			const FVector Stone = Mat.Frame.GetLocation();
+			auto& Tarp = Player->Rope.Mat;
+			FVector Pin = Player->Rope.GroundFeed;
+			Pin.Z = Wall.GroundHeight(Pin) + .6;
+			Tarp.Update(Wall, Pin, 150.);
+			const FTransform Frame = Tarp.Cloth.Mesh->GetComponentTransform();
+			const FVector LocalPin = Frame.InverseTransformPosition(Pin);
+			bool bClear = LocalPin.Y < -37. && FMath::Abs(LocalPin.X) <= 41.;
+			double MinGap = UE_DOUBLE_BIG_NUMBER, MaxGap = -UE_DOUBLE_BIG_NUMBER;
+			for (const auto& Vertex : Tarp.Cloth.Mesh->GetProcMeshSection(0)->ProcVertexBuffer)
+			{
+				const FVector P = Frame.TransformPosition(Vertex.Position);
+				const double Gap = P.Z - Wall.GroundHeight(P);
+				MinGap = FMath::Min(MinGap, Gap);
+				MaxGap = FMath::Max(MaxGap, Gap);
+				bClear &= !Mat.Blocks(P);
+			}
+			TestTrue(FString::Printf(TEXT("Rope tarp at %s, feed %s, clearance %.2f to %.2f cm, frame %s"), Line.Name,
+				*LocalPin.ToString(), MinGap, MaxGap, *Frame.ToString()), bClear && MinGap > 0. && MaxGap < 5.);
 			const FVector Eye = Feet + Head;
 			const FVector Camper = Camp.Parking.TransformPosition(FVanMenu::Exterior.GetCenter());
 			const FVector Towards = (Camper - Eye).GetSafeNormal();

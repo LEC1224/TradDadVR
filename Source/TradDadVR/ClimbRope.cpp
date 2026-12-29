@@ -78,6 +78,7 @@ void FClimbRope::Reset(bool bKeepPlaced)
 	Spans.Reset();
 	LeadLength = 0.;
 	if (Line.Mesh.IsValid()) Line.Mesh->SetVisibility(false);
+	Mat.Hide();
 }
 
 void FClimbRope::UseStations(EClimbLevel Level)

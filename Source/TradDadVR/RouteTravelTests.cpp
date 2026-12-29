@@ -126,6 +126,59 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		// camera manager see the restored eyes before the next button.
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	};
+	if (bShots)
+	{
+		// Compare ground reserves at one start, with the camera fixed to
+		// the tarp. Move the tie-in to pay out real, unclipped lead.
+		Enter(L::Hallinden);
+		const auto Camera = MakeShared<FTransform>();
+		const float FOV = Player->Eyes->FieldOfView;
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
+		{
+			Player->PendingRoute = 2;
+			Player->PlacePlayer(EClimbTransition::ReturnToBase);
+			*Camera = Player->Eyes->GetRelativeTransform();
+			Player->SetActorTickEnabled(false);
+			Player->Eyes->SetFieldOfView(72.f);
+		}, 0.f));
+#if WITH_EDITOR
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([]()
+		{
+			if (GShaderCompilingManager) GShaderCompilingManager->FinishAllCompilation();
+		}, 0.f));
+#endif
+		auto Reserve = [&](const TCHAR* Name, int32 Metres, double Rise, FVector Offset = FVector(-81.,-21.,99.),
+			FVector Aim = FVector(0.,0.,3.))
+		{
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Metres, Rise, Offset, Aim]()
+			{
+				auto& Rope = Player->Rope;
+				Rope.Mat.Metres = Metres;
+				auto Motion = Player->Motion;
+				Motion.Origin.Z += Rise;
+				FClimbInput Hands[2] = {};
+				Rope.Update(Motion, Player->Gear, *Player->Wall, {0.,0.,163.}, Hands, .011f);
+				const FTransform Frame = Rope.Mat.Cloth.Mesh->GetComponentTransform();
+				const FVector Eye = Frame.TransformPosition(Offset);
+				const FVector Goal = Frame.TransformPosition(Aim);
+				Player->Eyes->SetWorldLocationAndRotation(Eye, (Goal - Eye).Rotation());
+			}, 0.f));
+			Shot(Name);
+		};
+		Reserve(TEXT("Rope20"), 20, 0.);
+		Reserve(TEXT("Rope80"), 80, 0.);
+		Reserve(TEXT("RopeStopper"), 80, 0., {-35.,-7.,18.}, {-29.,-4.,2.});
+		Reserve(TEXT("RopeTail"), 80, 0., {-49.,-21.,39.}, {-26.,-14.,2.});
+		Reserve(TEXT("RopeHalf"), 80, 3900.);
+		Reserve(TEXT("RopeLast"), 80, 7200.);
+		Reserve(TEXT("RopeEmpty"), 80, 8000.);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera, FOV]()
+		{
+			Player->Eyes->SetFieldOfView(FOV);
+			Player->Eyes->SetRelativeTransform(*Camera);
+			Player->SetActorTickEnabled(true);
+		}, 0.f));
+	}
 	// Try the first move in Career without opening either guide. Leave
 	// the floor underfoot so the test never spends a real first attempt.
 	Enter(L::Hallinden);

@@ -16,10 +16,10 @@
 namespace
 {
 constexpr int32 RopeSides = 8;
-constexpr double RopeRadius = .53;
+constexpr double RopeRadius = FClimbRope::RopeRadius;
 // A 256 x 512 braid tile wraps the circumference once and follows the
 // length of the rope. Its mip chain filters out the yarns at a distance.
-constexpr double RepeatCm = 6.66;
+constexpr double RepeatCm = FClimbRope::RepeatCm;
 
 FVector RopeTangent(const TArray<FRopeSpan::FParticle>& Nodes, int32 I)
 {
@@ -50,7 +50,7 @@ FVector RopeTangent(const TArray<FRopeSpan::FParticle>& Nodes, int32 I)
 // part goes down the first column and returns up the second after the eye.
 const FVector TailOffset(0., -1.11, 0.);
 
-TArray<FVector> TiePath()
+TArray<FVector> TiePath(bool bRetrace = true)
 {
 	struct FTurn { FVector Standing, Retraced; };
 	static const FTurn Turns[] = {
@@ -108,12 +108,18 @@ TArray<FVector> TiePath()
 		{{11.070, 0.715, -54.939}, {11.104, -0.993, -55.142}},
 	};
 	TArray<FVector> Controls;
-	for (const FTurn& Turn : Turns) Controls.Add(Turn.Standing);
-	// A single bight around the upright tie-in webbing.
-	Controls.Append({{10.432, 1.174, -55.468}, {9.740, 1.490, -55.900}, {8.940, 1.490, -56.130},
-		{8.180, 0.990, -56.300}, {7.950, 0.000, -56.300}, {8.180, -0.990, -56.300},
-		{8.940, -1.510, -56.130}, {9.870, -1.480, -55.740}, {10.520, -1.300, -55.477}});
-	for (int32 J = UE_ARRAY_COUNT(Turns) - 1; J >= 0; --J) Controls.Add(Turns[J].Retraced);
+	// Centre a single strand in the paired turns. This keeps both lobes
+	// of the stopper even once the space for the return strand is gone.
+	for (const FTurn& Turn : Turns)
+		Controls.Add(bRetrace ? Turn.Standing : (Turn.Standing + Turn.Retraced)*.5);
+	if (bRetrace)
+	{
+		// Only the harness knot wraps the webbing and doubles back.
+		Controls.Append({{10.432, 1.174, -55.468}, {9.740, 1.490, -55.900}, {8.940, 1.490, -56.130},
+			{8.180, 0.990, -56.300}, {7.950, 0.000, -56.300}, {8.180, -0.990, -56.300},
+			{8.940, -1.510, -56.130}, {9.870, -1.480, -55.740}, {10.520, -1.300, -55.477}});
+		for (int32 J = UE_ARRAY_COUNT(Turns) - 1; J >= 0; --J) Controls.Add(Turns[J].Retraced);
+	}
 
 	TArray<FVector> Path;
 	Path.Reserve(4 * Controls.Num());
@@ -321,7 +327,7 @@ void JoinStrand(FClimbMesh& Mesh, TConstArrayView<FVector> Path, const FTransfor
 	const int32 Root = bTail ? Rings.Num() - RopeSides - 1 : 0;
 	const int32 First = Mesh.P.Num();
 	Mesh.Tube(Path, RopeRadius, FLinearColor::White, RopeSides, Belt.TransformVector(Rings[Root].Normal),
-		0., RepeatCm, FClimbMesh::ECaps::EndOnly);
+		0., RepeatCm, FClimbMesh::ECaps::EndOnly, true);
 	if (bTail)
 	{
 		// The retraced strand continues in the same direction as the knot.
@@ -339,6 +345,14 @@ void JoinStrand(FClimbMesh& Mesh, TConstArrayView<FVector> Path, const FTransfor
 		Mesh.Colors[First + J] = Seam.Color;
 	}
 }
+}
+
+TArray<FVector> FRopeMat::Stopper()
+{
+	// Close the lobes in plan, preserving clearance at the four crossings.
+	auto Path = TiePath(false);
+	for (FVector& P : Path) P = FVector(.85*P.Y, .85*(15. - P.X), P.Z + 55.);
+	return Path;
 }
 
 // Upload copies the arrays into the component. Refill the same storage on
@@ -384,9 +398,11 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	};
 	if (Device.bMounted) BrakeStrand(Path, Belt, Wall);
 	const int32 LeadRing = Path.Num();
+	double PaidCm = 0.;
 	for (int32 K = 0; K <= Clips.Num(); ++K)
 	{
 		const FRopeSpan& Span = Spans[K == 0 ? 0 : Clips[K - 1] + 1];
+		PaidCm += Span.Rest;
 		const auto& Nodes = Span.Nodes;
 		if (K && FVector::DistSquared(Nodes[0].P, Eye) < 165. * 165.)
 		{
@@ -425,8 +441,14 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 			Path.Add(B);
 		}
 	}
-	if (Belay != INDEX_NONE)
+	if (Belay == INDEX_NONE)
 	{
+		Mat.Update(Wall, Path.Last(), PaidCm);
+		Mat.Join(Path);
+	}
+	else
+	{
+		Mat.Hide();
 		// Finish the wrap and flake the reserve beside the stance. This
 		// unloaded end is outside the simulated, grippable lead.
 		const FVector Bar = Path.Last();
@@ -548,15 +570,16 @@ bool FClimbBrakeStrandTest::RunTest(const FString& Parameters)
 // Trace each strand independently from the free ends towards the eye.
 // Number crossings by first encounter in the belt's top view. Each is
 // seen twice, once from underneath (-) and once from above (+).
-static bool HasFigureEightCrossings(const TArray<FVector>& Path, bool bRetraced)
+static bool HasFigureEightCrossings(TConstArrayView<FVector> Path, bool bRetraced)
 {
+	const int32 End = Path.Num()-1;
 	auto Point = [&](int32 I) { return Path[bRetraced ? Path.Num() - 1 - I : I]; };
 	struct FPass { double Along; int32 Crossing; };
 	TArray<FPass> Passes;
-	for (int32 I = 0; I < Path.Num() / 2; ++I)
+	for (int32 I = 0; I < End; ++I)
 	{
 		const FVector A = Point(I), U = Point(I + 1) - A;
-		for (int32 J = I + 2; J < Path.Num() / 2; ++J)
+		for (int32 J = I + 2; J < End; ++J)
 		{
 			const FVector B = Point(J), V = Point(J + 1) - B;
 			const double Det = (U ^ V).Z;
@@ -585,8 +608,11 @@ bool FClimbTieInTest::RunTest(const FString& Parameters)
 {
 	const TArray<FVector> Path = TiePath();
 	TestTrue(TEXT("No gap to the moving lead"), Path[0].Equals(FClimbRope::Tie(FVector::ZeroVector)));
-	TestTrue(TEXT("Standing part traces a figure eight"), HasFigureEightCrossings(Path, false));
-	TestTrue(TEXT("Tail retraces all four crossings"), HasFigureEightCrossings(Path, true));
+	const int32 Half = Path.Num()/2 + 1;
+	TestTrue(TEXT("Standing part traces a figure eight"), HasFigureEightCrossings(MakeArrayView(Path).Left(Half), false));
+	TestTrue(TEXT("Tail retraces all four crossings"), HasFigureEightCrossings(MakeArrayView(Path).Right(Half), true));
+	const auto Stopper = FRopeMat::Stopper();
+	TestTrue(TEXT("The loose end has a single figure-eight stopper"), HasFigureEightCrossings(Stopper, false));
 	for (double Room : {1.25, 4., 10.})
 	{
 		const auto Tail = FreeTail(FTransform::Identity, Room);
@@ -609,14 +635,20 @@ bool FClimbTieInTest::RunTest(const FString& Parameters)
 			TestEqual(TEXT("Only one pass through the harness"), Eye, INDEX_NONE);
 			Eye = I;
 		}
-		double Arc = 0.;
-		for (int32 J = I - 1; J >= 0; --J)
-		{
-			Arc += FVector::Distance(Path[J], Path[J + 1]);
-			if (Arc > 2.8 * RopeRadius) Closest = FMath::Min(Closest, FVector::DistSquared(P, Path[J]));
-		}
 	}
 	// Allow a little compression where two loaded strands meet.
+	for (const auto* Knot : {&Path, &Stopper})
+	{
+		for (int32 I = 1; I < Knot->Num(); ++I)
+		{
+			double Arc = 0.;
+			for (int32 J = I - 1; J >= 0; --J)
+			{
+				Arc += FVector::Distance((*Knot)[J], (*Knot)[J+1]);
+				if (Arc > 2.8 * RopeRadius) Closest = FMath::Min(Closest, FVector::DistSquared((*Knot)[I], (*Knot)[J]));
+			}
+		}
+	}
 	TestTrue(TEXT("Wraps cannot cut through one another"), Closest > FMath::Square(1.9 * RopeRadius));
 	if (!TestTrue(TEXT("Single eye between paired strands"), Eye > 0 && 2 * Eye == Path.Num() - 1)) return false;
 	for (int32 I = 0; I < Eye && Path[I].X > 11.5; ++I)

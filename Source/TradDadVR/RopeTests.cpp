@@ -1,6 +1,7 @@
 #include "ClimbRope.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Career.h"
 #include "RackTestKit.h"
 #include "ClimbCrack.h"
 #include "ClimbRoutes.h"
@@ -1178,6 +1179,82 @@ bool FClimbRopeTimeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A catch integrates just the airborne part, including its fractional last step"),
 		FMath::IsNearlyEqual(Rig.Motion.FallSpeed, 981. * Time, .0001) &&
 		FMath::IsNearlyEqual(Start - Rig.Motion.Origin.Z, 981. * (H * H + Time * (Time - H)), .000001));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRopeMatTest, "TradDadVR.Climbing.Rope.Mat",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FRopeMatTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	AActor* Probe = Wall->GetWorld()->SpawnActor<AActor>();
+	if (!TestNotNull(TEXT("Rope mat owner"), Probe)) return false;
+	ON_SCOPE_EXIT { Probe->Destroy(); };
+	auto* Root = NewObject<USceneComponent>(Probe);
+	Probe->SetRootComponent(Root);
+	Root->RegisterComponent();
+	FRopeRig Rig(*Wall);
+	auto& Rope = Rig.Rope;
+	auto& Mat = Rope.Mat;
+	auto* Sheath = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Rope.M_Rope"));
+	auto* Hardware = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection"));
+	Rope.Initialize(Probe, Hardware, Sheath, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Belay.M_Belay")));
+	Mat.Initialize(Probe, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Camper.M_Camper")), Sheath);
+	TestFalse(TEXT("No floor prop inside the van"), Mat.Cloth.Mesh->IsVisible() || Mat.Flakes.Mesh->IsVisible());
+	const FVector Pin = Rope.GroundFeed + FVector(0.,0.,Wall->GroundHeight(Rope.GroundFeed)+.6);
+	auto Vertices = [&]() { return Mat.Flakes.Mesh->GetProcMeshSection(0)->ProcVertexBuffer.Num(); };
+	int32 Previous = 0;
+	constexpr int32 Counts[] = {5,6,7,8,10};
+	static_assert(UE_ARRAY_COUNT(Counts) == UE_ARRAY_COUNT(FCareer::Ropes));
+	for (int32 I = 0; I < UE_ARRAY_COUNT(FCareer::Ropes); ++I)
+	{
+		Mat.Metres = FCareer::Ropes[I];
+		const double Step = 100.*Mat.Metres / Counts[I];
+		const double Start = FPlatformTime::Seconds();
+		Mat.Update(*Wall, Pin, 150.);
+		const auto& Full = Mat.Flakes.Mesh->GetProcMeshSection(0)->ProcVertexBuffer;
+		const int32 Sample = Full.Num()/3;
+		const FVector Base = Full[Sample].Position;
+		int32 Size = Vertices();
+		AddInfo(FString::Printf(TEXT("%d m reserve: %d vertices, %.2f ms"), Mat.Metres, Size,
+			1000.*(FPlatformTime::Seconds()-Start)));
+		TestTrue(TEXT("A longer rope starts with more folds"), Size > Previous);
+		Previous = Size;
+		bool bTiled = true, bClear = true;
+		for (const auto& V : Full)
+		{
+			bTiled &= V.UV0.Y >= 0. && V.UV0.Y < 34.;
+			if (V.Position.X < -26. && V.Position.Y > -35. && V.Position.Y < 1.)
+				bClear &= V.Position.Z < 5.;
+		}
+		TestTrue(TEXT("The stopper and tail stay to the side of the pile"), bClear && Full[0].Position.Y < -33.);
+		TestTrue(TEXT("The braid stays within mobile texture precision"), bTiled);
+		for (int32 K = 1; K <= Counts[I]; ++K)
+		{
+			Mat.Update(*Wall, Pin, K*Step-1.);
+			TestEqual(TEXT("Keep the layer until it pays out"), Vertices(), Size);
+			Mat.Update(*Wall, Pin, K*Step+1.);
+			TestTrue(TEXT("Paying out removes folds"), Vertices() < Size);
+			Size = Vertices();
+			if (K == 1) TestTrue(TEXT("The lower folds stay in place"),
+				Mat.Flakes.Mesh->GetProcMeshSection(0)->ProcVertexBuffer[Sample].Position.Equals(Base));
+			Mat.Update(*Wall, Pin, K*Step-2.);
+			TestEqual(TEXT("No flicker with a little slack at a boundary"), Vertices(), Size);
+		}
+		Mat.Update(*Wall, Pin, 150.);
+		TestEqual(TEXT("Taking in the rope restores the pile"), Vertices(), Previous);
+	}
+	Mat.Metres = 20;
+	Mat.Update(*Wall, Pin, 150.);
+	const int32 FullSize = Vertices();
+	Rig.Lead(530., 40.);
+	TestTrue(TEXT("The long span below the draw also pays out"), Rope.Spans[0].Rest < 400. && Vertices() < FullSize);
+	TestTrue(TEXT("The mat is visible and cannot snag the player"), Mat.Cloth.Mesh->IsVisible() &&
+		Mat.Flakes.Mesh->IsVisible() && !Mat.Cloth.Mesh->IsCollisionEnabled() && !Mat.Flakes.Mesh->IsCollisionEnabled());
+	Rope.Reset(false);
+	TestFalse(TEXT("Leaving the climb hides both surfaces"), Mat.Cloth.Mesh->IsVisible() || Mat.Flakes.Mesh->IsVisible());
 	return true;
 }
 

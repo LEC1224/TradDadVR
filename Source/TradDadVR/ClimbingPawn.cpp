@@ -236,6 +236,7 @@ void AClimbingPawn::BeginPlay()
 	Laser.Initialize(this, PointerMaterial);
 	Gear.Initialize(this, GearMaterial, GearPreview, CamperMaterial);
 	Rope.Initialize(this, GearMaterial, RopeMaterial, BelayMaterial);
+	Rope.Mat.Initialize(this, CamperMaterial, RopeMaterial);
 	Camp.GearPrints = GearPrints;
 	Camp.Initialize(this, GearMaterial, CamperMaterial, RopeMaterial);
 	LoadBelays();
@@ -570,7 +571,7 @@ void AClimbingPawn::PlaceGear(const FRouteStart& Start)
 	MatRoute = Start.Index;
 	Gear.Mat.MoveTo(Start.Mat);
 	Guide.SetStand(Start.Mat);
-	// Move the loose ground coil, but never drag an active protection chain.
+	// Move the flaked rope, but never drag an active protection chain.
 	if (Rope.Belay == INDEX_NONE && Rope.Clips.IsEmpty())
 	{
 		Rope.GroundFeed = Start.Feet + FVector(-57., 42., 0.);
@@ -627,6 +628,7 @@ void AClimbingPawn::BeginAttempt(int32 Choice, bool bRestoreBelay)
 void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int32 WalkUp)
 {
 	const auto Level = Wall->GetClimbLevel();
+	Rope.Mat.Metres = Camp.Career.Length();
 	Camp.Park(*Wall);
 	MatRoute = INDEX_NONE;
 	if (Level == EClimbLevel::BirchTutorial)

@@ -3,6 +3,7 @@
 #include "ClimbBelay.h"
 #include "ClimbBolts.h"
 #include "RappelDevice.h"
+#include "RopeMat.h"
 #include "Templates/PimplPtr.h"
 
 // A span runs from the tie-in or one basket to the next basket or belayer.
@@ -59,7 +60,12 @@ struct FClimbRope
 	bool bHanging = false;
 	bool bRappelLanded = false;
 	Protection::FModel Line, Knot, Tube;
+	FRopeMat Mat;
 	FRappelDevice Device;
+
+	// Match the 10.6 mm strand and the repeat of the woven sheath on the mat.
+	static constexpr double RopeRadius = .53;
+	static constexpr double RepeatCm = 6.66;
 
 	static FVector Tie(const FVector& Eye, const FQuat& Body = FQuat::Identity)
 	{

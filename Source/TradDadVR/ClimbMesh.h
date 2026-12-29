@@ -59,7 +59,7 @@ struct FClimbMesh
 
 	void Tube(TConstArrayView<FVector> Points, double Radius, FLinearColor Color,
 		int32 Sides = 8, FVector Wide = FVector::ZeroVector, double Width = 0., double RepeatCm = 0.,
-		ECaps Caps = ECaps::Both)
+		ECaps Caps = ECaps::Both, bool bWrapLength = false)
 	{
 		const int32 Last = Points.Num() - 1;
 		// Textured sweeps duplicate the seam so no triangle interpolates
@@ -121,6 +121,21 @@ struct FClimbMesh
 				N.Add(SeamNormal);
 				Colors.Add(Paint);
 				UV.Emplace(1., Along);
+				// On a long, closely viewed strand, half-precision UVs would
+				// eventually round away an entire braid repeat. Restart at a
+				// coincident ring so no triangle crosses the change of tile.
+				if (bWrapLength && Along >= 32. && J < Last)
+				{
+					Along -= 32.;
+					for (int32 K = 0; K < Stride; ++K)
+					{
+						const FVector Position = P[Start+K], Normal = N[Start+K];
+						P.Add(Position);
+						N.Add(Normal);
+						Colors.Add(Paint);
+						UV.Emplace(double(K)/Sides, Along);
+					}
+				}
 			}
 		}
 	}
