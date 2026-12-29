@@ -3,6 +3,8 @@
 
 #include "CampMesh.h"
 #include "CatalogPage.h"
+#include "ClimbRoutes.h"
+#include "RouteBook.h"
 #include "HAL/PlatformMemory.h"
 #include "ElCap.h"
 #include "Kismet/GameplayStatics.h"
@@ -175,6 +177,7 @@ bool FVanMenu::HasBookOut() const
 void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& Gear)
 {
 	Scene = Next;
+	ArrivalRoute = INDEX_NONE;
 	Quit = {};
 	bSaveFailed = false;
 	Hover = ETarget::None;
@@ -349,6 +352,9 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	for (auto& Book : Books)
 		if (Book.bReading) Reader = &Book;
 	if (Reader) Reader->Aim(Hands, Dt);
+	TConstArrayView<ClimbRoutes::FRoute> Routes;
+	if (Reader && Reader->PageIndex != FTopoBook::Tutorial)
+		Routes = ClimbRoutes::For(Destinations[Reader->PageIndex].Level);
 
 	using EChoice = FTopoBook::EChoice;
 	const ETarget Last = Hover;
@@ -366,6 +372,11 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		FTopoBook* Nearest = nullptr;
 		int32 Item = INDEX_NONE;
 		if (Hand.bOnClose) Target = ETarget::Close;
+		else if (Hand.Notes)
+		{
+			Item = FRouteBook::RowAt(*Hand.Notes, Routes.Num(), Reader->HighlightedRoute);
+			if (Routes.IsValidIndex(Item) && Career.Lock(Routes[Item]).IsEmpty()) Target = ETarget::Route;
+		}
 		else if (Hand.Page && Reader == &Catalog)
 		{
 			Item = CatalogPage::Target(Hand.Page->X, Hand.Page->Y, Page > 0 && Career.bActive);
@@ -441,10 +452,15 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 				Hover == ETarget::No || Hover == ETarget::Start ? EChoice::No :
 				Hover == ETarget::Visit ? EChoice::Visit : EChoice::None;
 			Reader->HighlightChoice(Choice, Reader == &Books[ElCapBook] ? SavedBelay : INDEX_NONE);
-			if (Reader->bReading && bActivate && Choice != EChoice::None)
+			const int32 Route = Reader->bReading && Hover == ETarget::Route ? Row : INDEX_NONE;
+			if (Reader->HighlightedRoute != Route) PrintGuide(*Reader, Route);
+			if (Reader->bReading && bActivate && (Choice != EChoice::None || Route != INDEX_NONE))
 			{
+				ArrivalRoute = Route;
 				ResumeBelay = Hover == ETarget::Continue ? SavedBelay : INDEX_NONE;
-				Destination = Reader == &Guide ? EClimbLevel::BirchTutorial : Destinations[Reader->PageIndex].Level;
+				// Captain Rock's two routes share a book but load different faces.
+				Destination = Route != INDEX_NONE ? Routes[Route].Level :
+					Reader == &Guide ? EClimbLevel::BirchTutorial : Destinations[Reader->PageIndex].Level;
 				return EPlayScene::Crag;
 			}
 		}

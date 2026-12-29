@@ -636,8 +636,7 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 		Tutorial.Start(this, GearPreview, Motion, Gear);
 		return;
 	}
-	// Travelling from the van preserves the approach and the original
-	// walk-up start of The Snout. Selecting a page takes you to its crack.
+	// Visiting the crag without a route keeps the walk-up start of The Snout.
 	if (bApproach && IsElCap(Level)) Choice = Level == EClimbLevel::Freerider ? 1 : 0;
 	const auto Routes = ClimbRoutes::For(Level);
 	const bool bTwoPitch = Routes.IsValidIndex(Choice) && Routes[Choice].HasMiddleBelay() && Restart == Routes[Choice].MiddleStation();
@@ -681,7 +680,8 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 	if (PendingScene || PendingRoute) InjuryTime = 0.f;
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_PlacePlayer);
 	const bool bTravel = PendingScene.IsSet();
-	const int32 Choice = bTravel ? INDEX_NONE : PendingRoute.Get(Attempt.Index);
+	// Consume the shelf selection before Enter resets the van and loads the standard rack.
+	const int32 Choice = bTravel ? Camp.ArrivalRoute : PendingRoute.Get(Attempt.Index);
 	const int32 WalkUp = Rope.FinishIndex;
 	const int32 Restart = bTravel || PendingRoute ? Camp.ResumeBelay :
 		Rope.FinishIndex != INDEX_NONE ? INDEX_NONE : Attempt.Belay;
@@ -734,7 +734,7 @@ void AClimbingPawn::PlacePlayer(EClimbTransition Destination)
 		Rope.UseStations(Camp.Destination);
 	}
 	if (Destination == EClimbTransition::ReturnToBase && Camp.Scene == EPlayScene::Crag)
-		StartRoute(Choice, Restart, bTravel, WalkUp);
+		StartRoute(Choice, Restart, bTravel && Choice == INDEX_NONE, WalkUp);
 	PendingRoute.Reset();
 	PulseTime[0] = PulseTime[1] = 0.f;
 	FeelCooldown[0] = FeelCooldown[1] = 0.f;

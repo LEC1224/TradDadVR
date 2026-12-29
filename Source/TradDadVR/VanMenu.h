@@ -33,7 +33,7 @@ struct FBookHand
 	bool bTracked = false, bPull = false, bGrab = false;
 	bool bPointing = false, bOnClose = false;
 	double Depth = UE_DOUBLE_BIG_NUMBER;
-	TOptional<FVector2D> Page;
+	TOptional<FVector2D> Page, Notes;
 
 	void Read(const FClimbInput& Sample, const FVector& Origin, bool bLeft, bool bFree = true);
 	bool Clicked() const { return bPull || bGrab; }
@@ -56,6 +56,7 @@ struct FTopoBook
 	float Open = 0.f;
 	bool bReading = false;
 	EChoice Highlighted = EChoice::None;
+	int32 HighlightedRoute = INDEX_NONE;
 
 	int32 PageIndex = Tutorial;
 	void Initialize(AActor* Owner, UMaterialInterface* Surface);
@@ -97,10 +98,11 @@ struct FVanMenu
 	// Frame the guide beside the rack and the centre seam on arrival.
 	inline static const FVector Approach{-405., 0., 0.};
 
-	enum class ETarget { None, Catalog, Board, Bed, Harness, Door, Book, Tutorial, Yes, No, Visit, Continue, Start, Product, Close };
+	enum class ETarget { None, Catalog, Board, Bed, Harness, Door, Book, Tutorial, Yes, No, Visit, Route, Continue, Start, Product, Close };
 	EPlayScene Scene = EPlayScene::Cabin;
 	EClimbLevel Destination = Destinations[0].Level;
-	// A new climb starts at the approach unless the reader chose a belay.
+	// A shelf row selects a fresh start. The map and Continue keep their own arrivals.
+	int32 ArrivalRoute = INDEX_NONE;
 	int32 ResumeBelay = INDEX_NONE;
 	int32 ElCapBelay() const { return SavedBelay; }
 	void SetElCapBelay(int32 Belay);
@@ -156,5 +158,6 @@ private:
 	void BuildVan(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Trim, UMaterialInterface* Sheath);
 	FTopoBook* CoverAt(const FVector& Palm);
 	void OpenBook(FTopoBook& Book, const FVector& Eye, const FQuat& Look);
+	void PrintGuide(FTopoBook& Book, int32 Highlight);
 	void BrowseCatalog(int32 Row, bool bAction);
 };

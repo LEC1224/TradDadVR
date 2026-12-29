@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
+#include "ClimbRoutes.h"
 #include "ElCap.h"
 #include "ClimbingPawn.h"
 #include "CatalogPage.h"
@@ -2443,11 +2444,30 @@ bool FVanControlsTest::RunTest(const FString& Parameters)
 	const FVector Map = Camp.Books[1].Pose.TransformPosition({-2., 0., 0.}) - Finger;
 	TestTrue(TEXT("Holding the opening grip previews without travelling"), !Reach(Map, 0.f) &&
 		Camp.IsPointing(1) && Camp.Books[1].Highlighted == FTopoBook::EChoice::Visit);
+	// Aim at the middle of the angled left page, then the locked last row.
+	auto RoutePalm = [&](double Z)
+	{
+		return Camp.Books[1].Pose.TransformPosition({-7., -16., Z}) - Finger;
+	};
+	TestTrue(TEXT("A held grip highlights the route without leaving the van"), !Reach(RoutePalm(0.), 0.f) &&
+		Camp.Books[1].HighlightedRoute == 2 && Camp.Books[1].Highlighted == FTopoBook::EChoice::None);
 	Input[1].Squeeze = 0.f;
+	Reach(RoutePalm(0.), 0.f);
+	TestTrue(TEXT("Trigger on the middle route in the van travels to Birch Slab"),
+		Reach(RoutePalm(0.), 1.f) == EPlayScene::Crag && Camp.Destination == Destinations[1].Level &&
+		Camp.ArrivalRoute == 2 && Camp.ResumeBelay == INDEX_NONE);
+	Reach(RoutePalm(11.), 0.f);
+	TestTrue(TEXT("A page heading clears the highlight and cannot start a route"),
+		!Reach(RoutePalm(11.), 1.f) && Camp.Books[1].HighlightedRoute == INDEX_NONE);
+	Camp.Career.bActive = true;
+	Reach(RoutePalm(-7.4), 0.f);
+	TestTrue(TEXT("A locked route cannot be chosen on a partially unlocked page"),
+		!Reach(RoutePalm(-7.4), 1.f) && Camp.Books[1].HighlightedRoute == INDEX_NONE);
+	Camp.Career.bActive = false;
 	Reach(Map, 0.f);
 	Input[1].Squeeze = 1.f;
-	TestTrue(TEXT("A fresh grip selects the map"), Reach(Map, 0.f) == EPlayScene::Crag &&
-		Camp.Destination == Destinations[1].Level);
+	TestTrue(TEXT("A fresh grip on the map still chooses the approach"), Reach(Map, 0.f) == EPlayScene::Crag &&
+		Camp.Destination == Destinations[1].Level && Camp.ArrivalRoute == INDEX_NONE);
 	Input[1].Squeeze = 0.f;
 	Reach(Map, 0.f, true);
 	TestFalse(TEXT("Back closes the book"), Camp.Books[1].bReading);
@@ -3048,7 +3068,7 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			Pawn->Rope.Belay == Belay && Pawn->Motion.bOnLedge && Pawn->Motion.CanWalk() &&
 			Pawn->Motion.Origin.Equals(Pawn->Wall->StandingBase(Belay), .01);
 	};
-	auto ChooseBook = [this, Pawn, Press, Shot, AtBelay](int32 J, int32 Belay = INDEX_NONE)
+	auto ChooseBook = [this, Pawn, Press, Shot, AtBelay, Key](int32 J, int32 Belay = INDEX_NONE, int32 Route = INDEX_NONE)
 	{
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J, Belay]()
 		{
@@ -3074,6 +3094,41 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				Book.Topo->GetRenderTarget() || Book.Topo->IsComponentTickEnabled());
 			Pawn->DesktopPalm[0] = FVector(16., -32., 130.);
 		}, .58f));
+		if (Route != INDEX_NONE)
+		{
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, J, Route]()
+			{
+				// Target the printed row in the widget's real angled coordinate system.
+				const auto& Book = Pawn->Camp.Books[J];
+				const int32 Count = ClimbRoutes::For(Destinations[J].Level).Num();
+				const double Y = 88. + (Route + .5) * 535. / Count;
+				const FVector Tip = Book.Notes->GetComponentTransform().TransformPosition({35., 0., 350. - Y});
+				Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(Tip - Pawn->Motion.Origin)
+					- FRotator(59., 0., 0.).RotateVector(FClimbingHand::PointingTip(true));
+			}, 0.f));
+			ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J, Route]()
+			{
+				TestTrue(TEXT("The left fingertip selects the printed route"), Pawn->Camp.IsPointing(0) &&
+					Pawn->Camp.Books[J].HighlightedRoute == Route && Pawn->Camp.Hover == FVanMenu::ETarget::Route);
+			}, 0.f));
+			Shot(FString::Printf(TEXT("ShelfRoute%d"), J));
+			Key(EKeys::LeftMouseButton, true);
+			Key(EKeys::LeftMouseButton, false);
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, J, Route, Belay]()
+			{
+				const auto& Line = ClimbRoutes::For(Destinations[J].Level)[Route];
+				const auto* Start = Pawn->Wall->RouteStarts().FindByPredicate(
+					[Route](const FRouteStart& Entry) { return Entry.Index == Route; });
+				TestTrue(FString::Printf(TEXT("Arrive at the start of %s with the saved rack"), Line.Name),
+					Pawn->Camp.Scene == EPlayScene::Crag && Pawn->Wall->GetClimbLevel() == Line.Level &&
+					Pawn->Attempt.Line == &Line && Start && Pawn->Motion.Origin.Equals(Start->Feet, .01) &&
+					Pawn->Gear.Mat.Frame.Equals(Start->Mat) && Pawn->Gear.Loadout.Count(1) == 7 &&
+					!Pawn->Motion.bOnLedge && Pawn->Rope.Belay == INDEX_NONE && Pawn->Camp.ArrivalRoute == INDEX_NONE);
+				if (Belay != INDEX_NONE) TestEqual(TEXT("Fresh start preserves the saved belay"), Pawn->Camp.ElCapBelay(), Belay);
+			}, .56f));
+			return;
+		}
 		if (Belay == INDEX_NONE) Shot(FString::Printf(TEXT("TopoOpen%d"), J));
 		else Shot(TEXT("TopoContinue"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, J, Belay]()
@@ -3258,15 +3313,17 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Respawn ends the paused fall and restores the rack"), !Pawn->Motion.IsFalling() &&
 			Pawn->Gear.Pieces[0].Location == Protection::ELocation::Rack);
 	}, 0.f));
-	auto SwitchBook = [&](int32 J, int32 Belay = INDEX_NONE)
+	auto SwitchBook = [&](int32 J, int32 Belay = INDEX_NONE, int32 Route = INDEX_NONE)
 	{
 		Press(Pawn->ToggleMenu);
 		Press(Pawn->NavigateMenu, 1.f);
 		Press(Pawn->SelectMenu);
-		ChooseBook(J, Belay);
+		ChooseBook(J, Belay, Route);
 	};
 	for (int32 J = 1; J < UE_ARRAY_COUNT(Destinations); ++J) SwitchBook(J);
 	constexpr int32 Checkpoint = 12;
+	SwitchBook(0, INDEX_NONE, 4); // Elevated terrace
+	SwitchBook(FVanMenu::ElCapBook, Checkpoint, 1); // Fresh start on the other face
 	SwitchBook(FVanMenu::ElCapBook, Checkpoint);
 	Press(Pawn->ToggleMenu);
 	Press(Pawn->NavigateMenu, -1.f);

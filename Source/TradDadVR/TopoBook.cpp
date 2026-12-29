@@ -25,7 +25,7 @@ using EChoice = FTopoBook::EChoice;
 constexpr float ButtonOffset = 130.f, ButtonHeight = 186.f, ButtonWidth = 390.f;
 constexpr float VisitLeft = 37.f, VisitTop = 190.f, VisitWidth = 434.f, VisitBottom = 680.f;
 constexpr float CloseSize = 144.f;
-constexpr double PageSurface = -.89;
+constexpr double PageSurface = -.89, NotesSurface = .21;
 constexpr FDestination Guidebook{EClimbLevel::BirchTutorial, TEXT("Climbing 101"), TEXT("Birch Slab"), 0xefab3b};
 
 class SBookClose : public SLeafWidget
@@ -569,7 +569,7 @@ void FTopoBook::Draw(const FTransform& Frame, bool bVisible)
 	const FQuat Facing = FRotator(0., 180., 0.).Quaternion();
 	const FVector Scale(CmPerPixel);
 	Title->SetWorldTransform(FTransform(Facing, {-.19, 0., 0.}, Scale) * Front);
-	Notes->SetWorldTransform(FTransform(FQuat::Identity, {.21, 0., 0.}, Scale) * Front);
+	Notes->SetWorldTransform(FTransform(FQuat::Identity, {NotesSurface, 0., 0.}, Scale) * Front);
 	Topo->SetWorldTransform(FTransform(Facing, {PageSurface, 0., 0.}, Scale) * Frame);
 	CloseButton->SetWorldTransform(FTransform(Facing, CloseCentre, Scale) * Frame);
 }
@@ -579,6 +579,7 @@ void FBookHand::Read(const FClimbInput& Sample, const FVector& Origin, bool bLef
 	bPointing = bOnClose = false;
 	Depth = UE_DOUBLE_BIG_NUMBER;
 	Page.Reset();
+	Notes.Reset();
 	bTracked = Sample.bTracked && bFree;
 	bPull = bTracked && !bTriggerDown && Sample.Trigger >= .56f;
 	bGrab = bTracked && !bGripDown && Sample.Squeeze >= .56f;
@@ -649,23 +650,34 @@ void FTopoBook::Aim(FBookHand (&Hands)[2], float Dt)
 			return FVector::DistSquared(P, Nearest);
 		};
 		const double DistanceSq = Scale * Scale * FMath::Min(Gap(Palm, PageSurface),
-			Gap(Left.InverseTransformPosition(Palm), .21));
+			Gap(Left.InverseTransformPosition(Palm), NotesSurface));
 		bNear |= DistanceSq <= FMath::Square(36.);
 		Hand.bPointing = DistanceSq <= FMath::Square(24.) && (Palm.X - PageSurface) * Scale <= 3.;
 		if (!Hand.bPointing) continue;
 		bAutoClose = true;
 		const FVector P = Pose.InverseTransformPosition(Hand.Tip);
-		auto AtSurface = [&](double X)
-		{
-			const double Depth = (P.X - X) * Scale;
-			return Depth >= -9. && Depth <= 3.;
-		};
 		const FVector ToClose = P - CloseCentre;
-		Hand.bOnClose = AtSurface(CloseCentre.X) && FMath::Square(ToClose.Y) + FMath::Square(ToClose.Z)
+		const double CloseDepth = ToClose.X * Scale;
+		Hand.bOnClose = CloseDepth >= -9. && CloseDepth <= 3. && FMath::Square(ToClose.Y) + FMath::Square(ToClose.Z)
 			<= FMath::Square(.5 * CloseSize * CmPerPixel);
-		if (AtSurface(PageSurface) && FMath::Abs(P.Y) <= .5 * PageWidth && FMath::Abs(P.Z) <= .5 * PageHeight)
-			Hand.Page = FVector2D(250. + P.Y / CmPerPixel, 350. - P.Z / CmPerPixel);
-		if (Hand.bOnClose || Hand.Page) Hand.Depth = FMath::Abs(P.X - (Hand.bOnClose ? CloseCentre.X : PageSurface)) * Scale;
+		if (Hand.bOnClose)
+		{
+			Hand.Depth = FMath::Abs(CloseDepth);
+			continue;
+		}
+		// The route list sits on the inside of the hinged cover. Both its
+		// normal and its horizontal print axis face the opposite way.
+		auto Project = [&](const FVector& Local, double Surface, double Side) -> TOptional<FVector2D>
+		{
+			const double Depth = Side * (Local.X - Surface) * Scale;
+			if (Depth < -9. || Depth > 3. || FMath::Abs(Local.Y) > .5 * PageWidth ||
+				FMath::Abs(Local.Z) > .5 * PageHeight) return {};
+			Hand.Depth = FMath::Abs(Depth);
+			return FVector2D(250. + Side * Local.Y / CmPerPixel, 350. - Local.Z / CmPerPixel);
+		};
+		Hand.Page = Project(P, PageSurface, 1.);
+		if (!Hand.Page && PageIndex != Tutorial)
+			Hand.Notes = Project(Left.InverseTransformPosition(P), NotesSurface, -1.);
 	}
 	if (bNear) AwayTime = 0.f;
 	else if (bAutoClose && (AwayTime += Dt) >= .3f) bReading = false;
@@ -685,11 +697,8 @@ FTopoBook::EChoice FTopoBook::ChoiceAt(const FVector2D& Page) const
 void FTopoBook::HighlightChoice(EChoice Choice, int32 Belay)
 {
 	if (PrintedBelay == Belay && Choice == Highlighted) return;
-	if (PrintedBelay != Belay)
-	{
-		PrintedBelay = Belay;
-		if (Notes.IsValid()) Print(*Notes, SNew(STopoPrint, PageIndex, EPrint::Notes, EChoice::None, Belay));
-	}
+	// The checkpoint changes only the map page. Keep the route list on the left.
+	PrintedBelay = Belay;
 	Highlighted = Choice;
 	if (Topo.IsValid()) Print(*Topo, SNew(STopoPrint, PageIndex, EPrint::Cliff, Choice, Belay));
 }

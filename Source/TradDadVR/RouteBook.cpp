@@ -26,7 +26,7 @@ enum class ELeaf { Cover, Map, List };
 
 // The control and the print share these coordinates, in a 500 x 700 page.
 constexpr float First = 88.f, End = 623.f;
-float RowHeight(const FSpread& Spread) { return (End - First) / Spread.Rows.Num(); }
+float RowHeight(int32 Count) { return (End - First) / Count; }
 
 constexpr uint32 Binding = 0x123e40;
 const auto Ink = FCampMesh::Paint(0x102e33, 1.f);
@@ -115,7 +115,7 @@ struct FPrint
 		Text(475, 45, FString::Printf(TEXT("%d / %d"), FMath::CountBits(Spread.Completed), Routes.Num()),
 			23, Tick, 80, 1.f);
 		Line({{365, 46}, {375, 56}, {392, 34}}, Tick, 6);
-		const float H = RowHeight(Spread);
+		const float H = RowHeight(Spread.Rows.Num());
 		// Seven lines leave space for two lines of type per route. Keep
 		// the difficulty tag beside the name so it cannot cover the grade.
 		const bool bCompact = H < 90.f;
@@ -189,7 +189,7 @@ struct FPrint
 		const TCHAR* Hint = Spread.bReadOnly ? TEXT("Choose a route at the base with free hands") :
 			!Spread.Controls.bVR ? TEXT("Up / Down     Enter to select     Esc to close") :
 			TEXT("Point and squeeze the grip or trigger");
-		Text(250, 660, Spread.bShelf ? TEXT("Select a route at the crag") : Hint, 21, Ink, 457, .5f);
+		Text(250, 660, Spread.bShelf ? TEXT("Select a route to go to its start") : Hint, 21, Ink, 457, .5f);
 	}
 
 	// Fit the map to the playable lines. The wall shoulders continue beyond
@@ -543,12 +543,12 @@ void FRouteBook::PrintSpread()
 	FTopoBook::Print(*Book.Topo, SNew(RouteGuide::SRoutePage, Spread, RouteGuide::ELeaf::List));
 }
 
-int32 FRouteBook::RowAt(const FVector2D& Page, int32 Last) const
+int32 FRouteBook::RowAt(const FVector2D& Page, int32 Count, int32 Last)
 {
 	const double Y = Page.Y;
-	if (Page.X < 21. || Page.X >= 479. ||
+	if (Count <= 0 || Page.X < 21. || Page.X >= 479. ||
 		Y < RouteGuide::First || Y >= RouteGuide::End) return INDEX_NONE;
-	const double H = RouteGuide::RowHeight(Spread);
+	const double H = RouteGuide::RowHeight(Count);
 	// A few mm of hysteresis keep the selection stable as the trigger closes.
 	if (Last != INDEX_NONE && FMath::Abs(Y - RouteGuide::First - (Last + .5) * H) < H * .5 + 8.) return Last;
 	return FMath::FloorToInt((Y - RouteGuide::First) / H);
@@ -579,7 +579,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 		bClose |= Hand.bOnClose;
 		bCloseClick |= Hand.bOnClose && Hand.Clicked();
 		const int32 Last = Hover[I];
-		Hover[I] = Hand.Page ? RowAt(*Hand.Page, Last) : INDEX_NONE;
+		Hover[I] = Hand.Page ? RowAt(*Hand.Page, Spread.Rows.Num(), Last) : INDEX_NONE;
 		if (Hover[I] == INDEX_NONE) continue;
 		// Moving to another row takes focus. A resting hand must not undo
 		// a keyboard selection on the following frame.
@@ -844,21 +844,24 @@ void FVanMenu::PrintCatalog()
 
 void FVanMenu::RefreshGuides()
 {
-	for (int32 J = 0; J < UE_ARRAY_COUNT(Books); ++J)
+	for (auto& Book : Books) PrintGuide(Book, INDEX_NONE);
+}
+
+void FVanMenu::PrintGuide(FTopoBook& Book, int32 Highlight)
+{
+	Book.HighlightedRoute = Highlight;
+	if (!Book.Notes.IsValid()) return;
+	FRouteBook::FSpread State;
+	State.Level = Destinations[Book.PageIndex].Level;
+	State.Selection = Highlight;
+	State.bShelf = true;
+	if (!Career.bActive) State.Completed = SandboxTicks[Book.PageIndex];
+	for (const auto& R : ClimbRoutes::For(State.Level))
 	{
-		if (!Books[J].Notes.IsValid()) continue;
-		FRouteBook::FSpread State;
-		State.Level = Destinations[J].Level;
-		State.Selection = INDEX_NONE;
-		State.bShelf = true;
-		if (!Career.bActive) State.Completed = SandboxTicks[J];
-		for (const auto& R : ClimbRoutes::For(State.Level))
-		{
-			const int32 I = State.Rows.Num();
-			const auto Result = Career.bActive ? Career.Best[R.Id] : FCareer::EResult::None;
-			State.Rows.Add({I, INDEX_NONE, Career.Lock(R), Result});
-			if (Result != FCareer::EResult::None) State.Completed |= 1u << I;
-		}
-		FTopoBook::Print(*Books[J].Notes, SNew(RouteGuide::SRoutePage, State, RouteGuide::ELeaf::List));
+		const int32 I = State.Rows.Num();
+		const auto Result = Career.bActive ? Career.Best[R.Id] : FCareer::EResult::None;
+		State.Rows.Add({I, INDEX_NONE, Career.Lock(R), Result});
+		if (Result != FCareer::EResult::None) State.Completed |= 1u << I;
 	}
+	FTopoBook::Print(*Book.Notes, SNew(RouteGuide::SRoutePage, State, RouteGuide::ELeaf::List));
 }

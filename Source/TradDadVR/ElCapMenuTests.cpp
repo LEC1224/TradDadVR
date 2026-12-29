@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ElCap.h"
+#include "ClimbRoutes.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FElCapTopoTest, "TradDadVR.Climbing.ElCapitan.Topo",
@@ -49,7 +50,19 @@ bool FElCapTopoTest::RunTest(const FString& Parameters)
 			Reach(Map, false);
 			TestTrue(TEXT("A fresh press on the map visits this destination"),
 				Reach(Map, true) == EPlayScene::Crag && Camp.Destination == Destinations[J].Level &&
-				Camp.ResumeBelay == INDEX_NONE);
+				Camp.ResumeBelay == INDEX_NONE && Camp.ArrivalRoute == INDEX_NONE);
+			const auto Routes = ClimbRoutes::For(Destinations[J].Level);
+			for (int32 I = 0; I < Routes.Num(); ++I)
+			{
+				Open(J);
+				const double Y = 88. + (I + .5) * 535. / Routes.Num();
+				const FVector Row = Book.Pose.TransformPosition({-7., -16., (350. - Y) * FTopoBook::CmPerPixel}) - Tip;
+				TestTrue(TEXT("The opening press only highlights the row"), !Reach(Row, true) &&
+					Book.HighlightedRoute == I && Book.Highlighted == FTopoBook::EChoice::None);
+				Reach(Row, false);
+				TestTrue(Routes[I].Name, Reach(Row, true) == EPlayScene::Crag && Camp.ArrivalRoute == I &&
+					Camp.Destination == Routes[I].Level && Camp.ResumeBelay == INDEX_NONE);
+			}
 		}
 		for (const int32 Belay : {0, LastBelay})
 		for (const bool bContinue : {true, false})

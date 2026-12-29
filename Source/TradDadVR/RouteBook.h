@@ -27,6 +27,7 @@ struct FRouteBook
 		FClimbControls Controls;
 	};
 
+	static int32 RowAt(const FVector2D& Page, int32 Count, int32 Last);
 	static FTransform OnStand(const FTransform& Mat = Protection::FGearMat::Approach);
 	void SetStand(const FTransform& Mat);
 	FVector Home() const { return Book.Home.GetTranslation(); }
@@ -61,7 +62,6 @@ private:
 	FBookHand Hands[2];
 	int32 Hover[2] = {INDEX_NONE, INDEX_NONE};
 
-	int32 RowAt(const FVector2D& Page, int32 Last) const;
 	void BuildStand(const FTransform& Mat);
 	void PrintSpread();
 };
