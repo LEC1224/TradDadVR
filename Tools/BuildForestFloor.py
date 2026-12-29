@@ -4,6 +4,7 @@ Keep the terrain's existing vertex tint, field map, water and ledge effect.
 Only replace the soil layer below them.
 """
 from pathlib import Path
+import runpy
 import unreal as ue
 
 
@@ -62,6 +63,10 @@ return float4(normalize(Surface + float3(normal,0.)*(1.12*close)),1.);
 """
 
 def import_masks(name):
+    if "-KeepFloorTextures" in ue.SystemLibrary.get_command_line():
+        texture = assets.load_asset(folder + "/" + name)
+        assert texture
+        return texture
     source = Path(__file__).resolve().parents[1] / "Saved" / (name + ".tga")
     task = configure(ue.AssetImportTask(), filename=str(source), destination_path=folder,
                      automated=True, replace_existing=True, save=False)
@@ -75,9 +80,6 @@ def import_masks(name):
 texture = import_masks("T_ForestFloor")
 approach = import_masks("T_Approach")
 material = assets.load_asset(folder + "/M_Stone")
-# Matte soil and vegetation need no specular lobe. The inlet uses
-# its own wind highlights in the valley node.
-configure(material, fully_rough=True)
 nodes = {n.get_editor_property("description"): n for n in ue.ObjectIterator(ue.MaterialExpressionCustom)
          if n.get_outer() == material}
 layer = nodes.get("Forest floor") or nodes["Triplanar stone grain and relief"]
@@ -96,7 +98,7 @@ if not any(str(pin.get_editor_property("input_name")) == "Approach" for pin in p
     mask = configure(edit.create_material_expression(material, ue.MaterialExpressionTextureObject, -1550, 670),
                      texture=approach, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_MASKS)
     phase = configure(edit.create_material_expression(material, ue.MaterialExpressionScalarParameter, -1480, 850),
-                      parameter_name="WeatheringPhase", use_custom_primitive_data=True, primitive_data_index=0)
+                      parameter_name="WeatheringPhase")
     pins.extend(configure(ue.CustomInput(), input_name=key) for key in ("Approach", "Crag"))
     configure(layer, inputs=pins)
     assert edit.connect_material_expressions(mask, "", layer, "Approach")
@@ -104,5 +106,6 @@ if not any(str(pin.get_editor_property("input_name")) == "Approach" for pin in p
 configure(layer, description="Forest floor", code=FLOOR, additional_outputs=[cover])
 tint, = (s for s in inputs(nodes["Valley and sea"]) if isinstance(s, ue.MaterialExpressionMultiply))
 assert edit.connect_material_expressions(layer, "Cover", tint, "B")
+runpy.run_path(str(Path(__file__).with_name("WallMaterials.py")))["configure_surface"](material)
 assert assets.save_loaded_asset(material, False)
 ue.log("Saved forest floor")

@@ -396,6 +396,19 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		}, 0.f));
 	}
 	Enter(L::BirchSlab);
+#if WITH_EDITOR
+	if (bShots)
+	{
+		// The forest granite can still be using the fallback material on a cold cache.
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([]()
+		{
+			if (GShaderCompilingManager) GShaderCompilingManager->FinishAllCompilation();
+		}, 0.f));
+	}
+#endif
+	// Match the small head turn at First Step. The moss should stay above the chalk.
+	Detail(TEXT("FirstStep"), L::BirchSlab, 0, 149., {-141., 23., 20.}, {0., -33., -1.});
+	Detail(TEXT("FirstStepTurn"), L::BirchSlab, 0, 149., {-141., 23., 20.}, {0., -26., 3.});
 	Open();
 	Shot(TEXT("GuideBirch"));
 	Confirm(L::BirchSlab, 2);

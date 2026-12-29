@@ -7,6 +7,7 @@
 #include "ClimbingCrag.generated.h"
 
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 struct FElCapStream;
 struct FCrossJoint;
@@ -161,7 +162,7 @@ public:
 
 private:
 	EClimbLevel ClimbLevel = EClimbLevel::Hallinden;
-	void BuildLevel(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial, bool bKeepLandscape);
+	void BuildLevel(bool bKeepLandscape);
 	void BuildChalk();
 	void BuildStarts(UMaterialInterface* Material);
 	TArray<FRouteStart> Starts;
@@ -201,7 +202,10 @@ private:
 	TObjectPtr<UProceduralMeshComponent> SummitHardware;
 
 	UPROPERTY()
-	TObjectPtr<UMaterialInterface> LocalGranite;
+	TObjectPtr<UMaterialInstanceDynamic> LocalGranite;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> Terrain;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> HallindenGranite;

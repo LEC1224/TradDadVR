@@ -148,21 +148,13 @@ else:
                            (node("Constant", -230, 250, r=.24), PROP.MP_SPECULAR)]:
         assert EDIT.connect_material_property(output, "", target)
 
-# The dry cliff gets its relief from the two scales of packed slopes.
-# Skip the broad specular lobe, especially at grazing angles up the wall.
-# A half-precision world position at Raven's rim is quantized to 1 cm.
-# That collapses adjacent samples into the same texel and makes the mip
-# and facet derivatives jump with tiny changes of head pose.
-configure(material, fully_rough=True, float_precision_mode=ue.MaterialFloatPrecisionMode.MFPM_FULL)
-
-# Scalar slot 0 is shared by the rock and its neighbouring outcrops.
+# The same material instance covers the wall and neighbouring outcrops.
 # A phase shift makes each crag distinct without material permutations.
 pins = list(color.get_editor_property("inputs"))
 if not any(str(pin.get_editor_property("input_name")) == "Crag" for pin in pins):
     pins.append(configure(ue.CustomInput(), input_name="Crag"))
     configure(color, inputs=pins)
-    phase = node("ScalarParameter", -805, -355, parameter_name="WeatheringPhase",
-                 use_custom_primitive_data=True, primitive_data_index=0)
+    phase = node("ScalarParameter", -805, -355, parameter_name="WeatheringPhase")
     connect(phase, color, "Crag")
 # Reuse the game's world-space collection, including its existing
 # warning parameters. Avoid extra draws or per-hand shadow maps.

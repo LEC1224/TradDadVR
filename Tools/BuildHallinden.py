@@ -26,8 +26,10 @@ n = normalize(lerp(n,float3(-1.,0.,0.), .52*remote*sheet));
 
 // Two scales of crystals at the hands. Project the larger flakes
 // obliquely to keep their edges continuous where the face turns.
-float3 w = n*n; w *= w;
-w /= dot(w,float3(1.,1.,1.));
+// The facet and distance blends above affect lighting only. Keep the
+// three projections tied to the rock, including at the edge of a hold.
+float3 w = Surface*Surface; w *= w;
+w /= max(dot(w,float3(1.,1.,1.)), .0001);
 float3 p = Place / 65.;
 float4 a = Texture2DSample(Rock,RockSampler,p.yz);
 float4 b = Texture2DSample(Rock,RockSampler,p.xz);

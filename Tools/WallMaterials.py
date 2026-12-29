@@ -1,5 +1,16 @@
-"""Shared wiring for the three granite material builders."""
+"""Shared wiring for granite and terrain materials."""
 import unreal as ue
+
+
+def configure_surface(material):
+    # Keep centimetre-scale world coordinates precise, even on mobile.
+    # The crag sets one uniform per material for the entire visit. Migrate
+    # existing graphs too, including copies made from the old granite.
+    material.set_editor_property("fully_rough", True)
+    material.set_editor_property("float_precision_mode", ue.MaterialFloatPrecisionMode.MFPM_FULL)
+    for expr in ue.ObjectIterator(ue.MaterialExpressionScalarParameter):
+        if expr.get_outer() == material and str(expr.get_editor_property("parameter_name")) == "WeatheringPhase":
+            expr.set_editor_property("use_custom_primitive_data", False)
 
 
 # Ease the view down the drop while keeping the ledge fixed.
@@ -41,6 +52,7 @@ def connect_hold_detail(material):
 
 
 def connect_rock_mask(material):
+    configure_surface(material)
     connect_hold_detail(material)
     vertex = next(n for n in ue.ObjectIterator(ue.MaterialExpressionVertexColor) if n.get_outer() == material)
     shaders = {n.get_editor_property("description"): n for n in ue.ObjectIterator(ue.MaterialExpressionCustom)

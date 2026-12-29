@@ -44,7 +44,11 @@ foreach ($script in 'BuildFoliage.py', 'BuildForestFloor.py') {
 }
 ```
 
-The editor exports `Saved/Approach-0.bin`, `Approach-1.bin` and `Approach-2.bin`. Confirm that all three were refreshed and that the sloper test passed. The red, green and blue channels of `T_Approach` hold Hallinden, Birch Slab and Raven's Edge respectively. Alpha carries the repeating variation in the forest floor. `M_Stone` selects the shadow channel from custom primitive data slot 0 on mobile. Check each crag from the approach with cascaded shadows off.
+The editor exports `Saved/Approach-0.bin`, `Approach-1.bin` and `Approach-2.bin`. Confirm that all three were refreshed and that the sloper test passed. The red, green and blue channels of `T_Approach` hold Hallinden, Birch Slab and Raven's Edge respectively. Alpha carries the repeating variation in the forest floor. Check each crag from the approach with cascaded shadows off.
+
+`AClimbingCrag::BuildLevel` sets `WeatheringPhase` to `CragOf(ClimbLevel)` on the shared `M_Stone` and `M_Granite` instances. This selects the baked shadow channel on mobile and the mineral pattern on the forest crags. The lesson shares Birch Slab's value. Keep this scalar on the material instances. Reading it from custom primitive data on Frame allowed small head turns to switch both effects.
+
+For shader-only edits, use `-KeepFloorTextures` with `BuildForestFloor.py` and `-KeepGraniteTexture` with `BuildGranite.py` to reuse the imported masks.
 
 ## Keep the lighting consistent
 

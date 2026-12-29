@@ -13,6 +13,7 @@
 #include "Greggered.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/Engine.h"
@@ -1846,17 +1847,19 @@ AClimbingCrag::AClimbingCrag()
 
 void AClimbingCrag::Build(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial)
 {
-	BuildLevel(Material, TerrainMaterial, false);
+	LocalGranite = UMaterialInstanceDynamic::Create(Material, this);
+	Terrain = UMaterialInstanceDynamic::Create(TerrainMaterial, this);
+	BuildLevel(false);
 }
 
-void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface* TerrainMaterial, bool bKeepLandscape)
+void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 {
 	using namespace Crag;
-	// Granite and the baked ground shadows share the crag in slot 0.
-	// Keep the phase continuous across bands, LODs and the skyline.
+	// One value for both eyes and every draw. On Frame, reading this from
+	// per-primitive data could swap veining and shadow maps as visibility changed.
 	const float Phase = float(CragOf(ClimbLevel));
-	Rock->SetCustomPrimitiveDataFloat(0, Phase);
-	Landscape->SetCustomPrimitiveDataFloat(0, Phase);
+	LocalGranite->SetScalarParameterValue(TEXT("WeatheringPhase"), Phase);
+	Terrain->SetScalarParameterValue(TEXT("WeatheringPhase"), Phase);
 	Rock->ClearAllMeshSections();
 	Starts.Reset();
 	Bands.Reset();
@@ -1886,8 +1889,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	};
 	RemoveTiles(Tiles);
 	RemoveTiles(PitchFaces);
-	// Preserve the forest crags' material for the next level change.
-	LocalGranite = Material;
+	UMaterialInterface* Material = LocalGranite;
 	if (ClimbLevel == EClimbLevel::Hallinden || ClimbLevel == EClimbLevel::Haller) Material = HallindenGranite;
 	const bool bYosemite = IsElCap(ClimbLevel);
 	// The eastern buttress recedes well behind the back of the summit
@@ -1897,7 +1899,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	SetAtmosphere(bYosemite);
 	if (bYosemite)
 	{
-		BuildElCap(TerrainMaterial);
+		BuildElCap(Terrain);
 		BuildStarts(ElCapGranite);
 		BuildChalk();
 		BuildFinishes(ElCapGranite);
@@ -1953,7 +1955,6 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 			Tiles.Add(Band.Tile);
 			Band.Tile->SetupAttachment(Rock);
 			Band.Tile->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Band.Tile->SetCustomPrimitiveDataFloat(0, Phase);
 		}
 		Cliff.Section.bSectionVisible = Band.IsNear(163.);
 		Distant.Section.bSectionVisible = !Cliff.Section.bSectionVisible;
@@ -1963,7 +1964,7 @@ void AClimbingCrag::BuildLevel(UMaterialInterface* Material, UMaterialInterface*
 	}
 
 	if (!bKeepLandscape)
-		BuildLandscape(Landscape, Foliage, TerrainMaterial, Material, CragOf(ClimbLevel), WalkMap, Bands);
+		BuildLandscape(Landscape, Foliage, Terrain, Material, CragOf(ClimbLevel), WalkMap, Bands);
 	BuildStarts(Material);
 	BuildChalk();
 	BuildFinishes(Material);
@@ -2006,7 +2007,7 @@ void AClimbingCrag::SetClimbLevel(EClimbLevel NewLevel)
 	if (NewLevel == ClimbLevel) return;
 	const bool bKeepLandscape = CragOf(NewLevel) == CragOf(ClimbLevel);
 	ClimbLevel = NewLevel;
-	BuildLevel(LocalGranite, Landscape->GetMaterial(0), bKeepLandscape);
+	BuildLevel(bKeepLandscape);
 }
 
 FVector AClimbingCrag::CrackPoint(float Z) const
@@ -2893,8 +2894,14 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 		const auto* Plants = Cliff->Foliage->GetProcMeshSection(0);
 		if (!TestTrue(TEXT("All landscape sections are present"), Ridge && Woods && Plants)) return false;
 		auto* Stone = Level == EClimbLevel::Hallinden ? Cliff->HallindenGranite.Get() : Cliff->LocalGranite.Get();
+		TestTrue(TEXT("Rock weathering and approach shadows use the same crag across draws"),
+			Cliff->Landscape->GetMaterial(0) == Cliff->Terrain &&
+			!Cliff->Terrain->HasCustomPrimitiveData() && !Cliff->LocalGranite->HasCustomPrimitiveData() &&
+			Cliff->Terrain->K2_GetScalarParameterValue(TEXT("WeatheringPhase")) == float(Level) &&
+			Cliff->LocalGranite->K2_GetScalarParameterValue(TEXT("WeatheringPhase")) == float(Level));
 		if (!TestTrue(TEXT("Rock, summit and surrounding hills share this crag's granite"),
 			Stone && Rock->GetMaterial(0) == Stone && Cliff->Landscape->GetMaterial(1) == Stone &&
+			Cliff->SummitHardware->GetMaterial(1) == Stone && Cliff->Landscape->GetMaterial(3) == Stone &&
 			Cliff->Bands.Last().Tile->GetMaterial(0) == Stone && Cliff->Bands.Last().Tile->GetMaterial(1) == Stone))
 			return false;
 		if (Level == EClimbLevel::Hallinden && !TestHallinden(*this, **Cliff, *Ridge, *Woods)) return false;

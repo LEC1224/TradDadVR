@@ -25,9 +25,9 @@ n = normalize(lerp(n,float3(-1.,0.,0.), .92*prow));
 // The last grain mip averages to a flat surface. Skip the six fine
 // texture reads once both the relief and the close colour have faded.
 [branch] if (range > 7100.) return float4(n,.5);
-float3 w = n*n;
-w *= w;
-w /= dot(w,float3(1.,1.,1.));
+// Facet derivatives and distant lighting must not choose the grain.
+float3 w = Surface*Surface; w *= w;
+w /= max(dot(w,float3(1.,1.,1.)), .0001);
 
 // Each 71 cm tile holds 193 fine grains across and scattered tabular
 // crystals about a centimetre long. Project on all three axes so that
@@ -161,10 +161,6 @@ for i, name in enumerate(palms):
         palm.set_editor_property("parameter_name", name)
     assert edit.connect_material_expressions(palm, "", color, name)
 color.set_editor_property("code", COLOR)
-material.set_editor_property("fully_rough", True)
-# The 90,000 cm rim exceeds the finite range of mobile half floats even
-# before projecting the rock in the valley. Keep this override local.
-material.set_editor_property("float_precision_mode", ue.MaterialFloatPrecisionMode.MFPM_FULL)
 runpy.run_path(str(Path(__file__).with_name("WallMaterials.py")))["connect_rock_mask"](material)
 assert assets.save_loaded_asset(material, False)
 ue.log("El Capitan granite saved with ledge effects")

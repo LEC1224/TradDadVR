@@ -98,7 +98,6 @@ void AClimbingCrag::BuildFinishes(UMaterialInterface* Material)
 	for (const auto& Line : ClimbRoutes::For(ClimbLevel))
 		if (Line.Level == ClimbLevel) Place(Line.Point(Line.Height()).Y, Line.Id);
 	if (ClimbLevel == EClimbLevel::BirchTutorial) Place(CrackPoint(695.f).Y, 17);
-	SummitHardware->SetCustomPrimitiveDataFloat(0, float(CragOf(ClimbLevel)));
 	Protection::FBelayStation::RenderFinishes(*SummitHardware, Stations);
 	Blocks.Upload(SummitHardware, Material, 1);
 }
