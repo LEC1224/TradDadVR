@@ -226,7 +226,7 @@ The outer starts are about 94 m apart. Choose a line in the guide to move straig
 
 - **Foxtrot Tutor** starts 45 m left of centre on a stepped rib.
 - **Prize Master** starts 24.4 m left of centre. Follow the flake into a shallow corner. At **19 m**, mantle onto the ledge and **clip both draws** to set your respawn point. The final **36 m** trend left and pass the small roof on its left side.
-- **Tvåan** starts 12.4 m right of centre on the lower part of the sloping shelf. Both cracks beside the blocks count. Expect mostly fist jams with hand-sized constrictions and short offwidths. From about 30 to 34 m, move onto small edges where the cracks close.
+- **Tvåan** starts 12.4 m right of centre on the lower part of the sloping shelf. Both cracks beside the blocks count. Expect mostly fist jams with hand-sized constrictions. The right crack flares near 5 and 26 m, the left near 11, 18.5, 22 and 41.5 m. At the widest opening, switch to hand jams on the right, then move back left above the block. From about 30 to 34 m, move onto small edges where both cracks close.
 - **I Tredje Hand** starts 49.2 m right of centre on the upper part of the shelf. Step left to the crack and climb past the chockstone. At **20 m**, pull onto the broad ledge and **clip both draws**. Follow the left crack for the final **35 m**. The belay is required for the check mark and gives you a respawn point until you leave the climb.
 
 | First hold on Sideways to Hell | Rappel device on the harness |
@@ -250,7 +250,7 @@ To try the ends of the size range, swap pieces at the mat before starting.
 | Birch Slab · Bell Mouth | Try the largest grey, purple or green cam around 1.2 m. Retract the lobes and push the whole head past the lip before releasing the trigger. |
 | Birch Slab · Switchback | Try a micro cam at 1.1–1.3 m or a small nut just above the narrowing. |
 | Lindhallen · Prize Master | Look for micro cam and nut seats between 10 and 16 m in the thin seam. |
-| Lindhallen · Tvåan | Try the big grey around 3.3 m, purple around 9 m and green around 17.7 m. |
+| Lindhallen · Tvåan | In the left crack, try the big grey around 3.3 m, purple around 9 m and green around 10.2 m as the crack widens. |
 
 ## Place protection
 

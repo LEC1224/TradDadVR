@@ -18,7 +18,7 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 		{TEXT("Foxtrot Tutor"), TEXT("7a"), TEXT("Stepped crack"), L::Hallinden, 0, 0},
 		{TEXT("Prize Master"), TEXT("6a+"), TEXT("2 pitches, 19 + 36 m"), L::Hallinden, 2, 1},
 		{TEXT("Sideways to Hell"), TEXT("6b"), TEXT("Roof and ledges"), L::Hallinden, 4, 2},
-		{TEXT("Tvåan"), TEXT("6b"), TEXT("Twin fist cracks"), L::Hallinden, 5, 3, 6},
+		{TEXT("Tvåan"), TEXT("6b"), TEXT("Fists and offwidths"), L::Hallinden, 5, 3, 6},
 		{TEXT("I Tredje Hand"), TEXT("5+"), TEXT("2 pitches, 20 + 35 m"), L::Hallinden, 7, 4}
 	};
 	// Game grades for the two fictional crags.

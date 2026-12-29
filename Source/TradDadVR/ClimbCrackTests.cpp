@@ -24,21 +24,39 @@ bool FMainWallTest::RunTest(const FString& Parameters)
 			FMath::Abs(Slot.Point(Slot.BaseZ).Y - Line.Start) < 20. &&
 			FMath::Abs(Slot.Point(Slot.Height).Y - Line.End) < 10.);
 	}
-	int32 Fists = 0, Hands = 0, Wide = 0, Paired = 0;
-	for (int32 Z = Slots[5].BaseZ + 50; Z < Slots[5].Height; Z += 10)
+	const auto& Left = Slots[5];
+	const auto& Right = Slots[6];
+	int32 Fists = 0, Hands = 0, WideLeft = 0, WideRight = 0, Paired = 0;
+	double Widest = 0.;
+	constexpr double MaxStack = 10.5;
+	for (int32 Z = Left.BaseZ + 50; Z < Left.Height; Z += 10)
 	{
-		const auto& Left = Slots[5];
 		const FVector P = Left.Point(Z);
-		const FVector Q = Slots[6].Point(Z);
+		const FVector Q = Right.Point(Z);
 		const auto Edges = Left.Section(P.X + 5., Z);
+		const auto Split = Right.Section(Q.X + 5., Z);
 		const double Gap = Edges.Y - Edges.X;
-		Hands += Gap >= 3.4 && Gap < 6.;
-		Fists += Gap >= 6. && Gap < 8.55;
-		Wide += Gap > 10.5;
-		Paired += Left.IsOpen(Z) && Slots[6].IsOpen(Z) && Q.Y - P.Y > 45. && Q.Y - P.Y < 95.;
+		const double OtherGap = Split.Y - Split.X;
+		Hands += Gap >= FClimbContact::HandWidthCm && Gap < FClimbContact::FistWidthCm;
+		Fists += Gap >= FClimbContact::FistWidthCm && Gap < 8.55;
+		WideLeft += Gap > MaxStack;
+		WideRight += OtherGap > MaxStack;
+		Paired += Left.IsOpen(Z) && Right.IsOpen(Z) && Q.Y - P.Y > 45. && Q.Y - P.Y < 95.;
+		if ((Gap > MaxStack && (!Right.IsOpen(Z) || OtherGap > MaxStack)) ||
+			(OtherGap > MaxStack && !Left.IsOpen(Z)))
+			return TestTrue(FString::Printf(TEXT("An open alternate beside the offwidth at %.1f m"), .01 * (Z - Left.BaseZ)), false);
+		if (Z - Left.BaseZ >= 2140 && Z - Left.BaseZ <= 2240)
+		{
+			Widest = FMath::Max(Widest, Gap);
+			if (Gap < 15. || OtherGap < FClimbContact::HandWidthCm || OtherGap >= FClimbContact::FistWidthCm)
+				return TestTrue(TEXT("A hand crack bypasses the broad left flare for a full metre"), false);
+		}
 	}
-	TestTrue(TEXT("Tvåan has fist jams, hand pinches and short offwidths"),
-		Fists > Hands && Hands > 60 && Wide > 15);
+	AddInfo(FString::Printf(TEXT("Tvåan offwidths %.1f m left, %.1f m right, central opening %.1f cm"),
+		.1 * WideLeft, .1 * WideRight, Widest));
+	TestTrue(TEXT("Tvåan is mostly fists with hand pinches"), Fists > Hands + WideLeft && Hands > 60);
+	TestTrue(TEXT("Both cracks have sustained offwidths"), WideLeft >= 50 && WideRight >= 20);
+	TestTrue(TEXT("The central block has a broad left opening"), Widest >= 18.);
 	TestTrue(TEXT("Twin slots bound blocks over most of Tvåan"), Paired > 365);
 	for (int32 Z = Slots[5].BaseZ + Hallinden::CruxBottom + 10; Z < Slots[5].BaseZ + Hallinden::CruxTop; Z += 10)
 	{

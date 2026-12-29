@@ -44,7 +44,7 @@ A **crag** is a destination. A **route** or **line** is a named climb in its gui
 
 | Van book | Routes in guide order | Landmarks and source |
 | --- | --- | --- |
-| Lindhallen | Foxtrot Tutor, Prize Master, Sideways to Hell, Tvåan, I Tredje Hand | Bohuslän Main Wall. Prize Master leans left into a shallow corner with a belay at 19 m. Sideways to Hell is the central line with ledges at 10, 25 and 45 m. Tvåan has twin fist cracks around blocks and a face crux. Tvåan and I Tredje Hand start on the rising terrace. See [Hallinden.cpp](Source/TradDadVR/Hallinden.cpp). |
+| Lindhallen | Foxtrot Tutor, Prize Master, Sideways to Hell, Tvåan, I Tredje Hand | Bohuslän Main Wall. Prize Master leans left into a shallow corner with a belay at 19 m. Sideways to Hell is the central line with ledges at 10, 25 and 45 m. Tvåan has twin fist cracks with staggered offwidths around blocks and a face crux. Tvåan and I Tredje Hand start on the rising terrace. See [Hallinden.cpp](Source/TradDadVR/Hallinden.cpp). |
 | Birch Slab | First Step, Switchback, Silver Birch, Double Take, Bell Mouth | Short practice crag. `FRoute::IsBeginner` flags First Step, Switchback and Double Take. The tutorial is a distinct variant. |
 | Raven’s Edge | Split Feather, Updraft, Black Wing, Pinion, Needlepoint | Darker overhanging ridge above the inlet. Search `RavensEdge`, `Edge[]` and `Raven[]` in [ClimbCrack.cpp](Source/TradDadVR/ClimbCrack.cpp). |
 | Håller | Dinaret, Right Lite, Trampolin, Odin Line, Online, Alvedon, Canopy | [Haller.cpp](Source/TradDadVR/Haller.cpp) defines the eight seams, shelf under Dinaret, ledges, overhangs and stone colour. Seam 3 is an unlisted broken rib. [HallerLandscape.cpp](Source/TradDadVR/HallerLandscape.cpp) builds the field, forest and rear ridge. |

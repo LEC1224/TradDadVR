@@ -269,6 +269,10 @@ void TransferEdges(FJoint& Joint, const FColumn& Column, float Z, float Exposed,
 	const FVector2D Opening = Slot.Section(Slot.MouthX(H) + 1.5, H);
 	const double Width = Opening.Y - Opening.X;
 	if (!bBridge && Width >= 3.9 && Width < 8.65) return;
+	// On Tvåan keep the aids for crossing an offwidth on the block
+	// between the cracks. Leave the outer lip to the natural bedding.
+	if (!bBridge && Width > 10.5 && ((Slot.Y == Hallinden::Ettan && Across < 0.f) ||
+		(Slot.Y == Hallinden::Twin && Across > 0.f))) return;
 	const bool bCrux = (Slot.Y == Hallinden::Ettan || Slot.Y == Hallinden::Twin) &&
 		H - Slot.BaseZ >= Hallinden::CruxBottom - 50.f && H - Slot.BaseZ <= Hallinden::CruxTop + 50.f;
 	// Taper each end of a bridge back into its own bank. Otherwise the
