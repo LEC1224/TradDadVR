@@ -37,6 +37,7 @@ struct FRun
 	int32 Moves = 0, Jams = 0, Tried = 0, Attached = 0;
 	int32 RoofLocks = 0, Jugs = 0;
 	int32 Fists = 0, TwinJams = 0, CruxEdges = 0, RoofJams = 0, Stacks = 0;
+	int32 Crimps = 0;
 
 	FRun(const AClimbingCrag& InWall, int32 Choice)
 		: Wall(InWall), Line(ClimbRoutes::For(Wall.GetClimbLevel())[Choice])
@@ -44,6 +45,8 @@ struct FRun
 		Attempt.Start(Line.Level, Choice);
 		auto& M = Rig.Motion;
 		M.Origin = Line.Point(Head.Z) - Head - FVector(44., 0., 0.);
+		if (Line.Level == EClimbLevel::Haller && Line.Seam == Haller::Minaret)
+			M.Origin = Wall.RouteStarts()[Choice].Feet;
 		M.Origin.Z = M.GroundZ = Wall.GroundHeight(M.Origin);
 	}
 
@@ -153,6 +156,7 @@ struct FRun
 			if (Result != (bLip ? Expected : EClimbTransition::None) ||
 				(!bLip && !FMath::IsNearlyEqual(M.Origin.Z, Start.Z + Rise, .01))) return false;
 			Attempt.Catch(Contact);
+			if (Hold.Grip == EClimbGrip::Ledge && Hold.Contact.DepthCm <= 2.7f && !bLip) ++Crimps;
 			++Moves;
 			if (IsJam(Hold.Grip)) ++Jams;
 			if (Outward > 0.)
@@ -274,7 +278,9 @@ struct FRun
 				continue;
 			}
 			if (Left < .01) break;
-			const double Rise = Left / FMath::CeilToInt(Left / 36.);
+			// Reach past the blank stretches on Dinaret with longer pulls.
+			const bool bFin = Line.Level == EClimbLevel::Haller && Line.Seam == Haller::Minaret;
+			const double Rise = Left / FMath::CeilToInt(Left / (bFin ? 43. : 36.));
 			if (!Transfer(Top, Rise) && !Transfer(Top, Rise * .6)) return false;
 		}
 		if (!Transfer(Top, 0.)) return false;
@@ -358,6 +364,8 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 					TestTrue(TEXT("Jam by hand through the underside of Odin Line"), Run.RoofJams == 5);
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Offline)
 					TestTrue(TEXT("Stack through the wide crack on Online"), Run.Stacks >= 3);
+				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Minaret)
+					TestTrue(TEXT("Dinaret relies mostly on shallow crimps"), Run.Crimps * 2 > Run.Moves);
 				if (Run.Line.Partner != INDEX_NONE)
 				{
 					AddInfo(FString::Printf(TEXT("Tvåan used %d fist moves, %d second-crack jams and %d crux edges"),

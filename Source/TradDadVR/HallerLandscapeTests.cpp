@@ -5,6 +5,7 @@
 #include "ClimbBolts.h"
 #include "Haller.h"
 #include "HallerLandscape.h"
+#include "ProtectionRack.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -68,13 +69,80 @@ bool FHallerValleyTest::RunTest(const FString& Parameters)
 			Site.Seam == Haller::Canape && Site.Z < Haller::CanapeBelay && Bolt.Place(*Wall, Site));
 	}
 	const auto& Fin = Haller::Survey()[Haller::Minaret];
-	const FVector Feet = Fin.Point(Fin.BaseZ) - FVector(44., 0., 0.);
+	const auto* Start = Wall->RouteStarts().FindByPredicate([](const auto& S) { return S.Index == 0; });
+	if (!TestNotNull(TEXT("Dinaret has a start"), Start)) return false;
+	const FVector Feet = Start->Feet;
 	double Shelf;
 	TestTrue(TEXT("Dinaret starts on the walkable high terrace"),
-		Wall->WalkHeight(Feet, false, Shelf) && FMath::Abs(Shelf - Haller::Terrace) < .1);
+		Wall->WalkHeight(Feet, false, Shelf) && FMath::Abs(Shelf - Haller::Terrace) < .1 &&
+		Wall->GroundHeight(Start->Feed) == Haller::Terrace);
+	const FVector FirstPull = Fin.Point(Fin.BaseZ + 199.) - FVector(44., 0., 163.);
+	TestTrue(TEXT("The first pull right of the corner clears the full shelf"),
+		Wall->EdgeOverhang(Feet, false) < 0. && Wall->EdgeOverhang(FirstPull, false) > 0. &&
+		Wall->GroundHeight(FirstPull) < 10.);
+	for (int32 Rise = 200; Rise < 1950; Rise += 50)
+	{
+		const FVector Tip = Fin.Point(Fin.BaseZ + Rise);
+		const double Left = Wall->FaceDepth(Tip - FVector(0., 48., 0.)) - Tip.X;
+		const double Right = Wall->FaceDepth(Tip + FVector(0., 48., 0.)) - Tip.X;
+		if (!TestTrue(FString::Printf(TEXT("Distinct arête at %d cm, flanks %.1f and %.1f cm"), Rise, Left, Right),
+			Left > 0. && Left < 25. && Right > 60.)) return false;
+	}
 	for (int32 Rise = 0; Rise < 900; ++Rise)
 		if (Fin.IsOpen(Fin.BaseZ + Rise))
-			return TestTrue(TEXT("First nine metres of Dinaret are sealed"), false);
+			return TestTrue(TEXT("The upright seam stays closed above the starting horizontal"), false);
+
+	// Both heads have to fit the same rendered split, from the actual
+	// guide spawn, with the first piece still hanging during the second.
+	using namespace Protection;
+	FLoadout Kit;
+	const int32 Red = Kit.Add(15, 0), Green = Kit.Add(14, 1);
+	FRack Gear(Kit);
+	FClimbMotion Motion;
+	Motion.Origin = Feet;
+	Motion.GroundZ = Feet.Z;
+	const FVector Head(0., 0., 163.);
+	const auto* Slot = Wall->CrossCrack(Feet + FVector(53., -26., 131.));
+	if (!TestNotNull(TEXT("Chest-high crack on the starting shelf"), Slot)) return false;
+	for (int32 Copy : {Red, Green})
+	{
+		const int32 Hand = Kit[Copy].Side;
+		const double Along = Feet.Y - (Hand ? 16. : 43.) - Slot->Y;
+		const double X = Slot->MouthX(Along) + 6.;
+		const FVector2D Gap = Slot->Section(X, Along);
+		const FVector Point(X, .5 * (Gap.X + Gap.Y), Along);
+		const FQuat Axis = FRotationMatrix::MakeFromZX(FVector::ForwardVector,
+			Slot->Point(Along - 1.) - Slot->Point(Along + 1.)).ToQuat();
+		const FTransform Aim = FTransform(Axis, Point) * Slot->Frame();
+		const FQuat Basis = Aim.GetRotation() * FRotator(25., 0., 0.).Quaternion();
+		const FQuat R = FRotationMatrix::MakeFromXZ(Basis.GetAxisX(), Basis.GetAxisY() * (Hand ? 1. : -1.)).ToQuat();
+		const FVector Palm = Aim.GetLocation() - FRack::Tool(FTransform(R), Hand).GetLocation();
+		const FVector Shoulder = Feet + FVector(0., Hand ? 18. : -18., 143.);
+		TestTrue(TEXT("Reach the placement without stepping off the ledge"),
+			&Wall->CrackAt(Aim.GetLocation()) == Slot && Slot->DepthAt(Along) > 10. && FVector::Dist(Palm, Shoulder) <= 75.);
+		auto Step = [&](double Back, float Trigger, float Grip)
+		{
+			FClimbInput Samples[2] = {};
+			Samples[Hand] = {Palm - Feet - FVector(Back, 0., 0.), Grip, true, R};
+			Samples[Hand].Trigger = Trigger;
+			Gear.Read(Motion, Head, Samples, Kit[Copy].Size);
+			Motion.Step(*Wall, Samples, Head, 1.f / 90.f);
+			Gear.Update(Motion, Head, Samples, *Wall, 1.f / 90.f);
+		};
+		Step(18., 1.f, 1.f);
+		Step(0., 1.f, 1.f);
+		Step(0., 0.f, 1.f);
+		Step(0., 0.f, 0.f);
+	}
+	for (int32 Copy : {Red, Green})
+	{
+		const auto& Piece = Gear.Pieces[Copy];
+		TestTrue(FString::Printf(TEXT("Dinaret cam %d hangs clear and scores good or better (%.2f)"), Kit[Copy].Size, Piece.Fit.Score()),
+			Piece.Location == ELocation::Placed && Piece.Fit.Grade() >= EGrade::Good && Piece.Hanging.IsSet() &&
+			Piece.Draw().Basket().X < Wall->RockFront(Piece.Draw().Basket()));
+	}
+	TestTrue(TEXT("Two separate draws before leaving the shelf"), Motion.CanWalk() && Motion.Origin.Equals(Feet, .01) &&
+		FVector::Dist(Gear.Pieces[Red].Draw().Basket(), Gear.Pieces[Green].Draw().Basket()) > 20.);
 
 	const auto* Terrain = Wall->Landscape->GetProcMeshSection(0);
 	const auto* Ridge = Wall->Landscape->GetProcMeshSection(1);

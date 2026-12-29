@@ -44,7 +44,7 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 	// Håller routes in left-to-right order across the three sectors.
 	// Keep the earlier logbook bits intact, including both Captain Rock faces.
 	static constexpr FRoute HallerWall[] = {
-		{TEXT("Dinaret"), TEXT("7c+"), TEXT("Runout from ledge"), L::Haller, 0, 17},
+		{TEXT("Dinaret"), TEXT("7c+"), TEXT("Runout arête"), L::Haller, 0, 17},
 		{TEXT("Right Lite"), TEXT("7c+"), TEXT("Low crux, runout"), L::Haller, 1, 18},
 		{TEXT("Trampolin"), TEXT("6c+"), TEXT("Bulge to traverse"), L::Haller, 2, 19},
 		{TEXT("Odin Line"), TEXT("6c+"), TEXT("Hand jam roof"), L::Haller, 4, 20},

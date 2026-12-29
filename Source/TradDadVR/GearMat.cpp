@@ -1,6 +1,7 @@
 #include "ProtectionRack.h"
 #include "ClimbRoutes.h"
 #include "Hallinden.h"
+#include "Haller.h"
 #include "VanMesh.h"
 #include "CragSurface.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -102,10 +103,12 @@ void Slab(Crag::FSurface& Mesh, const FTransform& Frame)
 	}
 }
 
-FTransform StoneAt(const AClimbingCrag& Wall, const FVector& Feet, const ClimbRoutes::FRoute& Line, bool bStagger)
+FTransform StoneAt(const AClimbingCrag& Wall, const FVector& Feet, const FVector& Feed, const ClimbRoutes::FRoute& Line, bool bStagger)
 {
 	const int32 Id = Line.Id;
 	const double Height = 76. + (Id * 11 + 4) % 27;
+	if (Line.Level == EClimbLevel::Haller && Line.Seam == Haller::Minaret)
+		return FTransform(FRotator(0., 180., 0.), Feet + FVector(-148., -118., Height));
 	if (Line.Level == EClimbLevel::Hallinden)
 	{
 		// Angle Sideways to Hell's block along the diagonal approach. On the two
@@ -139,7 +142,7 @@ FTransform StoneAt(const AClimbingCrag& Wall, const FVector& Feet, const ClimbRo
 		}
 		if (!bClear) continue;
 		const FTransform Frame(Orientation, FVector(Centre.X, Centre.Y, Floor + Height));
-		if (!Protection::FGearMat::BlocksAt(Frame, Feet + FVector(-57., 42., 0.))) return Frame;
+		if (!Protection::FGearMat::BlocksAt(Frame, Feed)) return Frame;
 	}
 	return Protection::FGearMat::Approach;
 }
@@ -177,8 +180,11 @@ void AClimbingCrag::BuildStarts(UMaterialInterface* Material)
 			// and Pinion need room to read without entering the next start.
 			const bool bStagger = Routes.IsValidIndex(I + 1) && Routes[I + 1].Level == ClimbLevel &&
 				FMath::Abs(Routes[I + 1].Point(145.).Y - Start.Y) < 200.;
-			const FTransform Frame = StoneAt(*this, Feet, Line, bStagger);
-			Starts.Add({I, Feet, Frame});
+			// The shelf ends at Dinaret's right shoulder. Flake the rope to the left.
+			const bool bCorner = Line.Level == EClimbLevel::Haller && Line.Seam == Haller::Minaret;
+			const FVector Feed = Feet + (bCorner ? FVector(-25., -64., 0.) : FVector(-57., 42., 0.));
+			const FTransform Frame = StoneAt(*this, Feet, Feed, Line, bStagger);
+			Starts.Add({I, Feet, Frame, Feed});
 			if (!Frame.Equals(Protection::FGearMat::Approach)) Slab(Stones, Frame);
 			break;
 		}

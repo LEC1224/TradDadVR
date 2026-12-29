@@ -211,7 +211,7 @@ The seven lines follow [TheTopo’s route list](https://thetopo.com/topos/haller
 
 | Left to right | Grade | Height | What to look for |
 | --- | --- | ---: | --- |
-| Dinaret | 7c+ | 20 m | Start on the high ledge and follow small edges up the arête. The first opening for gear is 9 m above the ledge. |
+| Dinaret | 7c+ | 20 m | Place one or two cams in the horizontal crack from the shelf. Step right onto the exposed arête and follow sparse crimps to the first upright slot at 9 m. Turn left over the lip. |
 | Right Lite | 7c+ | 25 m | A steep face crux low down, then a broken corner that trends right. |
 | Trampolin | 6c+ | 35 m | Cross the bulge into a finger crack. Traverse right and come back left. |
 | Odin Line | 6c+ | 55 m | Jam upward and pull out under the nearly horizontal 1.28 m roof on pitch one. Change over at 22 m and follow the upper corner left. |

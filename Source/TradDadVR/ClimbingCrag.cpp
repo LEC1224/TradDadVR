@@ -669,14 +669,26 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		const float T = FMath::Lerp(Fraction, (Step - 3.f) / (RowsPerBed - 3.f), Amount);
 		Z = FMath::Lerp(Lower.Z, Upper.Z, T);
 		Projection = FMath::Lerp(Nose - Lower.Shelf, .44f * Upper.Shelf, T);
-		if (Step <= 5 && Lower.Split > 0.f)
+		if (Lower.Split > 0.f)
 		{
-			const bool bRoot = Step == 4;
-			Z = FMath::Lerp(Z, Lower.Z + Lower.Widen + (bRoot ? 2.76f : 2.46f), Lower.Split);
-			// Give the upper lip its own nose. Keep it close enough to the
-			// shelf edge for fingers and the outer cam plates to bear.
-			Projection = FMath::Lerp(Projection, Nose - (bRoot ? Lower.Shelf + .4f : 1.9f), Lower.Split);
-			Recess = Lower.Split * (bRoot ? .86f : .16f);
+			const float LipZ = Lower.Z + Lower.Widen + 2.46f;
+			const float LipProjection = Nose - 1.9f;
+			if (Step <= 5)
+			{
+				const bool bRoot = Step == 4;
+				Z = FMath::Lerp(Z, bRoot ? Lower.Z + Lower.Widen + 2.76f : LipZ, Lower.Split);
+				// The outer cam plates bear against the nose of the upper lip.
+				Projection = FMath::Lerp(Projection, bRoot ? Nose - (Lower.Shelf + .4f) : LipProjection, Lower.Split);
+				Recess = Lower.Split * (bRoot ? .86f : .16f);
+			}
+			else if (Level == EClimbLevel::Haller && &Crack == &Haller::Survey()[Haller::Minaret])
+			{
+				// Dinaret's beds are short. Continue from the upper lip so
+				// the next row cannot fold back into the starting crack.
+				const float Above = float(Step - 5) / (RowsPerBed - 5);
+				Z = FMath::Lerp(Z, FMath::Lerp(LipZ, Upper.Z, Above), Lower.Split);
+				Projection = FMath::Lerp(Projection, FMath::Lerp(LipProjection, .44f * Upper.Shelf, Above), Lower.Split);
+			}
 		}
 		if (Step >= RowsPerBed - 2 && Upper.Roof > 0.f)
 		{
@@ -1082,10 +1094,20 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 		const float X = P.X, Y = P.Y;
 		const float Grain = Noise(.146f * X, .134f * Y);
 		const float Weather = Noise(.036f * X, .039f * Y + .014f * Z);
-		const float JointLine = Along + (Z < 2000.f ? .41f : Z < 4000.f ? -.32f : .18f) * Y
-			+ 3.4f * Weather - (bSummit ? 86.f : Z < 2000.f ? 68.f : Z < 4000.f ? 46.f : 29.f);
-		const float Cut = 1.f - FMath::SmoothStep(0.f, 4.6f, FMath::Abs(JointLine));
+		// Follow the oblique split between the last two blocks of Dinaret
+		// back from the notch in the rim, in the leaning seam's frame.
+		const bool bFin = Level == EClimbLevel::Haller && &Joint == &Haller::Survey()[Haller::Minaret] && Distance < 190.f;
+		const float JointLine = bFin ? Along - .52f * Side * Distance - 35.f + 2.4f * Weather :
+			Along + (Z < 2000.f ? .41f : Z < 4000.f ? -.32f : .18f) * Y
+				+ 3.4f * Weather - (bSummit ? 86.f : Z < 2000.f ? 68.f : Z < 4000.f ? 46.f : 29.f);
+		const float Cut = 1.f - FMath::SmoothStep(0.f, bFin ? 11.f : 4.6f, FMath::Abs(JointLine));
 		const float Plate = Span(JointLine, 3, 10, 5);
+		if (bFin)
+		{
+			const float Split = Cut * Window * (1.f - FMath::SmoothStep(110.f, 190.f, Distance));
+			P.Z -= 8.f * Split;
+			Exposure *= 1.f - .67f * Split;
+		}
 		const float Away = FMath::SmoothStep(0.f, 11.f, Distance);
 		const float Shoulder = FMath::SmoothStep(24.f, 78.f, Distance);
 		const float Roll = FMath::SmoothStep(0.f, 7.f, Along) * FMath::SmoothStep(0.f, 20.f, ToBack);

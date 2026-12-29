@@ -574,7 +574,7 @@ void AClimbingPawn::PlaceGear(const FRouteStart& Start)
 	// Move the flaked rope, but never drag an active protection chain.
 	if (Rope.Belay == INDEX_NONE && Rope.Clips.IsEmpty())
 	{
-		Rope.GroundFeed = Start.Feet + FVector(-57., 42., 0.);
+		Rope.GroundFeed = Start.Feed;
 		Rope.LeadLength = 0.;
 		if (!Rope.Spans.IsEmpty()) Rope.Spans[0] = {};
 	}

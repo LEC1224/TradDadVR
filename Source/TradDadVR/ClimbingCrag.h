@@ -122,6 +122,7 @@ struct FRouteStart
 	int32 Index;
 	FVector Feet;
 	FTransform Mat;
+	FVector Feed;
 };
 
 /** The climber faces +X and the base is at the origin. Distances are in cm. */

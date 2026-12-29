@@ -627,6 +627,9 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	// then wrap around to the bottom row to exercise the other changeover.
 	for (int32 I = 0; I < 3; ++I) Press(Player->NavigateMenu, 1.f);
 	Shot(TEXT("GuideDinaret"));
+	Confirm(L::Haller, 0);
+	Detail(TEXT("DinaretShelf"), L::Haller, 0, 0., {-388., 349., 270.}, {0., -98., 41.});
+	Open();
 	Press(Player->NavigateMenu, 1.f);
 	Shot(TEXT("GuideCanopy"));
 	Confirm(L::Haller, 6);
@@ -635,6 +638,10 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("OdinRoof"), L::Haller, 3, 1500., {-325., -295., -169.}, {0., 4., 7.});
 	Detail(TEXT("Alvedon"), L::Haller, 5, 2650., {-180., -85., -112.}, {0., 35., 270.});
 	Detail(TEXT("Dinaret"), L::Haller, 0, 0., {-395., 175., 147.}, {0., 0., 405.});
+	Detail(TEXT("DinaretCrack"), L::Haller, 0, 0., {-74., -10., 162.}, {0., -24., 136.});
+	Detail(TEXT("DinaretExposure"), L::Haller, 0, 225., {-46., 0., 0.}, {-17., 43., -145.});
+	Detail(TEXT("DinaretArete"), L::Haller, 0, 0., {-2410., 480., 765.}, {0., 97., 848.});
+	Detail(TEXT("DinaretTop"), L::Haller, 0, 2000., {148., -75., 162.}, {0., 8., -32.});
 	Enter(L::ElCapitan);
 	Open();
 	Shot(TEXT("GuideSnout"));

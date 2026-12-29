@@ -1,6 +1,7 @@
 #include "Haller.h"
 
 #include "CragWall.h"
+#include "Algo/BinarySearch.h"
 
 namespace Haller
 {
@@ -14,11 +15,13 @@ TConstArrayView<FClimbCrack> Survey()
 {
 	using F = FClimbCrack;
 	using P = F::EProfile;
+	// Step right off the shelf, follow the leaning edge and turn back
+	// left onto the rounded block above the last break.
 	static constexpr F::FStation Fin[] = {
-		{0,0,1}, {160,0,1}, {390,28,1,-35}, {510,23,1,-67}, {765,78,1,-102},
-		{936,84,1.9f,-132}, {995,91,2.4f,-139}, {1180,145,1.1f,-178},
-		{1330,143,1.8f,-199}, {1450,156,2.8f,-211}, {1630,194,1.4f,-222},
-		{1800,182,2.1f,-239}, {1905,201,2.6f,-230}, {2000,205,2,-226}
+		{0,0,1}, {150,0,1}, {219,34,1,-18}, {390,76,1,-42}, {510,93,1,-67}, {765,157,1,-102},
+		{936,180,1.9f,-132}, {995,191,2.4f,-139}, {1180,235,1.1f,-178},
+		{1330,257,1.8f,-199}, {1450,284,2.8f,-211}, {1630,327,1.4f,-222},
+		{1800,359,2.1f,-239}, {1905,370,2.6f,-230}, {1960,355,2,-222}, {2000,341,2,-202}
 	};
 	static constexpr F::FOpening FinRuns[] = {{900,1020},{1300,1490},{1780,1940}};
 	static constexpr F::FStation Groove[] = {
@@ -130,7 +133,8 @@ const FClimbCrack& RoofSlot()
 // gullies between the buttresses. Y here is before the horizontal lean.
 float Foot(float Y)
 {
-	return Terrace * Span(Y, -6350.f, -5360.f, 250.f);
+	return Terrace * FMath::SmoothStep(-6600.f, -6350.f, Y) *
+		(1.f - FMath::SmoothStep(60.f, 140.f, Y - Survey()[Minaret].Y));
 }
 
 float Rim(float Y)
@@ -160,6 +164,49 @@ static float Stance(const FClimbCrack& S)
 	return 0.f;
 }
 
+// On this short buttress each bed on the shared wall grid is only
+// about 12 cm high. Cut individual edges on the nearest interior rows.
+static Crag::FJoint FinJoint(float Across, float H, TConstArrayView<float> Joints, int32 Layer)
+{
+	const float D = FMath::Abs(Across);
+	const float Rise = H - Terrace;
+	const float Scale = (Survey()[Minaret].Height - Terrace) / HighPoint;
+	const float Low = Layer == 1 ? Joints[0] : .5f * (Joints[Layer - 1] + Joints[Layer]);
+	const float High = Layer == Joints.Num() - 2 ? Joints.Last() : .5f * (Joints[Layer] + Joints[Layer + 1]);
+	// One deep horizontal split on the broad face. The two lips and
+	// their root feed IndexSplits just like the natural cross joints.
+	if (Low * Scale <= 130.f && 130.f < High * Scale && Across < 0.f)
+	{
+		const float Open = Span(D, 9.f, 69.f, 9.f);
+		return {H + .45f * Noise(.024f * D, .7f), 15.f * Open, 0, Open,
+			.96f + 1.18f * FMath::SmoothStep(21.f, 42.f, D)};
+	}
+
+	struct FEdge { float Rise, Side, Depth; };
+	static constexpr FEdge Edges[] = {
+		{177,-17,2.6f}, {213,-31,2.4f}, {252,10,2.5f}, {289,-14,2.2f}, {328,-24,2.4f},
+		{353,-11,2.1f}, {391,-32,2.6f}, {431,-17,2.2f}, {469,12,2.4f}, {506,-15,2.3f},
+		{544,-27,2.6f}, {586,-14,2.1f}, {624,10,2.4f}, {658,-22,2.5f}, {694,-12,2.2f},
+		{734,-31,2.4f}, {777,-18,2.2f}, {815,11,2.5f}, {851,-13,2.3f}, {890,-23,2.5f},
+		{928,-14,2.2f}, {973,-26,2.4f}, {1019,-16,2.5f}, {1053,11,2.3f}, {1093,-14,2.1f},
+		{1133,-28,2.4f}, {1170,-12,2.2f}, {1211,11,2.4f}, {1250,-21,2.6f}, {1287,-12,2.1f},
+		{1327,-28,2.4f}, {1378,-16,2.2f}, {1425,-30,2.5f}, {1475,-12,2.3f}, {1514,11,2.6f},
+		{1553,-19,2.2f}, {1590,-31,2.4f}, {1629,-15,2.1f}, {1672,10,2.5f}, {1710,-16,2.4f},
+		{1750,-29,2.4f}, {1792,-13,2.6f}, {1836,-20,2.3f}, {1884,-31,2.6f}, {1925,-15,2.4f},
+		{1965,-24,3.8f}
+	};
+	const int32 I = Algo::LowerBoundBy(Edges, Low * Scale, &FEdge::Rise);
+	float Lip = 0.f;
+	if (I < UE_ARRAY_COUNT(Edges) && Edges[I].Rise < High * Scale)
+	{
+		const auto& Edge = Edges[I];
+		const float Width = Rise > 1950.f ? 19.f : 6.f + 2.4f * Noise(.07f * Rise, 3.2f);
+		Lip = Edge.Depth * (1.f - FMath::SmoothStep(Width, Width + 8.f, FMath::Abs(Across - Edge.Side)));
+	}
+	const float Dip = 2.1f * Noise(.024f * Across, .013f * Rise) * FMath::SmoothStep(0.f, 22.f, D);
+	return {H + Dip, Lip, 0, 0};
+}
+
 Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 Layer)
 {
 	const float Z = Joints[Layer];
@@ -177,6 +224,8 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 		if (Z == TorBelay && D < 142.f) return {Break, 4.f, 0, 0};
 	}
 	if (bBoundary) return {H, 0, 0, 0};
+	if (C.Crack == &Survey()[Minaret] && D <= 160.f)
+		return FinJoint(Y - C.Crack->Y, H, Joints, Layer);
 
 	// Redistribute the existing rows locally. Keep a complete row on
 	// both corners even at a distance, without reseeding the other climbs.
@@ -211,8 +260,7 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 	const float Overlap = C.Crack == &Survey()[Ratt] ? Span(H, 686.f, 724.f, 18.f) : 0.f;
 	const float Edge = (1.f - C.Crack->Exposure(H)) * Broken
 		+ (1.28f * Pod + 1.14f * Overlap) * (1.f - FMath::SmoothStep(37.f, 65.f, D));
-	// Short edges on either bank of the sealed sections. Keep the first
-	// nine metres of Dinaret intact, without horizontal gear pockets.
+	// Short edges on either bank of the sealed sections.
 	const float Cut = FMath::SmoothStep(.23f, .53f, Bank + .54f * Scatter + .26f * Bed);
 	const float Flake = FMath::SmoothStep(.39f, .6f, -Bank + .22f * Bed);
 	const float Lip = FMath::Max(Cut * (5.f + 4.f * Bed), Edge * (bThin ? 3.8f : 5.2f) * (1.f + .38f * Scatter));
@@ -349,11 +397,32 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 	Relief += 198.f * Span(C.Y, -6460.f, -6030.f, 215.f) - 137.f * Span(Dip, 690.f, 920.f, 190.f) * Turn;
 	Relief -= 103.f * Span(C.Y, 2270.f, 2460.f, 75.f) * Span(Z, 1750.f, 3010.f, 220.f) * Turn;
 	Relief += 255.f * Far * FMath::SmoothStep(4200.f, 6300.f, FMath::Abs(C.Y));
+	// The arête separates a broad sunlit slab from a much steeper
+	// return. Keep both planes tied to the surveyed lip at every height.
+	float Light = 1.f;
+	if (&S == &Survey()[Minaret])
+	{
+		const float Crest = 1.f - FMath::SmoothStep(170.f, 460.f, D);
+		const float Crown = FMath::SmoothStep(3060.f, 3200.f, Z);
+		const float Flank = Side > 0.f ? 2.28f - .98f * Crown : .16f;
+		const float Bevel = FMath::SmoothStep(0.f, 12.f, D);
+		const float Plane = Flank * (FMath::Min(237.f, D) - .8f * FMath::Min(18.f, D))
+			+ FMath::SmoothStep(8.f, 190.f, D) * (32.f * Block + 12.f * Fracture + 7.f * Cross);
+		Relief = FMath::Lerp(Relief, Plane, Crest);
+		Light += Crest * Bevel * (Side > 0.f ? -.39f : .17f);
+		// The mantle crosses the slanting edge of the last block. Its
+		// outside shoulder falls away into a notch beside a lower block.
+		const float Notch = Span(D, 67.f, 77.f, 24.f);
+		const float Rise = Side < 0.f ? 14.f : -42.f;
+		P.Z += Crown * Crest * (Rise * FMath::Clamp((D - 5.f) / 58.f, 0.f, 1.f) - 27.f * Notch);
+		Relief += Crown * Notch * 32.f;
+		Light *= 1.f - .39f * Crown * Notch;
+	}
 	P.X += (Relief - Projection) * (1.f - Panel);
 	const float Shadow = FMath::Min(.88f, Turn * (.58f * Gully + .72f * Split + .12f * Cleavage)
 		+ Free * (.68f * Fold + .72f * Scar));
 	const float Shade = (1.f - .33f * Recess) * (1.f - Shadow + .11f * Block + .14f * Ridge);
-	Mesh.SetPoint(Vertex, P, Haller::Granite(P.Y,Z) * Shade);
+	Mesh.SetPoint(Vertex, P, Haller::Granite(P.Y,Z) * (Shade * Light));
 	Vertex.Color.A = FMath::RoundToInt(255.f * (1.f - FMath::SmoothStep(44.f, 128.f, D)));
 }
 
@@ -365,9 +434,14 @@ void BuildTerrace(Crag::FSurface& Terrain, FCragWalk& Walk)
 	// to move the gear mat and belay on the Dinaret shelf.
 	Terrain.Grid(Columns, Rows + 12, [&](int32 I, int32 J)
 	{
-		const float Y = FMath::Lerp(-6600.f, -5110.f, float(I) / Columns);
+		const float Y = FMath::Lerp(-6600.f, Survey()[Minaret].Y + 140.f, float(I) / Columns);
 		const float Top = Foot(Y);
-		const float Lip = -487.f + 96.f * Noise(.004f * Y, 1.3f) + 35.f * Noise(.012f * Y, .3f);
+		const float Across = Y - Survey()[Minaret].Y;
+		// Turn the exposed skirt back into the cliff immediately to the
+		// right of the stance. The walking lip follows the same corner.
+		const float Front = -487.f + 96.f * Noise(.004f * Y, 1.3f) + 35.f * Noise(.012f * Y, .3f);
+		const float Lip = FMath::Lerp(Front, FMath::Min(1.6f * Across - 12.f, -118.f + 6.f * Across),
+			FMath::SmoothStep(-91.f, -2.f, Across));
 		const float T = FMath::Min(1.f, float(J) / Rows);
 		const float Z = FMath::Lerp(-60.f, Top, T);
 		const float Cut = Noise(.005f * Y + .0021f * Z, .002f * Z);
