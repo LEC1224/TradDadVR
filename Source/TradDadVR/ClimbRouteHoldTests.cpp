@@ -4,6 +4,7 @@
 #include "ClimbLedges.h"
 #include "ClimbRoutes.h"
 #include "Hallinden.h"
+#include "Josemity.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -34,6 +35,7 @@ struct FRun
 	ClimbRoutes::FAttempt Attempt;
 	FRig Rig;
 	int32 Moves = 0, Jams = 0, Tried = 0, Attached = 0;
+	int32 RoofLocks = 0, Jugs = 0;
 	int32 Fists = 0, TwinJams = 0, CruxEdges = 0, RoofJams = 0, Stacks = 0;
 
 	FRun(const AClimbingCrag& InWall, int32 Choice)
@@ -64,7 +66,10 @@ struct FRun
 	bool Transfer(double Top, double Rise, double Outward = 0.)
 	{
 		Tried = Attached = 0;
-		const bool bLip = Rise == 0.;
+		const bool bLip = Rise == 0. && Outward == 0.;
+		const bool bVisor = Line.Level == EClimbLevel::Josemity;
+		const bool bJug = bVisor && Outward == 0. && !Jugs && RoofJams > 0;
+		const auto& Ceiling = bVisor ? Josemity::RoofSlot() : Haller::RoofSlot();
 		const bool bSummit = Top == Line.Crack().Height;
 		const int32 I = Moves % 2;
 		const double Side = I ? 1. : -1.;
@@ -99,7 +104,8 @@ struct FRun
 			if (!Hold.IsHolding() || !Line.OnLine(Hold.Contact.Point) ||
 				(!M.HasFooting() && !M.Hands[1 - I].IsHolding())) return false;
 			++Attached;
-			if (Outward > 0. && (Hold.Grip != EClimbGrip::HandJam || Hold.Contact.Cross != &Haller::RoofSlot()))
+			if (bJug && Hold.Grip != EClimbGrip::Ledge) return false;
+			if (Outward > 0. && ((!bVisor && Hold.Grip != EClimbGrip::HandJam) || Hold.Contact.Cross != &Ceiling))
 				return false;
 			if (bLip && (Hold.Grip != EClimbGrip::Ledge || FMath::Abs(Hold.Contact.Point.Z - Palm.Z - 5.) > 5.)) return false;
 			if (Hold.MaxOriginZ < Start.Z + Pull.Z - 2.) return false;
@@ -109,6 +115,14 @@ struct FRun
 			if (Outward > 0. && RoofJams == 0)
 			{
 				FRig Blocked = Trial;
+				if (bVisor)
+				{
+					FRig Standing = Trial;
+					const FVector Tall = Head + FVector(0.,0.,29.);
+					Standing.Motion.Step(Wall, Standing.Input, Tall, Dt);
+					if (FMath::Abs(Standing.Motion.Origin.X - Start.X) > .01 ||
+						Ceiling.Frame().InverseTransformPosition(Standing.Motion.Origin + Tall).X > -20.99) return false;
+				}
 				for (int32 J = 0; J < 10; ++J)
 				{
 					Blocked.Input[I].Palm.Z -= 4.;
@@ -118,7 +132,7 @@ struct FRun
 				}
 				const FVector Stop = Blocked.Motion.Origin + Head;
 				if (!FMath::IsNearlyEqual(Stop.X, Eye.X, .01) || Stop.Z <= Eye.Z ||
-					Haller::RoofSlot().Frame().InverseTransformPosition(Stop).X > -20.99) return false;
+					Ceiling.Frame().InverseTransformPosition(Stop).X > -20.99) return false;
 			}
 
 			// Lower and shake the free arm while pulling to the next stance.
@@ -141,7 +155,12 @@ struct FRun
 			Attempt.Catch(Contact);
 			++Moves;
 			if (IsJam(Hold.Grip)) ++Jams;
-			if (Outward > 0.) ++RoofJams;
+			if (Outward > 0.)
+			{
+				if (Hold.Grip == EClimbGrip::FingerJam) ++RoofLocks;
+				else ++RoofJams;
+			}
+			if (bJug) ++Jugs;
 			if (Hold.Grip == EClimbGrip::ThumbFistStack) ++Stacks;
 			if (IsFist(Hold.Grip)) ++Fists;
 			if (Line.Partner != INDEX_NONE)
@@ -158,16 +177,26 @@ struct FRun
 		if (Outward > 0.)
 		{
 			// Reach up into the ceiling, then move out underneath it.
-			const auto& Slot = Haller::RoofSlot();
+			const auto& Slot = Ceiling;
 			const FTransform Frame = Slot.Frame();
-			for (double Ahead : {20., 24., 17., 28., 32.})
+			for (double Ahead : {20., 24., 17., 28., 32., 36., 40.})
 			{
 				const double Along = (Frame.GetLocation().X - Eye.X - Ahead) / Frame.GetUnitAxis(EAxis::X).Z;
 				if (Along < 8. || Along > Slot.Height - 12.) continue;
-				const FVector Palm = Frame.TransformPosition(Slot.Point(Along) + FVector(7., 0., 0.));
+				const auto Edges = Slot.Section(1.5, Along);
+				const bool bThin = Edges.Y - Edges.X < FClimbContact::HandWidthCm;
+				const FVector Palm = Frame.TransformPosition(Slot.Point(Along) + FVector(bThin ? -6. : 7., 0., 0.));
 				for (double Pitch : {0., 12., -12.})
 					if (Try(Palm, Frame.GetRotation() * FRotator(Pitch, 0., Side * 90.).Quaternion())) return true;
 			}
+			return false;
+		}
+
+		if (bJug)
+		{
+			for (double Offset : {13., 18., 23., 28.})
+			for (double Tilt : {70., 60., 52.})
+				if (Try(Line.Point(Josemity::Jug) + FVector(-4., Side * Offset, -5.), FRotator(Tilt,0.,0.).Quaternion())) return true;
 			return false;
 		}
 
@@ -228,7 +257,17 @@ struct FRun
 		{
 			const bool bRoof = Line.Level == EClimbLevel::Haller && Line.Seam == Haller::Tor &&
 				Top == Haller::TorBelay && RoofJams < 5;
-			const double Left = (bRoof ? Haller::RoofHeel - 24. : Top - 1.) - M.Origin.Z - Head.Z;
+			const bool bVisor = Line.Level == EClimbLevel::Josemity && !Jugs;
+			const double Left = (bVisor ? Josemity::Heel - 24. : bRoof ? Haller::RoofHeel - 24. : Top - 1.) - M.Origin.Z - Head.Z;
+			if (bVisor && Left < .01)
+			{
+				if (M.Origin.X > -Josemity::Run - 26.)
+				{
+					if (!Transfer(Top, .44, 22.)) return false;
+				}
+				else if (!Transfer(Top, Josemity::Jug - 2. - M.Origin.Z - Head.Z)) return false;
+				continue;
+			}
 			if (bRoof && Left < .01)
 			{
 				if (!Transfer(Top, 2., 22.)) return false;
@@ -267,10 +306,19 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 	const auto Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
 	int32 Ticks = 0;
-	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Haller, EClimbLevel::Greggered})
+	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Haller, EClimbLevel::Greggered, EClimbLevel::Josemity})
 	{
 		Wall->SetClimbLevel(Level);
 		const auto Lines = ClimbRoutes::For(Level);
+		if (Level == EClimbLevel::Josemity)
+		{
+			TestTrue(TEXT("Both shoes fit on the stance under the roof"),
+				Wall->FootSupport({-49.,-1.,623.}, false) == EClimbRest::Shelf);
+			TestTrue(TEXT("Out past the stance the feet cut loose"),
+				Wall->FootSupport({-210.,0.,623.}, true) == EClimbRest::None);
+			TestTrue(TEXT("The lip is out above the canyon"),
+				Wall->GroundHeight({-Josemity::Run,0.,0.}) == Josemity::River);
+		}
 		for (int32 I = 0; I < Lines.Num(); ++I)
 		{
 			RouteHolds::FRun Run(*Wall, I);
@@ -301,6 +349,11 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 			if (bPassed && Run.Pitch(Run.Line.Crack().Height))
 			{
 				++Ticks;
+				if (Level == EClimbLevel::Josemity)
+				{
+					AddInfo(FString::Printf(TEXT("Virtual Reality roof: %d hand jams, %d locks and %d jug"), Run.RoofJams, Run.RoofLocks, Run.Jugs));
+					TestTrue(TEXT("Traverse the ceiling and catch the exit jug"), Run.RoofJams >= 23 && Run.RoofLocks >= 1 && Run.Jugs == 1);
+				}
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Tor)
 					TestTrue(TEXT("Jam by hand through the underside of Odin Line"), Run.RoofJams == 5);
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Offline)
@@ -323,6 +376,6 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 				Run.Tried, Run.Attached, M.Hands[0].GripStrength, M.Hands[1].GripStrength, .01 * Run.Attempt.NextHeight()));
 		}
 	}
-	return TestEqual(TEXT("All 27 local routes finish on their own rims"), Ticks, 27);
+	return TestEqual(TEXT("All 28 local routes finish on their own rims"), Ticks, 28);
 }
 #endif

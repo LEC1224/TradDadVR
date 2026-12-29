@@ -2,7 +2,7 @@
 
 Trad Dad VR is a single-player traditional climbing game for **Steam Frame**. Wedge a hand into a crack, pull yourself up and use your free hand to place a nut or cam. Do you stop to clip the rope while your grip holds, or reach for a better handhold and risk a longer fall?
 
-The game’s **29 routes across six crags** range from short practice cracks on Birch Slab to two 900 m climbs on Captain Rock. Play directly on the headset, stream from a Windows PC or try the desktop controls with a keyboard and mouse.
+The game’s **30 routes across seven crags** range from short practice cracks on Birch Slab to two 900 m climbs on Captain Rock. Play directly on the headset, stream from a Windows PC or try the desktop controls with a keyboard and mouse.
 
 [First climb](#first-climb) · [Routes](#choose-a-route-at-the-crag) · [Hand techniques](#climb) · [Gear](#place-protection) · [Build from source](#set-up-the-project) · [Steam Frame](#run-on-steam-frame-without-a-pc) · [Desktop controls](#desktop-testing)
 
@@ -22,7 +22,7 @@ Each hand tires separately. Shake one out while the other holds, or find a ledge
 
 ### Choose a save
 
-- **New sandbox** gives you all 29 routes, unlimited copies of 11 nut sizes and 12 cam sizes, an 80 m rope and 13 slots per hip.
+- **New sandbox** gives you all 30 routes, unlimited copies of 11 nut sizes and 12 cam sizes, an 80 m rope and 13 slots per hip.
 - **New career** starts you with nuts and a 20 m rope. Earn cash for better finishes, buy gear to unlock routes and spend XP on Strength, Boldness and Technique in the gym. See [Career](#career) for prices and rewards.
 
 Point either controller at a new game or a save. The laser dot marks your selection. Pull that controller’s trigger to select it. Use **Next** and **Previous** to browse. On desktop, use the arrow keys and **Enter**.
@@ -69,7 +69,7 @@ In Career, the guide checks the longest pitch against your rope length and count
 | All Groggyred routes | 0 | 20 m |
 | First Step, Switchback, Silver Birch, Double Take, Split Feather, Pinion and Needlepoint | 0 | 20 m |
 | Bell Mouth, Updraft and Black Wing | 1 | 20 m |
-| Sideways to Hell, Dinaret, Online and Canopy | 2 | 20 m |
+| Sideways to Hell, Dinaret, Online, Canopy and Virtual Reality | 2 | 20 m |
 | Right Lite | 2 | 30 m |
 | Prize Master, I Tredje Hand, Odin Line, Trampolin and Alvedon | 2 | 40 m |
 | Foxtrot Tutor and Tvåan | 2 | 60 m |
@@ -93,7 +93,7 @@ Strength and Boldness each cost **200, 350, 500, 650 and 800 XP** for levels 1 t
 
 Try straightening your arms or moving onto a better foothold. Hold still until you hear an exhale and the stamina bar turns green. As you climb farther above protection, settling takes longer and recovery slows. Severe fear blocks rest. Clip a solid piece or downclimb to regain composure.
 
-| Finish | Birch Slab and Groggyred | Raven's Edge | Lindhallen and Håller | Captain Rock |
+| Finish | Birch Slab and Groggyred | Raven's Edge | Lindhallen, Håller and Josemity Classics | Captain Rock |
 | --- | ---: | ---: | ---: | ---: |
 | Gold check · Onsight (clean first attempt) | $60 | $100 | $200 | $480 |
 | Red check · Redpoint (clean retry) | $45 | $75 | $150 | $360 |
@@ -133,7 +133,7 @@ Press **B** on the right controller to bring the topo to you from anywhere at th
 
 Move your index fingertip over a route on the right page. The left page highlights the corresponding crack and shows its height. Squeeze the grip or trigger to start with your current rack. Select the **X** below the guide, move both hands away or press **Menu** to put it back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 
-Look for the chalked name and grade beside each starting crack. **First Step**, **Switchback** and **Double Take** at Birch Slab and all five lines at Groggyred are marked as beginner climbs. Both Captain Rock routes are marked as expert climbs.
+Look for the chalked name and grade beside each starting crack. **First Step**, **Switchback** and **Double Take** at Birch Slab and all five lines at Groggyred are marked as beginner climbs. Dinaret, Right Lite, Virtual Reality and both Captain Rock routes are marked as expert climbs.
 
 | Crag | Height in game | Routes in guide order |
 | --- | ---: | --- |
@@ -142,19 +142,28 @@ Look for the chalked name and grade beside each starting crack. **First Step**, 
 | Raven's Edge | 15.9–20 m | Split Feather, Updraft, Black Wing, Pinion, Needlepoint |
 | Håller | 20–55 m | Dinaret, Right Lite, Trampolin, Odin Line, Online, Alvedon, Canopy |
 | Groggyred | 12–17 m | Pepparkaksbruset, Fina Ankungen, Farmor, Hänsel, Två små grisar |
+| Josemity Classics | 9 m rise, 15 m of climbing | Virtual Reality |
 | Captain Rock | 900 m each | The Snout, Slow Rider |
 
-On the five smaller crags, the breaks in the red line divide the route into **sections** up to 5 m high. Catch a hold in each section, working upwards, then pull over the rim at the end of the line. Face holds within a metre of the crack count when your route is the nearest one.
+On the six smaller crags, the breaks in the red line divide the route into **sections** up to 5 m high. Catch a hold in each section, working upwards, then pull over the rim at the end of the line. Face holds within a metre of the crack count when your route is the nearest one. Under the roof on Virtual Reality, stay within 45 cm of the crack.
 
-Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. In **Sandbox** you can skip the guide and explore the five smaller crags without recording an ascent. Use the guide to select a line for your logbook.
+Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. In **Sandbox** you can skip the guide and explore the six smaller crags without recording an ascent. Use the guide to select a line for your logbook.
 
 When you pull over the rim, the game scores **the route you selected**. Walking across the top won’t change the result. Clip the [summit anchor](#finish-a-climb) to return to the start.
 
 Lindhallen's stepped granite, wooded terrace and five lines draw on [TheTopo's Main Wall](https://thetopo.com/topos/hallinden-bohuslan/spots/sector-1-4275) and [Sverigeföraren's cliff guide](https://nicemd.github.io/Sverigeforaren/html/Hallinden.html). The grades at Lindhallen and Captain Rock reflect the original free climbs, including [the Yosemite routes](https://publications.americanalpineclub.org/articles/13201217429). The game gives these routes original names and adapts their cracks, holds and ledges for VR. Birch Slab and Raven's Edge are original crags with estimated game grades.
 
+### Josemity Classics
+
+Open the blue **Josemity Classics** book at the right end of the shelf and select **Virtual Reality** on the left page to go straight to the start. This 5.11d single pitch draws on [Separate Reality in Yosemite](https://www.mountainproject.com/route/105874590/separate-reality). The guide shows a side view so you can see where the climbing changes direction.
+
+![The hand crack turns out under a thin granite roof at Josemity Classics](Docs/Screenshots/virtual-reality.jpg)
+
+Start on the wide flake and find the stance just below the ceiling. Look up, turn your hands into the crack and pull out over the canyon. The roof runs for 6 m and narrows from hand jams to finger locks. Reach around the lip for the jug, mantle onto the slab and walk back to the summit anchor. In Career, the starter rope and two cams unlock the route. See [the reconstruction notes](Docs/VirtualReality.md) for the photo references and how the moves translate to VR.
+
 ### Groggyred
 
-Choose the green **Groggyred** book at the right end of the shelf for five beginner routes near Gothenburg. All five are available with the starting Career gear. At the mat, rack the ten smallest nuts, five on each hip. You can protect all five lines with that set. Look for a wider opening above a pinch, slide a nut in and let it settle. Use the jugs and crimps beside the crack to keep the seam clear for protection.
+Choose the green **Groggyred** book next to Josemity Classics for five beginner routes near Gothenburg. All five are available with the starting Career gear. At the mat, rack the ten smallest nuts, five on each hip. You can protect all five lines with that set. Look for a wider opening above a pinch, slide a nut in and let it settle. Use the jugs and crimps beside the crack to keep the seam clear for protection.
 
 | Groggyred from the approach | A nut slot on Pepparkaksbruset |
 | --- | --- |

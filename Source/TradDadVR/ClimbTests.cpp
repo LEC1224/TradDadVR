@@ -3322,6 +3322,7 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 	};
 	for (int32 J = 1; J < UE_ARRAY_COUNT(Destinations); ++J) SwitchBook(J);
 	constexpr int32 Checkpoint = 12;
+	SwitchBook(6, INDEX_NONE, 0); // Virtual Reality, the only row on the page
 	SwitchBook(0, INDEX_NONE, 4); // Elevated terrace
 	SwitchBook(FVanMenu::ElCapBook, Checkpoint, 1); // Fresh start on the other face
 	SwitchBook(FVanMenu::ElCapBook, Checkpoint);

@@ -4,6 +4,7 @@
 #include "ClimbLedges.h"
 #include "ElCap.h"
 #include "Haller.h"
+#include "Josemity.h"
 #include "Kismet/GameplayStatics.h"
 #include "VanMenu.h"
 
@@ -59,8 +60,12 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 		{TEXT("Hänsel"), TEXT("5"), TEXT("Stepped corner"), L::Greggered, 5, 27},
 		{TEXT("Två små grisar"), TEXT("5"), TEXT("Three horizontal breaks"), L::Greggered, 7, 28}
 	};
+	static constexpr FRoute Classics[] = {
+		{TEXT("Virtual Reality"), TEXT("5.11d"), TEXT("6 m hand crack roof"), L::Josemity, 0, 29}
+	};
 	switch (Level)
 	{
+	case L::Josemity: return Classics;
 	case L::Greggered: return Hyllan;
 	case L::Hallinden: return MainWall;
 	case L::BirchSlab: return Birch;
@@ -74,7 +79,7 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 
 bool FRoute::IsExpert() const
 {
-	return IsElCap(Level) || (Level == EClimbLevel::Haller && (Seam == Haller::Minaret || Seam == Haller::Ratt));
+	return IsElCap(Level) || Level == EClimbLevel::Josemity || (Level == EClimbLevel::Haller && (Seam == Haller::Minaret || Seam == Haller::Ratt));
 }
 
 int32 FRoute::MiddleStation() const
@@ -102,8 +107,23 @@ static int32 SectionsFor(double Rise)
 	return FMath::CeilToInt(Rise / 500.);
 }
 
+double FRoute::Length() const
+{
+	return Height() + (Level == EClimbLevel::Josemity ? Josemity::Run : 0.);
+}
+
+// Pad contacts are several cm inside the roof, greater than the rise of
+// an entire scoring section. Project them back onto the mouth by run.
+double FRoute::SectionZ(const FVector& P) const
+{
+	if (Level != EClimbLevel::Josemity || P.Z < Josemity::Heel - 32. || P.Z > Josemity::Lip + FClimbCrack::Depth)
+		return P.Z;
+	return FMath::Lerp(double(Josemity::Heel), double(Josemity::Lip), FMath::Clamp(-P.X / Josemity::Run, 0., 1.));
+}
+
 int32 FRoute::SectionCount() const
 {
+	if (Level == EClimbLevel::Josemity) return 5;
 	if (IsElCap(Level)) return 0;
 	if (!HasMiddleBelay()) return FMath::Max(2, SectionsFor(Height()));
 	const double First = FirstPitch();
@@ -115,6 +135,12 @@ double FRoute::SectionHeight(int32 Completed) const
 	const int32 Count = SectionCount();
 	if (Completed <= 0) return 0.;
 	if (Completed >= Count) return Height();
+	if (Level == EClimbLevel::Josemity)
+	{
+		// Two sections on the flake, two under the roof, then the exit.
+		if (Completed <= 2) return Josemity::Heel * Completed / 2.;
+		return FMath::Lerp(Josemity::Heel, Josemity::Lip, (Completed - 2) / 3.f);
+	}
 	if (!HasMiddleBelay()) return Height() * Completed / Count;
 	// Odin Line's 22 m ledge would otherwise fall inside a 5 m section.
 	// Never require a hold below a ledge when resuming above it.
@@ -160,6 +186,11 @@ bool FRoute::OnLine(const FVector& Hold) const
 	// award a catch closer to the next full route across the slab.
 	const double Distance = FMath::Abs(OffsetFrom(Hold));
 	if (Distance > 100.) return false;
+	if (Level == EClimbLevel::Josemity && Hold.Z >= Josemity::Heel - 32.)
+	{
+		if (Hold.Z > Josemity::Lip + FClimbCrack::Depth) return Hold.X < -Josemity::Run + 170.;
+		return Distance < 45.;
+	}
 	for (const auto& Other : For(Level))
 		if (Other.Seam != Seam && FMath::Abs(Other.OffsetFrom(Hold)) <= Distance) return false;
 	return true;
@@ -192,7 +223,8 @@ void FAttempt::Catch(const FVector& Hold)
 {
 	if (Passed >= Sections || bFinished) return;
 	const double Bottom = Line->Crack().BaseZ + Line->SectionHeight(Passed);
-	if (Hold.Z >= Bottom && Hold.Z < NextHeight() && Line->OnLine(Hold)) ++Passed;
+	const double Z = Line->SectionZ(Hold);
+	if (Z >= Bottom && Z < NextHeight() && Line->OnLine(Hold)) ++Passed;
 }
 
 bool FAttempt::Clip(int32 Station)

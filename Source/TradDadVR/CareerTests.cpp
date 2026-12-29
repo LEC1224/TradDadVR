@@ -161,6 +161,8 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	const auto Main = ClimbRoutes::For(L::Hallinden);
 	const auto Wall = ClimbRoutes::For(L::ElCapitan);
 	const auto HallerRoutes = ClimbRoutes::For(L::Haller);
+	const auto& Reality = ClimbRoutes::For(L::Josemity)[0];
+	TestFalse(TEXT("The roof needs cams"), C.Lock(Reality).IsEmpty());
 	if (!TestEqual(TEXT("Håller progression entries"), HallerRoutes.Num(), 7)) return false;
 	TestEqual(TEXT("Dinaret starts on the ledge"), C.Pitch(HallerRoutes[0]), 20);
 	TestEqual(TEXT("Odin Line requires the longer second pitch"), C.Pitch(HallerRoutes[3]), 33);
@@ -191,6 +193,7 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("The first cam alone cannot open Canopy"), C.Lock(HallerRoutes[6]).IsEmpty());
 	TestTrue(TEXT("A second cam opens both short pitches on the initial rope"),
 		C.Buy(21) && C.Owned[15] == 2 && C.Lock(HallerRoutes[6]).IsEmpty() && C.Lock(HallerRoutes[0]).IsEmpty());
+	TestTrue(TEXT("Two cams and the starter rope open the roof"), C.Lock(Reality).IsEmpty() && C.Pitch(Reality) == 15);
 	TestTrue(TEXT("30 m suffices for Right Lite but not Odin Line"),
 		C.Buy(0) && C.Lock(HallerRoutes[1]).IsEmpty() && !C.Lock(HallerRoutes[3]).IsEmpty());
 	TestFalse(TEXT("30 m cannot start a 20 + 35"), C.Lock(Main[4]).IsEmpty());

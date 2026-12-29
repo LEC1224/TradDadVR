@@ -3,6 +3,7 @@
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
 #include "ClimbRope.h"
+#include "Josemity.h"
 
 namespace
 {
@@ -690,7 +691,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		return Rope->Advance(*this, Wall, Input, Head, Time);
 	};
 	if (IsFalling()) return Airborne(Dt);
-	if (bOnTop || (!bOnLedge && HasFooting() && (Wall.GetClimbLevel() == EClimbLevel::Hallinden || Wall.GetClimbLevel() == EClimbLevel::Haller)))
+	if (bOnTop || (!bOnLedge && HasFooting() && (Wall.GetClimbLevel() == EClimbLevel::Hallinden || Wall.GetClimbLevel() == EClimbLevel::Haller ||
+		Wall.GetClimbLevel() == EClimbLevel::Josemity)))
 	{
 		const double Feet = Wall.EdgeOverhang(Origin, bOnTop);
 		const double Lean = Wall.EdgeOverhang(Origin + FVector(Head.X, Head.Y, 0.), bOnTop);
@@ -755,7 +757,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 
 	const EClimbLevel Level = Wall.GetClimbLevel();
 	const auto Ledges = ClimbLedges::For(Level);
-	double Limit = Level == EClimbLevel::Hallinden || Level == EClimbLevel::Haller || Level == EClimbLevel::Greggered ?
+	double Limit = Level == EClimbLevel::Hallinden || Level == EClimbLevel::Haller || Level == EClimbLevel::Greggered || Level == EClimbLevel::Josemity ?
 		Wall.RimAt(Origin.Y + Head.Y).Z :
 		FClimbCrack::Nearest(0., Level).Height;
 	for (const FClimbAnchor& Hand : Hands)
@@ -765,7 +767,10 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 
 	// Use the calibrated view, independent of where the belt is pointing.
 	// Looking back keeps planted hands but cannot add a pull or a new grip.
-	const bool bFacingRock = (ViewForward | Wall.IntoFace(Origin + Head)) > 0.;
+	const FVector View = Origin + Head;
+	const bool bFacingRock = (ViewForward | Wall.IntoFace(View)) > 0. ||
+		(Level == EClimbLevel::Josemity && View.Z >= Josemity::Heel - 90. && View.Z < Josemity::Lip &&
+			View.X > Josemity::Front(View.Y) - 70. && ViewForward.Z > .3);
 	// Average controller deltas. Both hands stop at the same rig height.
 	FVector Pull = FVector::ZeroVector;
 	float PullSpeed = 0.f;
@@ -816,22 +821,23 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	{
 		Origin += Pull / Pullers;
 		Origin.Z = FMath::Min(Origin.Z, Limit);
-		// At Odin Line's roof a few cm of rise can move the face over a metre.
-		// Stop the upward stroke at the underside until the climber
-		// actually pulls out past the lip, before applying wall clearance.
-		if (Level == EClimbLevel::Haller && PreviousZ + Head.Z <= Haller::RoofLip &&
-			Origin.Z + Head.Z > Haller::RoofHeel - 21.)
+	}
+	// A few centimetres of rise can move the face several metres.
+	// Resolve the ceiling before wall clearance, including standing
+	// up in tracking space underneath the long roof.
+	const bool bVisor = Level == EClimbLevel::Josemity;
+	const bool bTor = Level == EClimbLevel::Haller && Pullers && PreviousZ + Head.Z <= Haller::RoofLip;
+	if ((bVisor || bTor) && Origin.Z + Head.Z > (bVisor ? Josemity::Heel : Haller::RoofHeel) - 21.)
+	{
+		const auto& Slot = bVisor ? Josemity::RoofSlot() : Haller::RoofSlot();
+		const FTransform Frame = Slot.Frame();
+		const FVector Eye = Origin + Head;
+		const FVector Local = Frame.InverseTransformPosition(Eye);
+		const double Front = bVisor ? Josemity::Front(Eye.Y) : Haller::Survey()[Haller::Tor].MouthX(Haller::RoofLip);
+		if (Eye.X > Front - 21. && Local.Z >= 0. && (bVisor ? Local.X < 45. : FMath::Abs(Local.Y) < 80.))
 		{
-			const auto& Slot = Haller::RoofSlot();
-			const FTransform Frame = Slot.Frame();
-			const FVector Eye = Origin + Head;
-			const FVector Local = Frame.InverseTransformPosition(Eye);
-			const double Front = Haller::Survey()[Haller::Tor].MouthX(Haller::RoofLip);
-			if (Eye.X > Front - 21. && Local.Z >= 0. && FMath::Abs(Local.Y) < 80.)
-			{
-				const double Ceiling = Origin.Z - (Local.X + 21.) / Frame.GetUnitAxis(EAxis::X).Z;
-				Origin.Z = FMath::Min(Origin.Z, FMath::Max(PreviousZ, Ceiling));
-			}
+			const double Ceiling = Origin.Z - (Local.X + 21.) / Frame.GetUnitAxis(EAxis::X).Z;
+			Origin.Z = FMath::Min(Origin.Z, bVisor ? Ceiling : FMath::Max(PreviousZ, Ceiling));
 		}
 	}
 	// Arm extension sets the distance to the wall. Only the eyes need

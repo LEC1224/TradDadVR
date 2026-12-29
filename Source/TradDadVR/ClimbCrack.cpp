@@ -5,11 +5,13 @@
 #include "ElCapRoute.h"
 #include "Hallinden.h"
 #include "Greggered.h"
+#include "Josemity.h"
 #include "GreggeredNuts.h"
 
 TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 {
 	if (Level == EClimbLevel::Haller) return Haller::Survey();
+	if (Level == EClimbLevel::Josemity) return Josemity::Survey();
 	if (Level == EClimbLevel::Greggered) return Greggered::Survey();
 	if (IsElCap(Level)) return ElCap::Survey(Level);
 
@@ -364,6 +366,8 @@ float FClimbCrack::Exposure(double Z) const
 {
 	if (Profile == EProfile::Yosemite) return Z < 0. || Z > Height ? 0.f : ElCap::Read(*this, Z).Rise;
 	if (IsCross()) return Z >= 0. && Z <= Height ? 1.f : 0.f;
+	// The horizontal part has its own slot frame. Never catch it as an upright jam.
+	if (Profile == EProfile::Visor && Z > Josemity::Heel && Z < Josemity::Lip) return 0.f;
 	if (bSurveyRelief && (Z < BaseZ || Z > Height)) return 0.f;
 	Z -= BaseZ;
 	auto Taper = [Z](float Start, float Finish)
@@ -491,7 +495,7 @@ double FClimbCrack::CenterY(float H, float Offset) const
 		const float Wiggle = 4.f * FMath::Sin(H / 89.f) + 2.3f * FMath::Sin(H / 36.f) + .6f * FMath::Sin(H / 15.f);
 		Offset += Wiggle * (1.f - .55f * FMath::SmoothStep(1000.f, 1140.f, H));
 	}
-	else if (Profile != EProfile::Practice)
+	else if (Profile != EProfile::Practice && Profile != EProfile::Visor)
 	{
 		// On the upper prow the crack sweeps sideways. Keep its smaller
 		// bends gentle enough for a fist to bear against both faces.
@@ -545,6 +549,11 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	const double Center = CenterY(float(Z) - BaseZ, S.Offset);
 	const float Exposed = Exposure(Z);
 	Z -= BaseZ;
+	if (Profile == EProfile::Visor)
+	{
+		const float Half = .5f * (S.Width + Bevel);
+		return {Center - Half, Center + Half};
+	}
 	if (Profile == EProfile::Greggered) return Greggered::NutSection(Center, float(Z), Y, Recess, S.Width, Exposed);
 	for (const FOpening& Run : Hairlines)
 	{

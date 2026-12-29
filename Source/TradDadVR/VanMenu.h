@@ -19,7 +19,8 @@ inline constexpr FDestination Destinations[] = {
 	{EClimbLevel::RavensEdge, TEXT("Raven's Edge"), TEXT("Hands and fists"), 0x304966},
 	{EClimbLevel::ElCapitan, TEXT("Captain Rock"), TEXT("20 pitches"), 0x57374d},
 	{EClimbLevel::Haller, TEXT("Håller"), TEXT("Steep granite"), 0x855026},
-	{EClimbLevel::Greggered, TEXT("Groggyred"), TEXT("Nut placements"), 0x506829}
+	{EClimbLevel::Greggered, TEXT("Groggyred"), TEXT("Nut placements"), 0x506829},
+	{EClimbLevel::Josemity, TEXT("Josemity Classics"), TEXT("6 m roof"), 0x266079}
 };
 
 class SWidget;

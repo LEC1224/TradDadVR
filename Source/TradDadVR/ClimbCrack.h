@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-enum class EClimbLevel : uint8 { Hallinden, BirchSlab, RavensEdge, BirchTutorial, ElCapitan, Freerider, Haller, Greggered };
+enum class EClimbLevel : uint8 { Hallinden, BirchSlab, RavensEdge, BirchTutorial, ElCapitan, Freerider, Haller, Greggered, Josemity };
 
 // The route selects an entire streamed face. Carry it on each job instead
 // of swapping a shared survey while earlier tiles are still being carved.
@@ -22,7 +22,7 @@ constexpr EClimbLevel CragOf(EClimbLevel Level)
 struct FClimbCrack
 {
 	static constexpr float Depth = 26.f;
-	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross, Practice, Yosemite, Greggered };
+	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross, Practice, Yosemite, Greggered, Visor };
 
 	struct FStation
 	{

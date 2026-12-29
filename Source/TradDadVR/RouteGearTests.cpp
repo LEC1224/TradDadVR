@@ -2,7 +2,9 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "GearTestPlacement.h"
+#include "ClimbRope.h"
 #include "Haller.h"
+#include "Josemity.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -16,7 +18,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRouteGearTest, "TradDadVR.Climbing.Protection.
 // between adjacent seams, crossing joints, wire pull, release and gravity.
 // The rack shortcut supplies only the selected size. Move the resulting
 // full-size head from air using an ordinary right-hand controller pose.
-static bool SeatFromRack(const AClimbingCrag& Wall, int32 Id, const FTransform& Aim)
+static bool SeatFromRack(const AClimbingCrag& Wall, int32 Id, const FTransform& Aim, const FVector& Into = FVector::ForwardVector)
 {
 	using namespace Protection;
 	FLoadout Kit;
@@ -27,11 +29,11 @@ static bool SeatFromRack(const AClimbingCrag& Wall, int32 Id, const FTransform& 
 	const FQuat Basis = Aim.GetRotation() * FRotator(25., 0., 0.).Quaternion();
 	const FQuat Rotation = FRotationMatrix::MakeFromXZ(Basis.GetAxisX(), Basis.GetAxisY()).ToQuat();
 	const FVector Palm = Aim.GetLocation() - FRack::Tool(FTransform(Rotation), 1).GetLocation();
-	Motion.Origin = Palm - FVector(48., 12., 146.);
+	Motion.Origin = Palm - (Into.Z > .9 ? FVector(17., 12., 184.) : FVector(48., 12., 146.));
 	constexpr float Dt = 1.f / 90.f;
 	auto Step = [&](double X, float Trigger, float Grip)
 	{
-		const FVector Hand = Palm + FVector(X, 0., 0.);
+		const FVector Hand = Palm + X * Into;
 		FClimbInput Samples[2] = {};
 		Samples[1] = {Hand - Motion.Origin, Grip, true, Rotation};
 		Samples[1].Trigger = Trigger;
@@ -47,7 +49,8 @@ static bool SeatFromRack(const AClimbingCrag& Wall, int32 Id, const FTransform& 
 	for (int32 J = 0; J < 30 && Placed.Location == ELocation::Sliding; ++J)
 		Step(0., 0.f, 0.f);
 	return Placed.Location == ELocation::Placed && Placed.Fit.Grade() >= EGrade::Good &&
-		Placed.Hanging.IsSet() && Placed.Draw().Basket().X < Wall.RockFront(Placed.Draw().Basket());
+		Placed.Hanging.IsSet() && Placed.Draw().Basket().X < Wall.RockFront(Placed.Draw().Basket()) &&
+		(Into.Z < .9 || FClimbRope::Accessible(Placed.Draw(), Wall));
 }
 
 bool FRouteGearTest::RunTest(const FString& Parameters)
@@ -65,6 +68,32 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 	const auto Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
 	const auto Sizes = Catalogue();
+	// Exercise the actual overhead insertion stroke and hanging draw
+	// at the heel, in mid-span, and in the thinning section near the lip.
+	Wall->SetClimbLevel(L::Josemity);
+	const auto& Slot = Josemity::RoofSlot();
+	const FTransform Frame = Slot.Frame();
+	for (double Along : {70., 283., 507.})
+	{
+		bool bPlaced = false;
+		for (int32 Id = NutCount; Id < Sizes.Num() && !bPlaced; ++Id)
+		{
+			for (double DepthCm : {6., 8., 10.})
+			{
+				const FVector Local = Slot.Point(Along) + FVector(DepthCm,0.,0.);
+				const FTransform Aim = FTransform(FRotator(-90.,0.,0.), Local) * Frame;
+				if (&Wall->CrackAt(Aim.GetLocation()) != &Slot ||
+					Evaluate(Slot, Sizes[Id], Aim, 0.).Grade() < EGrade::Good) continue;
+				if (SeatFromRack(*Wall, Id, Aim, Frame.GetUnitAxis(EAxis::X)))
+				{
+					bPlaced = true;
+					AddInfo(FString::Printf(TEXT("Virtual Reality cam %d at %.2f m out"), Id, Along / 100.));
+					break;
+				}
+			}
+		}
+		TestTrue(FString::Printf(TEXT("Seat a cam %.2f m along the roof and hang its draw"), Along / 100.), bPlaced);
+	}
 	TArray<int32> Counts;
 	Counts.Init(0, Sizes.Num());
 	for (L Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller})

@@ -1,4 +1,5 @@
 #include "ClimbMenu.h"
+#include "Josemity.h"
 #include "ElCap.h"
 #include "ClimbLedges.h"
 
@@ -53,10 +54,16 @@ public:
 		if (const auto* Route = Attempt.Line)
 		{
 			LineName = Route->Name;
-			Height = Route->Height();
+			Height = Route->Length();
 			Sections = Route->SectionCount();
-			Climbed = FMath::Clamp(float(AltitudeCm - Route->Crack().BaseZ), 0.f, Height);
-			if (Attempt.bComplete) Status = TEXT("Route complete");
+			const bool bRoof = Current == EClimbLevel::Josemity && Args._Eye.Z >= Josemity::Heel - 60.;
+			const double Out = bRoof ? FMath::Clamp(-Args._Eye.X, 0., double(Josemity::Run)) : 0.;
+			Climbed = FMath::Clamp(float(AltitudeCm - Route->Crack().BaseZ + Out), 0.f, Height);
+			if (Attempt.bComplete)
+			{
+				Climbed = Height;
+				Status = TEXT("Route complete");
+			}
 			else if (Attempt.bFinished) Status = IsElCap(Current) || (Route->HasMiddleBelay() && Attempt.Belay < 0) ? TEXT("Missed belay") : TEXT("Off-route finish");
 			else if (IsElCap(Current))
 			{
@@ -65,6 +72,11 @@ public:
 				if (const int32 Draws = Route->FixedDraws(Pitch))
 					Status += FString::Printf(TEXT("   /   %d fixed draw%s"), Draws, Draws > 1 ? TEXT("s") : TEXT(""));
 			}
+			else if (bRoof && Attempt.SectionsClimbed() < 2)
+				Status = TEXT("Return to the flake for the missed section");
+			else if (bRoof)
+				Status = FString::Printf(TEXT("Roof   %.1f / 6 m     %d / %d sections"),
+					Out / 100., Attempt.SectionsClimbed(), Sections);
 			else if (Attempt.MissedSection(Args._Eye.Z))
 				Status = FString::Printf(TEXT("Catch a hold below %.1f m"), (Attempt.NextHeight() - Route->Crack().BaseZ) / 100.);
 			else if (Route->HasMiddleBelay() && Attempt.Belay < 0 && Climbed >= Route->FirstPitch() - 5.f)

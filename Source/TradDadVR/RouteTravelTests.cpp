@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "ElCapRoute.h"
+#include "Josemity.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -410,7 +411,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 
 	// Every base should be walkable, on the correct side of the wall and
 	// aligned with the actual grip-height start rather than a slot's datum.
-	for (const auto Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller, L::Greggered})
+	for (const auto Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller, L::Greggered, L::Josemity})
 	{
 		Enter(Level);
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Level]()
@@ -562,6 +563,54 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Shot(TEXT("GuideRaven"));
 	Press(Player->ToggleMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.44f));
+	Enter(L::Josemity);
+	Open();
+	Shot(TEXT("GuideJosemity"));
+	Confirm(L::Josemity, 0);
+	Detail(TEXT("VirtualReality"), L::Josemity, 0, 0., {-792.,-402.,481.}, {-295.,0.,742.});
+	Detail(TEXT("VirtualRoof"), L::Josemity, 0, 0., {-533.,-19.,646.}, {-249.,16.,830.});
+	Detail(TEXT("VirtualDaylight"), L::Josemity, 0, 0., {-312.,13.,691.}, {-307.,13.,862.});
+	Detail(TEXT("VirtualSide"), L::Josemity, 0, 0., {-436.,-574.,519.}, {-355.,0.,804.});
+	Detail(TEXT("VirtualTop"), L::Josemity, 0, 0., {-368.,104.,1057.}, {-92.,33.,925.});
+	Detail(TEXT("VirtualLip"), L::Josemity, 0, 0., {-189.,-27.,687.}, {-630.,0.,799.});
+	Detail(TEXT("Merced"), L::Josemity, 0, 0., {-694.,100.,984.}, {-16062.,-2953.,-12889.});
+	Detail(TEXT("VirtualCorner"), L::Josemity, 0, 0., {-377.,48.,192.}, {-14.,0.,364.});
+	if (bShots)
+	{
+		// Looking out to the river while reaching along the slot must
+		// still let the supporting hand take weight against the ceiling.
+		const auto Camera = MakeShared<FTransform>();
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Camera]()
+		{
+			*Camera = Player->Eyes->GetRelativeTransform();
+			Player->SetActorTickEnabled(false);
+			const auto& Slot = Josemity::RoofSlot();
+			const auto Frame = Slot.Frame();
+			const FVector Eye(-408., -10., 780.);
+			const FVector Forward = FVector(-1., .18, .52).GetSafeNormal();
+			FClimbMotion M;
+			M.Origin = Eye - Player->Tracking.Head;
+			FClimbInput Input[2] = {};
+			Input[0] = {FVector(-451.,8.,795.) - M.Origin, 0.f, true, FRotator(59.,180.,-75.).Quaternion()};
+			Input[1] = {Frame.TransformPosition(Slot.Point(434.) + FVector(5.,0.,0.)) - M.Origin, 1.f, true,
+				Frame.GetRotation() * FRotator(0.,0.,90.).Quaternion()};
+			M.Step(*Player->Wall, Input, Player->Tracking.Head, 1.f/72.f, nullptr, Forward);
+			TestTrue(TEXT("Jam while looking up and out at the lip"), M.Hands[1].Grip == EClimbGrip::HandJam);
+			for (int32 I = 0; I < 2; ++I)
+			{
+				const auto& Anchor = M.Hands[I];
+				Player->Hands[I].Update(Anchor.PalmWorld, Anchor.Contact, Anchor.Grip, .25f, 1.f, 1.f, L::Josemity);
+			}
+			Player->Eyes->SetWorldLocationAndRotation(Eye, Forward.Rotation());
+		}, 0.f));
+		Shot(TEXT("VirtualJam"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
+		{
+			Player->Eyes->SetRelativeTransform(*Camera);
+			Player->SetActorTickEnabled(true);
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	}
 	Enter(L::Greggered);
 	Open();
 	Shot(TEXT("GuideGroggyred"));

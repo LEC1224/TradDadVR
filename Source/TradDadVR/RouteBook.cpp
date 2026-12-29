@@ -1,5 +1,6 @@
 #include "RouteBook.h"
 #include "Haller.h"
+#include "Josemity.h"
 #include "Hallinden.h"
 
 #include "CampMesh.h"
@@ -26,6 +27,7 @@ enum class ELeaf { Cover, Map, List };
 
 // The control and the print share these coordinates, in a 500 x 700 page.
 constexpr float First = 88.f, End = 623.f;
+constexpr float SingleTop = 261.f, SingleBottom = 450.f;
 float RowHeight(int32 Count) { return (End - First) / Count; }
 
 constexpr uint32 Binding = 0x123e40;
@@ -104,7 +106,7 @@ struct FPrint
 		for (const FVector2f P : {FVector2f(340, 488), FVector2f(296, 419), FVector2f(310, 335), FVector2f(267, 266)})
 			Box(P.X - 10, P.Y - 10, 20, 20, Red, true);
 		const int32 Count = ClimbRoutes::For(Spread.Level).Num();
-		Text(51, 636, FString::Printf(TEXT("%d routes"), Count), 30, Paper, 187);
+		Text(51, 636, Count == 1 ? FString(TEXT("1 route")) : FString::Printf(TEXT("%d routes"), Count), 30, Paper, 187);
 		Text(473, 636, FString::Printf(TEXT("%d complete"), FMath::CountBits(Spread.Completed)), 24, Gold, 215, 1.f);
 	}
 
@@ -115,7 +117,16 @@ struct FPrint
 		Text(475, 45, FString::Printf(TEXT("%d / %d"), FMath::CountBits(Spread.Completed), Routes.Num()),
 			23, Tick, 80, 1.f);
 		Line({{365, 46}, {375, 56}, {392, 34}}, Tick, 6);
+		const bool bSingle = Spread.Rows.Num() == 1;
 		const float H = RowHeight(Spread.Rows.Num());
+		if (bSingle && Spread.Level == EClimbLevel::Josemity)
+		{
+			Text(39, 151, TEXT("LOWER MERCED CANYON"), 21, Green, 422);
+			Text(39, 199, TEXT("Single pitch   /   15 m"), 26, Ink, 422);
+			Text(39, 509, TEXT("Wide flake to a stance."), 21, Ink, 422);
+			Text(39, 547, TEXT("Hand jams narrow to fingers."), 21, Ink, 422);
+			Text(39, 585, TEXT("Reach the jug and mantle."), 21, Ink, 422);
+		}
 		// Seven lines leave space for two lines of type per route. Keep
 		// the difficulty tag beside the name so it cannot cover the grade.
 		const bool bCompact = H < 90.f;
@@ -126,13 +137,14 @@ struct FPrint
 			const bool bSelected = Spread.bHighlight && Spread.Selection == J;
 			const bool bContinue = Row.Belay != INDEX_NONE;
 			const bool bTicked = (Spread.Completed & (1u << Row.Route)) && !bContinue;
-			const float Top = First + H * J;
-			const float Mid = Top + H * .5f;
+			const float Top = bSingle ? SingleTop : First + H * J;
+			const float Bottom = bSingle ? SingleBottom : Top + H;
+			const float Mid = (Top + Bottom) * .5f;
 			const float Offset = FMath::Min(38.f, H * (bCompact ? .22f : .205f));
 			Box(21, Top, 458, 2, Border);
 			const bool bLocked = !Row.Lock.IsEmpty();
-			if (bLocked) Box(21, Top + 2, 458, H - 2, FLinearColor(.52f,.52f,.52f));
-			else if (bSelected) Box(21, Top + 2, 458, H - 2, Gold);
+			if (bLocked) Box(21, Top + 2, 458, Bottom - Top - 2, FLinearColor(.52f,.52f,.52f));
+			else if (bSelected) Box(21, Top + 2, 458, Bottom - Top - 2, Gold);
 			++Layer;
 			if (bContinue)
 			{
@@ -185,7 +197,7 @@ struct FPrint
 					Row.Result == R::Redpoint ? Red : Row.Result == R::Go ? Blue : Tick, 7);
 			}
 		}
-		Box(21, End, 458, 2, Border);
+		Box(21, bSingle ? SingleBottom : End, 458, 2, Border);
 		const TCHAR* Hint = Spread.bReadOnly ? TEXT("Choose a route at the base with free hands") :
 			!Spread.Controls.bVR ? TEXT("Up / Down     Enter to select     Esc to close") :
 			TEXT("Point and squeeze the grip or trigger");
@@ -369,11 +381,39 @@ struct FPrint
 		const auto& Route = Routes[Row.Route];
 		const bool bYosemite = IsElCap(Route.Level);
 		Text(26, 46, Route.Name, 34, Ink, 326);
-		const double Metres = Route.Height() / 100.;
+		const double Metres = Route.Length() / 100.;
 		Text(475, 46, !FMath::IsNearlyEqual(Metres, FMath::RoundToDouble(Metres), .05) ? FString::Printf(TEXT("%.1f m"), Metres) :
 			FString::Printf(TEXT("%.0f m"), Metres), 25, Green, 112, 1.f);
 		Box(24, 82, 452, 4, Green);
-		if (bYosemite) BigWall(Route, Row.Belay);
+		if (Route.Level == EClimbLevel::Josemity)
+		{
+			const auto Trace = Josemity::Profile(371, 566, .46f);
+			const auto Granite = FCampMesh::Paint(0xc3b29a, 1.f);
+			Box(367, 141, 98, 458, Granite);
+			Box(102, 141, 268, 48, Granite);
+			Box(190, 566, 189, 33, Granite);
+			++Layer;
+			Line(Trace, Ink, 13);
+			Line(Trace, Red, 7);
+			Text(107, 118, TEXT("Mantle"), 20, Green, 200);
+			Text(213, 163, TEXT("6 m roof"), 20, Ink, 220);
+			++Layer;
+			for (int32 I = 1; I < Route.SectionCount(); ++I)
+			{
+				const FVector P = Route.Point(Route.SectionHeight(I));
+				Box(360 + .46f * P.X, 555 - .46f * P.Z, 22, 22, Paper, true);
+				Box(364 + .46f * P.X, 559 - .46f * P.Z, 14, 14, Ink, true);
+			}
+			Line({{111,195},{90,233},{64,233}}, Ink, 2);
+			Text(45, 261, TEXT("Lip jug"), 21, Ink, 182);
+			Text(308, 315, TEXT("Stance"), 21, Ink, 212, 1.f);
+			Line({{267,290},{319,277},{345,277}}, Ink, 2);
+			Text(281, 430, TEXT("Flake"), 21, Ink, 200, 1.f);
+			Line({{291,430},{343,450}}, Ink, 2);
+			Text(207, 581, TEXT("Start ledge"), 18, Ink, 169);
+			Number(377, 565, Row.Route, true);
+		}
+		else if (bYosemite) BigWall(Route, Row.Belay);
 		else SmallCrag(Routes, Row.Route, Spread);
 		Box(24, End, 452, 2, Border);
 		const FString Rule = bYosemite ? FString(TEXT("Clip both draws at each belay")) :
@@ -548,6 +588,7 @@ int32 FRouteBook::RowAt(const FVector2D& Page, int32 Count, int32 Last)
 	const double Y = Page.Y;
 	if (Count <= 0 || Page.X < 21. || Page.X >= 479. ||
 		Y < RouteGuide::First || Y >= RouteGuide::End) return INDEX_NONE;
+	if (Count == 1) return Y >= RouteGuide::SingleTop && Y < RouteGuide::SingleBottom ? 0 : INDEX_NONE;
 	const double H = RouteGuide::RowHeight(Count);
 	// A few mm of hysteresis keep the selection stable as the trigger closes.
 	if (Last != INDEX_NONE && FMath::Abs(Y - RouteGuide::First - (Last + .5) * H) < H * .5 + 8.) return Last;

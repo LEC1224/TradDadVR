@@ -22,7 +22,7 @@ paths = {
     'L': '101878', 'M': '0810468098', 'N': '18107770',
     'O': '402011141728587774716040', 'P': '1811 01406173644515',
     'R': '1811 01406173644515 3578', 'S': '71301113245667583818',
-    'T': '0180 4148', 'U': '101638587670', 'W': '0018467880',
+    'T': '0180 4148', 'U': '101638587670', 'V': '004880', 'W': '0018467880',
     'a': '6353331416284764 6368', 'b': '1018 15336466684718',
     'c': '63331416284867', 'd': '65331416284766 7068',
     'e': '15656453331416284867', 'é': '15656453331416284867 3150', 'f': '2814315061 0454',
@@ -101,7 +101,7 @@ def paint(name, grade, index):
     atlas[row:row+cell_height, col:col+512] = mark
 
 
-assert sorted(int(r[2]) for r in routes) == list(range(29))
+assert sorted(int(r[2]) for r in routes) == list(range(30))
 assert len(routes) <= 2 * (atlas.shape[0] // cell_height)
 for name, grade, number in routes:
     paint(name, grade, int(number))

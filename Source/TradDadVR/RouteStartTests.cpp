@@ -94,7 +94,7 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			Narrow = FMath::Min(Narrow, Crown.GetSize().X);
 			Wide = FMath::Max(Wide, Crown.GetSize().X);
 		}
-		if (!IsElCap(Crag.Level))
+		if (Wall.RouteStarts().Num() > 1)
 			TestTrue(TEXT("Racking heights and footprints vary across the crag"), High - Low >= 10. && Wide - Narrow > 1.);
 		if (Crag.Level == EClimbLevel::Hallinden)
 		{
@@ -248,7 +248,7 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 
 			// Walk the last part of the approach to a different line. The
 			// guide selection, rack and tracking origin must all survive.
-			if (IsElCap(Line.Level)) continue;
+			if (IsElCap(Line.Level) || Routes.Num() < 2) continue;
 			const int32 Other = (I + 1) % Routes.Num();
 			const auto* Next = Wall.RouteStarts().FindByPredicate([Other](const auto& S) { return S.Index == Other; });
 			if (!TestNotNull(TEXT("Other start on the same crag"), Next)) return false;

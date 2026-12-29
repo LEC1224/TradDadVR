@@ -19,6 +19,8 @@ struct FRoute
 	FString Description() const { return FString::Printf(TEXT("%s   •   %s"), Grade, Style); }
 	const FClimbCrack& Crack() const { return FClimbCrack::All(Level)[Seam]; }
 	double Height() const { return Crack().Height - Crack().BaseZ; }
+	double Length() const; // Guide distance including horizontal travel
+	double SectionZ(const FVector& Point) const;
 	FVector Point(double Z) const { return Crack().Point(Crack().BaseZ + Z); }
 	// Each small route has at least two sections. Count from the toe, with
 	// an exact break at the ledge on a two-pitch line. Captain Rock uses belays.

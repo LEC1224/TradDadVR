@@ -4,6 +4,7 @@
 #include "ElCap.h"
 #include "ClimbLedges.h"
 #include "Haller.h"
+#include "Josemity.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
@@ -54,11 +55,23 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 		Canape.MiddleStation() == ClimbLedges::CanapeStation && Canape.MiddleHeight() == Haller::CanapeBelay);
 	TestTrue(TEXT("The fifth section of Odin Line ends at the 22 m belay"),
 		Tor.SectionCount() == 12 && Tor.SectionHeight(5) == Haller::TorBelay);
+	const auto& Reality = For(EClimbLevel::Josemity)[0];
+	TestTrue(TEXT("15 m includes the roof, with a 9 m vertical gain"),
+		Reality.Length() == 1500. && Reality.Height() == 900. && FCareer::Pitch(Reality) == 15);
+	Attempt.Start(Reality.Level, 0);
+	Attempt.Catch(Reality.Point(155.));
+	Attempt.Catch(Reality.Point(520.));
+	const auto& Slot = Josemity::RoofSlot();
+	for (double D : {5., 12., 20.})
+		Attempt.Catch(Slot.Frame().TransformPosition(Slot.Point(134.) + FVector(D,0.,0.)));
+	Attempt.Catch(Reality.Point(Josemity::Jug));
+	TestTrue(TEXT("A deep jam and the lip cannot skip the middle of the ceiling"),
+		Attempt.SectionsClimbed() == 3 && !Attempt.Finish(Reality.Point(Reality.Height())));
 	uint32 Ids = 0;
 	for (const auto& Crag : Destinations)
 	{
 		const auto Routes = For(Crag.Level);
-		TestEqual(TEXT("One page per crag"), Routes.Num(), IsElCap(Crag.Level) ? 2 : Crag.Level == EClimbLevel::Haller ? 7 : 5);
+		TestEqual(TEXT("One page per crag"), Routes.Num(), Crag.Level == EClimbLevel::Josemity ? 1 : IsElCap(Crag.Level) ? 2 : Crag.Level == EClimbLevel::Haller ? 7 : 5);
 		for (int32 I = 0; I < Routes.Num(); ++I)
 		{
 			const auto& Route = Routes[I];
@@ -95,19 +108,28 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 					!Attempt.MissedSection(First + 10.) && Attempt.SectionsClimbed() == 1);
 				Attempt.Start(Crag.Level, I);
 				const auto& Other = Routes[(I + 1) % Routes.Num()];
-				auto Follow = [&](const FRoute& Line, double Start)
+				const FVector Adjacent = Routes.Num() == 1 ? FVector(0., 180., 0.) : FVector::ZeroVector;
+				auto Follow = [&](const FRoute& Line, double Start, FVector Offset = FVector::ZeroVector)
 				{
 					for (double Z = Start; Z < Line.Height(); Z += 50.)
-						Attempt.Catch(Line.Point(Z));
+					{
+						if (Line.Level == EClimbLevel::Josemity && Z - 50. < Josemity::Heel && Z >= Josemity::Heel)
+						{
+							// Height samples miss the whole horizontal roof.
+							for (double Out = 70.; Out < Josemity::Run; Out += 105.)
+								Attempt.Catch(Slot.Frame().TransformPosition(Slot.Point(Out)) + Offset);
+						}
+						Attempt.Catch(Line.Point(Z) + Offset);
+					}
 				};
-				Follow(Other, 150.);
+				Follow(Other, 150., Adjacent);
 				TestFalse(TEXT("Traversing in at the rim is insufficient"), Attempt.Finish(Top));
 				Attempt.Start(Crag.Level, I);
 				Follow(Route, .65 * Route.Height());
 				TestFalse(TEXT("The bottom section matters"), Attempt.Finish(Top));
 				Attempt.Start(Crag.Level, I);
 				Follow(Route, 150.);
-				TestFalse(TEXT("A neighbouring finish does not count"), Attempt.Finish(Other.Point(Other.Height())));
+				TestFalse(TEXT("A neighbouring finish does not count"), Attempt.Finish(Other.Point(Other.Height()) + Adjacent));
 				TestFalse(TEXT("Walking along the rim does not change the result"), Attempt.Finish(Top));
 				Attempt.Start(Crag.Level, I);
 				if (Route.HasMiddleBelay())
@@ -143,7 +165,7 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("One tick per mantle"), Attempt.Finish(Top));
 		}
 	}
-	TestEqual(TEXT("All permanent IDs accounted for"), Ids, (1u << 29) - 1u);
+	TestEqual(TEXT("All permanent IDs accounted for"), Ids, (1u << 30) - 1u);
 	return true;
 }
 
@@ -189,7 +211,7 @@ bool FRouteTicksTest::RunTest(const FString& Parameters)
 	for (const auto& Crag : Destinations)
 		for (const auto& Route : For(Crag.Level)) Book.Record(Route);
 	Book.Load();
-	TestEqual(TEXT("All 29 routes have independent ticks"), Book.Count(), 29);
+	TestEqual(TEXT("All 30 routes have independent ticks"), Book.Count(), 30);
 	for (const auto& Crag : Destinations)
 		TestEqual(TEXT("All ticks survive reloading"), Book.Ticks(Crag.Level), (1u << For(Crag.Level).Num()) - 1u);
 	return true;

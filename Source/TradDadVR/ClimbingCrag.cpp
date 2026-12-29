@@ -11,6 +11,7 @@
 #include "ElCapRoute.h"
 #include "Hallinden.h"
 #include "Greggered.h"
+#include "Josemity.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -1513,7 +1514,7 @@ void IndexFace(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel Le
 	Band.Face.Reserve(FMath::DivideAndRoundUp(Stride - 1, FClimbStripGroup::Capacity));
 	for (int32 U = 0; U < Stride - 1; ++U)
 	{
-		const int32 Offset = ColumnAt(U - HalfColumns, Level).Offset;
+		const int32 Offset = Level == EClimbLevel::Josemity ? U - HalfColumns : ColumnAt(U - HalfColumns, Level).Offset;
 		if (Offset >= -MouthColumn && Offset < MouthColumn) continue;
 		if (Band.Face.IsEmpty() || Band.Face.Last().Strips.Num() == FClimbStripGroup::Capacity)
 			Band.Face.AddDefaulted();
@@ -1900,7 +1901,21 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 	// slab. Keep the whole 24 m of ground behind the base of The Snout.
 	WalkMap.Reach = ClimbLevel == EClimbLevel::Haller ? 8200. : FCragWalk::Radius;
 	WalkMap.MaxX = bYosemite ? 2400. : 800.;
-	SetAtmosphere(bYosemite);
+	SetAtmosphere(bYosemite || ClimbLevel == EClimbLevel::Josemity);
+	if (ClimbLevel == EClimbLevel::Josemity)
+	{
+		// One continuous folded surface from the stance to the cap.
+		FSurface Cliff;
+		auto& Band = Bands.AddDefaulted_GetRef();
+		Band.Tile = Rock;
+		Josemity::Carve(Cliff, Band, WalkMap);
+		Cliff.Upload(Rock, ElCapGranite);
+		Josemity::Canyon(Landscape, Foliage, Terrain, ElCapGranite, WalkMap);
+		BuildStarts(ElCapGranite);
+		BuildChalk();
+		BuildFinishes(ElCapGranite);
+		return;
+	}
 	if (bYosemite)
 	{
 		BuildElCap(Terrain);
@@ -1976,6 +1991,7 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 
 void AClimbingCrag::UpdateDetail(double EyeZ)
 {
+	if (ClimbLevel == EClimbLevel::Josemity) return;
 	if (Stream)
 	{
 		StreamElCap(EyeZ);
@@ -2023,6 +2039,7 @@ FVector AClimbingCrag::CrackPoint(float Z) const
 // two more high-detail walls in the headset.
 double AClimbingCrag::Skyline(double Y, EClimbLevel Level)
 {
+	if (Level == EClimbLevel::Josemity) return Josemity::Skyline(Y);
 	if (Level == EClimbLevel::Greggered) return Greggered::Rim(Y);
 	if (Level == EClimbLevel::Haller) return Haller::Rim(Y);
 	if (IsElCap(Level)) return ElCap::Height;
@@ -2090,10 +2107,12 @@ double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Posit
 
 const FClimbCrack* AClimbingCrag::CrossCrack(const FVector& Position, FCrossStorage* JointOwner) const
 {
-	if (ClimbLevel == EClimbLevel::Haller && Position.Z >= Haller::RoofHeel - 22. &&
-		Position.Z <= Haller::RoofLip + FClimbCrack::Depth)
+	const bool bVisor = ClimbLevel == EClimbLevel::Josemity;
+	if ((bVisor || ClimbLevel == EClimbLevel::Haller) &&
+		Position.Z >= (bVisor ? Josemity::Heel : Haller::RoofHeel) - 22. &&
+		Position.Z <= (bVisor ? Josemity::Lip : Haller::RoofLip) + FClimbCrack::Depth)
 	{
-		const auto& Slot = Haller::RoofSlot();
+		const auto& Slot = bVisor ? Josemity::RoofSlot() : Haller::RoofSlot();
 		const FVector P = Slot.Frame().InverseTransformPosition(Position);
 		if (Slot.IsOpen(P.Z) && P.X >= -22. && P.X <= Slot.DepthAt(P.Z) &&
 			FMath::Abs(P.Y - Slot.Point(P.Z).Y) < 10.) return &Slot;

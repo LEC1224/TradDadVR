@@ -71,7 +71,9 @@ void AClimbingCrag::BuildFinishes(UMaterialInterface* Material)
 		// Captain Rock's summit trail leaves the crack to the right. Seat the
 		// block on the left shoulder so the exit stays walkable.
 		const double Side = IsElCap(ClimbLevel) ? -48. : 0.;
-		FVector Base = Rim + FVector(Random.FRandRange(206.f, 230.f), Side, 0.);
+		// Set the anchor back on solid rock beyond the daylight crack.
+		const double Setback = ClimbLevel == EClimbLevel::Josemity ? 759. : Random.FRandRange(206.f, 230.f);
+		FVector Base = Rim + FVector(Setback, Side, 0.);
 		// Some caps have a raised seam or a tree immediately behind the
 		// landing. Keep the locker reachable from the near side of it.
 		FVector Feet = Rim + FVector(110., Side, 0.);

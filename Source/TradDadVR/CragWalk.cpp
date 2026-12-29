@@ -1,5 +1,6 @@
 #include "CragWalk.h"
 #include "ClimbingCrag.h"
+#include "Josemity.h"
 #include "CragSurface.h"
 #include "ProtectionRack.h"
 #include "Algo/BinarySearch.h"
@@ -141,6 +142,8 @@ bool AClimbingCrag::HasSightLine(const FVector& Eye, const FVector& Target) cons
 
 double AClimbingCrag::GroundHeight(const FVector& Position) const
 {
+	if (ClimbLevel == EClimbLevel::Josemity)
+		return Position.X < Josemity::Terrace(Position.Y) ? Josemity::River : 0.;
 	if ((ClimbLevel == EClimbLevel::Hallinden && Position.Y > 480.) ||
 		(ClimbLevel == EClimbLevel::Haller && Position.Y < -5100.))
 	{
@@ -167,6 +170,7 @@ double AClimbingCrag::EdgeOverhang(const FVector& Feet, bool bSummit) const
 		const double Side = FMath::Abs(Rim.Y - Feet.Y);
 		return Side > .01 ? FMath::Max(Side, Rim.X - Feet.X) : Rim.X - Feet.X;
 	}
+	if (ClimbLevel == EClimbLevel::Josemity) return Josemity::Terrace(Feet.Y) - Feet.X;
 	const auto& Lip = WalkMap.TerraceLip;
 	if (Lip.IsEmpty() || Feet.Y <= Lip[0].Y || Feet.Y >= Lip.Last().Y) return -UE_DOUBLE_BIG_NUMBER;
 	const int32 I = Algo::LowerBoundBy(Lip, Feet.Y, &FVector::Y);
@@ -188,9 +192,13 @@ bool AClimbingCrag::WalkHeight(const FVector& Feet, bool bSummit, double& Z) con
 		if (Feet.X < Rim.X || Feet.X > 710. || FMath::Abs(Rim.Y - Feet.Y) > 1.) return false;
 		// Bridge the slot under a shoe without following its buried floor.
 		if (Feet.X <= Rim.X + 12.) { Z = Rim.Z; return true; }
-		return WalkMap.Height(Bands.Last().Surface(), FCragWalk::Summit, Feet, Z);
+		// Bridge the daylight crack on top of the roof as well as the rim.
+		FVector Sample = Feet;
+		if (ClimbLevel == EClimbLevel::Josemity && FMath::Abs(Sample.Y) < 6.) Sample.Y = 6.;
+		return WalkMap.Height(Bands.Last().Surface(), FCragWalk::Summit, Sample, Z);
 	}
 	// Every racking stone remains an obstacle while the cloth is elsewhere.
+	if (ClimbLevel == EClimbLevel::Josemity && (FMath::Abs(Feet.Y) > 1540. || Feet.X < Josemity::Terrace(Feet.Y))) return false;
 	if (Protection::FGearMat::BoulderBlocks(Feet)) return false;
 	for (const auto& Start : Starts)
 		if (Protection::FGearMat::BlocksAt(Start.Mat, Feet)) return false;

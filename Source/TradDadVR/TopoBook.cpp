@@ -4,6 +4,7 @@
 #include "ClimbRoutes.h"
 #include "ElCap.h"
 #include "Haller.h"
+#include "Josemity.h"
 #include "Hallinden.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -133,6 +134,7 @@ public:
 		const bool bGuide = Index == FTopoBook::Tutorial;
 		const auto& Crag = bGuide ? Guidebook : Destinations[Index];
 		const bool bElCap = Crag.Level == EClimbLevel::ElCapitan;
+		const bool bVisor = Crag.Level == EClimbLevel::Josemity;
 		const bool bHaller = Crag.Level == EClimbLevel::Haller;
 		const bool bGreggered = Crag.Level == EClimbLevel::Greggered;
 		const double Height = bElCap ? ElCap::Height : bHaller ? Haller::HighPoint : FClimbCrack::Nearest(0., Crag.Level).Height;
@@ -310,12 +312,12 @@ public:
 		Box(0, 0, 9, 700, Ink);
 		Box(16, 0, 2, 700, bPage ? Dye(0xe4c491) : Paper);
 		Box(37, 76, 434, 3, TextColor);
-		const FString Region = bElCap ? FString(TEXT("YOSEMITE VALLEY")) :
+		const FString Region = bVisor ? FString(TEXT("MERCED CANYON")) : bElCap ? FString(TEXT("YOSEMITE VALLEY")) :
 			bGreggered ? FString(TEXT("GOTHENBURG")) : FString::Printf(TEXT("TOPO   /   %02d"), Index + 1);
 		double Shortest = Height;
 		if (bGreggered)
 			for (const auto& Route : Routes) Shortest = FMath::Min(Shortest, Route.Height());
-		const FString Metres = Shortest < Height ? FString::Printf(TEXT("%.0f–%.0f m"), Shortest / 100., Height / 100.) :
+		const FString Metres = bVisor ? FString::Printf(TEXT("%.0f m"), Routes[0].Length() / 100.) : Shortest < Height ? FString::Printf(TEXT("%.0f–%.0f m"), Shortest / 100., Height / 100.) :
 			FString::Printf(TEXT("%.0f m"), Height / 100.);
 		Print(Region, 37, 42, 23, TextColor, 0.f);
 		Print(Metres, 470, 42, 24, TextColor, 1.f);
@@ -331,16 +333,34 @@ public:
 			++Layer;
 			Print(bLocked ? TEXT("Routes locked") : TEXT("Visit crag"), 254, 641, 30, bHover || bLocked ? Ink : Paper, .5f);
 		}
+		else if (bVisor) Print(Routes[0].Name, 254, 641, 27, TextColor, .5f);
 		else Print(FString::Printf(TEXT("%d routes   /   %s"), Routes.Num(), Crag.Style), 254, 641, 27, TextColor, .5f);
 		Box(Start, VisitTop, Width, Base - VisitTop, bElCap ? Dye(0xb9d3dc) : bPage ? Dye(0x9cc3c2) : Paper);
 		++Layer;
-		const float Sun = Index == 1 ? 136.f : 370.f;
+		const float Sun = bVisor ? 117.f : Index == 1 ? 136.f : 370.f;
 		for (int32 J = -47; J < 48; ++J)
 		{
 			const float R = FMath::Sqrt(48.f * 48.f - J * J);
 			Box(Sun - R, 265.f + J, 2.f * R, 1.1f, Dye(0xf9aa44));
 		}
 		++Layer;
+		if (bVisor)
+		{
+			const auto Stone = bPage ? Dye(0xb0987c) : Binding;
+			const auto Trace = Josemity::Profile(372, 531, .337f);
+			Box(367, 222, 90, 364, Stone);
+			Box(173, 224, 204, 34, Stone);
+			Box(216, 531, 155, 55, Stone);
+			++Layer;
+			Line(Trace, Ink, 13);
+			Line(Trace, bPage ? Dye(0xffde80) : Paper, 6);
+			if (bPage)
+			{
+				Print(TEXT("6 m roof"), 262, 292, 22, Ink, .5f, 179);
+				Print(Routes[0].Grade, 192, 436, 32, Ink, .5f);
+			}
+			return Layer;
+		}
 		const float Relief = Index == 1 ? 210.f : Index == 2 ? 288.f : bGreggered ? 267.f : 344.f;
 		const double LeftY = bHaller ? Haller::WestEnd : Crag.Level == EClimbLevel::Hallinden ? Hallinden::WestEnd : -1740.;
 		const double RightY = bHaller ? Haller::EastEnd : Crag.Level == EClimbLevel::Hallinden ? Hallinden::EastEnd : 1740.;

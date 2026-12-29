@@ -87,7 +87,9 @@ void FVanMenu::Park(const AClimbingCrag& Wall)
 {
 	// On the level apron behind the rack, clear of the route starts.
 	// Fit the chassis to the actual valley triangles under the four tyres.
-	const FVector Centre(-895.,25.,0.);
+	// Leave the open drop directly below the roof free of the camper.
+	const FVector Centre = Wall.GetClimbLevel() == EClimbLevel::Josemity ?
+		FVector(-658., 1060., 0.) : FVector(-895.,25.,0.);
 	const FQuat Turn = FRotator(0.,-76.,0.).Quaternion();
 	auto Ground = [&](double X, double Y)
 	{

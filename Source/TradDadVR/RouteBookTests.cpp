@@ -26,7 +26,11 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 		if (R.IsExpert()) ++Expert;
 	}
 	TestEqual(TEXT("Three Birch Slab and five Groggyred starter lines"), Beginner, 8);
-	TestEqual(TEXT("Both big walls and two hard Håller lines"), Expert, 4);
+	TestEqual(TEXT("Both big walls, two hard Håller lines and Virtual Reality"), Expert, 5);
+	TestTrue(TEXT("The notes around the single route are outside the selection area"),
+		FRouteBook::RowAt({200, 190}, 1, 0) == INDEX_NONE &&
+		FRouteBook::RowAt({200, 355}, 1, INDEX_NONE) == 0 &&
+		FRouteBook::RowAt({200, 530}, 1, 0) == INDEX_NONE);
 	FRouteBook Guide;
 	FClimbMotion Motion;
 	FClimbInput Input[2];
@@ -92,7 +96,7 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 			++Picked;
 		}
 	}
-	TestEqual(TEXT("All routes are reachable with the controllers"), Picked, 29);
+	TestEqual(TEXT("All routes are reachable with the controllers"), Picked, 30);
 
 	Guide.Show(EClimbLevel::BirchSlab, 2, 0, true);
 	Input[0] = {Cover - Motion.Origin, 0.f, true};
