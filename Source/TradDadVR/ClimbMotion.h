@@ -41,6 +41,7 @@ struct FClimbAnchor
 	EClimbGrip Preview = EClimbGrip::Free;
 	double GripAnchorZ = 0.; // World height of the controller at the catch.
 	double MaxOriginZ = 0.; // Highest the rig can rise on this hold.
+	double PressStartZ = 0.; // Highest tracked grip since the catch or tracking reset, in playspace.
 	FTransform FingerEntry = FTransform::Identity;
 	FQuat EntryController = FQuat::Identity;
 	FVector EntryGrip = FVector::ZeroVector;
@@ -103,7 +104,7 @@ struct FClimbMotion
 	bool IsResting() const { return Rest != EClimbRest::None; }
 	bool IsFalling() const { return FallSpeed > 0.; }
 	bool IsMantling() const { return MantleTime >= 0.; }
-	bool HasFooting() const { return !IsFalling() && (bOnTop || bOnLedge || Origin.Z <= GroundZ + .01); }
+	bool HasFooting() const { return !IsFalling() && !IsMantling() && (bOnTop || bOnLedge || Origin.Z <= GroundZ + .01); }
 	bool CanWalk() const { return HasFooting() && !Hands[0].IsHolding() && !Hands[1].IsHolding(); }
 	void Walk(const AClimbingCrag& Wall, const FVector& Head, const FVector& Travel);
 	void FollowHead(const FQuat& Heading, double Pitch, float Dt);
@@ -119,6 +120,7 @@ private:
 	TOptional<FTransform> Planted[2];
 	double MantleTime = -1.;
 	bool bMantleToSummit = false;
+	EClimbTransition FindMantle(const AClimbingCrag& Wall, const FVector& Head);
 	void Mantle(const FClimbInput (&Input)[2], float Dt);
 	float MaxStamina = Stamina;
 	float Boldness = 1.f;

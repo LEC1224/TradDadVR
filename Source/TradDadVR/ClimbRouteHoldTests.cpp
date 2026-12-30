@@ -151,6 +151,20 @@ struct FRun
 			const FVector Contact = Hold.Contact.Point;
 			const FVector Catch = Hand.Palm;
 			const int32 Frames = FMath::CeilToInt(Pull.Size() / (55. * Dt));
+			const auto Expected = bSummit ? EClimbTransition::TopOut : EClimbTransition::Stand;
+			if (bLip)
+			{
+				// Repeat each finish without letting go of the preceding hold.
+				// The same physical stroke must also work with the lower arm fixed.
+				FRig Both = Trial;
+				auto Press = EClimbTransition::None;
+				for (int32 J = 1; J <= Frames && Press == EClimbTransition::None; ++J)
+				{
+					Both.Input[I].Palm = Catch - Pull * (double(J) / Frames);
+					Press = Both.Motion.Step(Wall, Both.Input, Head, Dt);
+				}
+				if (Press != Expected) return false;
+			}
 			auto Result = EClimbTransition::None;
 			for (int32 J = 1; J <= Frames && Result == EClimbTransition::None; ++J)
 			{
@@ -169,7 +183,6 @@ struct FRun
 				// Wall clearance must not push the climber through the roof.
 				if (Outward > 0. && !M.Origin.Equals(Start + Pull * (double(J) / Frames), .01)) return false;
 			}
-			const auto Expected = bSummit ? EClimbTransition::TopOut : EClimbTransition::Stand;
 			if (Result != (bLip ? Expected : EClimbTransition::None) ||
 				(!bLip && !FMath::IsNearlyEqual(M.Origin.Z, Start.Z + Rise, .01))) return false;
 			Attempt.Catch(Contact);
@@ -317,7 +330,13 @@ struct FRun
 		for (int32 J = 0; J < 3. / Dt && M.IsMantling(); ++J) M.Step(Wall, Open, Head, Dt);
 		if (!M.CanWalk() || M.bOnTop != bSummit || !M.Origin.Equals(M.Landing, .01)) return false;
 		if (bSummit)
+		{
+			FClimbMotion Exit = M;
+			Exit.Walk(Wall, Head, FVector(4., 0., 0.));
+			if (Exit.Origin.X <= M.Origin.X || Exit.Step(Wall, Open, Head, Dt) != EClimbTransition::None ||
+				!Exit.bOnTop || !Exit.CanWalk()) return false;
 			return Line.Level == EClimbLevel::BirchTutorial ? Line.OnLine(M.Origin) : Attempt.Finish(M.Origin);
+		}
 		for (int32 J = 0; J < 18. / Dt; ++J)
 			if (M.Step(Wall, Open, Head, Dt) != EClimbTransition::None || !M.bOnLedge) return false;
 		Rig.Input[0] = Open[0];

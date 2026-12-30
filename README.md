@@ -370,7 +370,9 @@ The placement grades, catches and automatic brake are game mechanics. Do not use
 
 ## Finish a climb
 
-Grip the rim or a high edge and pull it below chest height to climb onto the summit. Look for two bolts above the route. Grip the rope at your harness and bring a loop to the single carabiner below the red and white sling. The view fades to black and you return to the start, even if you have a saved belay. You keep any route credit and saved belays.
+Grip the rim with either hand and pull that controller down past your chest. You can keep the other hand on its hold. A high edge just below the rim works too once you can see over the lip. As soon as the mantle starts, you can let go. Your hands stay planted for the push, then you move forward and settle on your feet. The same move works on standing ledges.
+
+Look for the slung tree or pair of bolts above the route. Grip the rope at your harness and bring a loop to the single carabiner below the red and white sling. The view fades to black and you return to the start, even if you have a saved belay. You keep any route credit and saved belays.
 
 ## Set up the project
 

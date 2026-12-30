@@ -73,6 +73,7 @@ void FClimbAnchor::BeginPull(double OriginZ, double PalmAboveEyes)
 	else if (Grip == EClimbGrip::FingerJam) Depth = 52.;
 
 	GripAnchorZ = OriginZ + LastGrip.Z;
+	PressStartZ = LastGrip.Z;
 	MaxOriginZ = OriginZ + FMath::Max(0., PalmAboveEyes + Depth);
 }
 
@@ -505,6 +506,46 @@ void FClimbMotion::Stand()
 	}
 }
 
+EClimbTransition FClimbMotion::FindMantle(const AClimbingCrag& Wall, const FVector& Head)
+{
+	const FVector Eye = Origin + Head;
+	const auto Ledges = ClimbLedges::For(Wall.GetClimbLevel());
+	for (const FClimbAnchor& Hand : Hands)
+	{
+		if (!Hand.IsHolding() || Hand.MissingTime > 0.f) continue;
+		const FVector& Hold = Hand.Contact.Point;
+		// A planted palm stays on the rock. Measure the controller below
+		// the eyes before the other arm's reach stop or averaging can mask it.
+		constexpr double Chest = 31.;
+		const bool bPress = Head.Z - Hand.LastGrip.Z >= Chest && Hand.PressStartZ - Hand.LastGrip.Z >= 8.;
+		auto ClearsLip = [&](double Z)
+		{
+			if (Hold.Z < Z - 38.) return false;
+			if (Eye.Z >= Z + Chest) return true;
+			// A hand on the lip can press from overhead even if the other
+			// hand pins the rig. On a lower hold, first see over the edge.
+			return bPress && (Eye.Z > Z || (Hold.Z >= Z - 12. && Eye.Z >= Z - 45.));
+		};
+		for (int32 I = 0; I < Ledges.Num(); ++I)
+		{
+			const double Z = Ledges[I];
+			if (Origin.Z >= Z || Hold.Z > Z + 2. || !ClearsLip(Z)) continue;
+			const FVector Shelf = Wall.StandingBase(I);
+			if (FMath::Abs(Hold.Y - Shelf.Y) > ClimbLedges::HalfWidth ||
+				FMath::Abs(Eye.Y - Shelf.Y) > ClimbLedges::HalfWidth || Hold.X > Shelf.X) continue;
+			Landing = Shelf;
+			return EClimbTransition::Stand;
+		}
+		const FVector Rim = Wall.RimAt(Hold.Y);
+		if (ClearsLip(Rim.Z))
+		{
+			Landing = FVector(Rim.X + 110., Rim.Y, Rim.Z);
+			return EClimbTransition::TopOut;
+		}
+	}
+	return EClimbTransition::None;
+}
+
 void FClimbMotion::BeginMantle(bool bSummit)
 {
 	Rest = EClimbRest::None;
@@ -522,28 +563,32 @@ void FClimbMotion::BeginMantle(bool bSummit)
 
 void FClimbMotion::Mantle(const FClimbInput (&Input)[2], float Dt)
 {
-	// Push up on the lip, then carry the hips forward as the feet come
-	// over it. Ease both ends and limit progress on a stalled frame.
-	const double Duration = FMath::Max(1., FVector::Dist(MantleStart, Landing) / 150.);
-	MantleTime = FMath::Min(1., MantleTime + FMath::Min(Dt, .05f) / Duration);
-	Origin = FMath::Lerp(MantleStart, Landing, FMath::SmoothStep(.24, 1., MantleTime));
-	Origin.Z = FMath::Lerp(MantleStart.Z, Landing.Z, FMath::SmoothStep(0., .9, MantleTime));
+	// Give the press and the step their own travel times. A high pull
+	// needs more lift before crossing, even when starting close to the lip.
+	constexpr double Speed = 135.; // cm/s before easing
+	const double Lift = FMath::Max(.8, (Landing.Z - MantleStart.Z) / Speed);
+	const double StepStart = .6 * Lift;
+	const double Finish = FMath::Max(Lift, StepStart + FMath::Max(.72, FVector::Dist2D(MantleStart, Landing) / Speed));
+	MantleTime = FMath::Min(Finish, MantleTime + FMath::Clamp(Dt, 0.f, .05f));
+	Origin = FMath::Lerp(MantleStart, Landing, FMath::SmoothStep(StepStart, Finish, MantleTime));
+	Origin.Z = FMath::Lerp(MantleStart.Z, Landing.Z, FMath::SmoothStep(0., Lift, MantleTime));
+	const double Release = FMath::SmoothStep(.24 * Lift, StepStart, MantleTime);
 	for (int32 I = 0; I < 2; ++I)
 	{
 		FClimbAnchor& Hand = Hands[I];
 		const FClimbInput& Sample = Input[I];
-		const FTransform Tracked(Sample.Rotation, Origin + Sample.Palm);
-		// Leave the planted palm on the rock for the initial press.
-		if (Hand.IsHolding() && MantleTime < .1) continue;
+		// Keep the initial contact stable through a release or occlusion.
+		if (Hand.IsHolding() && Release == 0.) continue;
 		Hand.Grip = Hand.Preview = EClimbGrip::Free;
 		Hand.Contact = {};
 		Hand.ShakeOut = {};
+		Hand.bNeedsRelease = !Sample.bTracked || Sample.Squeeze >= .26f;
+		if (!Sample.bTracked) continue;
+		const FTransform Tracked(Sample.Rotation, Origin + Sample.Palm);
 		Hand.PalmWorld = Tracked;
-		if (Planted[I] && MantleTime < .4)
-			Hand.PalmWorld.Blend(*Planted[I], Tracked, FMath::SmoothStep(.1, .4, MantleTime));
-		Hand.bNeedsRelease = true;
+		if (Planted[I] && Release < 1.) Hand.PalmWorld.Blend(*Planted[I], Tracked, Release);
 	}
-	if (MantleTime < 1.) return;
+	if (MantleTime < Finish) return;
 	Origin = Landing;
 	bOnTop = bMantleToSummit;
 	bOnLedge = !bOnTop;
@@ -828,6 +873,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		if (bCanShake) Hand.ShakeOut.Update(Grip, Head, Dt);
 		if (Hand.IsHolding())
 		{
+			Hand.PressStartZ = bReset ? Grip.Z : FMath::Max(Hand.PressStartZ, Grip.Z);
 			if (bReset)
 			{
 				// Discard this stroke without spending the remaining travel.
@@ -1061,30 +1107,11 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	}
 
 	UpdateFear(Rope, Head, Dt);
+	// Count a completed press even if paying for that last stroke empties
+	// the fingers. A hand that slipped on an earlier frame cannot press.
+	const EClimbTransition Next = FindMantle(Wall, Head);
 	UpdateEffort(Wall, Input, Head, Pullers ? PullSpeed / Pullers : 0.f, Dt, float(Origin.Z - PreviousZ));
-
-	// Start the mantle once the last pull brings the lip below chest height.
-	for (const FClimbAnchor& Hand : Hands)
-	{
-		if (!Hand.IsHolding()) continue;
-		const FVector& Hold = Hand.Contact.Point;
-		for (int32 I = 0; I < Ledges.Num(); ++I)
-		{
-			const double Z = Ledges[I];
-			if (Origin.Z >= Z || Eye.Z < Z + 31. || Hold.Z < Z - 38. || Hold.Z > Z + 2.) continue;
-			const FVector Shelf = Wall.StandingBase(I);
-			if (FMath::Abs(Hold.Y - Shelf.Y) > ClimbLedges::HalfWidth ||
-				FMath::Abs(Eye.Y - Shelf.Y) > ClimbLedges::HalfWidth || Hold.X > Shelf.X) continue;
-			Landing = Shelf;
-			return EClimbTransition::Stand;
-		}
-		const FVector Rim = Wall.RimAt(Hold.Y);
-		if (Hold.Z >= Rim.Z - 38. && Eye.Z >= Rim.Z + 31.)
-		{
-			Landing = FVector(Rim.X + 110., Rim.Y, Rim.Z);
-			return EClimbTransition::TopOut;
-		}
-	}
+	if (Next != EClimbTransition::None) return Next;
 	// A completed station can take the player's weight directly. Start
 	// backing out only at this pitch's own ledge, with both hands free.
 	if (bOnLedge && Rope && Rope->OnBelayDraw() && Rope->Device.Feed > 0. &&

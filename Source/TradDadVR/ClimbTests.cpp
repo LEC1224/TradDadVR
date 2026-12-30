@@ -1655,6 +1655,153 @@ bool FClimbRecenterTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbMantleTest, "TradDadVR.Climbing.Mantle.ChestPull",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbMantleTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const auto Level = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Level); };
+	Wall->SetClimbLevel(EClimbLevel::Hallinden);
+	const auto& Seam = FClimbCrack::Nearest(0.);
+	const FVector Top = Seam.Point(Seam.Height);
+	constexpr float Dt = 1.f / 90.f;
+
+	for (int32 Side : {0, 1})
+	{
+		const FVector Head(0., 0., Side ? 184. : 144.);
+		FClimbMotion Motion;
+		Motion.Origin = Top - Head - FVector(50., 0., 20.);
+		FClimbInput Input[2];
+		auto Step = [&]() { return Motion.Step(**Wall, Input, Head, Dt); };
+		// Seat both palms on the actual rim. Leave one still while the other
+		// presses down, so the shared rig gains only half the hand travel.
+		for (int32 I : {0, 1})
+		{
+			for (int32 Offset = 14; Offset <= 36; ++Offset)
+			{
+				const FVector Lip = Wall->RimAt(Top.Y + (I ? Offset : -Offset));
+				Input[I] = {Lip - Motion.Origin - FVector(4., 0., 5.), 1.f, true, FRotator(70., 0., 0.).Quaternion()};
+				FClimbMotion Trial = Motion;
+				if (Trial.Step(**Wall, Input, Head, Dt) == EClimbTransition::None &&
+					Trial.Hands[I].Grip == EClimbGrip::Ledge && Trial.Hands[I].Contact.Point.Z >= Lip.Z - 5.)
+				{
+					Motion = Trial;
+					break;
+				}
+			}
+			if (!TestTrue(TEXT("Catch both sides of the summit lip"), Motion.Hands[I].IsHolding())) return false;
+		}
+		const auto& Hand = Motion.Hands[Side];
+		const FVector Rim = Wall->RimAt(Hand.Contact.Point.Y);
+		auto& Press = Input[Side];
+		if (Side == 1)
+		{
+			// A lower support has already reached its pull stop. There is
+			// no more body travel available until the player lets it go.
+			auto& Low = Motion.Hands[0];
+			Input[0].Palm.Z = Head.Z - 45.;
+			Low.LastGrip = Input[0].Palm;
+			Low.Contact.Point = Motion.Origin + Low.LastGrip;
+			Low.PalmWorld.SetLocation(Low.Contact.Point);
+			Low.BeginPull(Motion.Origin.Z, -45.);
+		}
+		auto Result = EClimbTransition::None;
+		while (Press.Palm.Z > Head.Z - 36. && Result == EClimbTransition::None)
+		{
+			Press.Palm.Z -= 1.;
+			Result = Step();
+			if (Press.Palm.Z > Head.Z - 25. && Result != EClimbTransition::None)
+				return TestTrue(TEXT("Wait for a press down to the chest"), false);
+		}
+		TestTrue(TEXT("The pressing hand chooses the landing before the shared rig clears the rim"),
+			Result == EClimbTransition::TopOut && Motion.Origin.Z + Head.Z < Rim.Z + 15. &&
+			FMath::IsNearlyEqual(Motion.Landing.Y, Rim.Y, .01));
+		if (Result != EClimbTransition::TopOut) continue;
+
+		const FTransform Plant = Hand.PalmWorld;
+		Motion.BeginMantle(true);
+		Input[0].Squeeze = Input[1].Squeeze = 0.f;
+		for (int32 Frame = 0; Frame < 270 && Motion.IsMantling(); ++Frame)
+		{
+			const FVector From = Motion.Origin;
+			Input[Side].bTracked = Frame < 4 || Frame > 22;
+			if (Step() != EClimbTransition::None || Motion.IsFalling() ||
+				FVector::Dist(From, Motion.Origin) > 310. * Dt || (Motion.IsMantling() && Motion.CanWalk()))
+				return TestTrue(TEXT("One continuous mantle even after release and tracking loss"), false);
+			if (Frame == 15) TestTrue(TEXT("Palm stays planted for the press"), Hand.PalmWorld.Equals(Plant));
+			if (From.X < Rim.X && Motion.Origin.X >= Rim.X)
+				TestTrue(TEXT("Hips clear the edge before crossing"), Motion.Origin.Z > Rim.Z - 45.);
+		}
+		TestTrue(TEXT("Settle on the summit with tracked hands and walking enabled"),
+			Motion.bOnTop && Motion.CanWalk() && Motion.Origin.Equals(Motion.Landing) &&
+			Hand.PalmWorld.GetLocation().Equals(Motion.Origin + Press.Palm) && Step() == EClimbTransition::None);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbMantleIntentTest, "TradDadVR.Climbing.Mantle.Intent",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbMantleIntentTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const FVector Head(0., 0., 163.);
+	const FVector Rim = Wall->RimAt(0.);
+	// A last hold 18 cm below the rim cannot raise the eyes 31 cm above
+	// it, even at full extension. Exercise the same grip under disruptions.
+	FClimbMotion Catch;
+	Catch.Origin = Rim - Head - FVector(46., 0., -6.);
+	auto& Hand = Catch.Hands[0];
+	Hand.Grip = EClimbGrip::Ledge;
+	Hand.bSqueezing = true;
+	Hand.Contact.Point = Rim - FVector(0., 0., 18.);
+	Hand.LastGrip = Hand.Contact.Point - Catch.Origin;
+	Hand.BeginPull(Catch.Origin.Z, Hand.LastGrip.Z - Head.Z);
+	FClimbInput Input[2] = {{Hand.LastGrip, 1.f, true}, {{23., 20., 80.}, 0.f, true}};
+	auto& Press = Input[0];
+	auto Step = [&](FClimbMotion& M) { return M.Step(**Wall, Input, Head, 1.f / 90.f); };
+	using E = EClimbTransition;
+	TestTrue(TEXT("A low free hand cannot press for the gripping hand"), Step(Catch) == E::None);
+	Press.Palm.Z -= 12.;
+	Press.GripOffset.Z = 12.;
+	TestTrue(TEXT("Moving the palm around a stationary controller is not a pull"), Step(Catch) == E::None);
+	Press.GripOffset.Z = 0.;
+	FClimbMotion Trial = Catch;
+	TestTrue(TEXT("A high edge still works below the rim"), Step(Trial) == E::TopOut);
+	Trial = Catch;
+	Trial.Hands[0].GripStrength = .00001f;
+	TestTrue(TEXT("A winning stroke can spend the last grip"), Step(Trial) == E::TopOut && Trial.Hands[0].GripStrength == 0.f);
+	Trial = Catch;
+	Trial.Hands[0].Contact.Point.Z -= 30.;
+	TestTrue(TEXT("A lower hold cannot skip the lip"), Step(Trial) == E::None);
+	Trial = Catch;
+	Trial.bRebaseGrips = true;
+	TestTrue(TEXT("Recentering cannot supply the stroke"), Step(Trial) == E::None);
+	Trial = Catch;
+	Press.bTracked = false;
+	TestTrue(TEXT("No stroke during tracking loss"), Step(Trial) == E::None);
+	Press.bTracked = true;
+	TestTrue(TEXT("No stroke on reacquisition"), Step(Trial) == E::None);
+	Press.Palm.Z -= 9.;
+	TestTrue(TEXT("A fresh press works without regripping"), Step(Trial) == E::TopOut);
+	Trial = Catch;
+	Press.Palm.Z -= 30.;
+	TestTrue(TEXT("A discontinuous pose cannot supply the stroke"), Step(Trial) == E::None);
+	Trial = Catch;
+	Press.Palm.Z = Hand.LastGrip.Z - 12.;
+	Press.Squeeze = 0.f;
+	TestTrue(TEXT("Releasing before the stroke cannot start a mantle"), Step(Trial) == E::None);
+	return true;
+}
+
 // Finish real ascents on the same path the rig takes in play.
 static bool FinishMantle(FAutomationTestBase& Test, const AClimbingCrag& Wall, FClimbMotion& Motion, bool bSummit)
 {
