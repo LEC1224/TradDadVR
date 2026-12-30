@@ -1158,7 +1158,7 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 			P.Z += 12.f * Noise(.022f * X, .032f * Y) * FMath::SmoothStep(150.f, 330.f, Along);
 			if (IsElCap(Level))
 				P.Z = FMath::Lerp(P.Z, double(Summit), FMath::SmoothStep(640.f, 735.f, X));
-			else P.Z = MeetRidge(P, Along, Level);
+			else P.Z = MeetRidge(P, Along, CragOf(Level));
 		}
 
 		const float Mineral = FMath::SmoothStep(-.2f, .6f, Weather + .26f * Grain);

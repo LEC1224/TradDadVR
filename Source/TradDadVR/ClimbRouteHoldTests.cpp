@@ -479,6 +479,10 @@ bool FBirchLessonRouteTest::RunTest(const FString& Parameters)
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
 	constexpr auto Level = EClimbLevel::BirchTutorial;
 	Wall->SetClimbLevel(Level);
+	// Beyond the anchors the summit blends into the same low ridge as Birch Slab.
+	double RidgeZ = 0.;
+	TestTrue(TEXT("Walk on the back of the tutorial summit"), Wall->WalkHeight({640., 0., 0.}, true, RidgeZ));
+	TestEqual(TEXT("The tutorial ridge stays level with the Silver Birch rim"), RidgeZ, Wall->RimAt(0.).Z, 50.);
 	const auto Routes = ClimbRoutes::For(Level);
 	const auto Starts = Wall->RouteStarts();
 	const auto Gates = Wall->FinishClips();

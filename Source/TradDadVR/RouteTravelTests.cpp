@@ -466,6 +466,12 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 			}
 		}, 0.f));
 	}
+	if (bShots)
+	{
+		Enter(L::BirchTutorial);
+		Detail(TEXT("BirchLessonApproach"), L::BirchTutorial, 1, 700., {-1480., -260., -510.}, {0., 0., -220.});
+		Detail(TEXT("BirchLessonSummit"), L::BirchTutorial, 1, 700., {30., -180., 158.}, {600., 0., 68.});
+	}
 	Enter(L::BirchSlab);
 #if WITH_EDITOR
 	if (bShots)
