@@ -151,7 +151,7 @@ bool FClimbBirchTravel::RunTest(const FString& Parameters)
 			const auto& Cell = Pair.Value;
 			Result.X += Cell.Triangles[FCragWalk::Valley].Num() + Cell.Triangles[FCragWalk::Hills].Num();
 			Result.Y += Cell.Obstacles.Num();
-			Result.Z += Cell.Triangles[FCragWalk::Summit].Num();
+			Result.Z += Cell.Triangles[FCragWalk::Summit].Num() + Cell.Triangles[FCragWalk::Outcrops].Num();
 		}
 		return Result;
 	};

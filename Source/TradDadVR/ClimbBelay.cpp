@@ -215,17 +215,24 @@ void BuildHanger(FClimbMesh& M, const FVector& Bolt)
 
 namespace
 {
-// Flat, doubled tape with red woven edges. The stripe follows each turn
+// Flat, doubled tape with woven edges. The stripe follows each turn
 // around the metal and through the knot instead of facing the camera.
-void Sling(FClimbMesh& M, std::initializer_list<FVector> Path, FVector Wide, double Width = .72)
+const FColor RedEdge(146, 6, 3, 0), GreenEdge(1, 67, 39, 0);
+
+void Tape(FClimbMesh& M, TConstArrayView<FVector> Path, FVector Wide, double Width, FColor Edge)
 {
 	const int32 Start = M.P.Num();
-	M.Sweep(Path, .145, FLinearColor(.74f, .73f, .66f, 0.f), 16, Wide, Width);
+	M.Tube(Path, .145, FLinearColor(.74f, .73f, .66f, 0.f), 16, Wide, Width);
 	for (int32 J = Start; J < M.P.Num(); ++J)
 	{
 		const int32 K = (J - Start) % 8;
-		if (K <= 2 || K >= 6) M.Colors[J] = FColor(146, 6, 3, 0);
+		if (FMath::Abs(K - 4) > (Edge == GreenEdge ? 0 : 1)) M.Colors[J] = Edge;
 	}
+}
+
+void Sling(FClimbMesh& M, std::initializer_list<FVector> Path, FVector Wide, double Width = .72, FColor Edge = RedEdge)
+{
+	Tape(M, MakeArrayView(Path.begin(), int32(Path.size())), Wide, Width, Edge);
 }
 
 void Locker(FClimbMesh& M, const FVector& Master)
@@ -246,6 +253,31 @@ void Locker(FClimbMesh& M, const FVector& Master)
 		M.Rod(Gate + D * Axis, Gate + (D + .13) * Axis, .81,
 			J == 1 ? Brushed : FLinearColor(.56f, .09f, .008f, .3f), 16);
 	}
+}
+
+void TieMaster(FClimbMesh& Mesh, const FVector& Basket, FColor Edge)
+{
+	const FVector Knot = Basket + FVector(0., 0., 16.);
+	const FVector Up = FVector::UpVector;
+	const FVector Out = -FVector::ForwardVector;
+	for (double Sign : {-1., 1.})
+	{
+		// Two eyes through the top of the locker.
+		const FVector Eye = Basket + FVector(0., Sign * .61, 9.1);
+		Sling(Mesh, {Knot + FVector(.22, Sign * .62, -.75), Eye - .81 * Out,
+			Eye - .56 * Out - .56 * Up, Eye - .78 * Up, Eye + .56 * Out - .56 * Up,
+			Eye + .81 * Out, Knot + FVector(-.22, Sign * .62, -.75)}, FVector::RightVector, .61, Edge);
+	}
+	// Cross the doubled legs around a compact overhand at the master point.
+	auto K = [&](double X, double Y, double Z) { return Knot + FVector(X, Y, Z); };
+	Sling(Mesh, {K(0., -.6, 1.55), K(.2, .5, 0.), K(0., .6, -1.6)}, FVector::RightVector, 1.04, Edge);
+	Sling(Mesh, {K(0., -1.1, 1.9), K(-.88, -.5, 1.14), K(-1.04, .63, .46),
+		K(-.45, 1.42, -.14), K(.42, 1.32, -.38), K(.93, .26, -.78),
+		K(.44, -.87, -1.23), K(-.55, -.74, -1.57)}, FVector(0., .6, .8), .94, Edge);
+	Sling(Mesh, {K(.1, 1.23, 1.92), K(.83, -.23, 1.23), K(.57, -1.26, .64),
+		K(-.29, -1.53, -.12), K(-1.12, -.87, -.69), K(-1.27, .32, -1.01),
+		K(-.76, 1.03, -1.08), K(0., .92, -1.96)}, Up, .9, Edge);
+	Locker(Mesh, Basket);
 }
 }
 
@@ -280,22 +312,31 @@ void FBelayStation::BuildAnchor(FClimbMesh& Mesh, bool bRigged) const
 		Sling(Mesh, {End - .17 * Out, Loop - .72 * N + 1.7 * Run, Loop - .74 * N,
 			Loop - .52 * N + .52 * Up, Loop + .71 * Up, Loop + .52 * N + .52 * Up,
 			Loop + .74 * N, Loop + .72 * N + 1.7 * Run, End + .17 * Out}, FQuickdraw::Side);
-		// Two eyes through the top of the locker.
-		const FVector Eye = Basket + FVector(0., Sign * .61, 9.1);
-		Sling(Mesh, {Knot + FVector(.22, Sign * .62, -.75), Eye - .81 * Out,
-			Eye - .56 * Out - .56 * Up, Eye - .78 * Up, Eye + .56 * Out - .56 * Up,
-			Eye + .81 * Out, Knot + FVector(-.22, Sign * .62, -.75)}, FVector::RightVector, .61);
 	}
-	if (!bRigged) return;
-	// Cross the doubled legs around a compact overhand at the master point.
-	auto K = [&](double X, double Y, double Z) { return Knot + FVector(X, Y, Z); };
-	Sling(Mesh, {K(0., -.6, 1.55), K(.2, .5, 0.), K(0., .6, -1.6)}, FVector::RightVector, 1.04);
-	Sling(Mesh, {K(0., -1.1, 1.9), K(-.88, -.5, 1.14), K(-1.04, .63, .46),
-		K(-.45, 1.42, -.14), K(.42, 1.32, -.38), K(.93, .26, -.78),
-		K(.44, -.87, -1.23), K(-.55, -.74, -1.57)}, FVector(0., .6, .8), .94);
-	Sling(Mesh, {K(.1, 1.23, 1.92), K(.83, -.23, 1.23), K(.57, -1.26, .64),
-		K(-.29, -1.53, -.12), K(-1.12, -.87, -.69), K(-1.27, .32, -1.01),
-		K(-.76, 1.03, -1.08), K(0., .92, -1.96)}, Up, .9);
-	Locker(Mesh, Basket);
+	if (bRigged) TieMaster(Mesh, Basket, RedEdge);
+}
+
+void FTreeAnchor::Build(FClimbMesh& Mesh) const
+{
+	// Split the tape at the back of the trunk. One leg makes an extra
+	// turn, rising one tape width so both edges lie against the bark.
+	const double R = Radius + .32;
+	const double Contact = FMath::Acos(-R / (Radius + 7.));
+	for (double Side : {-1., 1.})
+	{
+		const double Turn = Contact + (Side > 0. ? UE_TWO_PI : 0.);
+		const int32 Steps = FMath::CeilToInt(Turn * 8.);
+		TArray<FVector, TInlineAllocator<80>> Path;
+		for (int32 I = 0; I <= Steps; ++I)
+		{
+			const double A = Side * Turn * I / Steps;
+			Path.Add(Wrap + FVector(R * FMath::Cos(A), R * FMath::Sin(A), .35 * A - 1.));
+		}
+		const FVector End = Master() + FVector(0., Side * .65, 16.9);
+		Path.Add(FMath::Lerp(Path.Last(), End, .065));
+		Path.Add(End);
+		Tape(Mesh, Path, FVector::UpVector, 1.03, GreenEdge);
+	}
+	TieMaster(Mesh, Master(), GreenEdge);
 }
 }

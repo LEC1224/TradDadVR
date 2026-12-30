@@ -157,10 +157,11 @@ bool FSummitClipTest::RunTest(const FString& Parameters)
 	const EClimbLevel Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
 	using L = EClimbLevel;
-	for (const L Level : {L::Hallinden, L::BirchSlab, L::BirchTutorial, L::RavensEdge, L::Greggered, L::Josemity, L::ElCapitan, L::Freerider})
+	for (const L Level : {L::Hallinden, L::BirchSlab, L::BirchTutorial, L::RavensEdge, L::Haller, L::Greggered, L::Josemity, L::ElCapitan, L::Freerider})
 	{
 		Wall->SetClimbLevel(Level);
 		int32 J = 0;
+		int32 Trees = 0;
 		auto Check = [&](double Y, const TCHAR* Name)
 		{
 			FRopeRig Rig(*Wall);
@@ -173,6 +174,14 @@ bool FSummitClipTest::RunTest(const FString& Parameters)
 			M.Landing = Lip + FVector(110., 0., 0.);
 			M.Place(true);
 			M.Walk(*Wall, Rig.Head, FVector(Gate.X - M.Origin.X - 46., Gate.Y - M.Origin.Y, 0.));
+			TestTrue(FString::Printf(TEXT("Master at waist height on %s"), Name),
+				Gate.Z - M.Origin.Z > 98. && Gate.Z - M.Origin.Z < 133.);
+			// A step behind the master must encounter a trunk or the
+			// higher ground at the top of a bolted face.
+			double Top;
+			if (Wall->WalkHeight(Gate + FVector(34., 0., 0.), true, Top))
+				TestTrue(FString::Printf(TEXT("Solid ground above the bolts on %s"), Name), Top > Gate.Z + 65.);
+			else ++Trees;
 			TestTrue(FString::Printf(TEXT("Reach %s from %s to %s"), Name, *M.Origin.ToString(), *Gate.ToString()),
 				FVector::Dist(Gate, M.Origin + FVector(0., 0., 140.)) < 65.);
 			const int32 Side = J % 2;
@@ -187,6 +196,10 @@ bool FSummitClipTest::RunTest(const FString& Parameters)
 		for (const auto& Line : ClimbRoutes::For(Level))
 			if (Line.Level == Level) Check(Line.Point(Line.Height()).Y, Line.Name);
 		TestEqual(TEXT("Only this face's summit clips are available"), Wall->FinishClips().Num(), J);
+		if (IsElCap(Level) || Level == L::Josemity)
+			TestEqual(TEXT("Exposed granite finishes are bolted"), Trees, 0);
+		else
+			TestTrue(TEXT("Wooded summits have both trees and bolted faces"), Trees > 0 && Trees < J);
 	}
 	return true;
 }

@@ -471,6 +471,10 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		Enter(L::BirchTutorial);
 		Detail(TEXT("BirchLessonApproach"), L::BirchTutorial, 1, 700., {-1480., -260., -510.}, {0., 0., -220.});
 		Detail(TEXT("BirchLessonSummit"), L::BirchTutorial, 1, 700., {30., -180., 158.}, {600., 0., 68.});
+		Detail(TEXT("TreeSling"), L::BirchTutorial, 1, 700., {141., -23., 154.}, {215., 0., 143.});
+		Detail(TEXT("BirchAnchors"), L::BirchTutorial, 1, 700., {-475., -45., 212.}, {220., 0., 67.});
+		Detail(TEXT("SummitBolts"), L::BirchTutorial, 3, 595., {46., -33., 150.}, {220., 0., 125.});
+		Detail(TEXT("SummitCrown"), L::BirchTutorial, 3, 595., {-25., 135., 405.}, {415., -10., 150.});
 	}
 	Enter(L::BirchSlab);
 #if WITH_EDITOR
@@ -581,6 +585,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Press(Player->ToggleMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.44f));
 	Enter(L::RavensEdge);
+	Detail(TEXT("RavenSummit"), L::RavensEdge, 2, 2000., {-308., 230., 242.}, {202., -123., 34.});
 	Detail(TEXT("RavenOffRoute"), L::RavensEdge, 4, 589., {-309., 191., -51.}, {-45., 290., 70.});
 	Open();
 	Shot(TEXT("GuideRaven"));
@@ -639,6 +644,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	}
 	Enter(L::Greggered);
+	Detail(TEXT("HyllanSummit"), L::Greggered, 2, 1700., {-362., -304., 236.}, {202., 23., 34.});
 	Open();
 	Shot(TEXT("GuideGroggyred"));
 	Confirm(L::Greggered, 2);
@@ -648,6 +654,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("Farmor"), L::Greggered, 2, 135., {-178., -42., 28.}, {0., 6., 89.});
 	Detail(TEXT("GroggyredNuts"), L::Greggered, 0, 347., {-65., 27., -20.}, {0., 0., 2.});
 	Enter(L::Haller);
+	Detail(TEXT("OdinSummit"), L::Haller, 3, 5500., {-189., 195., 182.}, {211., 0., 83.});
 	Open();
 	Shot(TEXT("GuideHaller"));
 	// The seven-line guide opens on Odin Line. Preview the ledge start,

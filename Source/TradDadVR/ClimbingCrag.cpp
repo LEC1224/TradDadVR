@@ -1935,7 +1935,11 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 	// the scree use CragOf, but summit triangles point into the new wall.
 	if (bKeepLandscape)
 	{
-		for (auto& Pair : WalkMap.Cells) Pair.Value.Triangles[FCragWalk::Summit].Reset();
+		for (auto& Pair : WalkMap.Cells)
+		{
+			Pair.Value.Triangles[FCragWalk::Summit].Reset();
+			Pair.Value.Triangles[FCragWalk::Outcrops].Reset();
+		}
 	}
 	else
 	{

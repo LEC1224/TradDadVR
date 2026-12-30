@@ -270,7 +270,8 @@ void FBelayStation::Render(bool bVisible, bool bRigged)
 	bShowingSling = bRigged;
 }
 
-void FBelayStation::RenderFinishes(UProceduralMeshComponent& Mesh, TConstArrayView<FBelayStation> Stations)
+void FBelayStation::RenderFinishes(UProceduralMeshComponent& Mesh, TConstArrayView<FBelayStation> Stations,
+	TConstArrayView<FTreeAnchor> Trees)
 {
 	FHardware Hardware;
 	for (const auto& Station : Stations)
@@ -281,6 +282,7 @@ void FBelayStation::RenderFinishes(UProceduralMeshComponent& Mesh, TConstArrayVi
 		for (int32 Side : {0, 1})
 			Hardware.Draw(Station.Draw(Side), FLinearColor(.91f, .29f, .037f, .32f), true);
 	}
+	for (const auto& Tree : Trees) Tree.Build(Hardware);
 	Hardware.UV.SetNumZeroed(Hardware.P.Num());
 	Hardware.Upload(Mesh);
 }

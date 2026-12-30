@@ -131,16 +131,53 @@ struct FPlant
 		}
 	}
 
-	void Tree()
+	// Close enough to touch. Broaden the roots into flutes and carry
+	// longitudinal ridges up the trunk, flush under the webbing.
+	int32 LowerTrunk(float R, float Wrap, float Phase, int32 Sides)
+	{
+		int32 Last = INDEX_NONE;
+		for (int32 Row = 0; Row <= 32; ++Row)
+		{
+			const float Z = Row == 0 ? -87.f : Wrap + 8.f * (Row - 22);
+			const int32 First = Mesh.ProcVertexBuffer.Num();
+			const float Root = 1.f - FMath::SmoothStep(-8.f, 51.f, Z);
+			const float Free = FMath::SmoothStep(8.f, 27.f, FMath::Abs(Z - Wrap));
+			const FVector Lean = Radial(Phase + 1.f) * (.023 * (Wrap - Z) * Free);
+			for (int32 I = 0; I < Sides; ++I)
+			{
+				const float A = Phase + UE_TWO_PI * I / Sides;
+				const FVector N = Radial(A);
+				const float Rib = FMath::Square(.5f + .5f * FMath::Cos(6.f * A + .007f * Z));
+				const float Groove = FMath::PerlinNoise2D({10.3 * N.X + .016 * Z, 10.3 * N.Y + .013 * Z});
+				const float Width = R * (1.f + Free * (.0007f * (Wrap - Z) + .12f * Groove)
+					+ Root * (.21f + .84f * Rib));
+				const float Light = (.91f + .94f * Groove) * (1.f - .54f * Root) * Range(.68f,1.18f);
+				const int32 Index = Point((Up * Z + N * Width + Lean) / Height, N + Up * (Root * Rib * .5f),
+					FLinearColor(.133f, .084f, .063f) * Light);
+				// Reflect small patches of the bark atlas. Wrapping a single
+				// strip around the circumference stretches its last triangle.
+				const float U = FMath::Abs((Row % 24) - 12) / 12.f;
+				const float V = FMath::Abs((I % 16) - 8) / 8.f;
+				Mesh.ProcVertexBuffer[Index].UV0 = FVector2D(.026 + .48 * U + .037 * Groove, .895 + .094 * V);
+			}
+			if (Last != INDEX_NONE) BarkStrip(Last, First, Sides);
+			Last = First;
+		}
+		return Last;
+	}
+
+	void Tree(float AnchorRadius = 0.f, float WrapHeight = 0.f)
 	{
 		const bool bBirch = Kind == EPlant::Birch;
+		const bool bAnchor = AnchorRadius > 0.f;
 		const FLinearColor Leaves = bBirch
 			? FMath::Lerp(FLinearColor(.063f, .112f, .027f), FLinearColor(.161f, .21f, .059f), Random.FRand())
 			: FMath::Lerp(FLinearColor(.022f, .045f, .027f), FLinearColor(.081f, .129f, .061f), Random.FRand());
 		const FVector Lean = Radial(Range(0.f, UE_TWO_PI)) * Range(.025f, .15f);
 		const FVector Bend = Up ^ Lean;
 		const float Width = Range(.78f, 1.22f);
-		const float Radius = (bBirch ? .011f : .016f) * Range(.74f, 1.24f);
+		const float Radius = bAnchor ? AnchorRadius / (Height - .91f * WrapHeight)
+			: (bBirch ? .011f : .016f) * Range(.74f, 1.24f);
 		const FLinearColor Bark = bBirch ? FLinearColor(.5f, .49f, .43f) : FLinearColor(.091f, .07f, .055f);
 		const float Phase = Range(0.f, UE_TWO_PI);
 		if (!Detail)
@@ -151,11 +188,11 @@ struct FPlant
 		}
 
 		// Irregular rings keep the bark continuous around a crooked trunk.
-		const int32 Sides = Detail == 2 ? 9 : 5;
+		const int32 Sides = bAnchor ? 64 : Detail == 2 ? 9 : 5;
 		const int32 Count = Detail == 2 ? 13 : 7;
 		const float Crown = bBirch ? Range(.23f, .39f) : Range(.38f, .63f);
-		int32 Last = INDEX_NONE;
-		for (int32 Ring = -5; Ring < Count; ++Ring)
+		int32 Last = bAnchor ? LowerTrunk(AnchorRadius, WrapHeight, Phase, Sides) : INDEX_NONE;
+		for (int32 Ring = bAnchor ? 0 : -5; Ring < Count; ++Ring)
 		{
 			const float T = Ring == -5 ? -.045f : Ring < 0 ? .022f + (Crown - .022f) * (Ring + 4) * .25f
 				: FMath::Lerp(Crown, .94f, float(Ring) / (Count - 1));
@@ -210,7 +247,7 @@ struct FPlant
 			{
 				const FVector N = Radial(Phase + I * 2.4f);
 				Limb(Up * .016f, N * Range(.039f, .072f) - Up * .024f, Radius * .63f, Bark * .56f);
-				const float T = Range(.12f, Crown);
+				const float T = Range(bAnchor ? .31f : .12f, Crown);
 				const FVector P = Up * T + Lean * (T * T) + Bend * (.18f * FMath::Sin(9.f * T));
 				Limb(P, P + N * Range(.021f, .093f) + Up * Range(-.022f, .041f), Radius * .24f, Bark * .5f);
 			}
@@ -315,6 +352,12 @@ void HorizonTree(FProcMeshSection& Mesh, FRandomStream& Random, FVector Base, fl
 	}
 	Plant.Face(First, First + 2, First + 3);
 	Plant.Face(First, First + 3, First + 1);
+}
+
+void AnchorPine(FProcMeshSection& Mesh, FRandomStream& Random, FVector Base, float Height, float Radius, float WrapHeight)
+{
+	FPlant Plant{Mesh, Random, EPlant::Pine, Base, Height, 2};
+	Plant.Tree(Radius, WrapHeight);
 }
 
 void Add(FProcMeshSection& Mesh, FRandomStream& Random, EPlant Kind, FVector Base, float Height, int32 Detail)

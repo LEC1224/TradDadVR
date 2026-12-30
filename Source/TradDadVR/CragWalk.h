@@ -10,7 +10,7 @@ struct FCragWalk
 	static constexpr double Radius = 6000.;
 	double Reach = Radius;
 	double MaxX = 800.; // forward edge of the approach terrain to index
-	enum ESurface { Valley, Hills, Summit, Terrace, Count };
+	enum ESurface { Valley, Hills, Summit, Terrace, Outcrops, Count };
 	struct FCell
 	{
 		TArray<int32> Triangles[Count];

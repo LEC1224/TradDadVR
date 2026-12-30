@@ -109,7 +109,7 @@ bool AClimbingCrag::HasSightLine(const FVector& Eye, const FVector& Target) cons
 	if (Stream && DistantBlocksSight(Eye, Target)) return false;
 
 	const FProcMeshSection* Surfaces[] = {Landscape->GetProcMeshSection(0), Landscape->GetProcMeshSection(1),
-		&Bands.Last().Surface(), Landscape->GetProcMeshSection(1)};
+		&Bands.Last().Surface(), Landscape->GetProcMeshSection(1), SummitHardware->GetProcMeshSection(1)};
 	static_assert(UE_ARRAY_COUNT(Surfaces) == FCragWalk::Count);
 	// Traverse just the metre cells crossed by the sightline. Each cell
 	// refers to the same triangles that supply footing on the approach.
@@ -186,8 +186,8 @@ bool AClimbingCrag::WalkHeight(const FVector& Feet, bool bSummit, double& Z) con
 	if (Feet.SizeSquared2D() > FMath::Square(WalkMap.Reach) || WalkMap.Blocked(Feet)) return false;
 	if (bSummit)
 	{
-		for (const FBox2D& Block : SummitBlocks)
-			if (Block.IsInside(FVector2D(Feet))) return false;
+		for (const FSphere& Tree : SummitTrees)
+			if (FVector::DistSquared2D(Tree.Center, Feet) < FMath::Square(Tree.W)) return false;
 		const FVector Rim = RimAt(Feet.Y);
 		if (Feet.X < Rim.X || Feet.X > 710. || FMath::Abs(Rim.Y - Feet.Y) > 1.) return false;
 		// Bridge the slot under a shoe without following its buried floor.
@@ -195,7 +195,13 @@ bool AClimbingCrag::WalkHeight(const FVector& Feet, bool bSummit, double& Z) con
 		// Bridge the daylight crack on top of the roof as well as the rim.
 		FVector Sample = Feet;
 		if (ClimbLevel == EClimbLevel::Josemity && FMath::Abs(Sample.Y) < 6.) Sample.Y = 6.;
-		return WalkMap.Height(Bands.Last().Surface(), FCragWalk::Summit, Sample, Z);
+		if (!WalkMap.Height(Bands.Last().Surface(), FCragWalk::Summit, Sample, Z)) return false;
+		// The same triangles that stop a step into a cliff carry the
+		// walker onto its crown when approaching from the low side.
+		double Top;
+		const auto* Faces = SummitHardware->GetProcMeshSection(1);
+		if (Faces && WalkMap.Height(*Faces, FCragWalk::Outcrops, Sample, Top)) Z = FMath::Max(Z, Top);
+		return true;
 	}
 	// Every racking stone remains an obstacle while the cloth is elsewhere.
 	if (ClimbLevel == EClimbLevel::Josemity && (FMath::Abs(Feet.Y) > 1540. || Feet.X < Josemity::Terrace(Feet.Y))) return false;

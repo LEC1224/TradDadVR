@@ -179,7 +179,7 @@ private:
 	TArray<FRouteStart> Starts;
 	void BuildFinishes(UMaterialInterface* Material);
 	TArray<FVector> SummitGates;
-	TArray<FBox2D> SummitBlocks;
+	TArray<FSphere> SummitTrees;
 	void VisitStone(const FBox& Box, TFunctionRef<void(const FVector&, const FVector&, const FVector&)> Triangle) const;
 	FVector RimAt(double Y, int32 BandIndex) const;
 	EClimbGrip ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper) const;
