@@ -23,6 +23,7 @@ struct FClimbContact
 	float Width = 0.f;
 	bool bThumbDown = false;
 	bool bLoaded = false;
+	bool bFullCrimp = false;
 	bool bOffRoute = false;
 	float FingerTwist = 0.f;
 	float FingerLock = 0.f;
@@ -40,6 +41,12 @@ struct FClimbContact
 	// Retain the immutable joint curves, never the mesh or its component.
 	FCrossStorage CrossOwner;
 	const FClimbCrack* Cross = nullptr;
+
+	bool IsCrimp(EClimbGrip Grip) const
+	{
+		// Shallow upward-facing edges, including the lower lip of a horizontal.
+		return Grip == EClimbGrip::Ledge && DepthCm > 0.f && DepthCm <= 2.7f;
+	}
 
 	void TransformJam(const FTransform& Frame)
 	{

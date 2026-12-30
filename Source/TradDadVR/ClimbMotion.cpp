@@ -222,7 +222,10 @@ void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool b
 	{
 		constexpr float Neutral = .68f;
 		const float Recovery = .06f * FMath::Max(0.f, Contact.Quality - Neutral) / (1.f - Neutral);
-		const float Strain = .17f * FMath::Max(0.f, 1.f - Contact.Quality / Neutral);
+		// The thumb takes some of the load off the fingers. Keep the
+		// measured purchase for balance, rests and the cost of the edge.
+		const float Strain = .17f * FMath::Max(0.f, 1.f - Contact.Quality / Neutral) *
+			(Contact.bFullCrimp ? .68f : 1.f);
 		// Even a jug becomes hard to keep at exhaustion. Never forcibly
 		// detach both hands when the shared reserve reaches zero.
 		const float Fatigue = 1.f - Reserve;
@@ -245,6 +248,7 @@ void FClimbAnchor::UpdateGrip(bool bSharingLoad, float Reserve, float Dt, bool b
 	if (IsHolding() && GripStrength <= 0.f)
 	{
 		Grip = EClimbGrip::Free;
+		Contact.bFullCrimp = false;
 		bNeedsRelease = true;
 	}
 }
@@ -405,7 +409,8 @@ void FClimbMotion::UpdateEffort(const AClimbingCrag& Wall, const FClimbInput (&I
 		}
 		Stance.Add(Hand, Extension, Input[I].bTracked);
 		const float Hold = .35f + 1.55f * (1.f - Hand.Contact.Quality);
-		Load += Hold * FMath::Lerp(1.48f, .66f, Extension) * Hand.TerrainLoad;
+		Load += Hold * FMath::Lerp(1.48f, .66f, Extension) * Hand.TerrainLoad *
+			(Hand.Contact.bFullCrimp ? 1.45f : 1.f);
 	}
 	CheckRest(Wall, Head, Dt, Stance);
 	Exertion = 0.f;
@@ -747,6 +752,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			if (Hand.MissingTime > .2f)
 			{
 				Hand.Grip = EClimbGrip::Free;
+				Hand.Contact.bFullCrimp = false;
 				Hand.bSqueezing = false;
 			}
 			continue;
@@ -757,6 +763,13 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		{
 			Hand.Grip = EClimbGrip::Free;
 			Hand.bNeedsRelease = false;
+		}
+		// Only a trigger pull after the catch can wrap the thumb. Keep
+		// the same anchor and pads through both directions of the change.
+		if (Hand.Contact.IsCrimp(Hand.Grip))
+		{
+			if (Sample.Trigger < .26f) Hand.bCrimpReady = true;
+			Hand.Contact.bFullCrimp = Hand.bCrimpReady && Sample.Trigger >= (Hand.Contact.bFullCrimp ? .26f : .56f);
 		}
 		// A wrist which flattens or rolls off the patch loses support before
 		// the controller can contribute even one more frame of lift.
@@ -1035,6 +1048,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 
 		// Keep the measured placement as the fingers tighten under load.
 		Hand.Contact.bLoaded = true;
+		Hand.bCrimpReady = Sample.Trigger < .26f;
 		Hand.Grip = Hand.Preview;
 		Hand.Preview = EClimbGrip::Free;
 		Hand.Purchase = Hand.Contact.Quality;

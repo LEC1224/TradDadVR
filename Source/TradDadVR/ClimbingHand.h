@@ -85,6 +85,7 @@ private:
 	EClimbGrip ActiveGrip = EClimbGrip::Free;
 	EClimbLevel ActiveLevel = EClimbLevel::Hallinden;
 	float BlendTime = 0.f;
+	float ThumbWrap = 0.f;
 	int32 GripBars = 5;
 	int32 StaminaPercent = 100;
 	bool bLeft = false;

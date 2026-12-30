@@ -169,7 +169,7 @@ struct FRun
 			if (Result != (bLip ? Expected : EClimbTransition::None) ||
 				(!bLip && !FMath::IsNearlyEqual(M.Origin.Z, Start.Z + Rise, .01))) return false;
 			Attempt.Catch(Contact);
-			if (Hold.Grip == EClimbGrip::Ledge && Hold.Contact.DepthCm <= 2.7f && !bLip) ++Crimps;
+			if (Hold.Contact.IsCrimp(Hold.Grip) && !bLip) ++Crimps;
 			++Moves;
 			if (IsJam(Hold.Grip)) ++Jams;
 			if (Outward > 0.)
@@ -508,7 +508,7 @@ bool FBirchLessonRouteTest::RunTest(const FString& Parameters)
 		const auto Grip = Wall->SeatFaceGrip(Palm, J % 2 == 0, Hit);
 		TestTrue(FString::Printf(TEXT("First Step move %d at %s caught %d, depth %.2f, quality %.2f"), J,
 			*Palm.GetLocation().ToString(), int32(Grip), Hit.DepthCm, Hit.Quality), Grip == EClimbGrip::Ledge &&
-			(BirchLesson::Crimp(J) ? Hit.DepthCm <= 2.7f : Hit.Quality >= .68f));
+			(BirchLesson::Crimp(J) ? Hit.IsCrimp(Grip) : Hit.Quality >= .68f));
 	}
 
 	// Sweep each demonstrated head from outside, then pull the wire down

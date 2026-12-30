@@ -173,6 +173,52 @@ bool FClimbHandMeshUpdateTest::RunTest(const FString& Parameters)
 			Hand.Update(Palm, Contact, EClimbGrip::Free, Dt) &&
 			!Section->ProcVertexBuffer[0].Position.Equals(Forearm, .01));
 		TestFalse(TEXT("Holding the new angle reuses the skin"), Hand.Update(Palm, Contact, EClimbGrip::Free, Dt));
+
+		// Seat a shallow edge in palm space and inspect both mirrored skins.
+		FClimbContact Edge;
+		Edge.bLoaded = true;
+		Edge.Tangent = Palm.TransformVectorNoScale(FVector(.47, 0., -.88));
+		Edge.DepthCm = 2.4f;
+		for (int32 I : {0, 1, 2, 3})
+		{
+			Edge.FingerDepth[I] = Edge.DepthCm;
+			const FVector Goal = FClimbingHand::FingerBase(I, bLeft) + FVector(3., 0., -4.7);
+			Edge.Pads[I] = Palm.TransformPosition(Goal);
+		}
+		// The last 16 rings belong to the thumb. Measure its joints on
+		// the rendered mesh throughout the wrap and on the way back.
+		auto Ring = [&](int32 N)
+		{
+			FVector Sum = FVector::ZeroVector;
+			for (int32 J = 0; J < 16; ++J)
+				Sum += Section->ProcVertexBuffer[Section->ProcVertexBuffer.Num() - (16 - N) * 16 + J].Position;
+			return Sum / 16.;
+		};
+		auto ThumbPad = [&]()
+		{
+			const FVector Bones(FVector::Dist(Ring(1), Ring(5)), FVector::Dist(Ring(5), Ring(8)), FVector::Dist(Ring(8), Ring(15)));
+			TestTrue(TEXT("Trigger pressure never stretches the thumb"), Bones.Equals({4.25, 3.15, 2.8}, .001));
+			return Ring(12);
+		};
+		Hand.Update(Palm, Edge, EClimbGrip::Ledge, .2f);
+		const auto Half = Section->ProcVertexBuffer;
+		const FVector Open = ThumbPad();
+		Edge.bFullCrimp = true;
+		TestTrue(TEXT("Thumb starts moving on a stationary hand"), Hand.Update(Palm, Edge, EClimbGrip::Ledge, .06f));
+		const FVector Between = ThumbPad();
+		Hand.Update(Palm, Edge, EClimbGrip::Ledge, .1f);
+		const FVector Wrapped = ThumbPad();
+		const FVector Index = FClimbingHand::FingerBase(0, bLeft);
+		TestTrue(TEXT("The thumb moves around the side and over the index"),
+			FMath::Abs(Open.Y) > 4. && Between.Z > Open.Z && FMath::Abs(Between.Y) > 3.8 &&
+			FMath::Abs(Wrapped.Y - Index.Y) < .5 && Wrapped.Z > 1. && Wrapped.X > Index.X);
+		for (int32 J = 0; J < Half.Num() - 16 * 16; ++J)
+			if (!Section->ProcVertexBuffer[J].Position.Equals(Half[J].Position, .001))
+				return TestTrue(TEXT("The wrist and four fingers remain planted"), false);
+		TestFalse(TEXT("A settled full crimp reuses the skin"), Hand.Update(Palm, Edge, EClimbGrip::Ledge, Dt));
+		Edge.bFullCrimp = false;
+		Hand.Update(Palm, Edge, EClimbGrip::Ledge, .2f);
+		TestTrue(TEXT("Half crimp returns to the original pose"), ThumbPad().Equals(Open, .001));
 	}
 	return true;
 }

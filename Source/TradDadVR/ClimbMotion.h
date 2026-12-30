@@ -52,6 +52,7 @@ struct FClimbAnchor
 	FClimbShakeOut ShakeOut;
 	float TerrainLoad = 1.f;
 	bool bSqueezing = false;
+	bool bCrimpReady = false;
 	bool bNeedsRelease = false;
 	bool bPressTracked = false;
 	bool bWallPress = false;

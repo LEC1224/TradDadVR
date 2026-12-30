@@ -552,6 +552,29 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FHandPlacement& Placement, cons
 
 const FVector ThumbBase(-3.3, -2.18, -.56);
 
+// Work in the unmirrored hand. Turn around the outside of the index
+// before closing across it so the thumb never sweeps through the finger.
+FClimbDigit CrimpThumb(const FClimbDigit& Index, double Wrap)
+{
+	const FVector Along = Index.First.GetSafeNormal();
+	const FVector Across = FVector::RightVector;
+	const FVector Above = (Along ^ Across).GetSafeNormal();
+	const double T = FMath::SmoothStep(0., 1., Wrap);
+	const double Angle = FMath::DegreesToRadians(FMath::Lerp(-24., 82., T));
+	const FVector Out = FMath::Sin(Angle) * Above - FMath::Cos(Angle) * Across;
+	const FVector Over = FMath::Cos(Angle) * Above + FMath::Sin(Angle) * Across;
+	const FVector Centre = Fingers[0].Base + Index.First * FMath::Lerp(.15, .64, T);
+	const FVector Pad = Centre + Out * FMath::Lerp(2.35, 1.68, T);
+	// Solve back from the pad. Keep both phalanges at their physical
+	// lengths as the base of the thumb pivots up out of the palm.
+	const FVector Axis = (Along + Over * (1.25 * T) - Out * .32).GetSafeNormal();
+	const FVector Tip = Pad + Axis * (2.8 * (1. - FClimbingHand::PadFraction));
+	const FVector Second = Tip - Axis * 2.8;
+	const FVector Guide = FMath::Lerp(ThumbBase, Second, .55) - Across * 1.35;
+	const FVector First = Second + (Guide - Second).GetSafeNormal() * 3.15;
+	return {First, Second, Tip, Out};
+}
+
 FClimbDigit PoseThumb(EClimbGrip Grip, const FClimbContact& Hit)
 {
 	if (Grip == EClimbGrip::Point)
@@ -607,7 +630,7 @@ FClimbDigit Bend(const FClimbDigit& A, const FClimbDigit& B, double T)
 }
 
 void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, const FClimbContact& Hit, EClimbGrip Grip,
-	float GripStrength, FClimbDigit (&Digits)[5], double Blend, float Stamina = 1.f)
+	float GripStrength, FClimbDigit (&Digits)[5], double Blend, float Stamina = 1.f, float ThumbWrap = 0.f)
 {
 	const FTransform& Frame = Placement.Frame;
 	const bool bFist = IsFist(Grip);
@@ -640,7 +663,8 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 			D.Back, F.Radius * (bFist ? 1.14f : 1.f), false);
 	}
 	FClimbDigit& Thumb = Digits[4];
-	const FClimbDigit Goal = PoseThumb(Grip, Hit);
+	const bool bCrimp = Hit.bLoaded && Hit.IsCrimp(Grip);
+	const FClimbDigit Goal = bCrimp ? CrimpThumb(Digits[0], ThumbWrap) : PoseThumb(Grip, Hit);
 	if (Blend >= 1.) Thumb = Goal;
 	else
 	{
@@ -650,7 +674,8 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 		Thumb.Back = FMath::Lerp(Thumb.Back, Goal.Back, Blend);
 	}
 	Surface.DigitStart[4] = Surface.Positions.Num();
-	Digit(Surface, ThumbBase, Thumb.First, Thumb.Second, Thumb.Tip, Thumb.Back, 1.18f, true);
+	const FVector Root = bCrimp ? Thumb.First + (ThumbBase - Thumb.First).GetSafeNormal() * 4.25 : ThumbBase;
+	Digit(Surface, Root, Thumb.First, Thumb.Second, Thumb.Tip, Thumb.Back, 1.18f, true);
 	if (bFist)
 	{
 		// The knuckles may settle by a few millimetres relative to the
@@ -837,7 +862,10 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 	// A seated palm can remain fixed while the wrist pivots against it.
 	const bool bMoved = bContact != bTouching || (bContact && (!LastPose.Equals(PalmWorld, .001) ||
 		!LastWristAxis.Equals(Contact.WristAxis, .0001) || LastFingerLock != Contact.FingerLock));
-	const bool bReshape = !bPlaced || bChanged || bMoved || BlendTime > 0.f;
+	const float PreviousWrap = ThumbWrap;
+	ThumbWrap = Contact.bLoaded && Contact.IsCrimp(Grip) ?
+		FMath::FInterpConstantTo(ThumbWrap, Contact.bFullCrimp ? 1.f : 0.f, DeltaSeconds, 8.f) : 0.f;
+	const bool bReshape = !bPlaced || bChanged || bMoved || BlendTime > 0.f || ThumbWrap != PreviousWrap;
 	auto& Surface = *SkinBuffer;
 	const bool bRepaint = Bars != GripBars || Percent != StaminaPercent || bResting != Surface.bResting;
 	Surface.bResting = bResting;
@@ -861,7 +889,7 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 			Shape(Surface, bLeft, FHandPlacement(PalmWorld.GetRelativeTransform(Frame), Level, Contact.Cross),
 				Local, Grip, GripStrength, Digits, Blend, Percent * .01f);
 		}
-		else Shape(Surface, bLeft, FHandPlacement(PalmWorld, Level), Contact, Grip, GripStrength, Digits, Blend, Percent * .01f);
+		else Shape(Surface, bLeft, FHandPlacement(PalmWorld, Level), Contact, Grip, GripStrength, Digits, Blend, Percent * .01f, ThumbWrap);
 		if (bGuide)
 		{
 			// Cool blue chalk with a brighter outline from the preview material.

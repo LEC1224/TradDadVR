@@ -107,6 +107,106 @@ bool FRockGripInputTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFullCrimpTest, "TradDadVR.Climbing.RockGrip.FullCrimp",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FFullCrimpTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const auto Level = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Level); };
+	Wall->SetClimbLevel(EClimbLevel::BirchTutorial);
+	const FVector Head(0., 0., 163.);
+	const FQuat Overhand = FRotator(59., 0., 0.).Quaternion();
+	for (int32 I : {0, 1})
+	{
+		FClimbMotion Motion;
+		Protection::FRack Gear;
+		// First Step has a deep jug followed by a thin edge on each side.
+		// Keep the feet level so automatic rests never mask fatigue.
+		FVector Palm = BirchLesson::Palm(2 + I);
+		Motion.Origin = Palm - FVector(45., I ? 24. : -24., 182.);
+		Motion.GroundZ = Motion.Origin.Z;
+		auto Step = [&](float Grip, float Trigger, bool bTracked = true)
+		{
+			FClimbInput Input[2] = {};
+			Input[I] = {Palm - Motion.Origin, Grip, bTracked, Overhand, {}, Trigger};
+			Input[1 - I] = {BirchLesson::Palm(3 - I) - Motion.Origin, 0.f, true, Overhand, {}, 1.f};
+			Gear.Read(Motion, Head, Input);
+			Motion.Step(**Wall, Input, Head, 1.f / 90.f);
+		};
+		const auto& Arm = Motion.Hands[I];
+		Step(1.f, 1.f);
+		Step(1.f, 1.f);
+		if (!TestTrue(FString::Printf(TEXT("Hand %d catches in half crimp even with the trigger down (%.2f cm)"),
+			I, Arm.Contact.DepthCm), Arm.Contact.IsCrimp(Arm.Grip) && !Arm.Contact.bFullCrimp)) return false;
+		const FTransform Frame = Arm.PalmWorld;
+		const FVector Pad = Arm.Contact.Pads[0];
+		const double Limit = Arm.MaxOriginZ;
+		Step(1.f, 0.f);
+		Step(1.f, .4f);
+		TestFalse(TEXT("A light touch or the other trigger leaves the thumb out"), Arm.Contact.bFullCrimp);
+		Step(1.f, .8f);
+		Step(1.f, .4f);
+		TestTrue(TEXT("The thumb stays wrapped through the trigger dead band"), Arm.Contact.bFullCrimp);
+		Step(1.f, 0.f, false);
+		TestTrue(TEXT("A missing pose does not toggle the thumb"), Arm.Contact.bFullCrimp);
+		Step(1.f, 0.f);
+		TestTrue(TEXT("Easing off the trigger keeps the half crimp and its original reach"),
+			!Arm.Contact.bFullCrimp && Arm.IsHolding() && Arm.PalmWorld.Equals(Frame) &&
+			Arm.Contact.Pads[0] == Pad && Arm.MaxOriginZ == Limit);
+
+		for (int32 Hz : {30, 90, 120})
+		{
+			auto Half = Motion, Full = Motion;
+			float Seconds[2] = {};
+			for (int32 Mode : {0, 1})
+			{
+				auto& Rig = Mode ? Full : Half;
+				FClimbInput Input[2] = {};
+				Input[I] = {Palm - Rig.Origin, 1.f, true, Overhand, {}, float(Mode)};
+				int32 Frames = 0;
+				while (Rig.Hands[I].IsHolding() && Frames < 60 * Hz)
+				{
+					Rig.Step(**Wall, Input, Head, 1.f / Hz);
+					++Frames;
+					if (Frames == Hz)
+						TestTrue(TEXT("Only the loaded hand works"), Rig.Hands[1 - I].GripStrength == 1.f);
+				}
+				Seconds[Mode] = float(Frames) / Hz;
+				TestTrue(TEXT("Even a full crimp eventually slips and needs a fresh grip"),
+					Rig.Hands[I].bNeedsRelease && !Rig.Hands[I].Contact.bFullCrimp);
+			}
+			const float HalfRate = (Motion.Stamina - Half.Stamina) / Seconds[0];
+			const float FullRate = (Motion.Stamina - Full.Stamina) / Seconds[1];
+			AddInfo(FString::Printf(TEXT("Hand %d at %d Hz: %.2f vs %.2f seconds, %.2f vs %.2f stamina/s"),
+				I, Hz, Seconds[0], Seconds[1], HalfRate, FullRate));
+			TestTrue(TEXT("A full crimp lasts longer and costs more stamina per second"),
+				Seconds[1] > Seconds[0] * 1.2f && FullRate > HalfRate * 1.3f);
+		}
+		Motion.bUnlimitedEndurance = true;
+		Step(1.f, 1.f);
+		TestTrue(TEXT("The lesson permits the technique without fatigue"),
+			Arm.Contact.bFullCrimp && Arm.GripStrength == 1.f && Motion.StaminaFraction() == 1.f);
+		Step(0.f, 1.f);
+		TestTrue(TEXT("Releasing grip frees a full crimp"), !Arm.IsHolding() && !Arm.Contact.bFullCrimp);
+		Step(1.f, 0.f);
+		Step(1.f, 1.f);
+		for (int32 FrameIndex = 0; FrameIndex < 20; ++FrameIndex) Step(1.f, 1.f, false);
+		TestTrue(TEXT("Tracking timeout releases the thumb and the hold"), !Arm.IsHolding() && !Arm.Contact.bFullCrimp);
+		Palm = BirchLesson::Palm(I);
+		Step(0.f, 0.f);
+		Step(1.f, 0.f);
+		Step(1.f, 1.f);
+		TestTrue(TEXT("A deep jug stays an ordinary grip"),
+			Arm.Grip == EClimbGrip::Ledge && Arm.Contact.DepthCm > 2.7f && !Arm.Contact.bFullCrimp);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGroundFallTest, "TradDadVR.Climbing.Career.GroundFall",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -3571,6 +3671,41 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				Pawn->PlacePlayer(EClimbTransition::ReturnToBase);
 			}, 0.f));
 			Shot(FString::Printf(TEXT("LessonStart%d"), J));
+			if (J == 0)
+			{
+				// Compare the thumb against the same seated index from the same camera.
+				const auto Camera = MakeShared<FTransform>();
+				ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Camera]()
+				{
+					*Camera = Pawn->Eyes->GetRelativeTransform();
+					Pawn->SetActorTickEnabled(false);
+					Pawn->Tutorial.Hide();
+				}, 0.f));
+				for (int32 I : {0, 1})
+				for (bool bFull : {false, true})
+				{
+					ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn, I, bFull]()
+					{
+						FTransform Palm(FRotator(59., 0., 0.), BirchLesson::Palm(2 + I));
+						FClimbContact Contact;
+						const auto Grip = Pawn->Wall->SeatFaceGrip(Palm, I == 0, Contact);
+						TestTrue(TEXT("Capture a shallow edge"), Contact.IsCrimp(Grip));
+						Contact.bLoaded = true;
+						Contact.bFullCrimp = bFull;
+						Pawn->Hands[I].Update(Palm, Contact, Grip, .25f, 1.f, 1.f, EClimbLevel::BirchTutorial);
+						const double Side = I ? -1. : 1.;
+						const FVector Aim = Palm.TransformPosition({3., Side, 0.});
+						const FVector Eye = Aim + FVector(-12., Side * 8., 5.);
+						Pawn->Eyes->SetWorldLocationAndRotation(Eye, (Aim - Eye).Rotation());
+					}, 0.f));
+					Shot(FString::Printf(TEXT("%sCrimp%s"), bFull ? TEXT("Full") : TEXT("Half"), I ? TEXT("Right") : TEXT("Left")));
+				}
+				ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Camera]()
+				{
+					Pawn->Eyes->SetRelativeTransform(*Camera);
+					Pawn->SetActorTickEnabled(true);
+				}, 0.f));
+			}
 			if (J == 2)
 			{
 				// Look up from the main crack, then across to the small seam.

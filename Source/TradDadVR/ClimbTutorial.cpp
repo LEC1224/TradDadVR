@@ -892,7 +892,8 @@ void FClimbTutorial::ShowClimb(const FClimbMotion& Motion, const AClimbingCrag& 
 		TEXT("Release the lower hold.\nPull the higher hand down.") :
 		TEXT("Pull down to rise.\nReach up with your free hand.");
 	else if (bFirst && BirchLesson::Crimp(Move))
-		Text = TEXT("Crimp   •   Hook your fingertips\nover the thin edge and squeeze.");
+		Text = bVR ? TEXT("Grip the edge for a half crimp.\nAdd the trigger for a full crimp.\nHold longer, spend more stamina.") :
+			TEXT("Click and hold for a half crimp.\nAdd Ctrl on that side for a full crimp.\nHold longer, spend more stamina.");
 	else if (Goal == EClimbGrip::Ledge) Text = TEXT("Grab the higher jug.\nLet go with the lower hand.");
 	else if (Goal == EClimbGrip::HandJam)
 		Text = bVR ? TEXT("Hand jam   •   Thumb up.\nSlide your palm in and squeeze.") :
@@ -965,6 +966,7 @@ void FClimbTutorial::ShowClimb(const FClimbMotion& Motion, const AClimbingCrag& 
 			}
 		}
 		Contact.bLoaded = T >= (bFinger ? 3.5f : 1.25f);
+		Contact.bFullCrimp = bFirst && BirchLesson::Crimp(J) && Contact.IsCrimp(Grip) && T >= 1.85f && T < 2.85f;
 		if (bFinger) Contact.WristAxis = FRotator(26., I ? -14. : 14., 0.).Vector();
 		Ghosts[I].Update(Palm, Contact, Grip, Dt, 1.f, 1.f, Wall.GetClimbLevel());
 	}
