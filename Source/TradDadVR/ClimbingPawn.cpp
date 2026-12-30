@@ -1252,7 +1252,7 @@ void AClimbingPawn::Tick(float Dt)
 			const float Pull=Enhanced->GetBoundActionValue(Trigger[I]).Get<float>();
 			Laser.Rays[I].Sample(Controllers[I]->GetComponentTransform(),Aim->GetComponentTransform(),bTracked,Pull,Dt,
 				Enhanced->GetBoundActionValue(Grab[I]).Get<float>());
-			// A trigger used to resume must not also grab the wall or a draw.
+			// Consume a trigger used to resume until the player lets it go.
 			if (bLaser && Pull>=.56f) bMenuTrigger[I]=true;
 			else if (bTracked && Pull<.26f) bMenuTrigger[I]=false;
 		}

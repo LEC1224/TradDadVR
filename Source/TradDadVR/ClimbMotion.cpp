@@ -480,7 +480,7 @@ void FClimbMotion::Stand()
 	FallSpeed = 0.;
 	UnheldTime = 0.f;
 	// Release the lip without granting a fresh pair of arms. Free hands
-	// recover normally, and a held trigger cannot catch the back wall.
+	// recover normally, and a held grip cannot catch the back wall.
 	for (FClimbAnchor& Hand : Hands)
 	{
 		const float GripStrength = Hand.GripStrength;

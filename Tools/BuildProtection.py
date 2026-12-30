@@ -16,8 +16,8 @@ def save(obj):
     assert assets.save_loaded_asset(obj, False), obj.get_path_name()
 
 
-# OpenXR combines bindings before injecting an action. Split the trigger
-# from the grip here, then combine the two only for an empty hand in C++.
+# OpenXR combines bindings before injecting an action. Keep the index
+# trigger separate so only the grip can catch rock, rope or gear.
 context = assets.load_asset("/Game/Input/IMC_Climb")
 profiles = ("ValveIndex", "OculusTouch", "Vive", "MixedReality")
 for hand in ("Left", "Right"):

@@ -65,6 +65,48 @@ static UWorld* ClimbTestWorld()
 	return nullptr;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRockGripInputTest, "TradDadVR.Climbing.RockGrip.Controls",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FRockGripInputTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const auto Level = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Level); };
+	Wall->SetClimbLevel(EClimbLevel::Hallinden);
+	FClimbMotion Motion;
+	Protection::FRack Gear;
+	FClimbRope Rope;
+	const FVector Head(0., 0., 163.);
+	const FQuat Overhand = FRotator(59., 0., 0.).Quaternion();
+	auto Step = [&](float Grip, float Trigger)
+	{
+		FClimbInput Input[] = {
+			{{44., -31., 132.}, Grip, true, Overhand, {}, Trigger},
+			{{40., 33., 158.}, Grip, true, Overhand, {}, Trigger}
+		};
+		Gear.Read(Motion, Head, Input);
+		Rope.Read(Motion, Gear, Head, Input, 0.f);
+		Motion.Step(**Wall, Input, Head, 1.f / 90.f);
+	};
+	Step(0.f, 1.f);
+	for (const auto& Hand : Motion.Hands)
+		TestTrue(TEXT("Trigger alone only previews a reachable edge"), !Hand.IsHolding() && Hand.Preview == EClimbGrip::Ledge);
+	Step(0.f, 0.f);
+	Step(.6f, 0.f);
+	Step(.4f, 1.f);
+	for (const auto& Hand : Motion.Hands)
+		TestTrue(TEXT("The grip catches and stays closed through its dead band"), Hand.IsHolding());
+	Step(.2f, 1.f);
+	Step(0.f, 1.f);
+	for (const auto& Hand : Motion.Hands)
+		TestFalse(TEXT("Releasing grip lets go even with the trigger held"), Hand.IsHolding());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGroundFallTest, "TradDadVR.Climbing.Career.GroundFall",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

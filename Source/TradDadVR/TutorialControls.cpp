@@ -265,7 +265,7 @@ void FClimbTutorial::ShowHint(EHint Control, const TCHAR* Text, const TCHAR* Det
 		case EHint::Cuffs:
 			Key = EControl::Cuffs;
 			Copy = TEXT("Look at your wrists\nBlue shows stamina. Marks show grip.\nLow stamina weakens both hands.\nBetter holds let you hang on longer.");
-			Copy += bInVR ? TEXT("\nSqueeze to start.") : TEXT("\nClick to start.");
+			Copy += bInVR ? TEXT("\nSqueeze the grip to start.") : TEXT("\nClick to start.");
 			break;
 		case EHint::Lower:
 			Key = EControl::Down;

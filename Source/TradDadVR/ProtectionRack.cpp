@@ -359,9 +359,9 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 		}
 		Hand.Near = Near;
 		Sample.bUsingGear = Hand.IsCarrying() || bOccupied;
-		// Empty hands retain both ways to climb. A lingering trigger after
-		// letting go of a piece must not immediately catch the rock.
-		Sample.Squeeze = Sample.bUsingGear || Hand.bWaitForRelease ? 0.f : FMath::Max(Sample.Squeeze, Sample.Trigger);
+		// The grip alone takes and releases rock. Leave the index trigger
+		// independent for the technique or tool already in this hand.
+		if (Sample.bUsingGear || Hand.bWaitForRelease) Sample.Squeeze = 0.f;
 	}
 
 	if (Mat.bVisible && Mat.Owned.IsEmpty())

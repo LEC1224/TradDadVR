@@ -833,7 +833,8 @@ void FClimbTutorial::ShowClimb(const FClimbMotion& Motion, const AClimbingCrag& 
 	if (Motion.CanWalk() && FVector::Dist2D(Eye, Catch) > 68.)
 		Text = TEXT("Walk closer to the blue hands.");
 	else if (bPulledPast) Text = TEXT("Lower yourself to the blue hand\nto keep climbing.");
-	else if (bJugs) Text = TEXT("Jugs   •   Reach over a lip.\nSqueeze and pull down.");
+	else if (bJugs) Text = bVR ? TEXT("Jugs   •   Reach over a lip.\nHold the grip button and pull down.") :
+		TEXT("Jugs   •   Reach over a lip.\nHold the mouse button and pull down.");
 	else if (Move == Limit) Text = TEXT("Grip the rim. Pull it down\nbelow your chest.");
 	else if (bHigh) Text = Motion.Hands[0].IsHolding() && Motion.Hands[1].IsHolding() ?
 		TEXT("Release the lower hold.\nPull the higher hand down.") :

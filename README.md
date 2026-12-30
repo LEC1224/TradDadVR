@@ -284,7 +284,7 @@ The piece and its draw flash for half a second. **White** means perfect, **green
 
 At the foot of the climb, the spare rope lies flaked back and forth on a separate mat. The loose end has a single figure-eight stopper knot beside the pile. The folds give you a rough idea of how much rope is left as the belayer pays it out or takes it in. Only the live strand responds to your grip.
 
-The orange rope starts at a doubled figure eight on the front of your harness. Close either **grip** on the strand near the knot or farther along the rope. A light pulse marks pickup range. Pull up a loop while keeping the grip closed. The rope feeds freely through your hand. The index trigger alone still grips the wall.
+The orange rope starts at a doubled figure eight on the front of your harness. Close either **grip** on the strand near the knot or farther along the rope. A light pulse marks pickup range. Pull up a loop while keeping the grip closed. The rope feeds freely through your hand.
 
 Bring the held rope to the gate or basket of the **lower carabiner**. A sharp double click and a stronger pulse confirm the rope is clipped. Release the grip before grabbing again. You can reach into an open crack to clip. If rock blocks the rope or the draw hangs beyond reach, reposition the piece.
 
@@ -326,7 +326,7 @@ The placement grades, catches and automatic brake are game mechanics. Do not use
 
 - Face the rock to take a hold or pull yourself up. If you turn away, you can keep your grip, but you need to face the rock again to move.
 - As you climb around a corner, your harness slowly turns with your head. Look down at the gear loops to keep them still while you reach.
-- Reach into the crack or up to the lip of a shelf. Squeeze the grip or trigger to catch it. A short pulse and the sound of your hand hitting stone confirm the catch. Better placements ring higher and longer. Keep squeezing and pull your controller down to raise yourself. Catch the next hold before letting go.
+- Use the **grip** button for rock, rope and gear. Reach into a crack or over the lip of a shelf and squeeze the grip. A short pulse and the sound of your hand hitting stone confirm the catch. Better placements ring higher and longer. Keep gripping and pull your controller down to raise yourself. Catch the next hold before letting go.
 - While gripping, extend your arm to push away from the wall or bend it to pull closer. To traverse, reach sideways, catch a hold and pull it toward your chest. With both hands planted, move them together. Your view stops 21 cm from the wall.
 - Slide your hand along the rock before squeezing. At least two finger pads must curl over the edge. The hand can flex slightly around your wrist to help them catch. A light tick signals a resting grip or fingers entering a thin crack. Wait for the stronger pulse before pulling.
 - For an undercling, look for a hollow with an overhanging lip that slopes back into the wall above it. Reach under it with your palm up. Ordinary shelves only take grips from above. For a sidepull or gaston, reach sideways and curl your fingers around a flake or the inside edge of a crack. Pushing outward in a gaston tires that arm faster than a sidepull.

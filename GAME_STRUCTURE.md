@@ -148,7 +148,7 @@ The bin opens `FConfirmDialog` with the selected mode and save ID. `FClimberSave
 **When an input does two things**, follow [AClimbingPawn::Tick](Source/TradDadVR/ClimbingPawn.cpp) in order.
 
 1. Fades, pause, tracking, saves, the open guide and van interactions can consume input before climbing. `ReadDesktop` and VR poses both produce `FClimbInput[2]`.
-2. `Gear.Read` and `Rope.Read` reserve hands before `Tracking.Climb` calls `Motion.Step`. Respect `bUsingGear`, `bWaitForRelease` and stick centring. An empty hand can use grip or trigger for rock. A placed piece blocks a jam in the same spot. Gripping it lets the player move it. The trigger retracts a held cam’s lobes.
+2. `Gear.Read` and `Rope.Read` reserve hands before `Tracking.Climb` calls `Motion.Step`. Respect `bUsingGear`, `bWaitForRelease` and stick centring. Only the grip (`Squeeze`) catches or holds rock, rope and gear. A placed piece blocks a jam in the same spot. Gripping it lets the player move it. The trigger retracts a held cam’s lobes.
 3. `Gear.Update` then `Rope.Update` resolve contacts and clips from the moved rig. Progress, tutorial, sound, visuals and haptics consume the results. `MoveRig` updates wall detail, shader parameters and the actor transform. `PoseHand` updates the visible hand.
 
 [DefaultInput.ini](Config/DefaultInput.ini) registers `IMC_Climb` and `IMC_Menu`. [BuildProtection.py](Tools/BuildProtection.py) also edits climbing bindings and requires `-AllowCommandletRendering`. [MakeMenuInputs.py](Tools/MakeMenuInputs.py) rebuilds menu bindings. Check shared axes, both hands, keyboard equivalents and `FClimbControls::Detect` prompts together. [DefaultGame.ini](Config/DefaultGame.ini) always cooks `/Game/Input`.
