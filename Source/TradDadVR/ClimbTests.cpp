@@ -1312,7 +1312,7 @@ bool FClimbFingerEntryTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFingerLockTest, "TradDadVR.Climbing.FingerLock",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFingerLockTest, "TradDadVR.Climbing.FingerLock.Wall",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
 bool FClimbFingerLockTest::RunTest(const FString& Parameters)
@@ -1392,6 +1392,87 @@ bool FClimbFingerLockTest::RunTest(const FString& Parameters)
 		Reach(-5.8, 5., 36., 30.);
 		TestTrue(TEXT("Finishing the twist while low can set the same fingers"),
 			Hand.Grip == EClimbGrip::FingerJam && Hand.Contact.bThumbDown == bDown);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRoofFingerLockTest, "TradDadVR.Climbing.FingerLock.Roof",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FRoofFingerLockTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	TActorIterator<AClimbingCrag> Wall(World);
+	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
+	const auto Level = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Level); };
+	Wall->SetClimbLevel(EClimbLevel::Josemity);
+	const auto& Slot = Josemity::RoofSlot();
+	const auto Frame = Slot.Frame();
+	const FVector Mouth = Frame.TransformPosition(Slot.Point(530.));
+	const FVector Into = Frame.GetUnitAxis(EAxis::X);
+	// Use the very same crack at different inclinations, including a slab.
+	for (double Pitch : {-55., 0., 34.9, 35., 35.1, 90.})
+	{
+		const FTransform Slope(FRotator(Pitch, 0., 0.), FVector::ZeroVector);
+		auto Tilted = Slot;
+		Tilted.SlotFrame = &Slope;
+		FClimbContact Pads;
+		Pads.Cross = &Tilted;
+		Pads.Point = Slope.TransformPosition(Tilted.Point(530.));
+		TestEqual(TEXT("Only overhangs of at least 35 degrees skip the wrist drop"), Wall->IsSteepOverhang(Pads), Pitch >= 35.);
+	}
+	for (int32 I : {0, 1})
+	for (bool bDown : {false, true})
+	for (double Direction : {-1., 1.})
+	for (int32 Hz : {30, 90, 120})
+	{
+		const double Side = I ? 1. : -1.;
+		FClimbTracking Tracking;
+		Tracking.Head = {0., 0., 163.};
+		FClimbMotion Motion;
+		FClimbRope Rope;
+		Motion.Origin = Mouth - FVector(21., 0., 38.) - Tracking.Head;
+		const FVector Start = Motion.Origin;
+		const FQuat Insert = Frame.GetRotation() * FRotator(0., 0., Side * (bDown ? -90. : 90.)).Quaternion();
+		// Hold the handle stationary in space. The palm moves around it.
+		const FVector Grip = Mouth - Start - 6. * Into - 3. * Insert.GetAxisZ();
+		FClimbInput Samples[2] = {};
+		const auto& Hand = Motion.Hands[I];
+		auto Turn = [&](double Roll, float Squeeze)
+		{
+			const FQuat Pose = Insert * FRotator(0., 0., Direction * Roll).Quaternion();
+			const FQuat Handle = FRotationMatrix::MakeFromXY(-Side * Pose.GetAxisY(), Side * Pose.GetAxisZ()).ToQuat();
+			const FTransform Controller(Handle, Grip);
+			Samples[I] = FClimbInput::FromController(Controller, Controller, !I, Squeeze);
+			const FQuat Look = FRotator(0., Roll < 10. ? 0. : 180., 0.).Quaternion();
+			Tracking.Climb(Motion, **Wall, Rope, Samples, Look, 1.f / Hz);
+		};
+		for (double Roll : {0., 5., 12., 18., 24.9})
+		{
+			Turn(Roll, 1.f);
+			if (!TestTrue(TEXT("Turning past vertical keeps the unweighted fingers in the same slot until 25 degrees"),
+				!Hand.IsHolding() && Hand.Preview == EClimbGrip::FingerJam && Hand.Contact.Cross == &Slot)) return false;
+		}
+		if (Hz == 90)
+		{
+			Turn(25., 0.f);
+			TestTrue(TEXT("A twisted preview without grip still cannot take weight"),
+				!Hand.IsHolding() && Hand.Contact.FingerLock == 1.f);
+		}
+		Turn(25., 1.f);
+		if (!TestTrue(TEXT("A 25 degree twist locks on the roof without lowering either wrist"),
+			Hand.Grip == EClimbGrip::FingerJam && Hand.Contact.bThumbDown == bDown &&
+			Hand.Contact.bLoaded && Hand.Contact.FingerCount >= 2 && Motion.Origin.Equals(Start, .001))) return false;
+		const FVector Pads = Hand.Contact.Point;
+		Samples[I].Palm.X += 5.;
+		Tracking.Climb(Motion, **Wall, Rope, Samples, FRotator(0., 180., 0.).Quaternion(), 1.f / Hz);
+		TestTrue(TEXT("The very next stroke traverses on the same lock"),
+			Hand.IsHolding() && Hand.Contact.Point.Equals(Pads) && Motion.Origin.Equals(Start - FVector(5., 0., 0.), .001));
+		Samples[I].Squeeze = 0.f;
+		Tracking.Climb(Motion, **Wall, Rope, Samples, FQuat::Identity, 1.f / Hz);
+		TestFalse(TEXT("Grip release frees the lock"), Hand.IsHolding());
 	}
 	return true;
 }

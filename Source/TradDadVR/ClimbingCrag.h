@@ -25,6 +25,7 @@ struct FClimbContact
 	bool bLoaded = false;
 	bool bFullCrimp = false;
 	bool bOffRoute = false;
+	bool bTwistOnly = false;
 	float FingerTwist = 0.f;
 	float FingerLock = 0.f;
 	float NeckSupport = 1.f;
@@ -157,6 +158,7 @@ public:
 	void UpdateDetail(double EyeZ);
 	double FaceDepth(const FVector& Position) const;
 	FVector IntoFace(const FVector& Position) const;
+	bool IsSteepOverhang(const FClimbContact& Entry) const;
 	double RockFront(const FVector& Point) const;
 	// Return how far an unpinned line must move outward, and where it hits.
 	double RopeIntrusion(const FVector& A, const FVector& B, double& Along) const;

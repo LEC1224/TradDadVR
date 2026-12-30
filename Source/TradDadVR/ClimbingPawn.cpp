@@ -800,8 +800,8 @@ int32 AClimbingPawn::ReadDesktop(APlayerController& PC, FClimbInput (&Input)[2],
 			continue;
 		}
 		const bool bSideways = Direction % 2 != 0;
-		// In the desktop harness the mouse supplies the twist. Lowering the
-		// hand with the movement keys completes the same lock as in VR.
+		// The mouse supplies the twist. On gentler terrain lower the
+		// hand with the movement keys to finish the lock.
 		const bool bTwist = Motion.Hands[I].Preview == EClimbGrip::FingerJam && Input[I].Squeeze > .5f;
 		if (bHorizontal || PC.IsInputKeyDown(EKeys::Y))
 		{
@@ -1561,9 +1561,9 @@ void AClimbingPawn::Tick(float Dt)
 				FeelCooldown[I] = .35f;
 			}
 			Felt[I] = bReady;
-			// A second tick marks enough rotation. Reserve the stronger pulse
-			// and sound for taking weight once the wrist is below the pads.
-			const bool bTurned = bFingers && Anchor.Contact.FingerTwist >= (FeltTwist[I] ? .65f : .95f);
+			// A twist that takes weight immediately gets the stronger catch pulse below.
+			const float TurnThreshold = Anchor.Contact.bTwistOnly ? 1.f : .95f;
+			const bool bTurned = bFingers && Anchor.Contact.FingerTwist >= (FeltTwist[I] ? .65f : TurnThreshold);
 			if (bTurned && !FeltTwist[I] && !Anchor.IsHolding() && !WasHolding[I] && PulseTime[I] <= 0.f)
 			{
 				PulseTime[I] = .029f;

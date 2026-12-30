@@ -100,17 +100,26 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	// The virtual palm sweeps a circle around the controller while twisting.
 	// Measure the drop from the handle so this arc neither helps nor fights
 	// the gesture on an inverted hand. Ignore motion of the rig.
-	const double Drop = FMath::SmoothStep(.4, 2.8, EntryWristZ - (Sample.Wrist().Z + Sample.GripOffset.Z));
-	const double Twist = FMath::Clamp((Turn - 6.) / 18., 0., 1.);
 	Contact = EntryPads;
 	if (Crack.IsCross()) Contact.TransformJam(Frame.Inverse());
 	const double Mid = Contact.Point.Z;
+	constexpr double LockDegrees = 25.;
+	const double Twist = FMath::Clamp((Turn - 6.) / (Contact.bTwistOnly ? LockDegrees - 6. : 18.), 0., 1.);
 	Contact.FingerTwist = float(Twist);
-	Contact.FingerLock = float(FMath::Min(Twist, Drop));
+	if (Contact.bTwistOnly)
+	{
+		// Lowering the wrist here would pull the fingers out of the ceiling.
+		Contact.FingerLock = Turn >= LockDegrees - UE_DOUBLE_KINDA_SMALL_NUMBER ? 1.f : 0.f;
+	}
+	else
+	{
+		const double Drop = FMath::SmoothStep(.4, 2.8, EntryWristZ - (Sample.Wrist().Z + Sample.GripOffset.Z));
+		Contact.FingerLock = float(FMath::Min(Twist, Drop));
+	}
 
 	// Roll the hand visibly as the pads cam against opposite walls, even
 	// before lowering the wrist. The inserted fingers resist further roll.
-	const double Set = Contact.FingerLock;
+	const double Set = Contact.bTwistOnly ? 0. : Contact.FingerLock;
 	const double Angle = FMath::DegreesToRadians(19. * Set);
 	const FQuat Pivot(-FVector::RightVector, Angle);
 	const FQuat TwistPose(FVector::ForwardVector, FMath::DegreesToRadians(14. * Twist * FMath::Sign(Roll)));
@@ -939,7 +948,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			if (Hand.Contact.Cross) Hand.Contact.CrossOwner = MoveTemp(JointOwner);
 			// A straight insertion previews a jam. Curling around the lip
 			// before twisting can instead take the shelf or underside.
-			if (Cross && Hand.bSqueezing && Sample.Rotation.GetAxisX().X < .93 &&
+			if (Cross && Hand.bSqueezing && (Sample.Rotation.GetAxisX() | Cross->Frame().GetUnitAxis(EAxis::X)) < .93 &&
 				(Hand.Preview == EClimbGrip::FingerJam ||
 				(Hand.Preview == EClimbGrip::HandJam && Hand.Contact.Quality == 0.f)))
 			{
@@ -963,6 +972,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 					Hand.EntryController = Sample.Rotation;
 				Hand.FingerEntry = Hand.PalmWorld;
 				Hand.EntryGrip = Palm + Sample.GripOffset;
+				Hand.Contact.bTwistOnly = Wall.IsSteepOverhang(Hand.Contact);
 				Hand.EntryPads = Hand.Contact;
 				Hand.EntryWristZ = Sample.Wrist().Z + Sample.GripOffset.Z;
 			}

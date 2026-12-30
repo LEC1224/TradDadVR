@@ -105,8 +105,12 @@ struct FRun
 			{
 				Hand.Rotation *= FRotator(0., 0., Side * 30.).Quaternion();
 				if (Step() != EClimbTransition::None) return false;
-				Hand.Palm.Z -= 4.;
-				if (Step() != EClimbTransition::None) return false;
+				if (!Hold.IsHolding())
+				{
+					if (Outward > 0.) return false;
+					Hand.Palm.Z -= 4.;
+					if (Step() != EClimbTransition::None) return false;
+				}
 			}
 			if (Line.Level == EClimbLevel::Greggered && Hold.Grip != EClimbGrip::Ledge) return false;
 			if (!Hold.IsHolding() || !Line.OnLine(Hold.Contact.Point) ||

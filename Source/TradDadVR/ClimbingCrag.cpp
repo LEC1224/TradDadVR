@@ -2412,6 +2412,32 @@ double AClimbingCrag::FaceDepth(const FVector& Position) const
 	return RimAt(Position.Y).X;
 }
 
+bool AClimbingCrag::IsSteepOverhang(const FClimbContact& Entry) const
+{
+	// +X in a roof slot points into the ceiling. Measuring along world Z
+	// here could sample the wall behind the player or the far side of the lip.
+	const double MinUp = FMath::Sin(FMath::DegreesToRadians(35.)) - UE_DOUBLE_SMALL_NUMBER;
+	if (Entry.Cross && Entry.Cross->SlotFrame)
+		return Entry.Cross->SlotFrame->GetUnitAxis(EAxis::X).Z >= MinUp;
+
+	// Measure across a hand span around the inserted pads. Follow the mouth
+	// of a vertical seam, or the rock above and below a horizontal break.
+	const FVector& P = Entry.Point;
+	constexpr double Radius = 10.;
+	double Run;
+	if (Entry.Cross)
+	{
+		const FVector Up(0., 0., Radius);
+		Run = FaceDepth(P - Up) - FaceDepth(P + Up);
+	}
+	else
+	{
+		const auto& Seam = FClimbCrack::NearestAt(P, ClimbLevel);
+		Run = Seam.MouthX(P.Z - Radius) - Seam.MouthX(P.Z + Radius);
+	}
+	return FVector(2. * Radius, 0., Run).GetSafeNormal().Z >= MinUp;
+}
+
 FVector AClimbingCrag::IntoFace(const FVector& Position) const
 {
 	// Take the horizontal normal across a shoulder-width of rock. A single
