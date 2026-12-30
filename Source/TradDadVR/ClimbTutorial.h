@@ -10,7 +10,7 @@ class UWidgetComponent;
 // Its route numbers are local to the Birch Slab practice guide.
 struct FClimbTutorial
 {
-	enum class EStep { Off, Choose, Climb, Mount, Rappel, Walk, Cuffs, Rack, Place, Clip, Lead, Anchor, Graduate };
+	enum class EStep { Off, Choose, Climb, Mount, Rappel, Walk, Cuffs, Rack, Place, Clip, Lead, Anchor, Graduate, ReturnToVan };
 	EStep Step = EStep::Off;
 
 	void Arrive(AActor* Owner, UMaterialInterface* Preview, FClimbMotion& Motion, Protection::FRack& Gear,
@@ -24,6 +24,7 @@ struct FClimbTutorial
 	void Update(FClimbMotion& Motion, const Protection::FRack& Gear, FClimbRope& Rope,
 		const AClimbingCrag& Wall, FRouteBook& Guide, const FVector& Head, const FQuat& Look,
 		float Dt, bool bVR, bool bLanded);
+	bool Returning() const { return Step == EStep::ReturnToVan; }
 	bool Graduating() const { return Step == EStep::Graduate; }
 	bool Celebrate(const FVector& Eye, const FQuat& Look, float Dt);
 
@@ -31,6 +32,7 @@ private:
 	friend class FClimbTutorialTest;
 	static constexpr int32 First = 0, Jams = 1, Nuts = 2, Cams = 3;
 	static constexpr int32 GoldNut = 8, RedCam = 15, GoldCam = 16;
+	FVector VanCentre = FVector::ZeroVector;
 	int32 Line = INDEX_NONE;
 	int32 Move = INDEX_NONE;
 	int32 Piece = INDEX_NONE;

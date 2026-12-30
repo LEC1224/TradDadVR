@@ -3464,6 +3464,16 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		}, 0.f));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([](){}, .3f));
 		Shot(TEXT("LessonGraduation"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([](){}, 4.f));
+		Shot(TEXT("LessonReturn"));
+		Key(EKeys::T, true);
+		Key(EKeys::RightMouseButton, true);
+		Key(EKeys::RightMouseButton, false);
+		Key(EKeys::T, false);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+		{
+			TestTrue(TEXT("Point and click to finish Climbing 101"), Pawn->Camp.Scene == EPlayScene::Cabin);
+		}, .55f));
 	}
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Original, OriginalBelay, Slot]()
 	{

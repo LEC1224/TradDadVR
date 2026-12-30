@@ -1283,7 +1283,7 @@ void AClimbingPawn::Tick(float Dt)
 			XR->GetCurrentPose(Hmd, Orientation, Position) && Orientation.IsNormalized();
 		if (bValid) View = Orientation.Rotator();
 		const double HomeYaw = !bClimbing ? FVanMenu::Site.Rotator().Yaw :
-			Tutorial.AtMat() ? Gear.Mat.Frame.Rotator().Yaw : 0.;
+			Tutorial.AtMat() ? Gear.Mat.Frame.Rotator().Yaw : Tutorial.Returning() ? 180. : 0.;
 		if (!Tracking.Update(Motion, bValid, Position, View.Yaw, HomeYaw))
 		{
 			StopHaptics(*PC);
@@ -1366,10 +1366,7 @@ void AClimbingPawn::Tick(float Dt)
 		}
 		MoveRig(Input);
 		if (Tutorial.Celebrate(Motion.Origin + Head, Look, Dt))
-		{
-			PendingScene = EPlayScene::Cabin;
 			StartTransition(*PC, EClimbTransition::ReturnToBase);
-		}
 		return;
 	}
 	if (bClimbing) FollowStart(Head);

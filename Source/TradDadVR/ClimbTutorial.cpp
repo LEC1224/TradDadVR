@@ -165,6 +165,19 @@ void FClimbTutorial::Arrive(AActor* Owner, UMaterialInterface* Preview, FClimbMo
 		Choose(First, Wall, Guide, bVR);
 		return;
 	}
+	if (Finish == Cams || Returning())
+	{
+		// After the normal summit fade, teach the actual crag exit from
+		// a clear spot on the approach. A restart stays in this lesson.
+		VanCentre = Camp.Parking.TransformPosition(FVanMenu::Exterior.GetCenter());
+		Motion.Origin = VanCentre + FVector(475., 0., 0.);
+		Motion.GroundZ = Motion.Origin.Z = Wall.GroundHeight(Motion.Origin);
+		Motion.BodyRotation = FRotator(0., 180., 0.).Quaternion();
+		Gear.Loadout = {};
+		Rope.Untie();
+		Enter(EStep::ReturnToVan);
+		return;
+	}
 	// The first lead ends with the normal summit fade back to its own
 	// base. Keep the recovered nuts for the cam lesson.
 	if (Finish == Nuts || (Choice == INDEX_NONE && Choosing()))
@@ -328,6 +341,24 @@ void FClimbTutorial::Update(FClimbMotion& Motion, const Protection::FRack& Gear,
 	Time += Dt;
 	const FVector Eye = Motion.Origin + Head;
 	if (Motion.IsFalling() || Motion.IsMantling()) { Hide(); return; }
+	if (Returning())
+	{
+		const FVector ToVan = Look.UnrotateVector(VanCentre - Eye);
+		const bool bFacing = ToVan.X > FMath::Abs(ToVan.Y);
+		const TCHAR* Text = !bFacing ? (ToVan.Y < 0. ? TEXT("Turn left toward the van.") : TEXT("Turn right toward the van.")) :
+			bVR ? TEXT("Point at the van. When it turns green,\nsqueeze the trigger to go inside.") :
+			TEXT("Hold T to point at the van.\nClick when it turns green.");
+		Label(Prompt, Text, Eye + Look.RotateVector({79., 0., 16.}), Eye);
+		Ghosts[1].SetVisible(bFacing);
+		if (bFacing)
+		{
+			const double ReachOut = FMath::SmoothStep(.1f, 1.f, FMath::Fmod(Time, 2.8f));
+			const FVector Palm = Eye + Look.RotateVector({32. + 19. * ReachOut, 19., -30. + 16. * ReachOut});
+			const FQuat Aim = (VanCentre - Palm).Rotation().Quaternion();
+			Ghosts[1].Update(FTransform(Aim, Palm), {}, EClimbGrip::Point, Dt);
+		}
+		return;
+	}
 	if (bLanded && Step == EStep::Rappel)
 	{
 		if (Line == First) Enter(EStep::Walk);
@@ -1101,6 +1132,19 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 		bSawFade |= Player->bSummitFade;
 	}
 	TestTrue(TEXT("Confetti followed by a summit fade"), bSawConfetti && bSawFade);
+	if (!TestTrue(TEXT("Wait outside facing the camper until the player points and clicks"),
+		Van.Scene == EPlayScene::Crag && Lesson.Returning() && Rope.IsUntied() &&
+		!Lesson.Confetti.Mesh->IsVisible() && !Player->bSummitFade && !Van.BlocksWalk(Motion.Origin))) return false;
+	const FVector Facing = Motion.BodyRotation.GetAxisX();
+	const FTransform Aim(Motion.BodyRotation, Motion.Origin + Head);
+	auto& Ray = Player->Laser.Rays[1];
+	Ray.Sample(Aim, Aim, true, 0.f, Dt);
+	TestTrue(TEXT("Aiming lights up the van without returning"), !Player->PointAtVan(Hands, Facing) &&
+		Van.ParkedVan.Glow.G > .3f);
+	Ray.Sample(Aim, Aim, true, 1.f, Dt);
+	if (!TestTrue(TEXT("A fresh trigger pull selects the camper"), Player->PointAtVan(Hands, Facing))) return false;
+	Player->PendingScene = EPlayScene::Cabin;
+	Player->PlacePlayer(EClimbTransition::ReturnToBase);
 	TestTrue(TEXT("Return to van clears the demonstration"), Van.Scene == EPlayScene::Cabin &&
 		Lesson.Step == EStep::Off && !Lesson.Target.Mesh->IsVisible() && !Player->bSummitFade);
 	for (int32 J = 0; J < FLoadout::Capacity; ++J)
