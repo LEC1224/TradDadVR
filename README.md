@@ -158,9 +158,9 @@ Lindhallen's stepped granite, wooded terrace and five lines draw on [TheTopo's M
 
 Open the blue **Josemity Classics** book at the right end of the shelf and select **Virtual Reality** on the left page to go straight to the start. This 5.11d single pitch draws on [Separate Reality in Yosemite](https://www.mountainproject.com/route/105874590/separate-reality). The guide shows a side view so you can see where the climbing changes direction.
 
-![The hand crack turns out under a thin granite roof at Josemity Classics](Docs/Screenshots/virtual-reality.jpg)
+![Virtual Reality follows the corner under the split roof at Josemity Classics](Docs/Screenshots/virtual-reality.jpg)
 
-Start on the wide flake and find the stance just below the ceiling. Look up, turn your hands into the crack and pull out over the canyon. The roof runs for 6 m and narrows from hand jams to finger locks. Reach around the lip for the jug, mantle onto the slab and walk back to the summit anchor. In Career, the starter rope and two cams unlock the route. See [the reconstruction notes](Docs/VirtualReality.md) for the photo references and how the moves translate to VR.
+Start on the wide flake and find the stance just below the ceiling. Look up, turn your hands into the crack and pull out over the canyon. The roof runs for 6 m and narrows from hand jams to finger locks. The crack pinches shut before the lip. From the last four-finger lock, make a long reach for the shallow chalked jug on the left block. Mantle onto the slab and walk back to the summit anchor. In Career, the starter rope and two cams unlock the route. See [the reconstruction notes](Docs/VirtualReality.md) for the photo references and how the moves translate to VR.
 
 ### Groggyred
 

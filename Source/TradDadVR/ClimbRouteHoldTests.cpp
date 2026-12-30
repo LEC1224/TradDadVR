@@ -36,6 +36,8 @@ struct FRun
 	FRig Rig;
 	int32 Moves = 0, Jams = 0, Tried = 0, Attached = 0;
 	int32 RoofLocks = 0, Jugs = 0;
+	double LipReach = 0., LipDepth = 0.;
+	int32 LastFingers = 0;
 	int32 Fists = 0, TwinJams = 0, CruxEdges = 0, RoofJams = 0, Stacks = 0;
 	int32 Crimps = 0;
 
@@ -83,10 +85,11 @@ struct FRun
 		auto Try = [&](const FVector& Palm, FQuat Pose)
 		{
 			const FVector Pull = Outward > 0. ? FVector(-Outward, 0., Rise) : bLip ? FVector(0., 0., Palm.Z + 41. - Eye.Z) :
+				bJug ? FVector(-Josemity::Run - 44. - Eye.X, -Eye.Y, Rise) :
 				Next - Eye - FVector(44., 0., 0.);
 			FClimbInput Reach{Palm - Start, 1.f, true, Pose};
 			const FVector Arm = Reach.Wrist() - Shoulder;
-			if (Reach.Palm.X < 16. || Reach.Palm.X > 68. || Arm.Size() > 75. || (Arm - Pull).Size() > 75.)
+			if ((!bJug && Reach.Palm.X < 16.) || Reach.Palm.X > 68. || Arm.Size() > 75. || (Arm - Pull).Size() > 75.)
 				return false;
 			++Tried;
 			FRig Trial = Rig;
@@ -145,7 +148,15 @@ struct FRun
 			auto Result = EClimbTransition::None;
 			for (int32 J = 1; J <= Frames && Result == EClimbTransition::None; ++J)
 			{
-				Hand.Palm = Catch - Pull * (double(J) / Frames);
+				const double T = double(J) / Frames;
+				FVector Travel = Pull * T;
+				if (bJug)
+				{
+					// Sweep out around the projecting tooth before rising.
+					Travel.X = Pull.X * FMath::Min(1., T / .72);
+					Travel.Z = Pull.Z * FMath::Max(0., (T - .72) / .28);
+				}
+				Hand.Palm = Catch - Travel;
 				Trial.Input[1 - I] = {{17., -24. * Side + 5. * FMath::Sin(8. * UE_DOUBLE_PI * J * Dt), 100.}, 0.f, true};
 				Result = Step();
 				if (!Hold.IsHolding() || !Hold.Contact.Point.Equals(Contact, .01)) return false;
@@ -164,7 +175,14 @@ struct FRun
 				if (Hold.Grip == EClimbGrip::FingerJam) ++RoofLocks;
 				else ++RoofJams;
 			}
-			if (bJug) ++Jugs;
+			if (bJug)
+			{
+				const auto& Last = Rig.Motion.Hands[1 - I];
+				LastFingers = Last.Grip == EClimbGrip::FingerJam ? Last.Contact.FingerCount : 0;
+				LipReach = FVector::Dist(Last.Contact.Point, Contact);
+				LipDepth = Hold.Contact.DepthCm;
+				++Jugs;
+			}
 			if (Hold.Grip == EClimbGrip::ThumbFistStack) ++Stacks;
 			if (IsFist(Hold.Grip)) ++Fists;
 			if (Line.Partner != INDEX_NONE)
@@ -198,9 +216,10 @@ struct FRun
 
 		if (bJug)
 		{
-			for (double Offset : {13., 18., 23., 28.})
+			for (double Offset : {-17., -13., -20.})
 			for (double Tilt : {70., 60., 52.})
-				if (Try(Line.Point(Josemity::Jug) + FVector(-4., Side * Offset, -5.), FRotator(Tilt,0.,0.).Quaternion())) return true;
+			for (double Reach : {4., 3., 5.})
+				if (Try({-Josemity::Run - 11. - Reach, Offset, Josemity::Jug - 5.}, FRotator(Tilt,0.,0.).Quaternion())) return true;
 			return false;
 		}
 
@@ -265,9 +284,11 @@ struct FRun
 			const double Left = (bVisor ? Josemity::Heel - 24. : bRoof ? Haller::RoofHeel - 24. : Top - 1.) - M.Origin.Z - Head.Z;
 			if (bVisor && Left < .01)
 			{
-				if (M.Origin.X > -Josemity::Run - 26.)
+				const double ToEdge = Josemity::Run + M.Origin.X;
+				if (ToEdge > 12.)
 				{
-					if (!Transfer(Top, .44, 22.)) return false;
+					const double Stroke = ToEdge < 55. ? ToEdge - 7. : 22.;
+					if (!Transfer(Top, .02 * Stroke, Stroke)) return false;
 				}
 				else if (!Transfer(Top, Josemity::Jug - 2. - M.Origin.Z - Head.Z)) return false;
 				continue;
@@ -318,6 +339,48 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 		const auto Lines = ClimbRoutes::For(Level);
 		if (Level == EClimbLevel::Josemity)
 		{
+			// Looking into the roof there is a side wall a little over
+			// a metre away. Test the indexed surface used for head clearance.
+			for (double Z : {590., 712., 778.})
+			{
+				FClimbContact Inside, Outside;
+				TestTrue(TEXT("Left wall encloses the roof without blocking the slot"),
+					Wall->FindSloper({-296.,-92.,Z}, Inside, true) && Inside.Point.X > -186. &&
+					Wall->FindSloper({-296.,-192.,Z}, Outside, true) && Outside.Point.X < -456.);
+			}
+			FClimbMotion Lean;
+			Lean.Origin = {-296., 0., 548.};
+			FClimbInput FreeHands[2] = {};
+			Lean.Step(*Wall, FreeHands, {0., -181., 163.}, RouteHolds::Dt);
+			TestTrue(TEXT("Lean stops against the left wall instead of skidding to the lip"),
+				Lean.Origin.Y > 0. && FMath::IsNearlyEqual(Lean.Origin.X, -296., .1));
+			FClimbMotion Short;
+			Short.Origin = {-550., 0., 634.};
+			FreeHands[0] = {{13., -17., Josemity::Jug - 639.}, 1.f, true, FRotator(70.,0.,0.).Quaternion()};
+			Short.Step(*Wall, FreeHands, RouteHolds::Head, RouteHolds::Dt);
+			TestTrue(TEXT("Reaching straight into granite cannot catch the jug"),
+				!Short.Hands[0].IsHolding() && Short.Hands[0].PalmWorld.GetLocation().X > -548.);
+			const auto& Slot = Josemity::RoofSlot();
+			for (double Along = 549.; Along < Slot.Height; Along += 2.)
+			for (bool Left : {false,true})
+			{
+				FTransform Palm(FRotator(0.,0.,Left ? -90. : 90.), Slot.Point(Along) - FVector(6.,0.,0.));
+				Palm *= Slot.Frame();
+				FClimbContact Contact;
+				TestTrue(TEXT("No intermediate jam in the sealed end of the roof"),
+					FClimbingHand::MeasureJam(Palm, Left, EClimbGrip::Free, Contact, Level, &Slot) == EClimbGrip::Free);
+			}
+			// The scar is a local break on the projecting left block.
+			// The other bank must not offer a matching ladder of jugs.
+			for (double Y : {13., 19., 25., 31.})
+			{
+				FClimbContact Surface;
+				const double Z = Josemity::Jug - 5.;
+				if (!TestTrue(TEXT("Right bank exists"), Wall->FindSloper({-620.,Y,Z}, Surface, true))) continue;
+				FTransform Reach(FRotator(70.,0.,0.), Surface.Point - FVector(4.,0.,0.));
+				FClimbContact Hit;
+				TestTrue(TEXT("No matching jug on right bank"), Wall->SeatFaceGrip(Reach, false, Hit) != EClimbGrip::Ledge);
+			}
 			TestTrue(TEXT("Both shoes fit on the stance under the roof"),
 				Wall->FootSupport({-49.,-1.,623.}, false) == EClimbRest::Shelf);
 			TestTrue(TEXT("Out past the stance the feet cut loose"),
@@ -358,7 +421,11 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 				if (Level == EClimbLevel::Josemity)
 				{
 					AddInfo(FString::Printf(TEXT("Virtual Reality roof: %d hand jams, %d locks and %d jug"), Run.RoofJams, Run.RoofLocks, Run.Jugs));
-					TestTrue(TEXT("Traverse the ceiling and catch the exit jug"), Run.RoofJams >= 23 && Run.RoofLocks >= 1 && Run.Jugs == 1);
+					TestTrue(TEXT("Traverse the ceiling and catch the exit jug"), Run.RoofJams >= 19 && Run.RoofLocks >= 2 && Run.Jugs == 1);
+					AddInfo(FString::Printf(TEXT("Virtual Reality exit: %d fingers, %.1f cm span, %.1f cm purchase"),
+						Run.LastFingers, Run.LipReach, Run.LipDepth));
+					TestTrue(TEXT("One long reach from a four-finger lock to a shallow lip"),
+						Run.LastFingers == 4 && Run.LipReach >= 70. && Run.LipDepth < 3.6);
 				}
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Tor)
 					TestTrue(TEXT("Jam by hand through the underside of Odin Line"), Run.RoofJams == 5);

@@ -840,9 +840,23 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			Origin.Z = FMath::Min(Origin.Z, bVisor ? Ceiling : FMath::Max(PreviousZ, Ceiling));
 		}
 	}
-	// Arm extension sets the distance to the wall. Only the eyes need
-	// clearance, regardless of where the player stands in the playspace.
-	Origin.X = FMath::Min(Origin.X, Wall.FaceDepth(Origin + Head) - 21. - Head.X);
+	// A sideways lean into the return must stop against the side of
+	// the corner. Projecting it out along X could skip the entire roof.
+	const FVector Probe = Origin + Head;
+	const double StopX = Wall.FaceDepth(Probe) - 21.;
+	if (bVisor && Probe.X > StopX && Probe.Y < -80. && Probe.Y > -312. && Probe.Z < Josemity::Heel &&
+		Probe.X < Wall.FaceDepth({Probe.X, -72., Probe.Z}) - 21.)
+	{
+		double Blocked = Probe.Y, Clear = -72.;
+		for (int32 I = 0; I < 8; ++I)
+		{
+			const double Y = .5 * (Blocked + Clear);
+			if (Probe.X > Wall.FaceDepth({Probe.X, Y, Probe.Z}) - 21.) Blocked = Y;
+			else Clear = Y;
+		}
+		Origin.Y = Clear - Head.Y;
+	}
+	else Origin.X = FMath::Min(Origin.X, StopX - Head.X);
 
 	GroundZ = Wall.GroundHeight(Origin);
 	Origin.Z = FMath::Max(Origin.Z, GroundZ);
@@ -946,6 +960,17 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 				}
 				if (bRock || bMouth)
 				{
+					// Under the visor a horizontal trace can hit the lip
+					// metres away. Do not move a hand through the roof to it.
+					if (bVisor && Eye.Z < Josemity::Lip && Palm.Z > Josemity::Heel - 26. &&
+						Palm.X - Surface.Point.X > 5.)
+					{
+						const auto Frame = Josemity::RoofSlot().Frame();
+						FVector SlotPalm = Frame.InverseTransformPosition(Palm);
+						SlotPalm.X = FMath::Min(SlotPalm.X, -1.5);
+						Hand.PalmWorld.SetLocation(Frame.TransformPosition(SlotPalm));
+						continue;
+					}
 					FVector Constrained = Palm;
 					Constrained.X = FMath::Min(Palm.X, Surface.Point.X - 1.5);
 					Hand.PalmWorld.SetLocation(Constrained);

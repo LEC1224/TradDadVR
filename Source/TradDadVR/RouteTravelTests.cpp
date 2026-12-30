@@ -567,10 +567,14 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Open();
 	Shot(TEXT("GuideJosemity"));
 	Confirm(L::Josemity, 0);
-	Detail(TEXT("VirtualReality"), L::Josemity, 0, 0., {-792.,-402.,481.}, {-295.,0.,742.});
+	Detail(TEXT("VirtualReality"), L::Josemity, 0, 0., {-1090.,112.,95.}, {-284.,-24.,554.});
+	Detail(TEXT("VirtualBelay"), L::Josemity, 0, 0., {-780.,72.,36.}, {-341.,-37.,689.});
 	Detail(TEXT("VirtualRoof"), L::Josemity, 0, 0., {-533.,-19.,646.}, {-249.,16.,830.});
 	Detail(TEXT("VirtualDaylight"), L::Josemity, 0, 0., {-312.,13.,691.}, {-307.,13.,862.});
-	Detail(TEXT("VirtualSide"), L::Josemity, 0, 0., {-436.,-574.,519.}, {-355.,0.,804.});
+	Detail(TEXT("VirtualSide"), L::Josemity, 0, 0., {-864.,324.,539.}, {-353.,-5.,731.});
+	Detail(TEXT("VirtualCrux"), L::Josemity, 0, 0., {-749.,-125.,780.}, {-558.,25.,836.});
+	Detail(TEXT("VirtualTooth"), L::Josemity, 0, 0., {-663.,-27.,826.}, {-603.,-10.,837.});
+	Detail(TEXT("VirtualStance"), L::Josemity, 0, 0., {-408.,26.,241.}, {-130.,0.,689.});
 	Detail(TEXT("VirtualTop"), L::Josemity, 0, 0., {-368.,104.,1057.}, {-92.,33.,925.});
 	Detail(TEXT("VirtualLip"), L::Josemity, 0, 0., {-189.,-27.,687.}, {-630.,0.,799.});
 	Detail(TEXT("Merced"), L::Josemity, 0, 0., {-694.,100.,984.}, {-16062.,-2953.,-12889.});
