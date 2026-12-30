@@ -30,7 +30,7 @@ Each factor ranges from zero to one. The weakest factor determines the flash. Wh
 
 Career holding odds use that same continuous score. In Sport Climber the chances are 50% at 0, 80% at 0.30 and 100% at 0.58. In Trad Dad they are 33%, 60% and 100%. The game interpolates between each pair. Custom sets both lower values. Boulder Bro, Sandbox and the tutorial keep every seated placement secure. Green and white gear and fixed draws always hold.
 
-A fall or a weighted rappel tests the highest seated clip once at first positive tension. A failure frees the gear without damaging it, adds the intervening length to the live lead and continues the drop. Each backup is checked only if it takes the load. A later fall after unloading the rope gets a new roll.
+A fall or a weighted rappel follows the strand from the harness and tests the first seated clip once at first positive tension. A failure frees the gear without damaging it, adds the intervening length to the live lead and continues the drop. Each backup is checked only if it takes the load. A later fall after unloading the rope gets a new roll.
 
 The bevel is about 1.5 cm deep in the game. Depth credit increases through the first 3 cm for cams and 1.5–3 cm for nuts, depending on size. It decreases when the head is buried beyond 9 cm. A nut earns full size credit when the narrowing along the pull exceeds 4% of its width. Cam travel is measured as the fraction of span retracted. Expansion credit tops out at 53% retraction, the retrieval penalty begins at 87%, and differences above 10 percentage points between lobes begin to reduce contact credit. These values and colour boundaries are gameplay choices specific to this geometry.
 

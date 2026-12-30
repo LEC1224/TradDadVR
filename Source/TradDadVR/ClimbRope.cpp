@@ -421,7 +421,12 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		{
 			if (Rack.Pieces.IsValidIndex(Target)) Rack.Pieces[Target].bClipped = true;
 			else if (Target >= BoltDraw(0)) FixedGear.Clip(Target - BoltDraw(0));
-			Clips.Add(Target);
+			// Split the strand in this hand. A bight from the knot leads
+			// straight to the new draw, even on a traverse or a low roof.
+			const int32 At = Hand.Span == 0 ? 0 : Clips.IndexOfByKey(Hand.Span - 1) + 1;
+			Clips.Insert(Target, At);
+			auto& Other = Hands[1 - I];
+			if (Other.Span == Hand.Span && Other.Along > Hand.Along) Other.Span = Target + 1;
 			const bool bComplete = Ledge != INDEX_NONE && Clips.Contains(FixedDraw(Ledge, 0)) &&
 				Clips.Contains(FixedDraw(Ledge, 1));
 			if (bComplete)
@@ -491,28 +496,21 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	{
 		return !Rack.Pieces.IsValidIndex(J) || Rack.Pieces[J].Location == Protection::ELocation::Placed;
 	};
-	// Don't rethread the rope through neighbouring draws while a hand is
-	// travelling past them. Re-evaluate the order on reseating.
+	// Follow the strand from the knot. A hanging basket can be higher
+	// than a later clip, and bumping a piece never rethreads the rope.
 	const int32 Previous = AnchorClip;
 	AnchorClip = INDEX_NONE;
 	int32 Backup = INDEX_NONE;
-	bool bMoving = false, bOrdered = true;
-	double LastHeight = UE_DOUBLE_BIG_NUMBER;
 	for (int32 J : Clips)
 	{
-		const double Z = DrawAt(J).Basket().Z;
-		bOrdered &= Z <= LastHeight;
-		LastHeight = Z;
-		if (!Seated(J)) bMoving = true;
-		else if (AnchorClip == INDEX_NONE || Z > DrawAt(AnchorClip).Basket().Z)
+		if (!Seated(J)) continue;
+		if (AnchorClip == INDEX_NONE) AnchorClip = J;
+		else
 		{
-			Backup = AnchorClip;
-			AnchorClip = J;
+			Backup = J;
+			break;
 		}
-		else if (Backup == INDEX_NONE || Z > DrawAt(Backup).Basket().Z) Backup = J;
 	}
-	if (!bMoving && !bOrdered)
-		Clips.StableSort([&](int32 A, int32 B) { return DrawAt(A).Basket().Z > DrawAt(B).Basket().Z; });
 	Anchor = AnchorClip == INDEX_NONE ? FVector::ZeroVector : DrawAt(AnchorClip).Pin(1.);
 	LoadChain.Reset();
 	if (Rack.Rules.bRip && Rack.Pieces.IsValidIndex(AnchorClip) &&
@@ -523,11 +521,8 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 			if (!Seated(J)) continue;
 			const double Chance = Rack.Pieces.IsValidIndex(J) ? Rack.Pieces[J].Fit.HoldChance(Rack.Rules) : 1.;
 			LoadChain.Add({J, DrawAt(J).Pin(1.), Chance});
-			if (!bMoving && Chance >= 1.) break;
+			if (Chance >= 1.) break;
 		}
-		// During a bump the threaded order can differ from the catch order.
-		if (bMoving) LoadChain.StableSort([&](const FLoadPoint& A, const FLoadPoint& B)
-			{ return DrawAt(A.Clip).Basket().Z > DrawAt(B.Clip).Basket().Z; });
 	}
 	// Use the same fit grades as the placement flash. A nearby sound
 	// backup matters most when the lead piece is marginal. These weights

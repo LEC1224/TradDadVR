@@ -113,7 +113,7 @@ bool FElCapBelayTest::RunTest(const FString& Parameters)
 			Piece.Seat();
 		}
 		Rack.Pieces[15].bClipped = true;
-		Rope.Clips.Add(15);
+		Rope.Clips.Insert(15, 0);
 		if (!TestTrue(Label + TEXT(" has a grippable lip and a complete mantle"), Mantle(I))) return false;
 		Motion.Walk(*Wall, Head, FVector(0., 8., 0.));
 		const FVector Feet = Motion.Origin;

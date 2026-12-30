@@ -7,6 +7,7 @@
 #include "ClimbRoutes.h"
 #include "ClimbMesh.h"
 #include "ElCapRoute.h"
+#include "Josemity.h"
 #include "RopeTime.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -77,7 +78,7 @@ struct FRopeRig
 		const auto Draw = Place(15, ClipHeight + 37.7);
 		Motion.Origin.Z = Draw.Basket().Z + Above - Tie().Z;
 		Rack.Pieces[15].bClipped = true;
-		Rope.Clips.Add(15);
+		Rope.Clips.Insert(15, 0);
 		Grip(0, Motion.Origin + FVector(16., -34., 130.), 0.f);
 		Update();
 	}
@@ -532,7 +533,7 @@ bool FClimbFearTest::RunTest(const FString& Parameters)
 	SetPiece(15, 675., .1);
 	const float Weak = Fear(650.);
 	TestTrue(TEXT("Weak protection gives less relief than a perfect placement"), Strong < Weak && Weak < Exposed);
-	Rope.Clips = {8, 15};
+	Rope.Clips = {15, 8};
 	SetPiece(8, 235., 1.);
 	const float Distant = Fear(650.);
 	SetPiece(8, 590., .1);
@@ -1026,6 +1027,80 @@ bool FClimbRopeClipTest::RunTest(const FString& Parameters)
 		Rope.Anchor.Equals(Higher.Basket(), 1.) && Rope.Spans[5].Nodes.Last().P.Equals(Draw.Basket(), 1.));
 	Rope.Reset(false);
 	TestTrue(TEXT("Reset clears the entire route"), Rope.Clips.IsEmpty() && Rope.Spans.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRoofClipOrderTest, "TradDadVR.Climbing.Rope.RoofOrder",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FRoofClipOrderTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const auto Level = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Level); };
+	Wall->SetClimbLevel(EClimbLevel::Josemity);
+	const auto& Slot = Josemity::RoofSlot();
+	FRopeRig Rig(*Wall);
+	auto& Rope = Rig.Rope;
+	Rig.Rack.Loadout = {};
+	// Consecutive red cams. The middle cam sits deeper, so its basket
+	// hangs higher than the last one despite the slight rise of the roof.
+	for (int32 J = 0; J < 3; ++J)
+	{
+		const double Along = 250. + J * 55.;
+		const FVector P = Slot.Point(Along) + FVector(J == 1 ? 10. : 6., 0., 0.);
+		const int32 Id = Rig.Rack.Loadout.Add(15, J % 2);
+		if (!TestEqual(TEXT("Distinct copy on the rack"), Id, J)) return false;
+		auto& Piece = Rig.Rack.Pieces[J];
+		Piece.Head = FTransform(FRotator(-90., 0., 0.), P) * Slot.Frame();
+		Piece.Seat();
+		Piece.ResolveDraw(*Wall);
+		const FVector Gate = Piece.Draw().Gate();
+		Rig.Motion.Origin = Gate - Rig.Head - FVector(21., 0., 8.);
+		Rig.Grip(0, Rig.Tie());
+		Rig.Update();
+		if (!TestEqual(TEXT("Take the strand at the knot"), Rope.Hands[0].Span, 0)) return false;
+		Rig.Grip(0, Gate);
+		Rig.Update();
+		if (!TestTrue(TEXT("Thread the requested basket"), Piece.bClipped && Rope.Clips.Num() == J + 1)) return false;
+		Rig.Grip(0, Gate, 0.f);
+		Rig.Update();
+	}
+	const auto& Pieces = Rig.Rack.Pieces;
+	TestTrue(TEXT("The middle draw is higher"), Pieces[1].Draw().Basket().Z > Pieces[2].Draw().Basket().Z);
+	auto CheckPath = [&]()
+	{
+		return Rope.Clips == TArray<int32>{2, 1, 0} && Rope.AnchorClip == 2 &&
+			Rope.Spans[0].Nodes.Last().P.Equals(Pieces[2].Draw().Pin(1.), .01) &&
+			Rope.Spans[3].Nodes.Last().P.Equals(Pieces[1].Draw().Pin(1.), .01) &&
+			Rope.Spans[2].Nodes.Last().P.Equals(Pieces[0].Draw().Pin(1.), .01);
+	};
+	TestTrue(TEXT("The lead runs out to the last cam and back through each earlier draw in turn"), CheckPath());
+	auto& Last = Rig.Rack.Pieces[2];
+	Last.Location = Protection::ELocation::InHand;
+	Rope.Update(Rig.Motion, Rig.Rack, *Wall, Rig.Head, Rig.Input, Rig.Dt);
+	TestTrue(TEXT("A moving cam stays threaded while the next draw takes the load"),
+		Rope.Clips[0] == 2 && Rope.AnchorClip == 1);
+	Last.Seat();
+	Rig.Update();
+	TestTrue(TEXT("Reseating restores protection without rethreading by height"), CheckPath());
+
+	// A backup clipped from between two pieces should split only that span.
+	const auto& Strand = Rope.Spans[2].Nodes;
+	Rig.Grip(1, Strand[Strand.Num() / 2].P);
+	Rig.Update();
+	if (!TestEqual(TEXT("Pick up the strand between the first two cams"), Rope.Hands[1].Span, 2)) return false;
+	const int32 Id = Rig.Rack.Loadout.Add(15, 1);
+	auto& Backup = Rig.Rack.Pieces[Id];
+	Backup.Head = FTransform(FRotator(-90., 0., 0.), Slot.Point(277.) + FVector(12., 0., 0.)) * Slot.Frame();
+	Backup.Seat();
+	Backup.ResolveDraw(*Wall);
+	Rig.Grip(1, Backup.Draw().Gate());
+	Rig.Update();
+	TestTrue(TEXT("A backup on the middle strand leaves the lead alone"),
+		Rope.Clips == TArray<int32>{2, 1, Id, 0} && Rope.AnchorClip == 2 &&
+		Rope.Spans[2].EndClip == Id && Rope.Spans[Id + 1].EndClip == 0);
 	return true;
 }
 
