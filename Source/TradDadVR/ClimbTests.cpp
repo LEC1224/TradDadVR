@@ -2538,13 +2538,13 @@ bool FBookInteractionTest::RunTest(const FString& Parameters)
 		Protection::FRack Gear;
 		Camp.Enter(EPlayScene::Cabin, Motion, Gear);
 		const FQuat Look = FVanMenu::Site.GetRotation() * FRotator(0., -90., 0.).Quaternion();
-		const FVector Eye = Motion.Origin + FVector(0., 0., 163.);
+		FVector Head(0., 0., 163.);
 		FClimbInput Input[2];
 		auto Step = [&](int32 Frames = 1)
 		{
 			for (int32 I = 0; I < Frames; ++I)
 				TestFalse(TEXT("No travel while handling books"),
-					Camp.Update(Eye, Look, Motion, Input, Gear, false, false, 1.f / Hz).IsSet());
+					Camp.Update(Motion.Origin + Head, Look, Motion, Input, Gear, false, false, 1.f / Hz).IsSet());
 		};
 		auto Cover = [&](int32 I, const FTopoBook& Book)
 		{
@@ -2565,8 +2565,8 @@ bool FBookInteractionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Opening grip cannot turn a page"), Camp.Page == 0 &&
 			Camp.Focus == CatalogPage::Next && Camp.IsPointing(0));
 		Input[0].bTracked = false;
-		Step();
-		TestFalse(TEXT("Lost tracking drops the gesture"), Camp.IsPointing(0));
+		Step(Hz * 2);
+		TestTrue(TEXT("Lost hand tracking drops only the gesture"), !Camp.IsPointing(0) && Camp.Catalog.IsReady());
 		Input[0].bTracked = true;
 		Step();
 		TestEqual(TEXT("Held grab cannot click on reacquisition"), Camp.Page, 0);
@@ -2585,6 +2585,8 @@ bool FBookInteractionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Catalog returns home while Climbing 101 opens"), Camp.Guide.IsReady() &&
 			Camp.Catalog.Pose.Equals(Camp.Catalog.Home));
 		Input[0].Palm = Input[1].Palm = FVector::ZeroVector;
+		Step(Hz * 2);
+		TestTrue(TEXT("101 stays open while both hands rest"), Camp.Guide.IsReady());
 		Point(1, Camp.Guide, {-2., 0., 4.4});
 		Step();
 		TestTrue(TEXT("Other hand can point while still holding the opening trigger"),
@@ -2637,6 +2639,12 @@ bool FBookInteractionTest::RunTest(const FString& Parameters)
 		Input[1].Trigger = 1.f;
 		Step();
 		TestEqual(TEXT("The other hand can turn back"), Tips.Spread, FClimbingTips::Count - 2);
+		Input[0].Palm = Input[1].Palm = FVector::ZeroVector;
+		Head = {0., -48., 89.};
+		Step(Hz * 2);
+		TestTrue(TEXT("A small step back and a crouch keep the same 102 spread"),
+			Tips.IsReady() && Tips.Spread == FClimbingTips::Count - 2);
+		Head = {0., 0., 163.};
 		Input[1].Trigger = 0.f;
 		Point(1, Tips, FTopoBook::CloseCentre);
 		Step();
@@ -2662,12 +2670,31 @@ bool FBookInteractionTest::RunTest(const FString& Parameters)
 		Step(Hz / 2);
 		TestTrue(TEXT("One nearby hand keeps the book open"), Camp.Books[1].IsReady());
 		Input[1].Palm = FVector::ZeroVector;
-		Step(Hz / 8);
-		TestTrue(TEXT("A brief withdrawal drops the gesture before closing"),
+		Step(Hz * 2);
+		TestTrue(TEXT("Lowering both hands stops pointing but leaves the topo open"),
 			!Camp.IsPointing(1) && Camp.Books[1].IsReady());
+		Head.Y = -85.;
+		Step(Hz / 5);
+		Head.Y = 0.;
 		Step(Hz);
-		TestTrue(TEXT("Moving both hands away shelves the book and releases the menu"),
+		TestTrue(TEXT("A momentary excursion does not shelve the book"), Camp.Books[1].IsReady());
+		Head.Y = -85.;
+		Step(Hz);
+		TestTrue(TEXT("A physical walk away shelves the book and releases the menu"),
 			Camp.CanOpenMenu() && Camp.Books[1].Pose.Equals(Camp.Books[1].Home));
+		Head.Y = 0.;
+
+		Cover(1, Tips);
+		Step();
+		Input[1].Squeeze = 1.f;
+		Step(Hz / 2);
+		Input[1].Squeeze = 0.f;
+		Camp.Walk(Motion, FVanMenu::Site.TransformVector({65., 0., 0.}));
+		Step(Hz);
+		TestTrue(TEXT("Short locomotion keeps 102 open"), Tips.IsReady());
+		Camp.Walk(Motion, FVanMenu::Site.TransformVector({100., 0., 0.}));
+		Step(Hz);
+		TestTrue(TEXT("Walking along the aisle shelves 102"), Camp.CanOpenMenu() && Tips.Pose.Equals(Tips.Home));
 
 		Camp.Career.bActive = true;
 		Cover(1, Camp.Books[0]);
@@ -2785,6 +2812,15 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				return !Cabin.HarnessReach.IsInside(IntoVan.TransformPosition(V.Position));
 			}));
 	}
+	auto Key = [Pawn](FKey Button, bool bDown)
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Button, bDown]()
+		{
+			Pawn->GetWorld()->GetFirstPlayerController()->InputKey(
+				FInputKeyEventArgs::CreateSimulated(Button,bDown ? IE_Pressed : IE_Released,bDown ? 1.f : 0.f));
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	};
 	auto Shot = [this](FString Name)
 	{
 		if (!FParse::Param(FCommandLine::Get(), TEXT("VanShots"))) return;
@@ -2958,6 +2994,8 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(TEXT("Selecting the floating X returns the catalog"), Pawn->Camp.CanOpenMenu() &&
 				!Pawn->Camp.Catalog.CloseButton->IsVisible());
+			Pawn->Motion.BodyRotation = FVanMenu::Site.GetRotation() * FRotator(0., -90., 0.).Quaternion();
+			Pawn->Tracking.Calibration.SetRotation(Pawn->Motion.BodyRotation);
 			Pawn->DesktopPalm[1] = FVector(29., 22., 106.);
 			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(
 				Pawn->Camp.Guide.Home.GetLocation() - Pawn->Motion.Origin);
@@ -2970,19 +3008,21 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				- FRotator(59., 0., 0.).RotateVector(FClimbingHand::PointingTip(true));
 		}, .55f));
 		Shot(TEXT("Climbing101"));
-		Press(Pawn->ToggleMenu);
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
 		{
-			Pawn->Camp.Walk(Pawn->Motion, FVanMenu::Site.TransformVector({151., 0., 0.}));
-			Pawn->Motion.BodyRotation = FVanMenu::Site.GetRotation() * FRotator(0., -90., 0.).Quaternion();
-			Pawn->Tracking.Calibration.SetRotation(Pawn->Motion.BodyRotation);
+			TestTrue(TEXT("101 is open before walking to the shelf"), Pawn->Camp.Guide.IsReady());
 			Pawn->DesktopPalm[0] = FVector(29., -22., 106.);
-		}, .4f));
+		}, 0.f));
+		Key(EKeys::NumPadSix, true);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([](){}, .72f));
+		Key(EKeys::NumPadSix, false);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([](){}, .72f));
 		Shot(TEXT("Climbing102Shelf"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
 		{
-			TestTrue(TEXT("Only 101 rests beside the mug"), !Pawn->Camp.HasBookOut() &&
-				Pawn->Camp.Guide.Home.GetLocation().Equals(FVanMenu::Site.TransformPosition(FVanMenu::Kitchen)));
+			TestTrue(TEXT("Walking down the aisle returns 101 beside the mug"), !Pawn->Camp.HasBookOut() &&
+				FVanMenu::Site.InverseTransformPosition(Pawn->Motion.Origin).X > 20. &&
+				Pawn->Camp.Guide.Pose.GetLocation().Equals(FVanMenu::Site.TransformPosition(FVanMenu::Kitchen)));
 			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(
 				Pawn->Camp.Tips.Home.TransformPosition({-5., 0., 0.}) - Pawn->Motion.Origin);
 		}, 0.f));
@@ -3010,15 +3050,6 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		}, 0.f));
 	}
 	Shot(TEXT("VanInterior"));
-	auto Key = [Pawn](FKey Button, bool bDown)
-	{
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Button, bDown]()
-		{
-			Pawn->GetWorld()->GetFirstPlayerController()->InputKey(
-				FInputKeyEventArgs::CreateSimulated(Button,bDown ? IE_Pressed : IE_Released,bDown ? 1.f : 0.f));
-		}, 0.f));
-		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
-	};
 	auto Face = [Pawn](double Degrees, bool bForInput = false)
 	{
 		if (!bForInput && !FParse::Param(FCommandLine::Get(), TEXT("VanShots"))) return;

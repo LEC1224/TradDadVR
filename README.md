@@ -37,7 +37,7 @@ Walk with the left stick and turn with the right. To select the harness, reach f
 
 To quit, point at the bed behind you or reach for the quilt and press **trigger** or **grip**. Choose **Quit** to exit or **Cancel** to stay in the van. On desktop, reach for the bed and press **Enter**, then use the arrow keys and **Enter** to choose.
 
-Reach for a book until its cover has a yellow outline. Squeeze the **grip or trigger** to open it, then release. Your hand points as it approaches the open pages. Move your index fingertip over a choice until it turns yellow, then squeeze the grip or trigger on that hand to select it. To put the book back, select the **X** below it, press **Menu**, move both hands away or open another book.
+Reach for a book until its cover has a yellow outline. Squeeze the **grip or trigger** to open it, then release. Your hand points as it approaches the open pages. Move your index fingertip over a choice until it turns yellow, then squeeze the grip or trigger on that hand to select it. To put the book back, select the **X** below it, press **Menu**, walk away or open another book. You can lower both hands while reading.
 
 - **Climbing 101** lies flat beside the mug on the kitchen counter. Select **Yes** to start the lesson or **No** to put the book back.
 - **Climbing 102** faces out on the lower bookshelf, below the crag guides. Grab its green cover to read five illustrated comparisons covering fear on lead, standing rests, placement quality, cam range and nut contact. Use **Next** and **Previous** on the right page. Reading it keeps you in the van.
@@ -132,7 +132,7 @@ The **route guide** is on the stand beside the gear mat. Reach for the cover wit
 
 Press **B** on the right controller to bring the topo to you from anywhere at the crag. Press **B** again to put it back. You can read it on the wall or on a ledge. To start a new route, return to the base and free both hands.
 
-Move your index fingertip over a route on the right page. The left page highlights the corresponding crack and shows its height. Squeeze the grip or trigger to start with your current rack. Select the **X** below the guide, move both hands away or press **Menu** to put it back. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
+Move your index fingertip over a route on the right page. The left page highlights the corresponding crack and shows its height. Squeeze the grip or trigger to start with your current rack. Select the **X** below the guide or press **Menu** to put it back. At the base you can also walk away, physically or with the left stick. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 
 Look for the chalked name and grade beside each starting crack. **First Step**, **Switchback** and **Double Take** at Birch Slab and all five lines at Groggyred are marked as beginner climbs. Dinaret, Right Lite, Virtual Reality and both Captain Rock routes are marked as expert climbs.
 

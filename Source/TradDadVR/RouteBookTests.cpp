@@ -152,6 +152,16 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 
 	Input[0] = {};
 	Motion.Origin = FVanMenu::Approach;
+	Frame(0.f, false, false, true);
+	if (!TestTrue(TEXT("Summon a guide with no hands"), Settle())) return false;
+	const FVector Away = -Look.GetAxisX();
+	Motion.Origin += Away * 45.;
+	for (int32 J = 0; J < 180; ++J) Frame();
+	TestTrue(TEXT("A small step with hands down leaves the guide open"), Guide.Book.IsReady());
+	Motion.Origin += Away * 40.;
+	for (int32 J = 0; J < 72; ++J) Frame();
+	TestTrue(TEXT("Walking away puts a summoned guide back"), !Guide.IsOpen() && Guide.Book.Pose.Equals(Guide.Book.Home));
+	Motion.Origin = FVanMenu::Approach;
 	Guide.Show(EClimbLevel::ElCapitan, 0, 3, true, 6, 18);
 	Frame();
 	Frame(-1.f, true);

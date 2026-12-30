@@ -986,16 +986,25 @@ bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input
 	for (int32 I : {0, 1})
 		Reader[I].bTracked &= !Motion.Hands[I].IsHolding() && !Gear.Hands[I].IsCarrying() &&
 			!Rope.Hands[I].IsHolding() && Rope.Device.Hand != I;
+	const bool bAtBase = CanChooseRoute();
 	const int32 Selected = Guide.Update(Motion.Origin + Tracking.Head, Look, Motion, Reader,
-		CanChooseRoute(), bAccept && !(bVR && bWasOpen), bToggle, Axis, Dt, bSummon);
+		bAtBase, bAccept && !(bVR && bWasOpen), bToggle, Axis, Dt, bSummon);
 	if (!bWasOpen && !Guide.IsOpen()) return false;
 	Tutorial.Hide();
 	Laser.Hide();
 	Camp.ParkedVan.Highlight(FLinearColor::Transparent);
 
 	Camp.Prompt.Hide();
-	Tracking.Suspend();
-	Motion.bRebaseGrips = true;
+	// On the ground the reader can walk away with their harness. While
+	// reading on the wall or on a ledge, keep the climb paused as before.
+	if (!bAtBase || !bWasOpen) Tracking.Suspend();
+	Motion.bRebaseGrips = !bAtBase;
+	if (bAtBase)
+	{
+		const FClimbInput Idle[2] = {};
+		Gear.Update(Motion, Tracking.Head, Idle, *Wall, Dt);
+		Rope.Update(Motion, Gear, *Wall, Tracking.Head, Idle, Dt);
+	}
 	for (int32 I : {0, 1})
 	{
 		if (!Reader[I].bTracked)
@@ -1320,7 +1329,7 @@ void AClimbingPawn::Tick(float Dt)
 		return;
 	}
 	const FVector BeforeWalk = Motion.Origin;
-	if (!Guide.IsOpen() && !bReadVan && Camp.Scene != EPlayScene::Gym && !Tutorial.Graduating())
+	if ((!Guide.IsOpen() || CanChooseRoute()) && Camp.Scene != EPlayScene::Gym && !Tutorial.Graduating())
 		Tracking.Drive(Motion, *Wall, View.Yaw, Stick, Turn, Busy[0], Busy[1], Dt, bClimbing ? nullptr : &Camp);
 	if (Gear.Mat.Blocks(Motion.Origin) || Camp.BlocksWalk(Motion.Origin)) Motion.Origin = BeforeWalk;
 	const FVector Head = Tracking.Head;

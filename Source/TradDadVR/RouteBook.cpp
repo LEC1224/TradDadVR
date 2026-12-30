@@ -590,7 +590,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 	const bool bReady = bAvailable && Motion.CanWalk() && !Motion.bOnLedge && !Motion.bOnTop && !Motion.IsMantling();
 	const bool bAtStand = NearStand(Eye);
 	for (int32 I : {0, 1}) Hands[I].Read(Input[I], Motion.Origin, I == 0);
-	Book.Aim(Hands, Dt);
+	Book.Aim(Hands, Eye, Dt);
 	const bool bCanRead = Book.IsReady();
 	bool bReach = false, bPickUp = false, bClose = false, bCloseClick = false;
 	int32 Focus = INDEX_NONE, Click = INDEX_NONE;
@@ -637,7 +637,7 @@ int32 FRouteBook::Update(const FVector& Eye, const FQuat& Look, const FClimbMoti
 		// through the reader's head. Bring it up from below their field of view.
 		if (bShortcut || !bAtStand || ((Book.Home.GetLocation() - Eye) | Yaw.Vector()) < 12.)
 			LiftFrom = FTransform(FRotator(-50., Yaw.Yaw, 0.), Eye + Yaw.RotateVector({28., 0., -69.}), FVector(1.45));
-		Book.Lift(Reading, bPickUp, LiftFrom);
+		Book.Lift(Reading, Eye, LiftFrom);
 		if (Book.Topo.IsValid())
 		{
 			// A restart can put the reader closer to the wall than the length

@@ -622,17 +622,15 @@ void FTopoBook::Rest(bool bVisible)
 	Draw(Home, bVisible);
 }
 
-void FTopoBook::Lift(const FTransform& Goal, bool bPickup, const FTransform& From)
+void FTopoBook::Lift(const FTransform& Goal, const FVector& Eye, const FTransform& From)
 {
 	bReading = true;
 	Reading = Goal;
 	LiftFrom = From;
 	HighlightCover(false);
 	HighlightClose(false);
-	// Allow time to follow the cover as it rises from the counter. Keyboard
-	// and stick shortcuts need no hand until one approaches the spread.
-	bAutoClose = bPickup;
-	AwayTime = -1.f;
+	ReaderStart = Eye;
+	AwayTime = 0.f;
 }
 
 void FTopoBook::Animate(float Dt, bool bFromShelf)
@@ -663,12 +661,23 @@ bool FTopoBook::InReach(const FVector& Palm) const
 		(FMath::Abs(P.Z) - .5 * PageHeight) * Scale <= 3.;
 }
 
-void FTopoBook::Aim(FBookHand (&Hands)[2], float Dt)
+void FTopoBook::Aim(FBookHand (&Hands)[2], const FVector& Eye, float Dt)
 {
 	if (!IsReady()) return;
+	// World-space eyes include both room-scale steps and stick travel.
+	// Allow a change of stance or a lean over either page. The spine is
+	// the centre of the open spread. Crouching never changes this distance.
+	const FVector Spine = Pose.TransformPosition({0., -.5 * PageWidth, 0.});
+	const bool bAway = FVector::DistSquared2D(Eye, ReaderStart) > FMath::Square(60.) &&
+		FVector::DistSquared2D(Eye, Spine) > FMath::Square(90.);
+	AwayTime = bAway ? AwayTime + Dt : 0.f;
+	if (AwayTime >= .35f)
+	{
+		bReading = false;
+		return;
+	}
 	const double Scale = Pose.GetScale3D().X;
 	const FTransform Left = FrontCover(Open);
-	bool bNear = false;
 	for (FBookHand& Hand : Hands)
 	{
 		if (!Hand.bTracked) continue;
@@ -682,10 +691,8 @@ void FTopoBook::Aim(FBookHand (&Hands)[2], float Dt)
 		};
 		const double DistanceSq = Scale * Scale * FMath::Min(Gap(Palm, PageSurface),
 			Gap(Left.InverseTransformPosition(Palm), NotesSurface));
-		bNear |= DistanceSq <= FMath::Square(36.);
 		Hand.bPointing = DistanceSq <= FMath::Square(24.) && (Palm.X - PageSurface) * Scale <= 3.;
 		if (!Hand.bPointing) continue;
-		bAutoClose = true;
 		const FVector P = Pose.InverseTransformPosition(Hand.Tip);
 		const FVector ToClose = P - CloseCentre;
 		const double CloseDepth = ToClose.X * Scale;
@@ -710,8 +717,6 @@ void FTopoBook::Aim(FBookHand (&Hands)[2], float Dt)
 		if (!Hand.Page && PageIndex != Tutorial)
 			Hand.Notes = Project(Left.InverseTransformPosition(P), NotesSurface, -1.);
 	}
-	if (bNear) AwayTime = 0.f;
-	else if (bAutoClose && (AwayTime += Dt) >= .3f) bReading = false;
 }
 
 FTopoBook::EChoice FTopoBook::ChoiceAt(const FVector2D& Page) const

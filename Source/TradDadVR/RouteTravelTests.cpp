@@ -305,6 +305,23 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 			!Player->Guide.IsOpen() && !Player->Menu.bOpen && !Player->Attempt.Line &&
 			Player->Motion.Origin.Equals(FVanMenu::Approach));
 	}, .45f));
+	// Ground locomotion must reach the pawn even while the world guide is open.
+	Open();
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+	{
+		Player->GetWorld()->GetFirstPlayerController()->InputKey(
+			FInputKeyEventArgs::CreateSimulated(EKeys::NumPadEight, IE_Pressed, 1.f));
+	}, 0.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()
+	{
+		Player->GetWorld()->GetFirstPlayerController()->InputKey(
+			FInputKeyEventArgs::CreateSimulated(EKeys::NumPadEight, IE_Released, 0.f));
+	}, .9f));
+	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+	{
+		TestTrue(TEXT("Walking past the guide returns it without choosing a route"),
+			Player->Motion.Origin.X > FVanMenu::Approach.X + 145. && !Player->Guide.IsOpen() && !Player->Attempt.Line);
+	}, .8f));
 	// Walk to the centre without choosing a route. Use the same input and
 	// solver as the desktop player without selecting a page of the guide.
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player]()

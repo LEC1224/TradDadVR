@@ -285,7 +285,7 @@ void FVanMenu::OpenBook(FTopoBook& Book, const FVector& Eye, const FQuat& Look)
 	const FVector Goal = Site.InverseTransformPosition(Eye + Yaw.RotateVector({49., 12., -16.}));
 	const FTransform Display(FRotator(-19., Yaw.Yaw + 13.5, 0.),
 		Site.TransformPosition(Goal.BoundToBox({-88., -54., 122.}, {58., 68., 191.})), FVector(1.45));
-	Book.Lift(Display, true, Book.Home);
+	Book.Lift(Display, Eye, Book.Home);
 	if (&Book == &Tips)
 	{
 		Tips.Browse(0, false);
@@ -359,7 +359,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	FTopoBook* Reader = Guide.bReading ? &Guide : Tips.bReading ? &Tips : Catalog.bReading ? &Catalog : nullptr;
 	for (auto& Book : Books)
 		if (Book.bReading) Reader = &Book;
-	if (Reader) Reader->Aim(Hands, Dt);
+	if (Reader) Reader->Aim(Hands, Eye, Dt);
 	TConstArrayView<ClimbRoutes::FRoute> Routes;
 	if (Reader && Reader->PageIndex != FTopoBook::Tutorial)
 		Routes = ClimbRoutes::For(Destinations[Reader->PageIndex].Level);

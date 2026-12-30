@@ -67,12 +67,12 @@ struct FTopoBook
 	void PrintCover(const TSharedRef<SWidget>& Art);
 	void HighlightCover(bool bHover);
 	void Rest(bool bVisible);
-	void Lift(const FTransform& Goal, bool bPickup, const FTransform& From);
+	void Lift(const FTransform& Goal, const FVector& Eye, const FTransform& From);
 	void Animate(float Dt, bool bFromShelf = false);
 	bool IsOut() const { return bReading || Travel > 0.f; }
 	bool IsReady() const { return bReading && Travel >= 1.f; }
 	bool InReach(const FVector& Palm) const;
-	void Aim(FBookHand (&Hands)[2], float Dt);
+	void Aim(FBookHand (&Hands)[2], const FVector& Eye, float Dt);
 	void HighlightClose(bool bHover);
 	EChoice ChoiceAt(const FVector2D& Page) const;
 	void HighlightChoice(EChoice Choice, int32 Belay = INDEX_NONE);
@@ -81,8 +81,9 @@ private:
 	void Draw(const FTransform& Frame, bool bVisible);
 	TWeakPtr<SWidget> CoverOutline;
 	FTransform LiftFrom = FTransform::Identity, Reading = FTransform::Identity;
+	FVector ReaderStart = FVector::ZeroVector;
 	float Travel = 0.f, AwayTime = 0.f;
-	bool bAutoClose = false, bCloseHighlighted = false;
+	bool bCloseHighlighted = false;
 	int32 PrintedBelay = INDEX_NONE;
 };
 
