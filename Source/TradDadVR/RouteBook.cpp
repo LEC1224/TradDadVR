@@ -9,7 +9,7 @@
 #include "ClimbRoutes.h"
 #include "ElCap.h"
 
-#include "Brushes/SlateRoundedBoxBrush.h"
+#include "BookPrint.h"
 #include "Components/WidgetComponent.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -39,37 +39,9 @@ const auto Border = FCampMesh::Paint(0xd0bea1, 1.f);
 const auto Gold = FCampMesh::Paint(FTopoBook::Gold, 1.f);
 const auto Red = FCampMesh::Paint(0xb83019, 1.f);
 
-struct FPrint
+struct FPrint : FBookPrint
 {
-	const FGeometry& Geo;
-	FSlateWindowElementList& Out;
-	int32 Layer;
-	TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-
-	void Box(float X, float Y, float W, float H, FLinearColor Color, bool bRound = false) const
-	{
-		static const FSlateRoundedBoxBrush Round(FLinearColor::White);
-		const FSlateBrush* Brush = bRound ? &Round : FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
-		FSlateDrawElement::MakeBox(Out, Layer, Geo.ToPaintGeometry(FVector2f(W, H),
-			FSlateLayoutTransform(FVector2f(X, Y))), Brush, ESlateDrawEffect::None, Color);
-	}
-
-	void Line(TArray<FVector2f> Points, FLinearColor Color, float Thickness) const
-	{
-		FSlateDrawElement::MakeLines(Out, Layer, Geo.ToPaintGeometry(), MoveTemp(Points),
-			ESlateDrawEffect::None, Color, true, Thickness);
-	}
-
-	void Text(float X, float Y, const FString& Label, int32 Size, FLinearColor Color,
-		float Width, float Anchor = 0.f) const
-	{
-		FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), Size);
-		while (Size > 15 && Measure->Measure(Label, Font).X > Width) Font.Size = --Size;
-		const FVector2f Extent = Measure->Measure(Label, Font);
-		FSlateDrawElement::MakeText(Out, Layer, Geo.ToPaintGeometry(Extent,
-			FSlateLayoutTransform(FVector2f(X - Extent.X * Anchor, Y - Extent.Y * .5f))),
-			Label, Font, ESlateDrawEffect::None, Color);
-	}
+	using FBookPrint::FBookPrint;
 
 	void Number(float X, float Y, int32 Index, bool bSelected)
 	{

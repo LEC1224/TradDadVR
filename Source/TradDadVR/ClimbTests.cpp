@@ -2598,6 +2598,43 @@ bool FBookInteractionTest::RunTest(const FString& Parameters)
 		Step(Hz / 2);
 		TestTrue(TEXT("Grip selects No"), Camp.CanOpenMenu() && Camp.Guide.Pose.Equals(Camp.Guide.Home));
 
+		auto& Tips = Camp.Tips;
+		const FTransform Stack = Camp.Guide.Home;
+		Input[1] = {FVector::ZeroVector, 0.f, true, Look};
+		Input[0] = {Stack.TransformPosition({-3., 0., -10.}) - Motion.Origin, 0.f, true, Look};
+		Step();
+		TestTrue(TEXT("The overlapping covers select 101"), Camp.Hover == FVanMenu::ETarget::Tutorial);
+		Input[0].Palm = Tips.Home.TransformPosition({-3., 0., -8.8}) - Motion.Origin;
+		Step();
+		TestTrue(TEXT("The exposed title selects 102"), Camp.Hover == FVanMenu::ETarget::Tips);
+		Input[0].Squeeze = 1.f;
+		Step(Hz / 2);
+		TestTrue(TEXT("Lifting 102 settles 101 on the counter"), Tips.IsReady() && !Camp.CanOpenMenu() &&
+			FMath::IsNearlyEqual(Camp.Guide.Pose.GetLocation().Z, Tips.Home.GetLocation().Z));
+		Point(0, Tips, {-2., 4., -9.});
+		Step();
+		TestTrue(TEXT("The opening grip does not turn a page"), Tips.Turn == 1 && Tips.Spread == 0);
+		for (int32 J = 1; J < FClimbingTips::Count; ++J)
+		{
+			Input[0].Squeeze = 0.f;
+			Step();
+			Input[0].Squeeze = 1.f;
+			Step(3);
+			TestEqual(TEXT("One tip per fresh grip"), Tips.Spread, J);
+		}
+		TestEqual(TEXT("The last spread has no Next button"), Tips.Turn, 0);
+		Point(1, Tips, {-2., -4., -9.});
+		Input[1].Trigger = 1.f;
+		Step();
+		TestEqual(TEXT("The other hand can turn back"), Tips.Spread, FClimbingTips::Count - 2);
+		Input[1].Trigger = 0.f;
+		Point(1, Tips, FTopoBook::CloseCentre);
+		Step();
+		Input[1].Trigger = 1.f;
+		Step(Hz / 2);
+		TestTrue(TEXT("The X slides 102 back beneath 101"), Camp.CanOpenMenu() &&
+			Tips.Pose.Equals(Tips.Home) && Camp.Guide.Pose.Equals(Stack));
+
 		Cover(0, Camp.Books[0]);
 		Step();
 		Input[0].Trigger = 1.f;
@@ -2923,6 +2960,26 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				- FRotator(59., 0., 0.).RotateVector(FClimbingHand::PointingTip(true));
 		}, .55f));
 		Shot(TEXT("Climbing101"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(
+				Pawn->Camp.Tips.Home.TransformPosition({-3., 0., -8.8}) - Pawn->Motion.Origin);
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+		Press(Pawn->SelectMenu);
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+		{
+			auto& Tips = Pawn->Camp.Tips;
+			TestTrue(TEXT("Both 102 pages are open"), Tips.IsReady() && Tips.Notes->IsVisible() && Tips.Topo->IsVisible());
+			const FVector Goal = Tips.Pose.TransformPosition({-2., 4., -9.});
+			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(Goal - Pawn->Motion.Origin)
+				- FRotator(59., 0., 0.).RotateVector(FClimbingHand::PointingTip(true));
+		}, .55f));
+		for (int32 J = 0; J < FClimbingTips::Count; ++J)
+		{
+			if (J) Press(Pawn->SelectMenu);
+			Shot(FString::Printf(TEXT("Climbing102_%d"), J+1));
+		}
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
 			Pawn->DesktopPalm[0] = FVector(29., -22., 106.);

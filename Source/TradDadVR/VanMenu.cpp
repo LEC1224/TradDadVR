@@ -157,6 +157,7 @@ void FVanMenu::Initialize(AActor* Owner, UMaterialInterface* Surface, UMaterialI
 	Gym.Initialize(Owner, Trim);
 	Prompt.Initialize(Owner);
 	Guide.Initialize(Owner, Surface);
+	Tips.BindTips(Owner, Surface);
 	for (FTopoBook& Book : Books) Book.Initialize(Owner, Surface);
 }
 
@@ -168,7 +169,7 @@ void FVanMenu::WaitForRelease()
 
 bool FVanMenu::HasBookOut() const
 {
-	if (Guide.IsOut() || Catalog.IsOut()) return true;
+	if (Guide.IsOut() || Tips.IsOut() || Catalog.IsOut()) return true;
 	for (const auto& Book : Books)
 		if (Book.IsOut()) return true;
 	return false;
@@ -197,7 +198,9 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 		PrintCatalog();
 		RefreshGuides();
 	}
+	Guide.Home.SetLocation(Site.TransformPosition(Kitchen));
 	Guide.Rest(bVan);
+	Tips.Rest(bVan);
 	Guide.HighlightChoice(FTopoBook::EChoice::None);
 	for (auto* Part : {&Van, &Harness, &Bulbs, &Bed, &SlidingDoor})
 		if (Part->Mesh.IsValid()) Part->Mesh->SetVisibility(bVan);
@@ -270,7 +273,10 @@ FTopoBook* FVanMenu::CoverAt(const FVector& Palm)
 			Nearest = &Book;
 		}
 	};
-	Check(Guide);
+	// The lower title sticks out toward the aisle. Over the overlapping
+	// pages, always pick the upper book even near its front edge.
+	if (Guide.IsOut() || Guide.Home.InverseTransformPosition(Palm).Z < -12.15) Check(Tips);
+	else Check(Guide);
 	Check(Catalog);
 	for (auto& Book : Books) Check(Book);
 	return Nearest;
@@ -283,6 +289,11 @@ void FVanMenu::OpenBook(FTopoBook& Book, const FVector& Eye, const FQuat& Look)
 	const FTransform Display(FRotator(-19., Yaw.Yaw + 13.5, 0.),
 		Site.TransformPosition(Goal.BoundToBox({-88., -54., 122.}, {58., 68., 191.})), FVector(1.45));
 	Book.Lift(Display, true, Book.Home);
+	if (&Book == &Tips)
+	{
+		Tips.Browse(0, false);
+		return;
+	}
 	if (&Book == &Catalog)
 	{
 		bReturns = false;
@@ -348,7 +359,7 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 
 	for (int32 I : {0, 1})
 		Hands[I].Read(Input[I], Motion.Origin, I == 0, !Gear.Hands[I].IsCarrying());
-	FTopoBook* Reader = Guide.bReading ? &Guide : Catalog.bReading ? &Catalog : nullptr;
+	FTopoBook* Reader = Guide.bReading ? &Guide : Tips.bReading ? &Tips : Catalog.bReading ? &Catalog : nullptr;
 	for (auto& Book : Books)
 		if (Book.bReading) Reader = &Book;
 	if (Reader) Reader->Aim(Hands, Dt);
@@ -377,6 +388,11 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 			Item = FRouteBook::RowAt(*Hand.Notes, Routes.Num(), Reader->HighlightedRoute);
 			if (Routes.IsValidIndex(Item) && Career.Lock(Routes[Item]).IsEmpty()) Target = ETarget::Route;
 		}
+		else if (Hand.Page && Reader == &Tips)
+		{
+			Item = Tips.TurnAt(*Hand.Page);
+			if (Item) Target = ETarget::TurnPage;
+		}
 		else if (Hand.Page && Reader == &Catalog)
 		{
 			Item = CatalogPage::Target(Hand.Page->X, Hand.Page->Y, Page > 0 && Career.bActive);
@@ -392,7 +408,8 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		else if (bCabin)
 		{
 			Nearest = Covers[I] = CoverAt(Hand.Palm);
-			if (Nearest) Target = Nearest == &Guide ? ETarget::Tutorial : Nearest == &Catalog ? ETarget::Catalog : ETarget::Book;
+			if (Nearest) Target = Nearest == &Guide ? ETarget::Tutorial : Nearest == &Tips ? ETarget::Tips :
+				Nearest == &Catalog ? ETarget::Catalog : ETarget::Book;
 			else if (!Reader)
 			{
 				const FVector Local = Site.InverseTransformPosition(Hand.Palm);
@@ -442,7 +459,11 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 		if (bCancel || (bActivate && (Pickup || Hover == ETarget::Close || Hover == ETarget::No)))
 			Reader->bReading = false;
 		Reader->HighlightClose(Hover == ETarget::Close);
-		if (Reader == &Catalog)
+		if (Reader == &Tips)
+		{
+			if (Reader->bReading) Tips.Browse(Hover == ETarget::TurnPage ? Row : 0, bActivate);
+		}
+		else if (Reader == &Catalog)
 		{
 			if (Reader->bReading) BrowseCatalog(Row, bActivate && Hover == ETarget::Product);
 		}
@@ -484,11 +505,12 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	}
 	if (bCabin)
 	{
-		auto UpdateBook = [&](FTopoBook& Book)
+		auto UpdateBook = [&](FTopoBook& Book, FTopoBook* Above = nullptr)
 		{
 			Book.HighlightCover(!Book.IsOut() && (&Book == Covers[0] || &Book == Covers[1]));
-			Book.Animate(Dt);
+			Book.Animate(Dt, Above);
 		};
+		UpdateBook(Tips, &Guide);
 		UpdateBook(Guide);
 		UpdateBook(Catalog);
 		for (auto& Book : Books) UpdateBook(Book);

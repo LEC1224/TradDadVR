@@ -68,7 +68,7 @@ struct FTopoBook
 	void HighlightCover(bool bHover);
 	void Rest(bool bVisible);
 	void Lift(const FTransform& Goal, bool bPickup, const FTransform& From);
-	void Animate(float Dt);
+	void Animate(float Dt, FTopoBook* Above = nullptr);
 	bool IsOut() const { return bReading || Travel > 0.f; }
 	bool IsReady() const { return bReading && Travel >= 1.f; }
 	bool InReach(const FVector& Palm) const;
@@ -86,20 +86,35 @@ private:
 	int32 PrintedBelay = INDEX_NONE;
 };
 
+struct FClimbingTips : FTopoBook
+{
+	static constexpr int32 Count = 5;
+	int32 Spread = 0;
+	int32 Turn = 0;
+	void BindTips(AActor* Owner, UMaterialInterface* Surface);
+	int32 TurnAt(FVector2D Pixel) const;
+	void Browse(int32 Direction, bool bActivate);
+
+private:
+	void PrintSpread(bool bBoth);
+};
+
 struct FVanMenu
 {
 	inline static const FTransform Site{FRotator(0., 180., 0.), FVector(-365., 0., 44.)};
 	inline static const FVector Shelf{41., -72., 120.35};
 	static constexpr int32 ElCapBook = 3;
 	static_assert(Destinations[ElCapBook].Level == EClimbLevel::ElCapitan);
-	inline static const FVector Kitchen{-25., -61., 92.58};
+	static constexpr double BookThickness = 2.86 * 1.45;
+	inline static const FVector Kitchen{-25., -70., 92.58 + BookThickness};
+	inline static const FVector LowerBook{-25., -58.2, 92.58};
 	inline static const FVector Seat{102., 49., 70.};
 	inline static const FVector Door{9., 104., 87.};
 	inline static const FBox DoorFace = FBox::BuildAABB(Door + FVector(0.,2.,0.), {64.,3.,97.});
 	// Frame the guide beside the rack and the centre seam on arrival.
 	inline static const FVector Approach{-405., 0., 0.};
 
-	enum class ETarget { None, Catalog, Board, Bed, Harness, Door, Book, Tutorial, Yes, No, Visit, Route, Continue, Start, Product, Close };
+	enum class ETarget { None, Catalog, Board, Bed, Harness, Door, Book, Tutorial, Tips, TurnPage, Yes, No, Visit, Route, Continue, Start, Product, Close };
 	EPlayScene Scene = EPlayScene::Cabin;
 	EClimbLevel Destination = Destinations[0].Level;
 	// A shelf row selects a fresh start. The map and Continue keep their own arrivals.
@@ -117,6 +132,7 @@ struct FVanMenu
 	bool BlocksWalk(const FVector& Feet) const;
 	FTopoBook Books[UE_ARRAY_COUNT(Destinations)];
 	FTopoBook Guide, Catalog;
+	FClimbingTips Tips;
 	FCareer Career;
 	inline static const FVector Store{-58., -61., 92.58};
 	int32 Page = 0, Focus = INDEX_NONE;
