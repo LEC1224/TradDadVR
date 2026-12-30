@@ -30,6 +30,14 @@ constexpr FMove Route[] = {
 constexpr int32 JugRim = UE_ARRAY_COUNT(BirchLesson::Steps);
 constexpr int32 Rim = UE_ARRAY_COUNT(Route) - 1;
 
+// Looking along the inserted fingers, roll the thumb edge toward the
+// palm. Both the demonstration controller and arrow use this same turn.
+FQuat FingerTurn(int32 Side, float Phase)
+{
+	const double Degrees = (Side ? 25. : -25.) * FMath::SmoothStep(1.4f, 2.55f, Phase);
+	return FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Degrees));
+}
+
 FClimbInput Reach(const AClimbingCrag& Wall, int32 Move, int32 Side, bool bFirst = false)
 {
 	if (bFirst)
@@ -703,8 +711,8 @@ void FClimbTutorial::ShowClimb(const FClimbMotion& Motion, const AClimbingCrag& 
 		else if (!bVR)
 			Text = TEXT("Finger jam   •   Turn sideways.\nHold the mouse button to twist.\nLower your wrist 3 cm.");
 		else if (Entry)
-			Text = TEXT("Keep your fingers in.\nTwist your forearm 25° either\nway until the second tick.");
-		else Text = TEXT("Finger jam   •   Slide fingers in.\nTwist your forearm 25° either way.\nLower your wrist and squeeze.");
+			Text = TEXT("Keep your fingers in.\nTwist 25° toward your palm\nuntil the second tick.");
+		else Text = TEXT("Finger jam   •   Slide fingers in.\nTwist 25° toward your palm.\nLower your wrist and squeeze.");
 	}
 	const FVector Mark = bJugs ? Catch + FVector(-9., 23., 42.) :
 		FVector(FMath::Min(Catch.X, Wall.FaceDepth(Catch)) - 10., Catch.Y,
@@ -715,9 +723,8 @@ void FClimbTutorial::ShowClimb(const FClimbMotion& Motion, const AClimbingCrag& 
 	Twist.Mesh->SetVisibility(bTwist);
 	if (bTwist)
 	{
-		const double Roll = FMath::DegreesToRadians(26. * FMath::SmoothStep(1.4f, 2.55f, Phase));
-		const FQuat Mirror(FVector::UpVector, Side ? UE_DOUBLE_PI : 0.);
-		Twist.Mesh->SetWorldLocationAndRotation(Catch - FVector(8., 0., 0.), Mirror * FQuat(FVector::ForwardVector, Roll));
+		const FQuat Mirror(FVector::UpVector, Side ? 0. : UE_DOUBLE_PI);
+		Twist.Mesh->SetWorldLocationAndRotation(Catch - FVector(8., 0., 0.), FingerTurn(Side, Phase) * Mirror);
 	}
 	if (bJugs || bHigh || bTwist) Target.Mesh->SetVisibility(false);
 	else ShowTarget(Catch - FVector(8., 0., 0.), Eye, 7.);
@@ -753,8 +760,7 @@ void FClimbTutorial::ShowClimb(const FClimbMotion& Motion, const AClimbingCrag& 
 				Lock.EntryWristZ = Aim.Wrist().Z;
 				Lock.EntryController = Aim.Rotation;
 				FClimbInput Turn = Aim;
-				Turn.Rotation *= FQuat(FVector::ForwardVector,
-					FMath::DegreesToRadians((I ? -26. : 26.) * FMath::SmoothStep(1.4f, 2.55f, T)));
+				Turn.Rotation *= FingerTurn(I, T);
 				Turn.Palm.Z -= 3.2 * FMath::SmoothStep(2.7f, 3.5f, T);
 				if (Lock.UpdateFingerLock(Turn, Turn.Palm, I == 0, Wall.GetClimbLevel()))
 				{
@@ -918,7 +924,15 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 				Lesson.Time = 1.8f;
 				Tick();
 				TestTrue(TEXT("The rotation arrow follows the fingers"), Lesson.Twist.Mesh->IsVisible());
-				Hand.Rotation *= FQuat(FVector::ForwardVector, FMath::DegreesToRadians(26.));
+				for (int32 Side : {0, 1})
+				{
+					const FVector TowardPalm = -Reach(Wall, J, Side).Rotation.GetAxisZ();
+					TestTrue(TEXT("The thumb edge rolls 25 degrees toward either palm"),
+						FMath::IsNearlyEqual(FingerTurn(Side, 2.6f).GetAxisZ() | TowardPalm, FMath::Sin(FMath::DegreesToRadians(25.)), .001));
+				}
+				TestTrue(TEXT("The arrow follows the same turn"),
+					Lesson.Twist.Mesh->GetUpVector().Equals(FingerTurn(I, Lesson.Time).GetAxisZ(), .001));
+				Hand.Rotation *= FingerTurn(I, 2.6f);
 				Tick();
 				TestTrue(TEXT("Twist alone cannot lock"), !Anchor.IsHolding() && Anchor.Contact.FingerTwist >= .95f);
 				Hand.Palm.Z -= 3.2;
