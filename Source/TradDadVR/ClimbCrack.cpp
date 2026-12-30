@@ -291,15 +291,21 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{400, 42, 4.5f}, {422, 49, 2.3f}, {454, 49, 2.3f}, {475, 52, 4.6f},
 		{493, 52, 5.2f}, {556, 39, 4.3f}, {632, 41, 5}, {700, 46, 4.5f}
 	};
-	// Three constrictions with flat bearing faces. The first is within
-	// reach from the ground, the others are a little over a metre apart.
+	// Double Take. The second pinch follows the first by just 60 cm.
+	// Keep the main slot parallel opposite the small wire on the right.
 	static constexpr FStation Wires[] = {
 		{0, -8, 4.2f}, {105, 0, 4.5f}, {147, 0, 4.6f},
 		{165, 2, 1.7f}, {174, 2, 1.7f}, {185, 2, 3.8f}, {204, 2, 4.5f},
-		{257, -6, 4.6f}, {269, -8, 4.6f},
-		{287, -8, 1.7f}, {296, -8, 1.7f}, {307, -8, 3.8f}, {326, -8, 4.5f},
-		{372, 1, 4.8f}, {391, 3, 4.6f},
+		{211, -2, 4.5f}, {225, -2, 1.7f}, {234, -2, 1.7f}, {249, -2, 4.5f},
+		{262, -8, 4.6f}, {269, -8, 4.6f},
+		{287, -8, 1.7f}, {296, -8, 1.7f}, {307, -8, 3.8f}, {313, -8, 4.5f},
+		{326, 0, 4.5f}, {391, 0, 4.5f},
 		{409, 3, 1.7f}, {418, 3, 1.7f}, {429, 3, 3.8f}, {448, 3, 4.5f}, {480, 0, 4.5f}
+	};
+	static constexpr FOpening SideRun[] = {{319, 403}};
+	static constexpr FStation SideWire[] = {
+		{319, 0, 1.1f}, {347, 0, 1.1f}, {354, 0, 1.1f}, {360, 0, 1.9f},
+		{381, 0, 1.9f}, {403, 0, 1.2f}
 	};
 	// Only the camming range changes, with no wire-sized neck between
 	// the hand and fist sections. Keep both banks parallel at depth.
@@ -312,7 +318,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		Line[0] = {52, -640, 518, EProfile::Practice, Starter};
 		Line[4] = {0, 0, 700, EProfile::Practice, Practice};
 		Line[5] = {49, 228, 480, EProfile::Practice, Wires};
-		Line[6].Height = 555;
+		Line[6] = {49, 286, 480, EProfile::Practice, SideWire, 0, 0, SideRun};
 		Line[7] = {-15, 570, 595, EProfile::Parallel, Cams};
 		return Line;
 	}();

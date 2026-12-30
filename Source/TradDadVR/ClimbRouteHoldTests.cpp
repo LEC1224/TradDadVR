@@ -513,16 +513,16 @@ bool FBirchLessonRouteTest::RunTest(const FString& Parameters)
 
 	// Sweep each demonstrated head from outside, then pull the wire down
 	// or release the trigger. Require a green fit and room for the bight.
-	auto Place = [&](int32 Id, double Z)
+	auto Place = [&](int32 Id, double Z, int32 Entry = 0)
 	{
 		const FSize& Size = Catalogue()[Id];
-		const FClimbCrack& Slot = Routes[Size.bCam ? 3 : 2].Crack();
+		const FClimbCrack& Slot = Size.bCam ? Routes[3].Crack() : BirchLesson::NutSlot(Entry);
 		const FTransform Goal(FRotator(-25., 0., 0.), Slot.Point(Z) + FVector(5., 0., 0.));
 		FPiece Piece;
 		Piece.Head = Goal;
 		Piece.Head.AddToTranslation({-25., 0., 0.});
 		if (Size.bCam) for (double& Pull : Piece.Fit.Pull) Pull = 1.;
-		if (!TestTrue(TEXT("Insert through the lip"), MoveHeld(Slot, Size, Piece.Fit, Piece.Head, Goal, false))) return;
+		if (!TestTrue(FString::Printf(TEXT("Insert size %d through the lip at %.0f cm"), Id, Z), MoveHeld(Slot, Size, Piece.Fit, Piece.Head, Goal, false))) return;
 		if (Size.bCam) OpenCam(Slot, Size, Piece.Head, 1., 0.);
 		else
 		{
@@ -537,7 +537,23 @@ bool FBirchLessonRouteTest::RunTest(const FString& Parameters)
 		Piece.ResolveDraw(*Wall);
 		TestTrue(TEXT("Lower gate has room for a rope"), FClimbRope::Accessible(Piece.Draw(), *Wall));
 	};
-	for (double Z : {187., 309., 431.}) Place(8, Z);
+	for (int32 J = 0; J < UE_ARRAY_COUNT(BirchLesson::NutEntries); ++J)
+	{
+		const double Z = BirchLesson::NutEntries[J];
+		const auto& Slot = BirchLesson::NutSlot(J);
+		TestTrue(TEXT("The visible entry selects the intended seam"), &Wall->CrackAt(Slot.Point(Z)) == &Slot);
+		const bool bSide = J == BirchLesson::SideEntry;
+		for (int32 Id : {BirchLesson::Gold, BirchLesson::Grey, BirchLesson::BigBlue})
+		{
+			if (!bSide) Place(Id, Z, J);
+			else
+			{
+				const FTransform InSeam(FRotator(-25., 0., 0.), Slot.Point(Z) + FVector(5., 0., 0.));
+				TestFalse(TEXT("Large nuts cannot enter the side seam"), FitsInHand(Slot, Catalogue()[Id], InSeam, 0.));
+			}
+		}
+		if (bSide) Place(BirchLesson::SmallBlue, Z, J);
+	}
 	for (double Z : {130., 195., 410., 535.}) Place(15, Z);
 	Place(16, 300.);
 	return true;

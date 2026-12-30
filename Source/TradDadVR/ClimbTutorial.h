@@ -31,7 +31,7 @@ struct FClimbTutorial
 private:
 	friend class FClimbTutorialTest;
 	static constexpr int32 First = 0, Jams = 1, Nuts = 2, Cams = 3;
-	static constexpr int32 GoldNut = 8, RedCam = 15, GoldCam = 16;
+	static constexpr int32 RedCam = 15, GoldCam = 16;
 	FVector VanCentre = FVector::ZeroVector;
 	int32 Line = INDEX_NONE;
 	int32 Move = INDEX_NONE;
@@ -59,5 +59,6 @@ private:
 	void ShowTarget(const FVector& Point, const FVector& Eye, double Radius);
 	void ShowGear(const FClimbMotion& Motion, const Protection::FRack& Gear, const FClimbRope& Rope,
 		const AClimbingCrag& Wall, const FVector& Eye, float Dt, bool bVR);
+	void GuideNuts(const Protection::FRack& Gear, const FVector& Eye);
 	void ShowClimb(const FClimbMotion& Motion, const AClimbingCrag& Wall, const FVector& Eye, float Dt, bool bVR);
 };

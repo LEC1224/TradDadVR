@@ -77,7 +77,7 @@ FClimbInput Reach(const AClimbingCrag& Wall, int32 Move, int32 Side, bool bFirst
 
 FTransform Placement(const AClimbingCrag& Wall, bool bCam)
 {
-	return FTransform(FRotator(-25., 0., 0.), ClimbRoutes::For(Wall.GetClimbLevel())[bCam ? 3 : 2].Point(bCam ? 130. : 187.) + FVector(5., 0., 0.));
+	return FTransform(FRotator(-25., 0., 0.), ClimbRoutes::For(Wall.GetClimbLevel())[bCam ? 3 : 2].Point(bCam ? 130. : BirchLesson::NutEntries[0]) + FVector(5., 0., 0.));
 }
 
 FTransform ToolHand(const FTransform& Head, int32 Side)
@@ -158,7 +158,7 @@ void FClimbTutorial::Arrive(AActor* Owner, UMaterialInterface* Preview, FClimbMo
 	if (Step == EStep::Off || (Choice == INDEX_NONE && Choosing() && Line == First))
 	{
 		Gear.Loadout = {};
-		Gear.Loadout.LoopLimit = 5;
+		Gear.Loadout.LoopLimit = 4; // Five wires span both hips.
 		Motion.Origin = Camp.Parking.TransformPosition({0., 177., 0.});
 		Motion.GroundZ = Motion.Origin.Z = Wall.GroundHeight(Motion.Origin);
 		Rope.Untie();
@@ -211,7 +211,10 @@ void FClimbTutorial::Arrive(AActor* Owner, UMaterialInterface* Preview, FClimbMo
 	Rope.GroundFeed = Start.Feed;
 	Rope.RequiredFinish = Line;
 	Gear.Mat.Owned.Init(0, Catalogue().Num());
-	Gear.Mat.Owned[GoldNut] = 2 * Gear.Loadout.LoopLimit;
+	Gear.Mat.Owned[BirchLesson::Gold] = 2;
+	Gear.Mat.Owned[BirchLesson::Grey] = 2;
+	Gear.Mat.Owned[BirchLesson::BigBlue] = 1;
+	Gear.Mat.Owned[BirchLesson::SmallBlue] = 1;
 	if (Line == Cams)
 	{
 		Gear.Mat.Owned[RedCam] = 3;
@@ -220,7 +223,9 @@ void FClimbTutorial::Arrive(AActor* Owner, UMaterialInterface* Preview, FClimbMo
 	Gear.Mat.Available = Gear.Mat.Owned;
 	for (int32 J = 0; J < FLoadout::Capacity; ++J)
 		if (Gear.Loadout[J].Size != INDEX_NONE) --Gear.Mat.Available[Gear.Loadout[J].Size];
-	if (Line == Cams) Gear.Mat.Available[GoldNut] = 0;
+	if (Line == Cams)
+		for (int32 Id = 0; Id < Catalogue().Num(); ++Id)
+			if (!Catalogue()[Id].bCam) Gear.Mat.Available[Id] = 0;
 	Gear.Mat.Place(Start.Mat);
 	CheckGear(Gear, Wall);
 	if (AtMat())
@@ -301,27 +306,35 @@ void FClimbTutorial::CheckGear(const Protection::FRack& Gear, const AClimbingCra
 {
 	using namespace Protection;
 	const bool bCam = Line == Cams;
-	int32 Red = 0, Gold = 0, NutsOnBelt = 0, Best = 0;
+	int32 Red = 0, GoldCams = 0, Best = 0;
+	int32 Wires[BirchLesson::Grey + 1] = {};
 	Piece = INDEX_NONE;
 	for (int32 J = 0; J < Gear.Pieces.Num(); ++J)
 	{
 		const int32 Size = Gear.Loadout[J].Size;
 		if (Size == INDEX_NONE) continue;
 		Red += Size == RedCam;
-		Gold += Size == GoldCam;
-		NutsOnBelt += Size == GoldNut;
-		if (Size != (bCam ? RedCam : GoldNut) && !(bCam && Size == GoldCam)) continue;
+		GoldCams += Size == GoldCam;
+		if (Size <= BirchLesson::Grey) ++Wires[Size];
+		if (Gear.Size(J).bCam != bCam) continue;
 		const auto& P = Gear.Pieces[J];
 		// A loose or removed piece must never unlock the lead. The first
 		// nut needs to be in the demonstrated taper on this very crack.
 		const bool bPlaced = P.Location == ELocation::Placed && P.Fit.bSeated &&
 			(bCam || FVector::Dist(P.Head.GetLocation(), Climbing101::Placement(Wall, false).GetLocation()) < 28.);
 		const int32 Rank = bPlaced ? (P.bClipped ? 6 : 5) : P.Hand != INDEX_NONE ? 4 :
-			P.Location == ELocation::Placed ? 3 : Size == GoldCam ? 1 : 2;
+			P.Location == ELocation::Placed ? 3 : Size == GoldCam || Size == BirchLesson::SmallBlue ? 1 : 2;
 		if (Rank > Best) { Best = Rank; Piece = J; }
 	}
-	Wanted = bCam ? (Red < 2 ? RedCam : Gold < 1 ? GoldCam : INDEX_NONE) :
-		NutsOnBelt < 3 ? GoldNut : INDEX_NONE;
+	if (bCam) Wanted = Red < 2 ? RedCam : GoldCams < 1 ? GoldCam : INDEX_NONE;
+	else
+	{
+		// Either large gold or grey can be doubled. Leave a small blue for the side seam.
+		using namespace BirchLesson;
+		Wanted = !Wires[Gold] ? Gold : !Wires[Grey] ? Grey :
+			!Wires[BigBlue] ? BigBlue : !Wires[SmallBlue] ? SmallBlue :
+			Wires[Gold] + Wires[Grey] < 3 ? Gold : INDEX_NONE;
+	}
 	Enter(Wanted != INDEX_NONE ? EStep::Rack : Best == 6 ? EStep::Lead : Best == 5 ? EStep::Clip : EStep::Place);
 }
 
@@ -470,10 +483,48 @@ void FClimbTutorial::Update(FClimbMotion& Motion, const Protection::FRack& Gear,
 	const FVector Here = ClimbRoutes::For(Wall.GetClimbLevel())[Line].Point(Eye.Z);
 	if (Rope.bHanging)
 		Label(Prompt, TEXT("Grip the rope and pull down.\nReach up and repeat."), Eye + FVector(32., 0., 8.), Eye);
+	else if (Line == Nuts && !Motion.CanWalk())
+	{
+		GuideNuts(Gear, Eye);
+		return;
+	}
 	else if (Time < 6.f || Motion.HasFooting())
 		Label(Prompt, Line == Nuts ? TEXT("Lead up Double Take.\nPlace and clip nuts as you go.") :
 			TEXT("Lead up Bell Mouth.\nPlace and clip cams as you go."), Here + FVector(-13., 0., 25.), Eye);
 	else Prompt.Hide();
+	Target.Mesh->SetVisibility(false);
+}
+
+void FClimbTutorial::GuideNuts(const Protection::FRack& Gear, const FVector& Eye)
+{
+	using namespace BirchLesson;
+	// Follow real placements, including a bumped or unclipped piece. Skip
+	// a missed target once it is below reach, so hints never demand a fall.
+	for (int32 J = 1; J < UE_ARRAY_COUNT(NutEntries); ++J)
+	{
+		const FVector Entry = NutSlot(J).Point(NutEntries[J]);
+		if (Eye.Z > Entry.Z + 38. || (J != 1 && Eye.Z < Entry.Z - 100.)) continue;
+		const Protection::FPiece* Seated = nullptr;
+		for (const auto& P : Gear.Pieces)
+			if (P.Location == Protection::ELocation::Placed && P.Fit.bSeated &&
+				FVector::DistSquared(P.Head.GetLocation(), Entry) < FMath::Square(23.))
+			{
+				Seated = &P;
+				break;
+			}
+		if (Seated && Seated->bClipped) continue;
+		const bool bSide = J == SideEntry;
+		const FVector Mark = Seated ? Seated->Draw().Gate() : Entry - FVector(2., 0., 8.);
+		ShowTarget(Mark, Eye, Seated ? 5. : 7.);
+		const TCHAR* Text = Seated ? TEXT("Clip the lower carabiner.") :
+			J == 1 ? TEXT("Place and clip the next nut soon.\nToo far above the last clip, you could hit the ground.") :
+			bSide ? TEXT("The main crack is parallel here.\nUse the small blue nut in the seam on the right.") :
+			TEXT("Place and clip a large nut here.");
+		Climbing101::Label(Prompt, Text, Mark + FVector(-9., 0., 18.), Eye);
+		return;
+	}
+	Target.Mesh->SetVisibility(false);
+	Prompt.Hide();
 }
 
 bool FClimbTutorial::Celebrate(const FVector& Eye, const FQuat& Look, float Dt)
@@ -520,7 +571,7 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 	if (AtMat())
 	{
 		const int32 Limit = Gear.Loadout.LoopLimit;
-		int32 Side = Gear.Loadout.Count(0) < Limit ? 0 : 1;
+		int32 Side = Gear.Loadout.Count(0) <= Gear.Loadout.Count(1) ? 0 : 1;
 		bool bTaken = false;
 		for (int32 I : {0, 1})
 			if (Gear.Hands[I].Supply != INDEX_NONE) { Side = I; bTaken = true; break; }
@@ -531,7 +582,8 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 			const int32 Remove = [&]() -> int32
 			{
 				for (int32 J = 0; J < Gear.Pieces.Num(); ++J)
-					if (Gear.Loadout[J].Size == GoldNut && Gear.Pieces[J].Location == ELocation::Rack) return J;
+					if (Gear.Loadout[J].Size != INDEX_NONE && !Gear.Size(J).bCam &&
+						Gear.Pieces[J].Location == ELocation::Rack) return J;
 				return INDEX_NONE;
 			}();
 			const bool bReturning = Gear.Hands[0].Held != INDEX_NONE || Gear.Hands[1].Held != INDEX_NONE;
@@ -549,10 +601,15 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 				FVector::DistSquared(Eye, Gear.Mat.Samples[J].GetLocation()) <
 				FVector::DistSquared(Eye, Gear.Mat.Samples[Slot].GetLocation()))) Slot = J;
 		const FVector Pickup = Slot == INDEX_NONE ? Hip : Gear.Mat.Samples[Slot].TransformPosition({0., 0., -5.});
-		const TCHAR* Text = bTaken ? TEXT("Move it to a hip. Release\nwhen the piece glows green.") :
+		const TCHAR* Text = bTaken ? (Side ? TEXT("Release at your right hip\nwhen the piece glows green.") :
+			TEXT("Release at your left hip\nwhen the piece glows green.")) :
 			Size == RedCam ? TEXT("Rack two red cams for hand cracks.\nGrip a cam and move it to a hip.") :
 			Size == GoldCam ? TEXT("Rack a gold cam for the wider slot.") :
-			TEXT("Rack three gold nuts.\nGrip a nut and move it to a hip.");
+			Size == BirchLesson::Grey ? TEXT("Rack a large grey nut.\nUse both gear loops.") :
+			Size == BirchLesson::BigBlue ? TEXT("Rack a large blue nut.\nUse both gear loops.") :
+			Size == BirchLesson::SmallBlue ? TEXT("Rack the small blue nut\nfor the narrow side seam.") :
+			Gear.Loadout.Count(0) + Gear.Loadout.Count(1) >= 4 ? TEXT("Take a second large gold or grey nut.") :
+			TEXT("Rack five nuts across both hips.\nStart with a large gold nut.");
 		Label(Prompt, Text, Sign, Eye);
 		ShowTarget(bTaken ? Hip : Pickup + FVector(0., 0., 3.), Eye, bTaken ? 8. : 5.);
 		const bool bShow = !bTaken && T < 3.1f && FVector::Dist2D(Eye, Pickup) < 110.;
@@ -603,7 +660,9 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 			Text = TEXT("Grip the nut again. Move it\nto the marked pinch above you.");
 		else if (!bInHand)
 			Text = bCam ? TEXT("Grip the red cam at your hip.\nPoint your thumb up.") :
-				TEXT("Grip a nut at your hip. Aim for\na solid placement above your head.");
+				TEXT("Grip a large nut at your hip.\nAim above your head.");
+		else if (Size == BirchLesson::SmallBlue)
+			Text = TEXT("Save small blue for the side seam.\nUse a large nut here.");
 		else if (Size == GoldCam)
 			Text = TEXT("Save gold for the wide crack.\nUse a red cam here.");
 		else if (bCam)
@@ -615,7 +674,7 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 		Label(Prompt, Text, Mouth + FVector(-9., 0., bCam ? 17. : 13.), Eye);
 		ShowTarget(Actual.Location == ELocation::Placed && !bInHand ? Actual.Head.GetLocation() :
 			bInHand ? Mouth - FVector(2., 0., 0.) : Slot, Eye, bInHand ? 5. : 6.);
-		const bool bShow = Size != GoldCam && T < 3.45f;
+		const bool bShow = Size != GoldCam && Size != BirchLesson::SmallBlue && T < 3.45f;
 		for (int32 I : {0, 1}) Ghosts[I].SetVisible(bShow && I == Side);
 		if (!bShow)
 		{
@@ -1031,7 +1090,7 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 			Gear.Mat.bVisible && Motion.CanWalk() && !Rope.IsTopRope() && !Rope.IsUntied())) return false;
 		if (bCam)
 		{
-			TestEqual(TEXT("Nuts come back after the first lead"), Gear.Loadout.Count(0) + Gear.Loadout.Count(1), 3);
+			TestEqual(TEXT("Nuts come back after the first lead"), Gear.Loadout.Count(0) + Gear.Loadout.Count(1), 5);
 			auto Before = Gear.Loadout;
 			for (int32 I : {0, 1})
 				while (Gear.Loadout.Count(I) < Gear.Loadout.LoopLimit) Gear.Loadout.Add(8, I);
@@ -1047,10 +1106,12 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 		else
 			for (int32 J : Gear.Mat.Layers)
 				TestFalse(TEXT("Only nuts on this mat"), Catalogue()[Gear.Mat.Loose[J].Size].bCam);
-		const int32 FirstPiece = bCam ? 3 : 0;
-		for (int32 J = 0; J < 3; ++J)
+		const int32 FirstPiece = bCam ? 5 : 0;
+		constexpr int32 Nuts[] = {8, 9, 7, 4, 8};
+		for (int32 J = 0; J < (bCam ? 3 : 5); ++J)
 		{
-			const int32 Side = J % 2, Size = bCam ? (J < 2 ? 15 : 16) : 8;
+			const int32 Side = bCam ? 1 - J % 2 : J % 2, Size = bCam ? (J < 2 ? 15 : 16) : Nuts[J];
+			TestEqual(TEXT("Highlight the missing size"), Lesson.Wanted, Size);
 			int32 Index = INDEX_NONE;
 			for (int32 K : Gear.Mat.Layers)
 				if (Gear.Mat.Loose[K].Size == Size) Index = K;
@@ -1071,7 +1132,7 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 		Tick();
 		TestTrue(FString::Printf(TEXT("Reach route %d from mat, feet %s"), Line, *Motion.Origin.ToString()),
 			FVector::Dist2D(Motion.Origin, Wall.RouteStarts()[Line].Feet) < 12.);
-		const int32 I = FirstPiece;
+		const int32 I = bCam ? FirstPiece + 1 : FirstPiece;
 		const FTransform Goal = Placement(Wall, bCam);
 		const FVector Slot = Gear.Slot(I, Motion.Origin + Head).TransformPosition({0., 0., -4.});
 		Grip(0, Slot, 0.f);
@@ -1110,6 +1171,15 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 		if (!TestTrue(TEXT("Actual clip unlocks the lead"), Set.bClipped && Rope.Clips.Contains(I) &&
 			Lesson.Step == EStep::Lead)) return false;
 		Feed(Draw.Gate(), 0.f);
+		if (!bCam)
+		{
+			Lesson.GuideNuts(Gear, Motion.Origin + Head);
+			TestTrue(TEXT("A low second pinch is marked after leaving the ground"), Lesson.Target.Mesh->IsVisible() &&
+				FMath::Abs(Lesson.Target.Mesh->GetComponentLocation().Z - 239.) < 1.);
+			Lesson.GuideNuts(Gear, FVector(0., 228., 350.));
+			TestTrue(TEXT("The upper right seam is marked opposite the parallel section"),
+				Lesson.Target.Mesh->GetComponentLocation().Y > 280.);
+		}
 		// Routes.BirchLesson drives the intervening moves on both leads.
 		const FVector Gate = Wall.FinishClips()[Line];
 		Motion.Landing = Gate - FVector(45., 0., 145.);

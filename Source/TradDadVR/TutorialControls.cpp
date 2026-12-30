@@ -199,7 +199,7 @@ void FClimbTutorial::ShowHint(EHint Control, const FVector& Eye, const FQuat& Lo
 				Control == EHint::FirstTopo ? TEXT("Start on First Step, an easy top rope.") :
 				Control == EHint::NutTopo ? TEXT("Lead Double Take with nuts.") : TEXT("Next up is Bell Mouth."),
 				Control == EHint::FirstTopo ? TEXT("Look for big jugs beside the crack.") :
-				Control == EHint::NutTopo ? TEXT("Its short crack narrows in three places.") : TEXT("Use cams in the wide, parallel crack."));
+				Control == EHint::NutTopo ? TEXT("Look for four pinches and a side seam.") : TEXT("Use cams in the wide, parallel crack."));
 			break;
 		}
 	}
