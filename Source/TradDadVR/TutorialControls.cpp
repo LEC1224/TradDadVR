@@ -286,7 +286,7 @@ void FClimbTutorial::ShowHint(EHint Control, const TCHAR* Text, const TCHAR* Det
 				Controls.bClickToSelect ? TEXT("Click right stick to open the topo") : TEXT("Press right B to open the topo");
 			Copy += Control == EHint::FirstTopo ? TEXT("\nStart on First Step, an easy top rope.\nLook for big jugs beside the crack.") :
 				Control == EHint::NutTopo ? TEXT("\nLead Double Take with nuts.\nLook for four pinches and a side seam.") :
-				TEXT("\nNext up is Bell Mouth.\nBring two nuts along with your cams.\nUse cams in the wide, parallel crack.");
+				TEXT("\nNext up is Bell Mouth.\nRack off a few nuts to fit the cams.\nUse cams in the wide, parallel crack.");
 			break;
 		}
 		default: break;
