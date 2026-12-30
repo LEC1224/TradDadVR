@@ -298,11 +298,12 @@ void FClimbTutorial::ShowHint(EHint Control, const TCHAR* Text, const TCHAR* Det
 	// hold, the cam in hand or the player's own wrist displays.
 	const bool bWatchCam = (Control == EHint::LeftTrigger || Control == EHint::RightTrigger) &&
 		!Returning() && !bTriggerLearned;
-	const double Offset = bWatchCam ? (bBelowCam ? -13. : 13.) : Choosing() ? -6. :
+	const bool bNutRing = Step == EStep::Lead && Line == Nuts && Target.Mesh->IsVisible();
+	const double Offset = bWatchCam ? (bBelowCam ? -13. : 13.) : Choosing() ? -6. : bNutRing ? -20. :
 		Step == EStep::Climb || Step == EStep::Lead ? -16. : AtMat() ? 19. : 14.;
 	const FQuat Facing = View.GetRotation() * FRotator(Offset, 0., 0.).Quaternion();
 	const FVector P = View.GetLocation() + Facing.GetAxisX() * 76.;
-	Panel->SetWorldTransform(FTransform(Facing * FQuat(FVector::UpVector, UE_DOUBLE_PI), P, FVector(.079)));
+	Panel->SetWorldTransform(FTransform(Facing * FQuat(FVector::UpVector, UE_DOUBLE_PI), P, FVector(bNutRing ? .068 : .079)));
 	if (bChanged || !Panel->IsVisible())
 	{
 		Panel->SetVisibility(true);

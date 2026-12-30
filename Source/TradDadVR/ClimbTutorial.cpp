@@ -112,7 +112,7 @@ void FClimbTutorial::Initialize(AActor* Owner, UMaterialInterface* Preview)
 			Model->Material->SetScalarParameterValue(TEXT("Opacity"), .86f);
 		}
 		FCampMesh Ring;
-		Ring.Ring({}, FVector::RightVector, FVector::UpVector, .052, FLinearColor(.07f, .97f, .91f), 32);
+		Ring.Ring({}, FVector::RightVector, FVector::UpVector, .052, FLinearColor(.045f, .52f, 1.f), 32);
 		Ring.Upload(*Target.Mesh.Get());
 		Ring.Upload(*OtherWrist.Mesh.Get());
 		// Looking along the inserted fingers, the sleeve can hide the roll.
@@ -551,8 +551,11 @@ void FClimbTutorial::GuideNuts(const Protection::FRack& Gear, const FVector& Eye
 			}
 		if (Seated && Seated->bClipped) continue;
 		const bool bSide = J == SideEntry;
-		const FVector Mark = Seated ? Seated->Draw().Gate() : Entry - FVector(2., 0., 8.);
-		ShowTarget(Mark, Eye, Seated ? 5. : 7.);
+		const FVector Mark = Seated ? Seated->Draw().Gate() : NutSlot(J).Point(Entry.Z - 8.);
+		// Looking up or across, the far edge of the billboard can enter
+		// the rock. Keep its projection on the pinch as we bring it clear.
+		const double Lift = Seated ? 0. : FMath::Min(.24, 8. / FMath::Max(1., Mark.X - Eye.X));
+		ShowTarget(FMath::Lerp(Mark, Eye, Lift), Eye, Seated ? 5. : 7. * (1. - Lift));
 		const TCHAR* Text = Seated ? TEXT("Clip the lower carabiner.") :
 			J == 1 ? TEXT("Place and clip the next nut soon.\nToo far above the last clip, you could hit the ground.") :
 			bSide ? TEXT("The main crack is parallel here.\nUse the small blue nut in the seam on the right.") :
@@ -1232,12 +1235,18 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 		Feed(Draw.Gate(), 0.f);
 		if (!bCam)
 		{
-			Lesson.GuideNuts(Gear, Motion.Origin + Head);
-			TestTrue(TEXT("A low second pinch is marked after leaving the ground"), Lesson.Target.Mesh->IsVisible() &&
-				FMath::Abs(Lesson.Target.Mesh->GetComponentLocation().Z - 239.) < 1.);
-			Lesson.GuideNuts(Gear, FVector(0., 228., 350.));
-			TestTrue(TEXT("The upper right seam is marked opposite the parallel section"),
-				Lesson.Target.Mesh->GetComponentLocation().Y > 280.);
+			auto CheckRing = [&](const FVector& Eye, const FVector& Pinch)
+			{
+				Lesson.GuideNuts(Gear, Eye);
+				const auto& Ring = Lesson.Target.Mesh->GetComponentTransform();
+				const FVector Centre = Ring.GetLocation();
+				TestTrue(TEXT("The ring stays centred on the pinch"), Lesson.Target.Mesh->IsVisible() &&
+					(Centre - Eye).GetSafeNormal().Equals((Pinch - Eye).GetSafeNormal(), .001));
+				TestTrue(TEXT("The entire ring clears the rock face"),
+					Centre.X + Ring.GetScale3D().X * 1.06 < Pinch.X);
+			};
+			CheckRing(Motion.Origin + Head, BirchLesson::NutSlot(1).Point(239.));
+			CheckRing({0., 228., 350.}, BirchLesson::NutSlot(BirchLesson::SideEntry).Point(359.));
 		}
 		// Routes.BirchLesson drives the intervening moves on both leads.
 		const FVector Gate = Wall.FinishClips()[Line];
