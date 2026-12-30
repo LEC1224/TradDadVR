@@ -461,7 +461,7 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 		{
 			if (bNew && Copy.Mesh.IsValid())
 			{
-				Copy.Preview(Hand.Supply, Tool(Palm, I), 1.f);
+				Copy.Preview(Hand.Supply, Tool(Palm, I), 1.f, FMath::Clamp(Input[I].Trigger, 0.f, 1.f));
 				Copy.Highlight(bAtHip ? (bFull ? Full : Ready) : FLinearColor::Transparent);
 			}
 			if (bAtHip && bFull) { Mat.FullSide = Side; Mat.FullTime = .75f; }

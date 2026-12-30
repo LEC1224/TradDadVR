@@ -112,7 +112,7 @@ struct FModel
 	void BuildBolt(const FVector& Stud, const FQuickdraw& Pose);
 	// Returns true when the local hardware required a vertex upload.
 	bool Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible);
-	void Preview(int32 Index, const FTransform& Pose, float Opacity);
+	void Preview(int32 Index, const FTransform& Pose, float Opacity, double Trigger = .22);
 	void Highlight(FLinearColor Color);
 };
 

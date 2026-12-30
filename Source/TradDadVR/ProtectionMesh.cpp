@@ -346,21 +346,28 @@ void FModel::BuildBelt(int32 Left, int32 Right)
 	Belt.Upload(*Mesh.Get());
 }
 
-FClimbMesh MakePreview(const FSize& Size)
+static FClimbMesh PreviewAtPull(const FSize& Size, double Pull)
 {
 	FHardware Model;
 	const FLinearColor Paint(Size.Color);
-	const double Stops[4] = {.22, .22, .22, .22};
+	const double Stops[4] = {Pull, Pull, Pull, Pull};
 	if (Size.bCam) Model.Cam(Size, Stops, Paint);
 	else Model.Nut(Size, Paint);
 	return Model;
 }
 
-void FModel::Preview(int32 Index, const FTransform& Pose, float Opacity)
+FClimbMesh MakePreview(const FSize& Size)
 {
-	if (Index != PreviewIndex)
+	return PreviewAtPull(Size, .22);
+}
+
+void FModel::Preview(int32 Index, const FTransform& Pose, float Opacity, double Trigger)
+{
+	const FSize& Size = Catalogue()[Index];
+	if (Index != PreviewIndex || (Size.bCam && FMath::Abs(Pull[0] - Trigger) > .002))
 	{
-		MakePreview(Catalogue()[Index]).Upload(*Mesh.Get());
+		PreviewAtPull(Size, Trigger).Upload(*Mesh.Get());
+		Pull[0] = Trigger;
 		PreviewIndex = Index;
 	}
 	Mesh->SetWorldTransform(Pose);
