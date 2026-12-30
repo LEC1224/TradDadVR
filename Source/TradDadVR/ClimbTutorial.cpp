@@ -148,7 +148,7 @@ void FClimbTutorial::Arrive(AActor* Owner, UMaterialInterface* Preview, FClimbMo
 	using namespace Protection;
 	Initialize(Owner, Preview);
 	Move = Piece = Wanted = CamSide = CamPiece = INDEX_NONE;
-	Time = ClosedTime = 0.f;
+	Time = ClosedTime = NutReminder = 0.f;
 	bTriggerLearned = bBelowCam = false;
 	Motion.bWalked = true;
 	Gear.Mat.Hide();
@@ -266,7 +266,7 @@ void FClimbTutorial::Enter(EStep Next)
 {
 	if (Step == Next) return;
 	Step = Next;
-	Time = 0.f;
+	Time = NutReminder = 0.f;
 	bReleased = false;
 	Hide();
 }
@@ -464,6 +464,8 @@ void FClimbTutorial::Update(FClimbMotion& Motion, const Protection::FRack& Gear,
 	}
 	if (Motion.HasFooting()) CheckGear(Gear, Wall);
 	else Enter(EStep::Lead);
+	if (Line == Nuts && !Rope.bHanging && (Step == EStep::Place || Step == EStep::Lead) &&
+		TeachNutFit(Gear, Eye, Dt)) return;
 	if (Line == Cams && !Rope.bHanging && TeachTrigger(Gear, Dt)) return;
 	if (Step != EStep::Lead)
 	{
@@ -532,6 +534,56 @@ bool FClimbTutorial::TeachTrigger(const Protection::FRack& Gear, float Dt)
 	CamSide = CamPiece = INDEX_NONE;
 	ClosedTime = 0.f;
 	return false;
+}
+
+bool FClimbTutorial::TeachNutFit(const Protection::FRack& Gear, const FVector& Eye, float Dt)
+{
+	using namespace BirchLesson;
+	using namespace Protection;
+	const FPiece* Small = nullptr;
+	const FPiece* Large = nullptr;
+	for (int32 J = 0; J < Gear.Pieces.Num(); ++J)
+	{
+		const int32 Size = Gear.Loadout[J].Size;
+		if (Size == INDEX_NONE) continue;
+		const auto& P = Gear.Pieces[J];
+		if (Size == SmallBlue) Small = &P;
+		if (Size != Gold && Size != Grey && Size != BigBlue) continue;
+		if (P.Location == ELocation::InHand)
+		{
+			// A pickup or a size change should restore the placement cue immediately.
+			NutReminder = 0.f;
+			return false;
+		}
+		if (!Large && P.Location == ELocation::Rack) Large = &P;
+	}
+	if (!Small) return false;
+
+	// React to insertion, never to the grab. Check the release position
+	// before gravity carries a miss in the side seam below its opening.
+	const bool bHeld = Small->Location == ELocation::InHand;
+	if (bHeld || (Small->Location == ELocation::Sliding && Small->Drop == 0.))
+	{
+		NutReminder = 0.f;
+		const FVector P = Small->Head.GetLocation();
+		const auto& Main = NutSlot(0);
+		if (!NearOpening(Main, P) || Main.Inset(P) <= 0. ||
+			P.Z >= NutEntries[SideEntry] || NutSlot(SideEntry).IsOpen(P.Z)) return false;
+		if (!bHeld) NutReminder = 4.f;
+	}
+	else
+	{
+		NutReminder = FMath::Max(0.f, NutReminder - Dt);
+		if (NutReminder == 0.f) return false;
+	}
+
+	HideAnimatedParts();
+	if (!bHeld && Large) ShowTarget(Large->Head.GetLocation(), Eye, 2.9);
+	else Target.Mesh->SetVisibility(false);
+	ShowHint(EHint::Message, bHeld ? TEXT("Too small for this crack.\nRelease your grip to let it slide.") :
+		Large ? TEXT("Too small for this crack.\nSave it for the thin seam higher up.\nTry the marked nut at your hip.") :
+		TEXT("Too small for this crack.\nSave it for the thin seam higher up."));
+	return true;
 }
 
 void FClimbTutorial::GuideNuts(const Protection::FRack& Gear, const FVector& Eye)
@@ -1242,9 +1294,6 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 		const int32 I = bCam ? FirstPiece + 1 : FirstPiece;
 		const FTransform Goal = Placement(Wall, bCam);
 		const FVector Slot = Gear.Slot(I, Motion.Origin + Head).TransformPosition({0., 0., -4.});
-		Grip(0, Slot, 0.f);
-		Grip(0, Slot, 1.f);
-		if (bCam) TestTrue(TEXT("First cam in hand shows the trigger"), Lesson.CamSide == 0 && Lesson.Panel->IsVisible());
 		auto Place = [&](double X, double Z, float Pressure, float Trigger)
 		{
 			FTransform Aim = Goal;
@@ -1254,6 +1303,39 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 			Hands[0].Trigger = Trigger;
 			Tick();
 		};
+		constexpr int32 BlueSlot = 3;
+		auto RingOnRack = [&](int32 Index)
+		{
+			const FVector Mark = Gear.Pieces[Index].Head.GetLocation();
+			return Lesson.Target.Mesh->IsVisible() && Lesson.Target.Mesh->GetComponentLocation().Equals(Mark, .1) &&
+				Lesson.Target.Mesh->GetComponentTransform().GetScale3D().X < 3.45;
+		};
+		if (!bCam)
+		{
+			const auto& Blue = Gear.Pieces[BlueSlot];
+			const FVector Pickup = Blue.Head.TransformPosition({0., 0., -4.});
+			Grip(0, Pickup, 0.f);
+			Grip(0, Pickup, 1.f);
+			if (!TestTrue(TEXT("Small blue can be picked up normally"), Gear.Hands[0].Held == BlueSlot &&
+				Blue.Location == ELocation::InHand && !Lesson.Message.Contains(TEXT("Too small")))) return false;
+			Place(-25., 0., 1.f, 0.f);
+			Place(0., 0., 1.f, 0.f);
+			TestTrue(TEXT("Explain the fit only once the nut enters the crack"),
+				Lesson.Message.Contains(TEXT("Too small")) && !Lesson.Target.Mesh->IsVisible());
+			Place(0., -15., 1.f, 0.f);
+			Place(0., -15., 0.f, 0.f);
+			TestTrue(TEXT("The miss cannot unlock clipping and highlights a larger nut"),
+				Blue.Location == ELocation::Sliding && Lesson.Step == EStep::Place && RingOnRack(I));
+			for (int32 Frame = 0; Frame < 72; ++Frame) Tick();
+			TestTrue(TEXT("The hint outlasts the slip and follows the belt after automatic return"),
+				Blue.Location == ELocation::Rack && !Blue.bClipped && RingOnRack(I) &&
+				Lesson.Message.Contains(TEXT("thin seam")));
+		}
+		Grip(0, Slot, 0.f);
+		Grip(0, Slot, 1.f);
+		if (bCam) TestTrue(TEXT("First cam in hand shows the trigger"), Lesson.CamSide == 0 && Lesson.Panel->IsVisible());
+		else TestTrue(TEXT("Picking up a large nut resumes the placement lesson"),
+			Lesson.NutReminder == 0.f && Lesson.Message.Contains(TEXT("Slide the nut")));
 		if (bCam)
 		{
 			const FVector Front = Motion.Origin + Head + FVector(50., -7., -13.);
@@ -1306,6 +1388,22 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 			};
 			CheckRing(Motion.Origin + Head, BirchLesson::NutSlot(1).Point(239.));
 			CheckRing({0., 228., 350.}, BirchLesson::NutSlot(BirchLesson::SideEntry).Point(359.));
+			// A second miss during the lead must never point to a clipped
+			// piece. Trying the correct seam clears the reminder immediately.
+			auto& Blue = Gear.Pieces[BlueSlot];
+			const auto& Main = BirchLesson::NutSlot(1);
+			Blue.Location = ELocation::InHand;
+			Blue.Head = FTransform(FRotator(-25., 0., 0.), Main.Point(BirchLesson::NutEntries[1]) + FVector(5., 0., 0.));
+			Blue.Release(Gear.Size(BlueSlot), Main);
+			Lesson.Update(Motion, Gear, Rope, Wall, Player->Guide, Head, Motion.BodyRotation, Dt, true, false);
+			TestTrue(TEXT("During the lead only a still-racked large nut is marked"),
+				Lesson.Step == EStep::Lead && RingOnRack(1) && Set.bClipped);
+			const auto& Seam = BirchLesson::NutSlot(BirchLesson::SideEntry);
+			Blue.Head.SetLocation(Seam.Point(BirchLesson::NutEntries[BirchLesson::SideEntry]) + FVector(5., 0., 0.));
+			Blue.Location = ELocation::InHand;
+			TestFalse(TEXT("No wrong-size warning at the side seam"),
+				Lesson.TeachNutFit(Gear, Motion.Origin + Head, Dt));
+			Blue = {};
 		}
 		// Routes.BirchLesson drives the intervening moves on both leads.
 		const FVector Gate = Wall.FinishClips()[Line];

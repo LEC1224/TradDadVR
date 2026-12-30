@@ -3605,6 +3605,24 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 					Kit.Add(BirchLesson::BigBlue, 0);
 					Kit.Add(BirchLesson::SmallBlue, 1);
 					Kit.Add(BirchLesson::Gold, 0);
+					Pawn->PendingRoute = FClimbTutorial::Nuts;
+					Pawn->PlacePlayer(EClimbTransition::ReturnToBase);
+				}, 0.f));
+				// Look down at the marked replacement just after small blue returns.
+				ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+				{
+					Pawn->SetActorTickEnabled(false);
+					auto& Lesson = Pawn->Tutorial;
+					const FVector Eye = Pawn->Eyes->GetComponentLocation();
+					Lesson.View = FTransform(FRotator(-67., -32., 0.), Eye);
+					Pawn->SetActorTransform(Pawn->Eyes->GetRelativeTransform().Inverse() * Lesson.View);
+					Lesson.NutReminder = 3.f;
+					Lesson.TeachNutFit(Pawn->Gear, Eye, .01f);
+				}, .2f));
+				Shot(TEXT("LessonSmallBlue"));
+				ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+				{
+					Pawn->SetActorTickEnabled(true);
 					Pawn->PendingRoute = FClimbTutorial::Cams;
 					Pawn->PlacePlayer(EClimbTransition::ReturnToBase);
 				}, 0.f));

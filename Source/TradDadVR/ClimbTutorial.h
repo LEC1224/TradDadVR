@@ -42,6 +42,7 @@ private:
 	int32 CamPiece = INDEX_NONE;
 	float Time = 0.f;
 	float ClosedTime = 0.f;
+	float NutReminder = 0.f;
 	bool bTriggerLearned = false;
 	bool bBelowCam = false;
 	bool bTracked[2] = {};
@@ -66,6 +67,7 @@ private:
 	void ShowTarget(const FVector& Point, const FVector& Eye, double Radius);
 	void ShowGear(const FClimbMotion& Motion, const Protection::FRack& Gear, const FClimbRope& Rope,
 		const AClimbingCrag& Wall, const FVector& Eye, float Dt, bool bVR);
+	bool TeachNutFit(const Protection::FRack& Gear, const FVector& Eye, float Dt);
 	void GuideNuts(const Protection::FRack& Gear, const FVector& Eye);
 	void ShowClimb(const FClimbMotion& Motion, const AClimbingCrag& Wall, const FVector& Eye, float Dt, bool bVR);
 };
