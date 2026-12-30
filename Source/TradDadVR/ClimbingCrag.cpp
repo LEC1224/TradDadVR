@@ -2167,6 +2167,35 @@ double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Posit
 	return Front > 0. && Side > 0. ? FVector2D(Front, Side).Size() : FMath::Max(Front, Side);
 }
 
+bool AClimbingCrag::CeilingAt(const FVector& Position, FVector& Into, FPlane& Surface) const
+{
+	// A horizontal trace beneath a roof can hit the far lip metres away.
+	// Trace through the nearby underside along the same axis as its slot.
+	const bool bVisor = ClimbLevel == EClimbLevel::Josemity;
+	if (!bVisor && ClimbLevel != EClimbLevel::Haller) return false;
+	const auto& Slot = bVisor ? Josemity::RoofSlot() : Haller::RoofSlot();
+	const auto Frame = Slot.Frame();
+	const FVector Local = Frame.InverseTransformPosition(Position);
+	if (!Slot.IsOpen(Local.Z) || FMath::Abs(Local.X) > 40.) return false;
+	const FVector Axis = Frame.GetUnitAxis(EAxis::X);
+	const FVector Mouth = Position - Local.X * Axis;
+	const FVector Start = Mouth - 35. * Axis;
+	FVector End = Mouth + 30. * Axis;
+	bool bFound = false;
+	VisitStone(FBox(Start.ComponentMin(End), Start.ComponentMax(End)), [&](const FVector& A, const FVector& B, const FVector& C)
+	{
+		FVector P, N;
+		if (!FMath::SegmentTriangleIntersection(Start, End, A, B, C, P, N) || FMath::Abs(N | Axis) < .5) return;
+		// Scale the plane so PlaneDot gives the distance along the insertion
+		// axis, preserving tangential travel even on a rippled patch.
+		Surface = FPlane(P, N / (N | Axis));
+		Into = Axis;
+		bFound = true;
+		End = P;
+	});
+	return bFound;
+}
+
 const FClimbCrack* AClimbingCrag::CrossCrack(const FVector& Position, FCrossStorage* JointOwner) const
 {
 	const bool bVisor = ClimbLevel == EClimbLevel::Josemity;

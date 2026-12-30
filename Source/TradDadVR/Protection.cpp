@@ -125,6 +125,7 @@ struct FClearance
 	double Left = -1.e6;
 	double Right = 1.e6;
 	double Depth = 1.e6;
+	double Deepest = -1.e6;
 	double FarEdge = 0.;
 	bool bBlocked = false;
 
@@ -135,6 +136,7 @@ struct FClearance
 		Left = FMath::Max(Left, Other.Left);
 		Right = FMath::Min(Right, Other.Right);
 		Depth = FMath::Min(Depth, Other.Depth);
+		Deepest = FMath::Max(Deepest, Other.Deepest);
 		bBlocked |= Other.bBlocked;
 	}
 
@@ -144,6 +146,7 @@ struct FClearance
 	{
 		const double D = Crack.Inset(P);
 		Depth = FMath::Min(Depth, D);
+		Deepest = FMath::Max(Deepest, D);
 		if (D < 0.) return false;
 		if (P.Z <= 0. || P.Z >= Crack.Height || D > Crack.DepthAt(P.Z))
 		{
@@ -469,15 +472,19 @@ bool MoveHeld(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTra
 		if (SlideLocal(Crack, Size, Fit, Local, Out))
 			bClear = SlideLocal(Crack, Size, Fit, Local, Aim);
 	}
-	const double Stop = Crack.Inset(Local.GetLocation());
-	if (!bClear && Stop < 0.)
+	// With the stem pointing out of a roof the axle can cross the mouth
+	// before any part of the retracted lobes enters it.
+	if (!bClear && (Crack.Inset(Local.GetLocation()) < 0. || Clearance(Crack, Size, Local, Fit).Deepest <= .001))
 	{
-		// Let the fingers feel along the lip while pressing into it.
-		FTransform Along = Aim;
-		FVector Point = Aim.GetLocation();
-		Point.X = Crack.MouthX(Point.Z) + Stop;
-		Along.SetLocation(Point);
-		SlideLocal(Crack, Size, Fit, Local, Along);
+		// The head is still outside. Slide over the mouth with the hand's
+		// lateral travel and angle. Even a small wrist turn changes which
+		// corner or lobe meets the rock first, so recompute the stand-off.
+		const double Push = Clearance(Crack, Size, Aim, Fit).Deepest;
+		Local = Aim;
+		Local.AddToTranslation(FVector(-FMath::Max(0., Push + .001), 0., 0.));
+		// Try the remaining inward stroke now. Sweep the entire throat so
+		// a fast slide can't skip a narrow lip and lodge behind it.
+		bClear = SlideLocal(Crack, Size, Fit, Local, Aim);
 	}
 	Head = Local * Frame;
 	return bClear;

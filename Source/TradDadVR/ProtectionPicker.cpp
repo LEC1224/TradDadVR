@@ -69,7 +69,7 @@ void FRack::Browse(int32 I, const FClimbInput& Sample, const AClimbingCrag& Wall
 	{
 		if (!FitsInHand(Crack, Size(Next), Old.Head, Trigger)) return;
 	}
-	else if (FaceOverlap(Wall, Size(Next), Old.Head, Trigger) > 0.) return;
+	else if (!FaceCorrection(Wall, Size(Next), Old.Head, Trigger).IsNearlyZero()) return;
 	FPiece& NewPiece = Pieces[Next];
 	NewPiece.Location = ELocation::InHand;
 	NewPiece.Head = Old.Head;

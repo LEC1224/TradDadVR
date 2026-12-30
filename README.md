@@ -266,6 +266,8 @@ To try the ends of the size range, swap pieces at the mat before starting.
 
 Look down at your hips. Nuts and cams hang in order of head width, with the largest at the back. Reach for a piece with either hand and **hold the grip** when it lights up. The compact piece opens to full size in your hand, with its quickdraw attached. Start with your thumb up and fingers pointing toward the wall.
 
+If you miss the crack, keep pressing and slide the head along the rock. You can turn your wrist as you go. When the head lines up and fits, it can slide straight in.
+
 - **Change size** — While holding a piece, nudge that hand’s thumbstick sideways to preview nearby sizes. Push left for smaller or right for larger. Hold to keep scrolling. The picker skips gear in use and stays within the same type. If the next size hits rock, pull clear before switching.
 - **Cam** — Squeeze that hand's index trigger to retract the lobes. Guide the head into the crack, then ease off the trigger while holding the grip. Once all four lobes bear on rock, let go of the grip. Try the red cam in Lindhallen's central crack around 1.65 m.
 - **Nut** — Insert it above a narrowing, draw it down and release the grip. A loose nut slides until it wedges or falls out. Turn your wrist to try the other pair of faces. Try the larger gold nut (24.5 mm) around 1.44 m in the same crack.

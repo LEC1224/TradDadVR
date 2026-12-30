@@ -14,6 +14,93 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRouteGearTest, "TradDadVR.Climbing.Protection.RouteRack",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGearSkidTest, "TradDadVR.Climbing.Protection.Skid",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FGearSkidTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	AClimbingCrag* Wall = nullptr;
+	for (const auto& Context : GEngine->GetWorldContexts())
+	{
+		if (Context.WorldType != EWorldType::Game || !Context.World()) continue;
+		TActorIterator<AClimbingCrag> It(Context.World());
+		if (It) { Wall = *It; break; }
+	}
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const auto Level = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Level); };
+	for (bool bRoof : {false, true})
+	{
+		Wall->SetClimbLevel(bRoof ? EClimbLevel::Josemity : EClimbLevel::Hallinden);
+		const auto& Slot = bRoof ? Josemity::RoofSlot() : FClimbCrack::Nearest(0.);
+		const auto Frame = Slot.Frame();
+		for (int32 I : {0, 1})
+		for (int32 Id : {8, 15})
+		for (int32 Hz : {45, 120})
+		{
+			const auto& Size = Catalogue()[Id];
+			const double Side = I ? 1. : -1.;
+			const double Along = bRoof ? 283. : Size.bCam ? 165. : 144.;
+			const FVector Eye(0., 0., 163.);
+			FClimbMotion Motion;
+			if (bRoof) Motion.Origin = Frame.TransformPosition(Slot.Point(Along)) - Eye - FVector(22., 0., 40.);
+			FLoadout Kit;
+			const int32 Copy = Kit.Add(Id, I);
+			FRack Gear(Kit);
+			const auto& Piece = Gear.Pieces[Copy];
+			auto Move = [&](double Inset, double Across, double Lift, double Yaw, float Trigger = 1.f, float Grip = 1.f)
+			{
+				const FVector Local = Slot.Point(Along + Lift) + FVector(Inset, Side * Across, 0.);
+				const FTransform Aim = FTransform(FRotator(bRoof ? -90. : -25., Yaw, 0.), Local) * Frame;
+				const FQuat Basis = Aim.GetRotation() * FRotator(25., 0., 0.).Quaternion();
+				const FQuat Rot = FRotationMatrix::MakeFromXZ(Basis.GetAxisX(), Side * Basis.GetAxisY()).ToQuat();
+				const FVector Palm = Aim.GetLocation() - FRack::Tool(FTransform(Rot), I).GetLocation();
+				FClimbInput Samples[2] = {};
+				Samples[I] = {Palm - Motion.Origin, Grip, true, Rot};
+				Samples[I].Trigger = Trigger;
+				Gear.Read(Motion, Eye, Samples, Id);
+				Motion.Hands[I].PalmWorld = FTransform(Rot, Palm);
+				Gear.Update(Motion, Eye, Samples, *Wall, 1.f / Hz);
+				return Aim;
+			};
+			Move(-12., 16., -5., 0.);
+			const FTransform Wide = Move(6., 16., -5., 0.);
+			const FVector Stop = Frame.InverseTransformVectorNoScale(Piece.Head.GetLocation() - Wide.GetLocation());
+			TestTrue(FString::Printf(TEXT("Miss outside the opening stays on the nearby rock, roof %d, error %s"),
+				bRoof, *Stop.ToString()), Piece.bTouching && Stop.X < 0. && Stop.X > -16. &&
+				FMath::Abs(Stop.Y) < .02 && FMath::Abs(Stop.Z) < .02);
+			Move(6., 9., -5., 0.);
+			if (!TestTrue(TEXT("Miss stops against the bank"), Piece.bTouching && !Piece.Fit.bSeated)) return false;
+			// Keep pressing while turning the wrist and moving diagonally over the lip.
+			const int32 Frames = Hz / 4;
+			for (int32 K = 1; K <= Frames; ++K)
+			{
+				const double T = double(K) / Frames;
+				const FTransform Aim = Move(6., 9. - 4. * T, 5. * (T - 1.), 18. * FMath::Sin(UE_DOUBLE_PI * T));
+				const FVector Delta = Frame.InverseTransformVectorNoScale(Piece.Head.GetLocation() - Aim.GetLocation());
+				if (!TestTrue(FString::Printf(TEXT("Held %d follows the wrist on the rock, roof %d hand %d at %d Hz, error %s"),
+					Id, bRoof, I, Hz, *Delta.ToString()), Piece.Location == ELocation::InHand && Piece.bTouching &&
+					FMath::Abs(Delta.Y) < .02 && FMath::Abs(Delta.Z) < .02 && Delta.X < -4. &&
+					Piece.Head.GetRotation().Equals(Aim.GetRotation(), .001) && FitsInHand(Slot, Size, Piece.Head, 1.) &&
+					FRack::Tool(Motion.Hands[I].PalmWorld, I).Equals(Piece.Head, .01))) return false;
+			}
+			// Test a gradual slide as well as a fast move across the lip.
+			if (Hz == 120)
+				for (int32 K = 1; K < Frames; ++K) Move(6., 5. * (1. - double(K) / Frames), 0., 0.);
+			const FTransform Target = Move(6., 0., 0., 0.);
+			if (!TestTrue(TEXT("Crossing the mouth enters the crack on the same stroke"),
+				Piece.Head.Equals(Target, .05) && FitsInHand(Slot, Size, Piece.Head, 1.))) return false;
+			Move(6., 0., 0., 0., 0.f);
+			Move(6., 0., 0., 0., 0.f, 0.f);
+			for (int32 K = 0; K < Hz && Piece.Location == ELocation::Sliding; ++K) Move(6., 0., 0., 0., 0.f, 0.f);
+			if (!bRoof || Size.bCam)
+				TestTrue(TEXT("A suitable placement still seats after skidding"), Piece.Location == ELocation::Placed);
+		}
+	}
+	return true;
+}
+
 // Replay a successful trial using the actual rack, including the choice
 // between adjacent seams, crossing joints, wire pull, release and gravity.
 // The rack shortcut supplies only the selected size. Move the resulting

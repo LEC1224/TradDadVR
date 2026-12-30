@@ -159,6 +159,7 @@ public:
 	double FaceDepth(const FVector& Position) const;
 	FVector IntoFace(const FVector& Position) const;
 	bool IsSteepOverhang(const FClimbContact& Entry) const;
+	bool CeilingAt(const FVector& Position, FVector& Into, FPlane& Surface) const;
 	double RockFront(const FVector& Point) const;
 	// Return how far an unpinned line must move outward, and where it hits.
 	double RopeIntrusion(const FVector& A, const FVector& B, double& Along) const;

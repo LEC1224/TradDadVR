@@ -5,14 +5,17 @@
 
 namespace Protection
 {
-double FaceOverlap(const AClimbingCrag& Wall, const FSize& Size, const FTransform& Head, double Trigger)
+FVector FaceCorrection(const AClimbingCrag& Wall, const FSize& Size, const FTransform& Head, double Trigger)
 {
 	// Use the same cached rock surface as the rope and quickdraws. Check
 	// the turned head, so a wrist roll or a size change can touch the wall.
 	double Push = 0.;
+	FVector Into = FVector::ForwardVector;
+	FPlane Ceiling;
+	const bool bRoof = Wall.CeilingAt(Head.GetLocation(), Into, Ceiling);
 	auto Check = [&](const FVector& P)
 	{
-		Push = FMath::Max(Push, P.X - Wall.RockFront(P));
+		Push = FMath::Max(Push, bRoof ? Ceiling.PlaneDot(P) : P.X - Wall.RockFront(P));
 	};
 	if (Size.bCam)
 	{
@@ -33,7 +36,7 @@ double FaceOverlap(const AClimbingCrag& Wall, const FSize& Size, const FTransfor
 		for (const FVector2D& UV : FSize::NutRim())
 			for (double H : {0., 1.}) Check(Head.TransformPosition(Size.NutPoint(UV.X, UV.Y, H)));
 	}
-	return Push;
+	return -Push * Into;
 }
 
 void FPiece::Seat()
@@ -465,10 +468,10 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 					// The nearest open seam may be metres away on another buttress.
 					// Never push a free hand back to that seam's depth.
 					Piece.CamGrab.Reset();
-					const double Push = FaceOverlap(Wall, Size, Goal, Trigger);
+					const FVector Correction = FaceCorrection(Wall, Size, Goal, Trigger);
 					Piece.Head = Goal;
-					Piece.Head.AddToTranslation(-Push * FVector::ForwardVector);
-					bHitRock = Push > 0.;
+					Piece.Head.AddToTranslation(Correction);
+					bHitRock = !Correction.IsNearlyZero();
 				}
 				else
 				{
