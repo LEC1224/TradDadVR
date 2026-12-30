@@ -1557,8 +1557,8 @@ bool FClimbRopeFallTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("A downward stroke raises the harness and persists after release"),
 			Rig.Tie().Z > Top.Z - Depth + 38. && Rope.bHanging && !Rope.Hands[0].IsHolding());
 
-		// Find a real hand or fist jam on the rendered pitch. The trigger
-		// remains available even when the rope passes close to that hold.
+		// A trigger pull cannot take weight off the rope. Reach into the
+		// crack and use the grip for a hand or fist jam on the same pitch.
 		const auto& Hold = Rig.Motion.Hands[1];
 		const auto& Crack = FClimbCrack::Nearest(0., Wall->GetClimbLevel());
 		for (int32 J = 0; J <= 22 && !Hold.IsHolding(); ++J)
@@ -1568,8 +1568,10 @@ bool FClimbRopeFallTest::RunTest(const FString& Parameters)
 			const FVector2D Edges = Crack.Section(Palm.X - 3.5, Z);
 			const bool bFist = Edges.Y - Edges.X >= FClimbContact::FistWidthCm;
 			const FRotator Pose = bFist ? FRotator(70., 0., 0.) : FRotator(19., 0., 90.);
-			Rig.Input[1] = {Palm - Rig.Motion.Origin, 0.f, true, Pose.Quaternion()};
-			Rig.Input[1].Trigger = 1.f;
+			Rig.Input[1] = {Palm - Rig.Motion.Origin, 0.f, true, Pose.Quaternion(), {}, 1.f};
+			Rig.Update(true);
+			TestTrue(TEXT("Trigger alone leaves the climber hanging"), !Hold.IsHolding() && Rope.bHanging);
+			Rig.Input[1] = {Palm - Rig.Motion.Origin, 1.f, true, Pose.Quaternion()};
 			Rig.Update(true);
 		}
 		TestTrue(TEXT("A real jam is available from the hanging stance"), Hold.IsHandOrFistJam());
