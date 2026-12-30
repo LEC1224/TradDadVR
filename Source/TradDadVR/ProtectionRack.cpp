@@ -375,7 +375,15 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Gear);
 	Sounds.Reset();
 	if (Belt.Mesh.IsValid()) Belt.Mesh->SetWorldLocationAndRotation(Motion.Origin + Head, Motion.BodyRotation);
-	if (Mat.bVisible) RackAtMat(Motion, Motion.Origin + Head, Input, Dt);
+	if (Mat.bVisible)
+	{
+		const FVector Eye = Motion.Origin + Head;
+		RackAtMat(Motion, Eye, Input, Dt);
+		// Climbing 101 includes this line in its instruction card.
+		if (Mat.Status.IsEmpty() || (!Mat.bOnTable && Wall.GetClimbLevel() == EClimbLevel::BirchTutorial))
+			Mat.Label.Hide();
+		else Mat.Label.Show(Mat.Status, Mat.Frame.TransformPosition(FVector(28., 0., 10.)), Eye, 5.);
+	}
 	const bool bDropOnMiss = Rules.bDrop && Motion.Origin.Z > Motion.GroundZ + .01;
 	// Complete both exchanges before updating any mesh or contact state.
 	for (int32 I = 0; I < 2; ++I) Browse(I, Input[I], Wall, Dt);

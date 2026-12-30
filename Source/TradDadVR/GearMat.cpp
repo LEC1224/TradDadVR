@@ -382,6 +382,7 @@ void FGearMat::SetSurface(const FTransform& Location, bool bUseTable)
 void FGearMat::Hide()
 {
 	bVisible = false;
+	Status.Reset();
 	if (Cloth.Mesh.IsValid()) Cloth.Mesh->SetVisibility(false);
 	if (Table.Mesh.IsValid()) Table.Mesh->SetVisibility(false);
 	for (FModel& Model : Stock) Model.Mesh->SetVisibility(false);
@@ -496,8 +497,9 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 	for (int32 J = 0; J < Mat.Stock.Num(); ++J)
 		Mat.Stock[J].Highlight(Hands[0].NearSupply == J || Hands[1].NearSupply == J
 			? FLinearColor(.32f, .21f, .06f, .14f) : FLinearColor::Transparent);
-	if (!bAtTable) { Mat.Label.Hide(); return; }
-	FString Text;
+	FString& Text = Mat.Status;
+	Text.Reset();
+	if (!bAtTable) return;
 	if (Mat.FullTime > 0.f)
 		Text = Mat.FullSide ? TEXT("Right loop full") : TEXT("Left loop full");
 	else if (Hover != INDEX_NONE)
@@ -507,6 +509,5 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 		if (Mat.Available.IsValidIndex(Hover)) Text += FString::Printf(TEXT("   x%d"), Mat.Available[Hover]);
 	}
 	else Text = FString::Printf(TEXT("Left  %d/%d      Right  %d/%d"), Loadout.Count(0), Loadout.LoopLimit, Loadout.Count(1), Loadout.LoopLimit);
-	Mat.Label.Show(Text, Mat.Frame.TransformPosition(FVector(28., 0., 10.)), Eye, 5.);
 }
 }

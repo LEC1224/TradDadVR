@@ -125,6 +125,7 @@ struct FGearMat
 	TArray<int32> Owned, Available;
 	FModel Cloth, Table, Lifted[2];
 	FCampLabel Label;
+	FString Status;
 	bool bVisible = false;
 	bool bOnTable = false;
 	int32 FullSide = INDEX_NONE;

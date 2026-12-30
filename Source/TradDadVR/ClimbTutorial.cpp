@@ -104,11 +104,9 @@ void FClimbTutorial::Initialize(AActor* Owner, UMaterialInterface* Preview)
 	if (!Target.Mesh.IsValid())
 	{
 		Prompt.Initialize(Owner);
-		Direction.Initialize(Owner);
 		auto* Overlay = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_ClimbMenu"));
 		Prompt.SetMaterial(Overlay);
-		Direction.SetMaterial(Overlay);
-		for (auto* Model : {&SampleCopy, &Tool, &Strand, &Target, &Twist, &Confetti})
+		for (auto* Model : {&SampleCopy, &Tool, &Strand, &Target, &OtherWrist, &Twist, &Confetti})
 		{
 			Model->Initialize(Owner, Preview);
 			Model->Material->SetScalarParameterValue(TEXT("Opacity"), .86f);
@@ -116,6 +114,7 @@ void FClimbTutorial::Initialize(AActor* Owner, UMaterialInterface* Preview)
 		FCampMesh Ring;
 		Ring.Ring({}, FVector::RightVector, FVector::UpVector, .052, FLinearColor(.07f, .97f, .91f), 32);
 		Ring.Upload(*Target.Mesh.Get());
+		Ring.Upload(*OtherWrist.Mesh.Get());
 		// Looking along the inserted fingers, the sleeve can hide the roll.
 		// Rotate this arrow about the same axis as the demonstration.
 		FClimbMesh Arrow(160);
@@ -148,8 +147,9 @@ void FClimbTutorial::Arrive(AActor* Owner, UMaterialInterface* Preview, FClimbMo
 {
 	using namespace Protection;
 	Initialize(Owner, Preview);
-	Move = Piece = Wanted = CamSide = MatCamSide = INDEX_NONE;
-	Time = TriggerHint = 0.f;
+	Move = Piece = Wanted = CamSide = CamPiece = INDEX_NONE;
+	Time = ClosedTime = 0.f;
+	bTriggerLearned = bBelowCam = false;
 	Motion.bWalked = true;
 	Gear.Mat.Hide();
 	for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
@@ -249,8 +249,8 @@ void FClimbTutorial::Hide()
 	HideHint();
 	if (Confetti.Mesh.IsValid()) Confetti.Mesh->SetVisibility(false);
 	if (Target.Mesh.IsValid()) Target.Mesh->SetVisibility(false);
+	if (OtherWrist.Mesh.IsValid()) OtherWrist.Mesh->SetVisibility(false);
 	Prompt.Hide();
-	Direction.Hide();
 }
 
 void FClimbTutorial::Stop()
@@ -272,18 +272,18 @@ void FClimbTutorial::Enter(EStep Next)
 void FClimbTutorial::Filter(FClimbInput (&Input)[2], const FClimbMotion& Motion,
 	Protection::FRack& Gear, const FVector& Head)
 {
+	for (int32 I : {0, 1}) bTracked[I] = Input[I].bTracked;
 	if (Step == EStep::Cuffs)
 	{
 		// Read until ready. A grip already down on arrival cannot dismiss
 		// the explanation or turn into the first catch on the next frame.
-		bool bDown = false, bPressed = false, bTracked = false;
+		bool bDown = false, bPressed = false;
 		for (const auto& Hand : Input)
 		{
-			bTracked |= Hand.bTracked;
 			bDown |= Hand.bTracked && Hand.Squeeze >= .26f;
 			bPressed |= Hand.bTracked && Hand.Squeeze >= .56f;
 		}
-		if (bTracked && !bDown) bReleased = true;
+		if ((bTracked[0] || bTracked[1]) && !bDown) bReleased = true;
 		if (bReleased && bPressed)
 		{
 			for (auto& Hand : Gear.Hands) Hand.bWaitForRelease = true;
@@ -346,13 +346,16 @@ void FClimbTutorial::ShowTarget(const FVector& Point, const FVector& Eye, double
 }
 
 void FClimbTutorial::Update(FClimbMotion& Motion, const Protection::FRack& Gear, FClimbRope& Rope,
-	const AClimbingCrag& Wall, FRouteBook& Guide, const FVector& Head, const FQuat& Look,
+	const AClimbingCrag& Wall, FRouteBook& Guide, const FVector& Head, const FQuat& Sight,
 	float Dt, bool bVR, bool bLanded)
 {
 	using namespace Climbing101;
 	if (Step == EStep::Off || Graduating()) return;
 	Time += Dt;
 	const FVector Eye = Motion.Origin + Head;
+	View = FTransform(Sight, Eye);
+	bInVR = bVR;
+	const FQuat Look = FRotator(0., Sight.Rotator().Yaw, 0.).Quaternion();
 	if (Motion.IsFalling() || Motion.IsMantling()) { Hide(); return; }
 	if (Returning())
 	{
@@ -361,7 +364,7 @@ void FClimbTutorial::Update(FClimbMotion& Motion, const Protection::FRack& Gear,
 		const TCHAR* Text = !bFacing ? (ToVan.Y < 0. ? TEXT("Turn left toward the van.") : TEXT("Turn right toward the van.")) :
 			bVR ? TEXT("Point at the van. When it turns green,\nsqueeze the trigger to go inside.") :
 			TEXT("Hold T to point at the van.\nClick when it turns green.");
-		Label(Prompt, Text, Eye + Look.RotateVector({79., 0., 16.}), Eye);
+		ShowHint(bFacing ? EHint::RightTrigger : EHint::Message, Text);
 		Ghosts[1].SetVisible(bFacing);
 		if (bFacing)
 		{
@@ -379,7 +382,7 @@ void FClimbTutorial::Update(FClimbMotion& Motion, const Protection::FRack& Gear,
 	}
 	if (Choosing())
 	{
-		ShowHint(Line == First ? EHint::FirstTopo : Line == Nuts ? EHint::NutTopo : EHint::CamTopo, Eye, Look, bVR);
+		ShowHint(Line == First ? EHint::FirstTopo : Line == Nuts ? EHint::NutTopo : EHint::CamTopo);
 		return;
 	}
 	if (Step == EStep::Walk)
@@ -395,18 +398,28 @@ void FClimbTutorial::Update(FClimbMotion& Motion, const Protection::FRack& Gear,
 		}
 		else
 		{
-			ShowHint(EHint::Walk, Eye, Look, bVR);
 			ShowTarget(Point - FVector(8., 0., 0.), Eye, 14.);
 			const FVector Delta = Look.UnrotateVector(Point - Eye);
-			const TCHAR* Way = Delta.X > FMath::Abs(Delta.Y) ? TEXT("Silver Birch") :
-				Delta.Y < 0. ? TEXT("<   Silver Birch") : TEXT("Silver Birch   >");
-			Label(Prompt, Way, Eye + Look.RotateVector({82., FMath::Clamp(Delta.Y, -33., 33.), -5.}), Eye);
+			ShowHint(EHint::Walk, Delta.X > FMath::Abs(Delta.Y) ? TEXT("Walk to Silver Birch") :
+				Delta.Y < 0. ? TEXT("<   Silver Birch") : TEXT("Silver Birch   >"));
 			return;
 		}
 	}
 	if (Step == EStep::Cuffs)
 	{
-		ShowHint(EHint::Cuffs, Eye, Look, bVR);
+		ShowHint(EHint::Cuffs);
+		for (int32 I : {0, 1})
+		{
+			auto& Ring = I ? OtherWrist : Target;
+			const FVector Wrist = Motion.Hands[I].PalmWorld.TransformPosition({-11.5, 0., 0.});
+			const bool bVisible = bTracked[I] && FVector::DistSquared(Eye, Wrist) > FMath::Square(14.);
+			Ring.Mesh->SetVisibility(bVisible);
+			if (bVisible)
+			{
+				const double Radius = 5.8 + .7 * FMath::Sin(5. * Time);
+				Ring.Mesh->SetWorldTransform(FTransform((Eye - Wrist).Rotation(), Wrist, FVector(Radius)));
+			}
+		}
 		return;
 	}
 	if (Line <= Jams)
@@ -414,25 +427,22 @@ void FClimbTutorial::Update(FClimbMotion& Motion, const Protection::FRack& Gear,
 		if (Motion.bOnTop || Step == EStep::Mount || Step == EStep::Rappel)
 		{
 			Enter(Rope.Device.bMounted ? EStep::Rappel : EStep::Mount);
-			if (Step == EStep::Rappel) ShowHint(EHint::Lower, Eye, Look, bVR);
+			if (Step == EStep::Rappel) ShowHint(EHint::Lower);
 			else
 			{
 				const bool bTaken = Rope.Device.Hand != INDEX_NONE;
 				const FTransform Belt(Motion.BodyRotation, Eye);
 				ShowTarget(Belt.TransformPosition(bTaken ? FRappelDevice::Loop : FRappelDevice::Hip), Eye, 8.);
-				Label(Prompt, bTaken ? TEXT("Move it to the front belay loop.\nRelease when it glows green.") :
-					TEXT("Grip the teal rappel device\non your right hip."),
-					Eye + Look.RotateVector({64., 0., -14.}), Eye);
+				ShowHint(EHint::Message, bTaken ? TEXT("Move it to the front belay loop.\nRelease when it glows green.") :
+					TEXT("Grip the teal rappel device\non your right hip."));
 			}
 			return;
 		}
-		HideHint();
 		if (Rope.bHanging)
 		{
 			HideAnimatedParts();
 			Target.Mesh->SetVisibility(false);
-			Label(Prompt, TEXT("The rope caught you.\nRelease your grip and grab a hold."),
-				Eye + Look.RotateVector({32., 0., 11.}), Eye);
+			ShowHint(EHint::Message, TEXT("The rope caught you.\nRelease your grip and grab a hold."));
 		}
 		else ShowClimb(Motion, Wall, Eye, Dt, bVR);
 		return;
@@ -444,55 +454,82 @@ void FClimbTutorial::Update(FClimbMotion& Motion, const Protection::FRack& Gear,
 		const FVector Seat = Wall.FinishClips()[Line];
 		ShowTarget(Seat, Eye, 8.);
 		const bool bNear = FVector::Dist2D(Eye, Seat) < 78.;
-		Label(Prompt, !bNear ? TEXT("Walk up to the marked anchor.") :
+		ShowHint(EHint::Message, !bNear ? TEXT("Walk up to the marked anchor.") :
 			Rope.Hands[0].IsHolding() || Rope.Hands[1].IsHolding() ? TEXT("Bring the rope to the ring.") :
-			TEXT("Grip the rope at your knot.\nClip the top anchor."), Seat + FVector(-9., 0., 25.), Eye);
+			TEXT("Grip the rope at your knot.\nClip the top anchor."));
 		if (Rope.FinishIndex == Line && Line == Cams) Enter(EStep::Graduate);
 		return;
 	}
 	if (Motion.HasFooting()) CheckGear(Gear, Wall);
 	else Enter(EStep::Lead);
-	if (Line == Cams && CamSide == INDEX_NONE)
-	{
-		for (int32 I : {0, 1})
-		{
-			const int32 Supply = Gear.Hands[I].Supply;
-			if (MatCamSide == INDEX_NONE && Supply != INDEX_NONE && Protection::Catalogue()[Supply].bCam)
-			{
-				MatCamSide = I;
-				TriggerHint = 4.f;
-			}
-			const int32 Held = Gear.Hands[I].Held;
-			if (Held != INDEX_NONE && Gear.Size(Held).bCam)
-			{
-				CamSide = I;
-				TriggerHint = 5.f;
-				break;
-			}
-		}
-	}
-	TriggerHint = FMath::Max(0.f, TriggerHint - Dt);
-	const int32 Side = CamSide == INDEX_NONE ? MatCamSide : CamSide;
-	if (TriggerHint > 0.f) ShowHint(Side == 0 ? EHint::LeftTrigger : EHint::RightTrigger, Eye, Look, bVR);
-	else HideHint();
+	if (Line == Cams && !Rope.bHanging && TeachTrigger(Gear, Dt)) return;
 	if (Step != EStep::Lead)
 	{
 		ShowGear(Motion, Gear, Rope, Wall, Eye, Dt, bVR);
 		return;
 	}
-	const FVector Here = ClimbRoutes::For(Wall.GetClimbLevel())[Line].Point(Eye.Z);
 	if (Rope.bHanging)
-		Label(Prompt, TEXT("Grip the rope and pull down.\nReach up and repeat."), Eye + FVector(32., 0., 8.), Eye);
+		ShowHint(EHint::Message, TEXT("Grip the rope and pull down.\nReach up and repeat."));
 	else if (Line == Nuts && !Motion.CanWalk())
 	{
 		GuideNuts(Gear, Eye);
 		return;
 	}
 	else if (Time < 6.f || Motion.HasFooting())
-		Label(Prompt, Line == Nuts ? TEXT("Lead up Double Take.\nPlace and clip nuts as you go.") :
-			TEXT("Lead up Bell Mouth.\nPlace and clip cams as you go."), Here + FVector(-13., 0., 25.), Eye);
-	else Prompt.Hide();
+		ShowHint(EHint::Message, Line == Nuts ? TEXT("Lead up Double Take.\nPlace and clip nuts as you go.") :
+			TEXT("Lead up Bell Mouth.\nPlace and clip cams as you go."));
+	else HideHint();
 	Target.Mesh->SetVisibility(false);
+}
+
+bool FClimbTutorial::TeachTrigger(const Protection::FRack& Gear, float Dt)
+{
+	// A mat copy and a racked cam both respond to the trigger. Keep the
+	// same hand for a complete squeeze and release, even with two cams.
+	if (bTriggerLearned) return false;
+	const int32 FirstSide = CamSide == INDEX_NONE ? 0 : CamSide;
+	for (int32 I : {FirstSide, 1 - FirstSide})
+	{
+		const auto& Hand = Gear.Hands[I];
+		if (!bTracked[I] || !Hand.bGripping || !Hand.IsCarrying()) continue;
+		const bool bMat = Hand.Supply != INDEX_NONE;
+		const auto& Lifted = Gear.Mat.Lifted[I];
+		if (bMat ? !Protection::Catalogue()[Hand.Supply].bCam || !Lifted.Mesh.IsValid() :
+			!Gear.Size(Hand.Held).bCam || Gear.Pieces[Hand.Held].Location != Protection::ELocation::InHand) continue;
+		const int32 Copy = bMat ? Protection::FLoadout::Capacity + Hand.Supply : Hand.Held;
+		if (CamSide != I || Copy != CamPiece) ClosedTime = 0.f;
+		CamSide = I;
+		CamPiece = Copy;
+		const FVector Tip = bMat ? Lifted.Mesh->GetComponentLocation() : Gear.Pieces[Hand.Held].Head.GetLocation();
+		const double Pull = bMat ? Lifted.Pull[0] : Gear.Pieces[Hand.Held].Trigger;
+		const FVector Ray = View.InverseTransformPosition(Tip).GetSafeNormal();
+		const bool bInView = Ray.X > .82;
+		// Keep the card opposite the lobes. A dead zone avoids flips as
+		// the player holds the cam in the middle of the view.
+		if (FMath::Abs(Ray.Z) > .085) bBelowCam = Ray.Z > 0.;
+		// Looking toward the lobes is a proxy for attention, without eye tracking.
+		if (!bInView) ClosedTime = 0.f;
+		else if (Pull >= .65) ClosedTime += Dt;
+		else if (ClosedTime < .2f) ClosedTime = 0.f;
+		else if (Pull <= .2)
+		{
+			bTriggerLearned = true;
+			return false;
+		}
+		HideAnimatedParts();
+		Target.Mesh->SetVisibility(false);
+		const TCHAR* Text = !bInView ? (bInVR ? TEXT("Look at the cam in your hand.\nKeep gripping to try the trigger.") :
+			TEXT("Look at the cam in your hand.\nKeep holding the mouse button.")) :
+			ClosedTime >= .2f ? (bInVR ? TEXT("The lobes are closed.\nRelease the trigger, keep gripping.\nWatch the lobes open.") :
+				TEXT("The lobes are closed.\nRelease Ctrl, keep holding the mouse.\nWatch the lobes open.")) :
+			bInVR ? TEXT("Watch the cam lobes\nKeep holding the grip.\nSqueeze the trigger to close them.") :
+				TEXT("Watch the cam lobes\nKeep holding the mouse button.\nHold Ctrl on that side to close them.");
+		ShowHint(I ? EHint::RightTrigger : EHint::LeftTrigger, Text);
+		return true;
+	}
+	CamSide = CamPiece = INDEX_NONE;
+	ClosedTime = 0.f;
+	return false;
 }
 
 void FClimbTutorial::GuideNuts(const Protection::FRack& Gear, const FVector& Eye)
@@ -520,11 +557,11 @@ void FClimbTutorial::GuideNuts(const Protection::FRack& Gear, const FVector& Eye
 			J == 1 ? TEXT("Place and clip the next nut soon.\nToo far above the last clip, you could hit the ground.") :
 			bSide ? TEXT("The main crack is parallel here.\nUse the small blue nut in the seam on the right.") :
 			TEXT("Place and clip a large nut here.");
-		Climbing101::Label(Prompt, Text, Mark + FVector(-9., 0., 18.), Eye);
+		ShowHint(EHint::Message, Text);
 		return;
 	}
 	Target.Mesh->SetVisibility(false);
-	Prompt.Hide();
+	HideHint();
 }
 
 bool FClimbTutorial::Celebrate(const FVector& Eye, const FQuat& Look, float Dt)
@@ -566,7 +603,6 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 	const int32 Size = AtMat() ? Wanted : Gear.Loadout[Piece].Size;
 	const float T = FMath::Fmod(Time, 4.f);
 	const FTransform& Mat = Gear.Mat.Frame;
-	const FVector Sign = Mat.TransformPosition({25., 0., 34.});
 	const FTransform Belt(Motion.BodyRotation, Eye);
 	if (AtMat())
 	{
@@ -587,9 +623,9 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 				return INDEX_NONE;
 			}();
 			const bool bReturning = Gear.Hands[0].Held != INDEX_NONE || Gear.Hands[1].Held != INDEX_NONE;
-			Label(Prompt, bTaken ? TEXT("Both loops are full. Return\nthe cam to the mat.") :
+			ShowHint(EHint::Message, bTaken ? TEXT("Both loops are full. Return\nthe cam to the mat.") :
 				bReturning ? TEXT("Release the nut over the mat.") :
-				TEXT("Both loops are full. Grip a nut\nat your hip to rack it off."), Sign, Eye);
+				TEXT("Both loops are full. Grip a nut\nat your hip to rack it off."), *Gear.Mat.Status);
 			ShowTarget(bReturning || bTaken || Remove == INDEX_NONE ? Mat.GetLocation() :
 				Gear.Slot(Remove, Eye, Motion.BodyRotation).GetLocation(), Eye, 8.);
 			return;
@@ -610,7 +646,7 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 			Size == BirchLesson::SmallBlue ? TEXT("Rack the small blue nut\nfor the narrow side seam.") :
 			Gear.Loadout.Count(0) + Gear.Loadout.Count(1) >= 4 ? TEXT("Take a second large gold or grey nut.") :
 			TEXT("Rack five nuts across both hips.\nStart with a large gold nut.");
-		Label(Prompt, Text, Sign, Eye);
+		ShowHint(EHint::Message, Text, *Gear.Mat.Status);
 		ShowTarget(bTaken ? Hip : Pickup + FVector(0., 0., 3.), Eye, bTaken ? 8. : 5.);
 		const bool bShow = !bTaken && T < 3.1f && FVector::Dist2D(Eye, Pickup) < 110.;
 		for (int32 I : {0, 1}) Ghosts[I].SetVisible(bShow && I == Side);
@@ -636,15 +672,10 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 	if (FVector::Dist2D(Eye, Mouth) > 76.)
 	{
 		HideAnimatedParts();
-		if (FVector::Dist2D(Eye, Mat.GetLocation()) < 112.)
-			Label(Direction, bVR ? TEXT("Flick the right stick to face the wall.\nWalk with the left stick.") :
-				TEXT("Turn with Num 7 or 9.\nWalk with Num 8."), Sign, Eye);
-		else Direction.Hide();
-		Label(Prompt, bCam ? TEXT("Walk to Bell Mouth") : TEXT("Walk to Double Take"), Mouth + FVector(-12., 0., 43.), Eye);
+		ShowHint(EHint::Walk, bCam ? TEXT("Walk to Bell Mouth") : TEXT("Walk to Double Take"));
 		ShowTarget(Mouth - FVector(4., 0., 0.), Eye, 9.);
 		return;
 	}
-	Direction.Hide();
 	const FPiece& Actual = Gear.Pieces[Piece];
 	const bool bClip = Step == EStep::Clip;
 	if (!bClip)
@@ -671,7 +702,8 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 				TEXT("Hold Ctrl on this side.\nPush the cam into the crack.");
 		else Text = bInside ? TEXT("Pull down until it wedges.\nRelease your grip.") :
 			TEXT("Slide the nut above the pinch.\nAim for a green or white flash.");
-		Label(Prompt, Text, Mouth + FVector(-9., 0., bCam ? 17. : 13.), Eye);
+		ShowHint(bInHand && bCam && Size != GoldCam ? (Side ? EHint::RightTrigger : EHint::LeftTrigger) :
+			EHint::Message, Text);
 		ShowTarget(Actual.Location == ELocation::Placed && !bInHand ? Actual.Head.GetLocation() :
 			bInHand ? Mouth - FVector(2., 0., 0.) : Slot, Eye, bInHand ? 5. : 6.);
 		const bool bShow = Size != GoldCam && Size != BirchLesson::SmallBlue && T < 3.45f;
@@ -717,7 +749,7 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 		bBlocked ? TEXT("Gate blocked. Move the piece\ncloser to the lip.") :
 		bHolding ? TEXT("Guide the loop into the\nlower carabiner until it clicks.") :
 		TEXT("Grip the rope at your knot.\nBring it to the lower carabiner.");
-	Label(Prompt, Text, Gate + FVector(-6., 0., bCam ? 29. : 21.), Eye);
+	ShowHint(EHint::Message, Text);
 	ShowTarget(bBlocked ? Actual.Head.GetLocation() : Gate - FVector(3., 0., 0.), Eye, 5.);
 	if (bBlocked || Actual.Hand != INDEX_NONE || T >= 3.3f)
 	{
@@ -804,10 +836,7 @@ void FClimbTutorial::ShowClimb(const FClimbMotion& Motion, const AClimbingCrag& 
 			Text = TEXT("Keep your fingers in.\nTwist 25° toward your palm\nuntil the second tick.");
 		else Text = TEXT("Finger jam   •   Slide fingers in.\nTwist 25° toward your palm.\nLower your wrist and squeeze.");
 	}
-	const FVector Mark = bJugs ? Catch + FVector(-9., 23., 42.) :
-		FVector(FMath::Min(Catch.X, Wall.FaceDepth(Catch)) - 10., Catch.Y,
-			bHigh ? Eye.Z + 7. : FMath::Max(Eye.Z - 12., Catch.Z + 16.));
-	Label(Prompt, Text, Mark, Eye);
+	ShowHint(EHint::Message, Text);
 	const float Phase = FMath::Fmod(Time, 5.f);
 	const bool bTwist = Goal == EClimbGrip::FingerJam && Phase > 1.1f && Phase < 2.95f;
 	Twist.Mesh->SetVisibility(bTwist);
@@ -1068,14 +1097,18 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 			Tick();
 			if (!TestTrue(TEXT("Tie in and explain both cuff indicators"), Rope.IsTopRope() &&
 				!Motion.bUnlimitedEndurance && Lesson.Step == EStep::Cuffs)) return false;
+			TestFalse(TEXT("No cue on an untracked hand"), Lesson.Target.Mesh->IsVisible());
 			Hands[0] = Reach(Wall, 0, 0);
 			Hands[0].Palm -= Motion.Origin;
 			Tick();
+			TestTrue(TEXT("Both tracked cuffs pulse until acknowledgement"),
+				Lesson.Target.Mesh->IsVisible() && Lesson.OtherWrist.Mesh->IsVisible());
 			TestFalse(TEXT("A held grip cannot skip the stamina lesson"), Motion.Hands[0].IsHolding());
 			Hands[0].Squeeze = 0.f;
 			Tick();
 			Hands[0].Squeeze = 1.f;
 			Tick();
+			TestFalse(TEXT("Acknowledgement clears the wrist rings"), Lesson.OtherWrist.Mesh->IsVisible());
 			TestTrue(TEXT("Acknowledge, release and climb"), Lesson.Step == EStep::Climb && !Motion.Hands[0].IsHolding());
 			Hands[0].Squeeze = 0.f;
 			Tick();
@@ -1088,6 +1121,7 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 		Travel(Line);
 		if (!TestTrue(TEXT("Start at a usable local mat"), Lesson.AtMat() && !Gear.Mat.Blocks(Motion.Origin) &&
 			Gear.Mat.bVisible && Motion.CanWalk() && !Rope.IsTopRope() && !Rope.IsUntied())) return false;
+		TestTrue(TEXT("Mat status shares the rack card"), !Lesson.Status.IsEmpty() && Lesson.Status == Gear.Mat.Status);
 		if (bCam)
 		{
 			TestEqual(TEXT("Nuts come back after the first lead"), Gear.Loadout.Count(0) + Gear.Loadout.Count(1), 5);
@@ -1121,8 +1155,19 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 			Grip(Side, Supply, 1.f);
 			if (!TestTrue(TEXT("Lifting a piece alone cannot unlock the lesson"), Lesson.AtMat() &&
 				Gear.Hands[Side].Supply == Size)) return false;
-			if (bCam && J == 0) TestTrue(TEXT("First cam on the mat shows its trigger"),
-				Lesson.MatCamSide == Side && Lesson.Panel->IsVisible());
+			if (bCam && J == 0)
+			{
+				TestTrue(TEXT("First cam on the mat shows its trigger"),
+					Lesson.CamSide == Side && Lesson.Panel->IsVisible() && Lesson.Status.IsEmpty());
+				Hands[Side].Trigger = 1.f;
+				for (int32 Frame = 0; Frame < 20; ++Frame) Tick();
+				TestTrue(TEXT("A lifted sample visibly retracts"),
+					Gear.Mat.Lifted[Side].Pull[0] > .95);
+				Hands[Side].Trigger = 0.f;
+				Tick();
+				TestTrue(TEXT("Unseen trigger use at the mat does not dismiss the lesson"),
+					!Lesson.bTriggerLearned && Gear.Mat.Lifted[Side].Pull[0] < .05);
+			}
 			Grip(Side, Motion.Origin + Head + Motion.BodyRotation.RotateVector(FRack::LoopPoint(Side, 4, .5)), 0.f);
 			TestEqual(TEXT("Sample reaches the loop"), Gear.Loadout[FirstPiece + J].Size, Size);
 		}
@@ -1147,6 +1192,20 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 			Hands[0].Trigger = Trigger;
 			Tick();
 		};
+		if (bCam)
+		{
+			const FVector Front = Motion.Origin + Head + FVector(50., -7., -13.);
+			Grip(0, Front, 1.f);
+			for (int32 Frame = 0; Frame < 390; ++Frame) Tick();
+			TestTrue(TEXT("No timeout while waiting for the trigger"),
+				Lesson.Hint == FClimbTutorial::EHint::LeftTrigger && Lesson.Panel->IsVisible());
+			Hands[0].Trigger = 1.f;
+			for (int32 Frame = 0; Frame < 20; ++Frame) Tick();
+			TestTrue(TEXT("Demonstration waits for release"), !Lesson.bTriggerLearned && Lesson.ClosedTime >= .2f);
+			Hands[0].Trigger = 0.f;
+			Tick();
+			TestTrue(TEXT("Watching the close and release completes the trigger lesson"), Lesson.bTriggerLearned);
+		}
 		Place(-25., 0., 1.f, bCam);
 		Place(0., 0., 1.f, bCam);
 		TestTrue(TEXT("Insertion is not a placement"), Lesson.Step == EStep::Place);

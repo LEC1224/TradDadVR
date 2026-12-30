@@ -1477,7 +1477,8 @@ void AClimbingPawn::Tick(float Dt)
 		const bool bLanded = Rope.bRappelLanded;
 		Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
 		if (Tutorial.Step != FClimbTutorial::EStep::Off)
-			Tutorial.Update(Motion, Gear, Rope, *Wall, Guide, Head, Look, Dt, bVR, bLanded);
+			Tutorial.Update(Motion, Gear, Rope, *Wall, Guide, Head, Look * FRotator(View.Pitch, 0., 0.).Quaternion(),
+				Dt, bVR, bLanded);
 		else if (bLanded) BeginAttempt(Attempt.Index, false);
 		if (Rope.FinishIndex != INDEX_NONE && !Tutorial.Graduating()) Next = EClimbTransition::ReturnToBase;
 	}

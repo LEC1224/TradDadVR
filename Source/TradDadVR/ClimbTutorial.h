@@ -30,6 +30,7 @@ struct FClimbTutorial
 
 private:
 	friend class FClimbTutorialTest;
+	friend class FClimbMenuTest;
 	static constexpr int32 First = 0, Jams = 1, Nuts = 2, Cams = 3;
 	static constexpr int32 RedCam = 15, GoldCam = 16;
 	FVector VanCentre = FVector::ZeroVector;
@@ -38,19 +39,25 @@ private:
 	int32 Piece = INDEX_NONE;
 	int32 Wanted = INDEX_NONE;
 	int32 CamSide = INDEX_NONE;
-	int32 MatCamSide = INDEX_NONE;
+	int32 CamPiece = INDEX_NONE;
 	float Time = 0.f;
-	float TriggerHint = 0.f;
+	float ClosedTime = 0.f;
+	bool bTriggerLearned = false;
+	bool bBelowCam = false;
+	bool bTracked[2] = {};
 	bool bReleased = false;
 	FClimbingHand Ghosts[2];
-	Protection::FModel SampleCopy, Tool, Strand, Target, Twist, Confetti;
-	FCampLabel Prompt, Direction;
-	enum class EHint { None, FirstTopo, NutTopo, CamTopo, Walk, Cuffs, Lower, LeftTrigger, RightTrigger };
+	Protection::FModel SampleCopy, Tool, Strand, Target, OtherWrist, Twist, Confetti;
+	FCampLabel Prompt;
+	enum class EHint { None, Message, FirstTopo, NutTopo, CamTopo, Walk, Cuffs, Lower, LeftTrigger, RightTrigger };
 	TWeakObjectPtr<UWidgetComponent> Panel;
 	EHint Hint = EHint::None;
-	bool bLastVR = false;
+	bool bLastVR = false, bInVR = false;
+	FTransform View = FTransform::Identity;
+	FString Message, Status;
 	void Initialize(AActor* Owner, UMaterialInterface* Preview);
-	void ShowHint(EHint Control, const FVector& Eye, const FQuat& Look, bool bVR);
+	void ShowHint(EHint Control, const TCHAR* Text = TEXT(""), const TCHAR* Detail = TEXT(""));
+	bool TeachTrigger(const Protection::FRack& Gear, float Dt);
 	void HideHint();
 	void Enter(EStep Next);
 	void Choose(int32 Route, const AClimbingCrag& Wall, FRouteBook& Guide, bool bVR);

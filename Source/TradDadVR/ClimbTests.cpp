@@ -1,6 +1,8 @@
 #include "ClimbMotion.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "BirchLesson.h"
+#include "Camera/CameraComponent.h"
 #include "ClimbCrack.h"
 #include "ClimbLedges.h"
 #include "ClimbRoutes.h"
@@ -3443,6 +3445,27 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			Pawn->PlacePlayer(EClimbTransition::ReturnToBase);
 		}, 0.f));
 		Shot(TEXT("LessonArrival"));
+		// Freeze only the simulated desktop pawn for the Frame copies of
+		// these cards. The world widgets still draw through the game camera.
+		using EHint = FClimbTutorial::EHint;
+		auto FrameCard = [&](const TCHAR* Name, EHint Hint, const TCHAR* Text = TEXT(""))
+		{
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Hint, Text]()
+			{
+				Pawn->SetActorTickEnabled(false);
+				auto& Lesson = Pawn->Tutorial;
+				Lesson.bInVR = true;
+				Lesson.ShowHint(Hint, Text);
+			}, 0.f));
+			Shot(Name);
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+			{
+				Pawn->SetActorTickEnabled(true);
+			}, 0.f));
+		};
+		FrameCard(TEXT("LessonFrameTopo"), EHint::FirstTopo);
+		FrameCard(TEXT("LessonFrameWalk"), EHint::Walk, TEXT("Walk to Silver Birch"));
+		FrameCard(TEXT("LessonFrameLower"), EHint::Lower);
 		Key(EKeys::G, true);
 		Key(EKeys::G, false);
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(36));
@@ -3455,6 +3478,51 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				Pawn->PlacePlayer(EClimbTransition::ReturnToBase);
 			}, 0.f));
 			Shot(FString::Printf(TEXT("LessonStart%d"), J));
+			if (J == 2)
+			{
+				// Look up from the main crack, then across to the small seam.
+				for (int32 Pinch : {1, BirchLesson::SideEntry})
+				{
+					ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Pinch]()
+					{
+						Pawn->SetActorTickEnabled(false);
+						auto& Lesson = Pawn->Tutorial;
+						Lesson.Enter(FClimbTutorial::EStep::Lead);
+						const FVector Entry = BirchLesson::NutSlot(Pinch).Point(BirchLesson::NutEntries[Pinch]);
+						const FVector Eye = Entry - (Pinch == 1 ? FVector(47., 0., 40.) : FVector(47., 48., 16.));
+						Lesson.View = FTransform((Entry - Eye).Rotation(), Eye);
+						Pawn->SetActorTransform(Pawn->Eyes->GetRelativeTransform().Inverse() * Lesson.View);
+						Lesson.GuideNuts(Pawn->Gear, Eye);
+					}, 0.f));
+					Shot(Pinch == 1 ? TEXT("LessonSecondNut") : TEXT("LessonSideSeam"));
+				}
+				ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+				{
+					Pawn->SetActorTickEnabled(true);
+				}, 0.f));
+			}
+			if (J == 3)
+			{
+				ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+				{
+					Pawn->SetActorTickEnabled(false);
+					auto& Lesson = Pawn->Tutorial;
+					Lesson.bInVR = true;
+					const FTransform Palm = FTransform(FRotator(5., 18., -90.), FVector(39., -13., -16.)) * Lesson.View;
+					Pawn->Hands[0].Update(Palm, {}, EClimbGrip::Gear, .3f);
+					auto& Gear = Pawn->Gear;
+					TGuardValue<Protection::FHand> Lift(Gear.Hands[0], Protection::FHand{});
+					Gear.Hands[0].Supply = Lesson.RedCam;
+					Gear.Hands[0].bGripping = true;
+					Gear.Mat.Lifted[0].Preview(Lesson.RedCam, Gear.Tool(Palm, 0), 1.f, 0.);
+					Lesson.TeachTrigger(Gear, .01f);
+				}, 0.f));
+				Shot(TEXT("LessonFrameTrigger"));
+				ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+				{
+					Pawn->SetActorTickEnabled(true);
+				}, 0.f));
+			}
 		}
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
