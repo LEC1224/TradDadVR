@@ -445,8 +445,6 @@ struct FPrint : FBookPrint
 		Box(0, 0, 24, 700, Ink);
 		Box(44, 37, 432, 395, Ink);
 		++Layer;
-		// A cam and an axle on the upper part of the binding. Keep the
-		// complete title on the strip that remains visible under 101.
 		FPlate Art(*this);
 		Art.Place({250,113});
 		Art.Cam(true);

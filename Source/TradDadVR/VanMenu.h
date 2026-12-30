@@ -68,7 +68,7 @@ struct FTopoBook
 	void HighlightCover(bool bHover);
 	void Rest(bool bVisible);
 	void Lift(const FTransform& Goal, bool bPickup, const FTransform& From);
-	void Animate(float Dt, FTopoBook* Above = nullptr);
+	void Animate(float Dt, bool bFromShelf = false);
 	bool IsOut() const { return bReading || Travel > 0.f; }
 	bool IsReady() const { return bReading && Travel >= 1.f; }
 	bool InReach(const FVector& Palm) const;
@@ -105,9 +105,8 @@ struct FVanMenu
 	inline static const FVector Shelf{41., -72., 120.35};
 	static constexpr int32 ElCapBook = 3;
 	static_assert(Destinations[ElCapBook].Level == EClimbLevel::ElCapitan);
-	static constexpr double BookThickness = 2.86 * 1.45;
-	inline static const FVector Kitchen{-25., -70., 92.58 + BookThickness};
-	inline static const FVector LowerBook{-25., -58.2, 92.58};
+	inline static const FVector Kitchen{-25., -61., 92.58};
+	inline static const FVector LowerShelf{32., -66.4, 94.4};
 	inline static const FVector Seat{102., 49., 70.};
 	inline static const FVector Door{9., 104., 87.};
 	inline static const FBox DoorFace = FBox::BuildAABB(Door + FVector(0.,2.,0.), {64.,3.,97.});

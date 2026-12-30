@@ -2601,18 +2601,26 @@ bool FBookInteractionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Grip selects No"), Camp.CanOpenMenu() && Camp.Guide.Pose.Equals(Camp.Guide.Home));
 
 		auto& Tips = Camp.Tips;
-		const FTransform Stack = Camp.Guide.Home;
+		const FTransform Counter = Camp.Guide.Home;
+		const FTransform Lower = Tips.Home.GetRelativeTransform(FVanMenu::Site);
+		const double Bottom = Lower.TransformPosition({1.35, 0., -12.15}).Z;
+		TestTrue(TEXT("102 stands cover out on the shelf below the topos"),
+			FMath::IsWithinInclusive(Bottom, 94.4, 94.6) && Lower.TransformPosition({-1.35, 0., 12.15}).Z < 117.6 &&
+			Lower.GetUnitAxis(EAxis::X).Y < -.97 && Lower.TransformPosition({1.43, 0., 12.15}).Y > -69.);
 		Input[1] = {FVector::ZeroVector, 0.f, true, Look};
-		Input[0] = {Stack.TransformPosition({-3., 0., -10.}) - Motion.Origin, 0.f, true, Look};
-		Step();
-		TestTrue(TEXT("The overlapping covers select 101"), Camp.Hover == FVanMenu::ETarget::Tutorial);
-		Input[0].Palm = Tips.Home.TransformPosition({-3., 0., -8.8}) - Motion.Origin;
-		Step();
-		TestTrue(TEXT("The exposed title selects 102"), Camp.Hover == FVanMenu::ETarget::Tips);
+		for (double Edge : {-11., 0., 11.})
+		{
+			Input[0] = {Counter.TransformPosition({-3., 0., Edge}) - Motion.Origin, 0.f, true, Look};
+			Step();
+			TestTrue(TEXT("The counter book selects only 101 across its cover"), Camp.Hover == FVanMenu::ETarget::Tutorial);
+			Input[0].Palm = Tips.Home.TransformPosition({-3., 0., Edge}) - Motion.Origin;
+			Step();
+			TestTrue(TEXT("The whole lower cover selects 102"), Camp.Hover == FVanMenu::ETarget::Tips);
+		}
 		Input[0].Squeeze = 1.f;
 		Step(Hz / 2);
-		TestTrue(TEXT("Lifting 102 settles 101 on the counter"), Tips.IsReady() && !Camp.CanOpenMenu() &&
-			FMath::IsNearlyEqual(Camp.Guide.Pose.GetLocation().Z, Tips.Home.GetLocation().Z));
+		TestTrue(TEXT("Lifting 102 leaves 101 on the counter"), Tips.IsReady() && !Camp.CanOpenMenu() &&
+			Camp.Guide.Pose.Equals(Counter));
 		Point(0, Tips, {-2., 4., -9.});
 		Step();
 		TestTrue(TEXT("The opening grip does not turn a page"), Tips.Turn == 1 && Tips.Spread == 0);
@@ -2634,8 +2642,8 @@ bool FBookInteractionTest::RunTest(const FString& Parameters)
 		Step();
 		Input[1].Trigger = 1.f;
 		Step(Hz / 2);
-		TestTrue(TEXT("The X slides 102 back beneath 101"), Camp.CanOpenMenu() &&
-			Tips.Pose.Equals(Tips.Home) && Camp.Guide.Pose.Equals(Stack));
+		TestTrue(TEXT("The X returns 102 to the lower shelf"), Camp.CanOpenMenu() &&
+			Tips.Pose.Equals(Tips.Home) && Camp.Guide.Pose.Equals(Counter));
 
 		Cover(0, Camp.Books[0]);
 		Step();
@@ -2962,10 +2970,21 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				- FRotator(59., 0., 0.).RotateVector(FClimbingHand::PointingTip(true));
 		}, .55f));
 		Shot(TEXT("Climbing101"));
+		Press(Pawn->ToggleMenu);
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
+			Pawn->Camp.Walk(Pawn->Motion, FVanMenu::Site.TransformVector({151., 0., 0.}));
+			Pawn->Motion.BodyRotation = FVanMenu::Site.GetRotation() * FRotator(0., -90., 0.).Quaternion();
+			Pawn->Tracking.Calibration.SetRotation(Pawn->Motion.BodyRotation);
+			Pawn->DesktopPalm[0] = FVector(29., -22., 106.);
+		}, .4f));
+		Shot(TEXT("Climbing102Shelf"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Pawn]()
+		{
+			TestTrue(TEXT("Only 101 rests beside the mug"), !Pawn->Camp.HasBookOut() &&
+				Pawn->Camp.Guide.Home.GetLocation().Equals(FVanMenu::Site.TransformPosition(FVanMenu::Kitchen)));
 			Pawn->DesktopPalm[0] = Pawn->Tracking.Calibration.InverseTransformPosition(
-				Pawn->Camp.Tips.Home.TransformPosition({-3., 0., -8.8}) - Pawn->Motion.Origin);
+				Pawn->Camp.Tips.Home.TransformPosition({-5., 0., 0.}) - Pawn->Motion.Origin);
 		}, 0.f));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 		Press(Pawn->SelectMenu);
@@ -2987,6 +3006,7 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			Pawn->DesktopPalm[0] = FVector(29., -22., 106.);
 			Pawn->Camp.Career = FCareer{};
 			Pawn->Camp.Enter(EPlayScene::Cabin, Pawn->Motion, Pawn->Gear);
+			Pawn->Tracking.Calibration.SetRotation(Pawn->Motion.BodyRotation);
 		}, 0.f));
 	}
 	Shot(TEXT("VanInterior"));

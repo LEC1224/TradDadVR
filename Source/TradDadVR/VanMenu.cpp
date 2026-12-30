@@ -198,7 +198,6 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 		PrintCatalog();
 		RefreshGuides();
 	}
-	Guide.Home.SetLocation(Site.TransformPosition(Kitchen));
 	Guide.Rest(bVan);
 	Tips.Rest(bVan);
 	Guide.HighlightChoice(FTopoBook::EChoice::None);
@@ -273,10 +272,8 @@ FTopoBook* FVanMenu::CoverAt(const FVector& Palm)
 			Nearest = &Book;
 		}
 	};
-	// The lower title sticks out toward the aisle. Over the overlapping
-	// pages, always pick the upper book even near its front edge.
-	if (Guide.IsOut() || Guide.Home.InverseTransformPosition(Palm).Z < -12.15) Check(Tips);
-	else Check(Guide);
+	Check(Guide);
+	Check(Tips);
 	Check(Catalog);
 	for (auto& Book : Books) Check(Book);
 	return Nearest;
@@ -505,15 +502,15 @@ TOptional<EPlayScene> FVanMenu::Update(const FVector& Eye, const FQuat& Look, co
 	}
 	if (bCabin)
 	{
-		auto UpdateBook = [&](FTopoBook& Book, FTopoBook* Above = nullptr)
+		auto UpdateBook = [&](FTopoBook& Book, bool bFromShelf = false)
 		{
 			Book.HighlightCover(!Book.IsOut() && (&Book == Covers[0] || &Book == Covers[1]));
-			Book.Animate(Dt, Above);
+			Book.Animate(Dt, bFromShelf);
 		};
-		UpdateBook(Tips, &Guide);
+		UpdateBook(Tips, true);
 		UpdateBook(Guide);
 		UpdateBook(Catalog);
-		for (auto& Book : Books) UpdateBook(Book);
+		for (auto& Book : Books) UpdateBook(Book, true);
 	}
 	return {};
 }

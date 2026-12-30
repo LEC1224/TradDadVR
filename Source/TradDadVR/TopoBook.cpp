@@ -468,7 +468,8 @@ private:
 FVanMenu::FVanMenu()
 {
 	Guide.Home = FTransform(FRotator(-90., -90., 0.), Kitchen, FVector(1.45)) * Site;
-	Tips.Home = FTransform(FRotator(-90., -90., 0.), LowerBook, FVector(1.45)) * Site;
+	// Lean the cover out toward the aisle, in front of the lower row of spines.
+	Tips.Home = FTransform(FRotator(-7., -90., 0.), LowerShelf + FVector(0., 0., 10.3), FVector(.84)) * Site;
 	Catalog.Home = FTransform(FRotator(-90., -94., 0.), Store, FVector(1.45)) * Site;
 	// Fit the closed bindings between the uprights, allowing space for
 	// the spine and a gap. OpenBook still lifts each to full reading size.
@@ -634,26 +635,20 @@ void FTopoBook::Lift(const FTransform& Goal, bool bPickup, const FTransform& Fro
 	AwayTime = -1.f;
 }
 
-void FTopoBook::Animate(float Dt, FTopoBook* Above)
+void FTopoBook::Animate(float Dt, bool bFromShelf)
 {
 	const float Previous = Travel;
 	Travel = FMath::Clamp(Travel + Dt * (bReading ? 2.2f : -3.2f), 0.f, 1.f);
 	if (Travel == Previous) return;
-	FTransform Frame;
-	if (Above)
+	FTransform From = LiftFrom;
+	if (bFromShelf)
 	{
-		// Slide the bottom book out over the counter before lifting it.
-		// Reverse the same path to slip it back beneath the upper cover.
-		const float Slide = FMath::SmoothStep(0.f, .31f, Travel);
-		FTransform Pulled = LiftFrom;
-		Pulled.AddToTranslation(-Home.GetUnitAxis(EAxis::Z) * (25. * Slide));
-		Frame.Blend(Pulled, Reading, FMath::SmoothStep(.31f, .8f, Travel));
-		FVector Centre = Above->Home.GetLocation();
-		Centre.Z = Home.GetLocation().Z + FVanMenu::BookThickness * (1. - FMath::SmoothStep(.92f, 1.f, Slide));
-		Above->Home.SetLocation(Centre);
-		if (!Above->IsOut() && !Above->Pose.Equals(Above->Home)) Above->Draw(Above->Home, true);
+		// Clear the shelf above before rising and expanding to reading size.
+		const float Slide = FMath::SmoothStep(0.f, .23f, Travel);
+		From.AddToTranslation(-Home.GetUnitAxis(EAxis::X) * (12. * Slide));
 	}
-	else Frame.Blend(LiftFrom, Reading, FMath::SmoothStep(0.f, .76f, Travel));
+	FTransform Frame;
+	Frame.Blend(From, Reading, FMath::SmoothStep(bFromShelf ? .23f : 0.f, .76f, Travel));
 	Open = FMath::SmoothStep(.43f, 1.f, Travel);
 	Draw(Travel > 0.f ? Frame : Home, true);
 }
