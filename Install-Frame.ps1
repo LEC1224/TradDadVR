@@ -25,6 +25,12 @@ $target = "steamos@$DevkitHost"
 $folder = '/home/steamos/devkit-game/TradDadVR'
 $hash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
 $session = Join-Path $PSScriptRoot 'Tools\FrameSession.py'
+$library = Join-Path $PSScriptRoot 'Tools\FrameLibrary.py'
+$art = foreach ($name in 'Cover', 'Header', 'Hero', 'Logo') {
+    $file = Get-Item -LiteralPath (Join-Path $PSScriptRoot "Build\Steam\$name.png")
+    if ($file.Length -lt 256) { throw "Missing or incomplete Steam artwork: $file" }
+    $file.FullName
+}
 
 # Leave the previous playable build intact until the whole file has arrived.
 $prepare = "test -x ~/devkit-utils/steam-client-create-shortcut && mkdir -p $folder && cd $folder"
@@ -65,7 +71,21 @@ if ($null -eq $result.success) { throw 'Steam did not confirm registration.' }
 & ssh @options $target "cd $folder && echo '$hash  TradDadVR.apk' | sha256sum -c -"
 if ($LASTEXITCODE) { throw 'The registered APK does not match the local build.' }
 Write-Output "Verified SHA-256 $hash"
-Write-Output 'Ready in Library > Non-Steam > Devkit Game: TradDadVR'
+
+# Let the live Steam client rename its own shortcut and install the four
+# images. Do not edit shortcuts.vdf or replace the existing Lepton app ID.
+$stage = '/tmp/TradDadVR-' + [guid]::NewGuid().ToString('N')
+& ssh @options $target "mkdir -m 700 $stage"
+if ($LASTEXITCODE) { throw 'Could not stage Steam library artwork.' }
+try {
+    & scp @options $session $library @art "${target}:$stage/"
+    if ($LASTEXITCODE) { throw 'Steam library artwork upload failed.' }
+    & ssh @options $target "python3 -B $stage/FrameLibrary.py"
+    if ($LASTEXITCODE) { throw 'Steam library title or artwork verification failed.' }
+} finally {
+    & ssh @options $target "cd $stage && rm -f FrameSession.py FrameLibrary.py Cover.png Header.png Hero.png Logo.png && rmdir $stage"
+}
+Write-Output 'Ready in Library > Non-Steam > Trad Dad VR'
 if ($Launch) {
     # A resting Frame can suspend between launches, then continue the same
     # test session on wake. Allow up to four minutes to reconnect.

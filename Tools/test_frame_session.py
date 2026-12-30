@@ -1,5 +1,6 @@
 """Offline tests. Never contact Steam, a container, or the user's game data."""
 
+import base64
 import contextlib
 import io
 import os
@@ -9,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import call, patch
 
+import FrameLibrary as library
 import FrameSession as frame
 
 
@@ -39,19 +41,71 @@ class FrameSessionTests(unittest.TestCase):
             frame.ensure_stopped(False)
         self.assertEqual(self.podman.call_count, 2)
 
+    def register(self, app_id=0x80123456, name=frame.DEVKIT_TITLE, apk=None, account=1, append=False):
+        path = self.root / f"userdata/{account}/config/shortcuts.vdf"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("ab" if append else "wb") as file:
+            file.write(b'\x02appid\0' + struct.pack("<I", app_id)
+                       + b'\x01AppName\0' + name.encode()
+                       + b'\0\x01Exe\0"' + bytes(apk or frame.APK) + b'"\0')
+        return path.parent
+
     def test_unique_shortcut_matches_name_and_apk(self):
-        path = self.root / "userdata/1/config/shortcuts.vdf"
-        path.parent.mkdir(parents=True)
+        for name in (frame.DEVKIT_TITLE, frame.TITLE):
+            self.register(app_id=77, name=name, apk=PurePosixPath("/other/TradDadVR.apk"))
+            self.register(app_id=78, name="Unrelated", append=True)
+            self.register(name=name, append=True)
+            self.assertEqual(frame.shortcut_id(), 0x80123456)
+            self.register(app_id=88, append=True)
+            with self.assertRaisesRegex(SystemExit, "unique"):
+                frame.shortcut_id()
 
-        def entry(app_id, apk):
-            return (b'\x02appid\0' + struct.pack("<I", app_id)
-                    + b'\x01appname\0Devkit Game: TradDadVR\0\x01exe\0"' + bytes(apk) + b'"\0')
+    def test_ambiguous_account_does_not_change_the_library(self):
+        self.register()
+        self.register(account=2)
+        with patch.object(library, "publish") as publish, self.assertRaisesRegex(SystemExit, "unique"):
+            library.install(self.root)
+        publish.assert_not_called()
 
-        path.write_bytes(entry(77, PurePosixPath("/other/TradDadVR.apk")) + entry(0x80123456, frame.APK))
-        self.assertEqual(frame.shortcut_id(), 0x80123456)
-        path.write_bytes(path.read_bytes() + entry(88, frame.APK))
-        with self.assertRaisesRegex(SystemExit, "unique"):
-            frame.shortcut_id()
+    def test_library_migrates_in_place_and_only_repairs_changed_art(self):
+        grid = self.register() / "grid"
+        grid.mkdir()
+        images = {name: b"\x89PNG\r\n\x1a\n" + name.encode() for _, name, _ in library.ART}
+        for name, image in images.items():
+            (self.root / name).write_bytes(image)
+
+        async def steam(shortcut, changes):
+            self.assertEqual(shortcut.app_id, 0x80123456)
+            self.register(name=frame.TITLE)
+            for slot, filename, suffix in library.ART:
+                if slot in changes:
+                    self.assertEqual(base64.b64decode(changes[slot]), images[filename])
+                    (grid / f"{shortcut.app_id}{suffix}.png").write_bytes(images[filename])
+
+        with patch.object(library, "publish", side_effect=steam) as publish:
+            library.install(self.root)
+            self.assertEqual(set(publish.call_args.args[1]), {0, 1, 2, 3})
+            self.assertEqual(frame.find_shortcut().name, "Trad Dad VR")
+            library.install(self.root)
+            self.assertEqual(publish.call_count, 1)
+            (grid / f"{0x80123456}_hero.png").write_bytes(b"old")
+            library.install(self.root)
+            self.assertEqual(set(publish.call_args.args[1]), {1})
+
+    def test_wrong_shortcut_after_rename_is_not_success(self):
+        self.register()
+
+        async def changed_id(*args):
+            self.register(app_id=73, name=frame.TITLE)
+
+        def verify(check, *args, **kwargs):
+            self.assertFalse(check())
+            raise SystemExit("not saved")
+
+        with patch.object(library, "changes", return_value={}), \
+                patch.object(library, "publish", side_effect=changed_id), \
+                patch.object(frame, "wait_until", side_effect=verify), self.assertRaisesRegex(SystemExit, "not saved"):
+            library.install(self.root)
 
     def test_launch_waits_for_a_fresh_main_map_and_live_process(self):
         app_id = 0x80123456

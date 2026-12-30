@@ -392,7 +392,7 @@ From the project directory, run `.\Play.cmd desktop` to [try the controls withou
 
 ## Run on Steam Frame without a PC
 
-On the headset, open **Library → Non-Steam → Devkit Game: TradDadVR** and press **Play**. Close the Steam menu to give the game controller focus. Steam starts the Android runtime for the game automatically. You can leave Lepton Development closed.
+On the headset, open **Library → Non-Steam → Trad Dad VR** and press **Play**. Close the Steam menu to give the game controller focus. Steam starts the Android runtime for the game automatically. You can leave Lepton Development closed.
 
 ### Install or update the library game
 
@@ -404,6 +404,8 @@ On the headset, open **Library → Non-Steam → Devkit Game: TradDadVR** and pr
 $frame = Read-Host 'Paired Steam Frame address'
 .\Build-Frame.ps1 -DevkitHost $frame
 ```
+
+The installer updates the existing Steam shortcut in place, keeping its app ID and saves. The first rename and any artwork changes use the Steam client's local developer interface on the paired Frame. The [library images](Build/Steam) install separately from the APK.
 
 To package without uploading, run `.\Build-Frame.ps1`. It runs the climbing tests, packages the game in `Saved\Frame\Android_ASTC` and verifies the APK signature, package name and ARM64 support.
 

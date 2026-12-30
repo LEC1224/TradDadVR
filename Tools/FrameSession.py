@@ -1,6 +1,7 @@
 """Runs on the paired Frame via the PowerShell installer or diagnostics."""
 
 import argparse
+from collections import namedtuple
 import re
 import struct
 import subprocess
@@ -10,6 +11,9 @@ from pathlib import Path
 
 STEAM = Path.home() / ".steam/steam"
 APK = Path.home() / "devkit-game/TradDadVR/TradDadVR.apk"
+TITLE = "Trad Dad VR"
+DEVKIT_TITLE = "Devkit Game: TradDadVR"
+Shortcut = namedtuple("Shortcut", "app_id name config")
 PACKAGE = "com.lec1224.traddadvr"
 PROJECT = '-project="../../../TradDadVR/TradDadVR.uproject" -vr '
 EXIT_PROBE = PROJECT + '-FrameExitProbe -ExecCmds="TradDadVR.TestXRExit"\n'
@@ -63,17 +67,22 @@ def ensure_stopped(close_game):
         wait_until(lambda: not game_container(), "Trad Dad VR did not exit. Upload cancelled.")
 
 
-def shortcut_id():
-    # Steam stores a little-endian uint32 immediately before the app name
-    # in shortcuts.vdf. Require the registered name AND executable path.
-    entry = re.compile(rb'\x02appid\x00(.{4})\x01appname\x00Devkit Game: TradDadVR\x00'
+def find_shortcut():
+    # Keep Valve's devkit ID and the existing Lepton save directory. A new
+    # registration can still have Valve's generated name until we rename it.
+    entry = re.compile(rb'\x02appid\x00(.{4})\x01appname\x00([^\x00]*)\x00'
                        rb'\x01exe\x00"?' + re.escape(bytes(APK)) + rb'"?\x00', re.I | re.S)
-    matches = {struct.unpack("<I", m[1])[0]
+    matches = [Shortcut(struct.unpack("<I", m[1])[0], m[2].decode(), file.parent)
                for file in STEAM.glob("userdata/*/config/shortcuts.vdf")
-               for m in entry.finditer(file.read_bytes())}
+               for m in entry.finditer(file.read_bytes())
+               if m[2] in (DEVKIT_TITLE.encode(), TITLE.encode())]
     if len(matches) != 1:
         raise SystemExit("Cannot identify a unique Steam shortcut for TradDadVR.apk.")
-    return matches.pop()
+    return matches[0]
+
+
+def shortcut_id():
+    return find_shortcut().app_id
 
 
 def game_data(app_id):
