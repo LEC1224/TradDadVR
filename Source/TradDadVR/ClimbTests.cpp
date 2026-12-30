@@ -3554,6 +3554,19 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			}
 			if (J == 3)
 			{
+				// Compare an empty harness with the usual kit from Double Take.
+				ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+				{
+					auto& Kit = Pawn->Gear.Loadout;
+					Kit.Add(BirchLesson::Gold, 0);
+					Kit.Add(BirchLesson::Grey, 1);
+					Kit.Add(BirchLesson::BigBlue, 0);
+					Kit.Add(BirchLesson::SmallBlue, 1);
+					Kit.Add(BirchLesson::Gold, 0);
+					Pawn->PendingRoute = FClimbTutorial::Cams;
+					Pawn->PlacePlayer(EClimbTransition::ReturnToBase);
+				}, 0.f));
+				Shot(TEXT("LessonMixedRack"));
 				ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 				{
 					Pawn->SetActorTickEnabled(false);

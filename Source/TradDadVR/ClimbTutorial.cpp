@@ -223,9 +223,6 @@ void FClimbTutorial::Arrive(AActor* Owner, UMaterialInterface* Preview, FClimbMo
 	Gear.Mat.Available = Gear.Mat.Owned;
 	for (int32 J = 0; J < FLoadout::Capacity; ++J)
 		if (Gear.Loadout[J].Size != INDEX_NONE) --Gear.Mat.Available[Gear.Loadout[J].Size];
-	if (Line == Cams)
-		for (int32 Id = 0; Id < Catalogue().Num(); ++Id)
-			if (!Catalogue()[Id].bCam) Gear.Mat.Available[Id] = 0;
 	Gear.Mat.Place(Start.Mat);
 	CheckGear(Gear, Wall);
 	if (AtMat())
@@ -306,7 +303,7 @@ void FClimbTutorial::CheckGear(const Protection::FRack& Gear, const AClimbingCra
 {
 	using namespace Protection;
 	const bool bCam = Line == Cams;
-	int32 Red = 0, GoldCams = 0, Best = 0;
+	int32 Red = 0, GoldCams = 0, RackedNuts = 0, Best = 0;
 	int32 Wires[BirchLesson::Grey + 1] = {};
 	Piece = INDEX_NONE;
 	for (int32 J = 0; J < Gear.Pieces.Num(); ++J)
@@ -316,7 +313,9 @@ void FClimbTutorial::CheckGear(const Protection::FRack& Gear, const AClimbingCra
 		Red += Size == RedCam;
 		GoldCams += Size == GoldCam;
 		if (Size <= BirchLesson::Grey) ++Wires[Size];
-		if (Gear.Size(J).bCam != bCam) continue;
+		const bool bIsCam = Gear.Size(J).bCam;
+		if (!bIsCam) ++RackedNuts;
+		if (bIsCam != bCam) continue;
 		const auto& P = Gear.Pieces[J];
 		// A loose or removed piece must never unlock the lead. The first
 		// nut needs to be in the demonstrated taper on this very crack.
@@ -326,7 +325,18 @@ void FClimbTutorial::CheckGear(const Protection::FRack& Gear, const AClimbingCra
 			P.Location == ELocation::Placed ? 3 : Size == GoldCam || Size == BirchLesson::SmallBlue ? 1 : 2;
 		if (Rank > Best) { Best = Rank; Piece = J; }
 	}
-	if (bCam) Wanted = Red < 2 ? RedCam : GoldCams < 1 ? GoldCam : INDEX_NONE;
+	if (bCam)
+	{
+		Wanted = Red < 2 ? RedCam : GoldCams < 1 ? GoldCam : INDEX_NONE;
+		// Usually the recovered wires are still on the harness. Suggest a
+		// spare when short, but only the cams are required for Bell Mouth.
+		if (Wanted != INDEX_NONE && RackedNuts < 2)
+			for (int32 Slot : Gear.Mat.Layers)
+			{
+				const int32 Spare = Gear.Mat.Loose[Slot].Size;
+				if (!Catalogue()[Spare].bCam) { Wanted = Spare; break; }
+			}
+	}
 	else
 	{
 		// Either large gold or grey can be doubled. Leave a small blue for the side seam.
@@ -626,9 +636,9 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 				return INDEX_NONE;
 			}();
 			const bool bReturning = Gear.Hands[0].Held != INDEX_NONE || Gear.Hands[1].Held != INDEX_NONE;
-			ShowHint(EHint::Message, bTaken ? TEXT("Both loops are full. Return\nthe cam to the mat.") :
-				bReturning ? TEXT("Release the nut over the mat.") :
-				TEXT("Both loops are full. Grip a nut\nat your hip to rack it off."), *Gear.Mat.Status);
+			ShowHint(EHint::Message, bTaken ? TEXT("Both loops are full.\nReturn this piece to the mat.") :
+				bReturning ? TEXT("Release it over the mat.") :
+				TEXT("Both loops are full. Keep two nuts.\nGrip a spare at your hip to rack it off."), *Gear.Mat.Status);
 			ShowTarget(bReturning || bTaken || Remove == INDEX_NONE ? Mat.GetLocation() :
 				Gear.Slot(Remove, Eye, Motion.BodyRotation).GetLocation(), Eye, 8.);
 			return;
@@ -642,8 +652,9 @@ void FClimbTutorial::ShowGear(const FClimbMotion& Motion, const Protection::FRac
 		const FVector Pickup = Slot == INDEX_NONE ? Hip : Gear.Mat.Samples[Slot].TransformPosition({0., 0., -5.});
 		const TCHAR* Text = bTaken ? (Side ? TEXT("Release at your right hip\nwhen the piece glows green.") :
 			TEXT("Release at your left hip\nwhen the piece glows green.")) :
-			Size == RedCam ? TEXT("Rack two red cams for hand cracks.\nGrip a cam and move it to a hip.") :
+			Size == RedCam ? TEXT("Rack two red cams for hand cracks.\nKeep at least two nuts on your rack.") :
 			Size == GoldCam ? TEXT("Rack a gold cam for the wider slot.") :
+			bCam ? TEXT("Consider taking a pair of nuts.\nYou'll need two red cams and a gold cam.") :
 			Size == BirchLesson::Grey ? TEXT("Rack a large grey nut.\nUse both gear loops.") :
 			Size == BirchLesson::BigBlue ? TEXT("Rack a large blue nut.\nUse both gear loops.") :
 			Size == BirchLesson::SmallBlue ? TEXT("Rack the small blue nut\nfor the narrow side seam.") :
@@ -1128,9 +1139,44 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 		if (bCam)
 		{
 			TestEqual(TEXT("Nuts come back after the first lead"), Gear.Loadout.Count(0) + Gear.Loadout.Count(1), 5);
-			auto Before = Gear.Loadout;
-			for (int32 I : {0, 1})
-				while (Gear.Loadout.Count(I) < Gear.Loadout.LoopLimit) Gear.Loadout.Add(8, I);
+			TestTrue(TEXT("A spare nut stays on the mat beside the cams"),
+				Gear.Mat.Available[BirchLesson::Grey] == 1 && Lesson.Wanted == Lesson.RedCam);
+			const auto Before = Gear.Loadout;
+			auto Restart = [&]()
+			{
+				Player->PendingRoute = Line;
+				Player->PlacePlayer(EClimbTransition::ReturnToBase);
+				Tick();
+			};
+			// Revisit with an empty harness. Follow the optional pair of
+			// nut cues, then check that the cams alone also unlock the lead.
+			Gear.Loadout = {};
+			Gear.Loadout.LoopLimit = Before.LoopLimit;
+			Restart();
+			for (int32 Side : {0, 1})
+			{
+				const int32 Size = Lesson.Wanted;
+				if (!TestTrue(TEXT("Suggest a loose nut until two are on the harness"),
+					Lesson.AtMat() && Catalogue().IsValidIndex(Size) && !Catalogue()[Size].bCam)) return false;
+				const FVector Supply = Lesson.Target.Mesh->GetComponentLocation() - FVector(0., 0., 3.);
+				Grip(Side, Supply, 0.f);
+				Grip(Side, Supply, 1.f);
+				Grip(Side, Motion.Origin + Head + Motion.BodyRotation.RotateVector(FRack::LoopPoint(Side, 4, .5)), 0.f);
+				TestEqual(TEXT("The highlighted nut can be racked"), Gear.Loadout[Side].Size, Size);
+			}
+			TestEqual(TEXT("Return to the red cam cue with a pair of nuts"), Lesson.Wanted, Lesson.RedCam);
+			Gear.Loadout.Remove(0);
+			Gear.Loadout.Remove(1);
+			Gear.Loadout.Add(Lesson.RedCam, 0);
+			Gear.Loadout.Add(Lesson.RedCam, 1);
+			Gear.Loadout.Add(Lesson.GoldCam, 0);
+			Restart();
+			TestTrue(TEXT("Nuts remain optional on Bell Mouth"), Lesson.Step == EStep::Place);
+			Gear.Loadout = Before;
+			Gear.Loadout.Add(BirchLesson::Grey, 1);
+			Gear.Loadout.Add(Lesson.RedCam, 0);
+			Gear.Loadout.Add(Lesson.RedCam, 1);
+			Restart();
 			Tick();
 			TestTrue(TEXT("Full rack highlights a nut to return"), Lesson.AtMat() && Lesson.Target.Mesh->IsVisible());
 			const FVector Slot = Gear.Slot(0, Motion.Origin + Head, Motion.BodyRotation).TransformPosition({0.,0.,-4.});
@@ -1139,6 +1185,7 @@ bool FClimbTutorialTest::RunTest(const FString& Parameters)
 			Grip(0, Gear.Mat.Frame.GetLocation(), 0.f);
 			TestTrue(TEXT("A real rack-off frees a loop"), Gear.Loadout[0].Size == INDEX_NONE && Gear.Mat.Available[8] == 1);
 			Gear.Loadout = Before;
+			Restart();
 		}
 		else
 			for (int32 J : Gear.Mat.Layers)
