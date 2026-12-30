@@ -324,7 +324,7 @@ The placement grades, catches and automatic brake are game mechanics. Do not use
 
 ## Climb
 
-- Face the rock to take a hold or pull yourself up. If you turn away, you can keep your grip, but you need to face the rock again to move.
+- You can look in any direction while catching a hold or pulling on it. Under a roof, point your fingers into the crack even when you're looking out toward the lip.
 - As you climb around a corner, your harness slowly turns with your head. Look down at the gear loops to keep them still while you reach.
 - Use the **grip** button for rock, rope and gear. Reach into a crack or over the lip of a shelf and squeeze the grip. A short pulse and the sound of your hand hitting stone confirm the catch. Better placements ring higher and longer. Keep gripping and pull your controller down to raise yourself. Catch the next hold before letting go.
 - On a thin edge you start in a **half crimp**. Keep the grip closed and pull that hand’s **index trigger** to wrap your thumb over your index finger for a **full crimp**. You can hang on longer, but you spend shared stamina faster. Release just the trigger to return to half crimp. Try it on the two thin edges in First Step, where stamina is unlimited.

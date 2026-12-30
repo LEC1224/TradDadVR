@@ -615,7 +615,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 			Input[0] = {FVector(-451.,8.,795.) - M.Origin, 0.f, true, FRotator(59.,180.,-75.).Quaternion()};
 			Input[1] = {Frame.TransformPosition(Slot.Point(434.) + FVector(5.,0.,0.)) - M.Origin, 1.f, true,
 				Frame.GetRotation() * FRotator(0.,0.,90.).Quaternion()};
-			M.Step(*Player->Wall, Input, Player->Tracking.Head, 1.f/72.f, nullptr, Forward);
+			M.Step(*Player->Wall, Input, Player->Tracking.Head, 1.f/72.f);
 			TestTrue(TEXT("Jam while looking up and out at the lip"), M.Hands[1].Grip == EClimbGrip::HandJam);
 			for (int32 I = 0; I < 2; ++I)
 			{

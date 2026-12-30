@@ -354,7 +354,7 @@ EClimbTransition FClimbTracking::Climb(FClimbMotion& Motion, const AClimbingCrag
 	// The rope loads at the start of a fall, but only hangs once it arrests
 	// the drop. Sitting back onto a mounted rappel device skips the fall.
 	const bool bCanCatch = !Rope.IsTopRope() && !Rope.bHanging && (Motion.IsFalling() || !Rope.Device.bMounted);
-	const auto Next = Motion.Step(Wall, Input, Head, Dt, &Rope, Look.GetAxisX());
+	const auto Next = Motion.Step(Wall, Input, Head, Dt, &Rope);
 	if (!bCanCatch || !Rope.bHanging || Next != EClimbTransition::None) return Next;
 
 	// Face the rock at the catch height, even after turning physically in

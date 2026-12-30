@@ -7,6 +7,7 @@
 #include "ClimbLedges.h"
 #include "ClimbRoutes.h"
 #include "ElCap.h"
+#include "Josemity.h"
 #include "ClimbingPawn.h"
 #include "CatalogPage.h"
 #include "Components/StaticMeshComponent.h"
@@ -518,40 +519,64 @@ bool FClimbFacingTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
 	TActorIterator<AClimbingCrag> Wall(World);
 	if (!TestTrue(TEXT("Wall spawned"), bool(Wall))) return false;
-	const FVector Head(0., 0., 163.);
+	const auto Level = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Level); };
+	Wall->SetClimbLevel(EClimbLevel::Hallinden);
+	FClimbTracking Tracking;
+	Tracking.Head = {0., 0., 163.};
+	FClimbRope Rope;
 	const FQuat Pose = FRotator(59., 0., 0.).Quaternion();
 	FClimbMotion Motion;
-	FClimbInput Samples[2] = {{{44., -31., 132.}, 1.f, true, Pose}, {{40., 33., 158.}, 0.f, true, Pose}};
-	auto Step = [&](const FVector& Forward)
+	FClimbInput Samples[2] = {{{44., -31., 132.}, 0.f, true, Pose}, {{40., 33., 158.}, 0.f, true, Pose}};
+	auto Step = [&](double Yaw)
 	{
-		Motion.Step(**Wall, Samples, Head, 1.f / 90.f, nullptr, Forward);
+		Tracking.Climb(Motion, **Wall, Rope, Samples, FRotator(0., Yaw, 0.).Quaternion(), 1.f / 90.f);
 	};
-	Step(-FVector::ForwardVector);
-	TestTrue(TEXT("A hand reaching behind the head cannot catch or preview rock"),
-		!Motion.Hands[0].IsHolding() && Motion.Hands[0].Preview == EClimbGrip::Free &&
-		Motion.Hands[0].PalmWorld.GetLocation().Equals(Motion.Origin + Samples[0].Palm));
-	Samples[0].Squeeze = 0.f;
-	Step(FVector::ForwardVector);
+	Step(0.);
+	const FVector Edge = Motion.Hands[0].Contact.Point;
+	Step(180.);
+	TestTrue(TEXT("Turning away preserves the same edge preview"),
+		Motion.Hands[0].Preview == EClimbGrip::Ledge && Motion.Hands[0].Contact.Point.Equals(Edge));
 	Motion.BodyRotation = FRotator(0., 180., 0.).Quaternion();
 	Samples[0].Squeeze = 1.f;
-	Step(FVector::ForwardVector);
-	if (!TestTrue(TEXT("The view can face the rock before the belt catches up"), Motion.Hands[0].IsHolding())) return false;
+	Step(180.);
+	TestTrue(TEXT("A grip can catch behind the shoulder"), Motion.Hands[0].IsHolding());
 	const FTransform Planted = Motion.Hands[0].PalmWorld;
 	Samples[0].Palm.Z -= 6.;
+	Samples[1].Palm.Z -= 6.;
 	Samples[1].Squeeze = 1.f;
-	Step(-FVector::ForwardVector);
-	TestTrue(TEXT("Looking back preserves the anchor without lifting or taking a second hold"),
+	Step(-165.);
+	TestTrue(TEXT("Looking back allows a pull and a second catch"),
 		Motion.Hands[0].IsHolding() && Motion.Hands[0].PalmWorld.Equals(Planted) &&
-		!Motion.Hands[1].IsHolding() && Motion.Origin.Equals(FClimbMotion::Base));
-	Samples[1].Squeeze = 0.f;
-	Step(FVector::ForwardVector);
-	TestTrue(TEXT("Facing forward cannot cash in a missed stroke"), Motion.Origin.Equals(FClimbMotion::Base));
-	Samples[0].Palm.Z -= 10.;
-	Step(FVector::ForwardVector);
-	TestEqual(TEXT("Normal pulling resumes from the current controller position"), Motion.Origin.Z, 10.);
+		Motion.Hands[1].IsHolding() && Motion.Origin.Z == 6.);
+	Step(0.);
+	TestEqual(TEXT("Turning back adds no stroke"), Motion.Origin.Z, 6.);
 	Samples[0].Squeeze = 0.f;
-	Step(-FVector::ForwardVector);
-	TestFalse(TEXT("Looking away cannot lock a hand onto the rock"), Motion.Hands[0].IsHolding());
+	Step(180.);
+	TestTrue(TEXT("Letting go frees just that hand"), !Motion.Hands[0].IsHolding() && Motion.Hands[1].IsHolding());
+
+	// When the eyes pass vertical the headset yaw can flip by 180 degrees.
+	Wall->SetClimbLevel(EClimbLevel::Josemity);
+	const auto& Slot = Josemity::RoofSlot();
+	const auto Frame = Slot.Frame();
+	for (int32 I : {0, 1})
+	{
+		Motion = {};
+		Motion.Origin = FVector(-408., -10., 780.) - Tracking.Head;
+		Samples[1 - I] = {};
+		Samples[I] = {Frame.TransformPosition(Slot.Point(434.) + FVector(5., 0., 0.)) - Motion.Origin,
+			1.f, true, Frame.GetRotation() * FRotator(0., 0., I ? 90. : -90.).Quaternion()};
+		Step(180.);
+		const auto& Hand = Motion.Hands[I];
+		TestTrue(TEXT("Either hand wedges while looking out under the roof"),
+			Hand.Grip == EClimbGrip::HandJam && Hand.Contact.Cross == &Slot);
+		const FVector Jam = Hand.Contact.Point;
+		Samples[I].Palm.X += 5.;
+		Step(180.);
+		Step(0.);
+		TestTrue(TEXT("Pull out on that jam without shifting the contact on a head turn"),
+			FMath::IsNearlyEqual(Motion.Origin.X, -413.) && Hand.IsHolding() && Hand.Contact.Point.Equals(Jam));
+	}
 	return true;
 }
 
