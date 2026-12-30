@@ -18,7 +18,14 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 	using namespace ClimbRoutes;
 	FAttempt Attempt;
 	Attempt.Start(EClimbLevel::BirchTutorial, 2);
-	TestFalse(TEXT("The lesson cannot tick a route"), Attempt.Finish(FVector::ZeroVector));
+	TestTrue(TEXT("The lesson cannot start a scored attempt"), !Attempt.Line && !Attempt.Finish(FVector::ZeroVector));
+	FCareer Student;
+	Student.bActive = true;
+	for (const auto& Practice : For(EClimbLevel::BirchTutorial))
+	{
+		TestTrue(TEXT("Practice gear is independent of purchases"), Student.Lock(Practice).IsEmpty());
+		TestEqual(TEXT("Practice routes have no payout"), Student.Award(Practice, FCareer::EResult::Onsight), 0);
+	}
 	const auto& Prismaster = For(EClimbLevel::Hallinden)[1];
 	TestTrue(TEXT("Prize Master's fourth section ends on its own 19 m shelf"),
 		Prismaster.MiddleStation() == ClimbLedges::PrismasterStation && Prismaster.FirstPitch() == 1900. &&
@@ -185,6 +192,8 @@ bool FRouteTicksTest::RunTest(const FString& Parameters)
 	FLogbook Book;
 	Book.Slot = Slot;
 	Book.Load();
+	Book.Record(For(EClimbLevel::BirchTutorial)[0]);
+	TestEqual(TEXT("The lesson earns no First Step tick"), Book.Count(), 0);
 	Book.Record(For(EClimbLevel::Hallinden)[0]);
 	Book.Record(For(EClimbLevel::ElCapitan)[1]);
 	Book.Load();
@@ -203,6 +212,7 @@ bool FRouteTicksTest::RunTest(const FString& Parameters)
 	Book.Load();
 	TestTrue(TEXT("All earlier IDs are still in use"), Book.Count() == 17 &&
 		Book.Ticks(EClimbLevel::ElCapitan) == 3u && !Book.Ticks(EClimbLevel::Haller));
+	TestEqual(TEXT("Birch Slab completions stay out of the lesson"), Book.Ticks(EClimbLevel::BirchTutorial), 0u);
 	Book.Record(For(EClimbLevel::Haller)[6]);
 	TestEqual(TEXT("Old ticks leave the new Hyllan page blank"), Book.Ticks(EClimbLevel::Greggered), 0u);
 	Book.Load();

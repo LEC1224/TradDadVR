@@ -11,7 +11,7 @@ constexpr bool IsElCap(EClimbLevel Level)
 	return Level == EClimbLevel::ElCapitan || Level == EClimbLevel::Freerider;
 }
 
-// The practice line has its own central seam, but shares Birch's rock,
+// The practice lines have their own seams, but share Birch's rock,
 // approach, skyline and scenery seeds.
 constexpr EClimbLevel CragOf(EClimbLevel Level)
 {
@@ -22,7 +22,7 @@ constexpr EClimbLevel CragOf(EClimbLevel Level)
 struct FClimbCrack
 {
 	static constexpr float Depth = 26.f;
-	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross, Practice, Yosemite, Greggered, Visor };
+	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross, Practice, Yosemite, Greggered, Visor, Parallel };
 
 	struct FStation
 	{

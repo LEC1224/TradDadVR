@@ -1,7 +1,9 @@
 #include "ClimbMotion.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "BirchLesson.h"
 #include "ClimbLedges.h"
+#include "ClimbRope.h"
 #include "ClimbRoutes.h"
 #include "Hallinden.h"
 #include "Josemity.h"
@@ -310,7 +312,8 @@ struct FRun
 		const FClimbInput Open[2] = {{{17., -24., 100.}, 0.f, true}, {{17., 24., 100.}, 0.f, true}};
 		for (int32 J = 0; J < 3. / Dt && M.IsMantling(); ++J) M.Step(Wall, Open, Head, Dt);
 		if (!M.CanWalk() || M.bOnTop != bSummit || !M.Origin.Equals(M.Landing, .01)) return false;
-		if (bSummit) return Attempt.Finish(M.Origin);
+		if (bSummit)
+			return Line.Level == EClimbLevel::BirchTutorial ? Line.OnLine(M.Origin) : Attempt.Finish(M.Origin);
 		for (int32 J = 0; J < 18. / Dt; ++J)
 			if (M.Step(Wall, Open, Head, Dt) != EClimbTransition::None || !M.bOnLedge) return false;
 		Rig.Input[0] = Open[0];
@@ -452,5 +455,91 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 		}
 	}
 	return TestEqual(TEXT("All 28 local routes finish on their own rims"), Ticks, 28);
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBirchLessonRouteTest, "TradDadVR.Climbing.Routes.BirchLesson",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FBirchLessonRouteTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	AClimbingCrag* Wall = nullptr;
+	for (const auto& Context : GEngine->GetWorldContexts())
+	{
+		if (Context.WorldType != EWorldType::Game || !Context.World()) continue;
+		TActorIterator<AClimbingCrag> It(Context.World());
+		if (It) { Wall = *It; break; }
+	}
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const auto Original = Wall->GetClimbLevel();
+	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
+	constexpr auto Level = EClimbLevel::BirchTutorial;
+	Wall->SetClimbLevel(Level);
+	const auto Routes = ClimbRoutes::For(Level);
+	const auto Starts = Wall->RouteStarts();
+	const auto Gates = Wall->FinishClips();
+	if (!TestTrue(TEXT("One start and summit per lesson"), Routes.Num() == 4 && Starts.Num() == 4 && Gates.Num() == 4))
+		return false;
+	for (int32 I = 0; I < Routes.Num(); ++I)
+	{
+		RouteHolds::FRun Run(*Wall, I);
+		if (I < 2)
+			TestTrue(TEXT("The rope mat is in line with its anchor"), FMath::Abs(Starts[I].Feed.Y - Gates[I].Y) < 1.);
+		else
+			TestFalse(TEXT("Lead gear has a local racking stone"), Starts[I].Mat.Equals(Starts[0].Mat));
+		TestTrue(FString::Printf(TEXT("Climb and mantle %s, without scoring the practice ascent"), Run.Line.Name),
+			Run.Pitch(Run.Line.Crack().Height) && Run.Rig.Motion.bOnTop && !Run.Attempt.Line);
+	}
+
+	// Walk the full traverse in front of the gear stand with normal head
+	// clearance. Make sure a player following the prompt can reach the toe.
+	FClimbMotion Walker;
+	Walker.Origin = Starts[0].Feet;
+	Walker.GroundZ = Walker.Origin.Z;
+	for (const auto& Destination : {FVector(-115., Walker.Origin.Y, 0.), FVector(-115., Starts[1].Feet.Y, 0.), Starts[1].Feet})
+		Walker.Walk(*Wall, RouteHolds::Head, Destination - Walker.Origin);
+	TestTrue(FString::Printf(TEXT("Walk to Silver Birch, reached %s"), *Walker.Origin.ToString()),
+		Walker.Origin.Equals(Starts[1].Feet, .1));
+
+	for (int32 J = 0; J < UE_ARRAY_COUNT(BirchLesson::Steps); ++J)
+	{
+		FTransform Palm(FRotator(59., 0., 0.), BirchLesson::Palm(J));
+		FClimbContact Hit;
+		const auto Grip = Wall->SeatFaceGrip(Palm, J % 2 == 0, Hit);
+		TestTrue(FString::Printf(TEXT("First Step move %d at %s caught %d, depth %.2f, quality %.2f"), J,
+			*Palm.GetLocation().ToString(), int32(Grip), Hit.DepthCm, Hit.Quality), Grip == EClimbGrip::Ledge &&
+			(BirchLesson::Crimp(J) ? Hit.DepthCm <= 2.7f : Hit.Quality >= .68f));
+	}
+
+	// Sweep each demonstrated head from outside, then pull the wire down
+	// or release the trigger. Require a green fit and room for the bight.
+	auto Place = [&](int32 Id, double Z)
+	{
+		const FSize& Size = Catalogue()[Id];
+		const FClimbCrack& Slot = Routes[Size.bCam ? 3 : 2].Crack();
+		const FTransform Goal(FRotator(-25., 0., 0.), Slot.Point(Z) + FVector(5., 0., 0.));
+		FPiece Piece;
+		Piece.Head = Goal;
+		Piece.Head.AddToTranslation({-25., 0., 0.});
+		if (Size.bCam) for (double& Pull : Piece.Fit.Pull) Pull = 1.;
+		if (!TestTrue(TEXT("Insert through the lip"), MoveHeld(Slot, Size, Piece.Fit, Piece.Head, Goal, false))) return;
+		if (Size.bCam) OpenCam(Slot, Size, Piece.Head, 1., 0.);
+		else
+		{
+			FTransform Down = Goal;
+			Down.AddToTranslation({0., 0., -15.});
+			Slide(Slot, Size, Piece.Fit, Piece.Head, Down);
+		}
+		Piece.Fit = Evaluate(Slot, Size, Piece.Head, 0.);
+		if (!TestTrue(FString::Printf(TEXT("Size %d at %.0f cm seats, score %.2f"), Id, Z, Piece.Fit.Score()),
+			Piece.Fit.Grade() >= EGrade::Good)) return;
+		Piece.Seat();
+		Piece.ResolveDraw(*Wall);
+		TestTrue(TEXT("Lower gate has room for a rope"), FClimbRope::Accessible(Piece.Draw(), *Wall));
+	};
+	for (double Z : {187., 309., 431.}) Place(8, Z);
+	for (double Z : {130., 195., 410., 535.}) Place(15, Z);
+	Place(16, 300.);
+	return true;
 }
 #endif

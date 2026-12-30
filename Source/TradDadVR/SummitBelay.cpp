@@ -1,5 +1,6 @@
 #include "ClimbingCrag.h"
 
+#include "BirchLesson.h"
 #include "ClimbBelay.h"
 #include "ClimbRoutes.h"
 #include "CragSurface.h"
@@ -98,8 +99,7 @@ void AClimbingCrag::BuildFinishes(UMaterialInterface* Material)
 		SummitGates.Add(Station.Master());
 	};
 	for (const auto& Line : ClimbRoutes::For(ClimbLevel))
-		if (Line.Level == ClimbLevel) Place(Line.Point(Line.Height()).Y, Line.Id);
-	if (ClimbLevel == EClimbLevel::BirchTutorial) Place(CrackPoint(695.f).Y, 17);
+		if (Line.Level == ClimbLevel) Place(BirchLesson::MasterY(Line), Line.Id);
 	Protection::FBelayStation::RenderFinishes(*SummitHardware, Stations);
 	Blocks.Upload(SummitHardware, Material, 1);
 }

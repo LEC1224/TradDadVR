@@ -2,6 +2,7 @@
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbCrack.h"
+#include "BirchLesson.h"
 #include "ClimbLedges.h"
 #include "Algo/BinarySearch.h"
 #include "Async/ParallelFor.h"
@@ -41,6 +42,14 @@ constexpr float Levels[] = {
 constexpr int32 SideDepth = 14;
 constexpr int32 CentreRadius = 36;
 
+// Keep Silver Birch's central banks intact. The other three lessons
+// have a flat rim and extra ledges around their practice slots.
+static bool PracticeBank(const FClimbCrack& Crack)
+{
+	return Crack.Y != 0.f && (Crack.Profile == FClimbCrack::EProfile::Practice ||
+		Crack.Profile == FClimbCrack::EProfile::Parallel);
+}
+
 // The slab and the rib have a lower lip at the end of the first band.
 FVector SlabAt(float Y, EClimbLevel Level)
 {
@@ -63,7 +72,7 @@ FVector SlabAt(float Y, EClimbLevel Level)
 	}
 	for (const FClimbCrack& Joint : Cracks)
 	{
-		const float Flat = Joint.Y == 0.f ? 66.f : 0.f;
+		const float Flat = Joint.Y == 0.f ? 66.f : PracticeBank(Joint) ? 40.f : 0.f;
 		// The seven new metres sit above the old Raven's Edge skyline.
 		const float Top = Joint.Height - (bSlab ? 0.f : 700.f);
 		if (Y <= Joint.Y - Flat) return SpanTo({Joint.X, Joint.Y - Flat, Top});
@@ -448,6 +457,29 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	Shelf = FMath::Max(Shelf, Split * (11.f + 4.f * Weather) + Widen * 6.f);
 	FJoint Joint{FMath::Lerp(H, Z, Start), Exposed * Shelf * (1.f - Roof),
 		Exposed * Roof * (8.5f + 2.f * Weather), Split * Exposed, Widen * 2.28f};
+	// On the short practice lines, cut broad flakes next to the crack.
+	// Leave a deep alternative opposite each shallow crimp. On the leads,
+	// stagger handholds to either side so the wire or cam can stay in place.
+	if (PracticeBank(*Column.Crack))
+	{
+		const float Across = Y - Column.Crack->Y;
+		const float Cover = Span(Across, -39, 39, 22);
+		const bool bFirst = Column.Crack->Y < 0.f;
+		const int32 Move = bFirst ? MakeConstArrayView(BirchLesson::Steps).IndexOfByKey(Z) : INDEX_NONE;
+		const int32 Interval = Column.Crack->Profile == FClimbCrack::EProfile::Parallel ? 4 : 2;
+		float ShelfDepth = 0.f;
+		if (Move != INDEX_NONE)
+		{
+			const bool bThin = BirchLesson::Crimp(Move) && Across * BirchLesson::Side(Move) > 0.;
+			ShelfDepth = bThin ? 2.45f : 6.1f + .35f * Weather;
+		}
+		else if (!bFirst && Layer % Interval == 0)
+			ShelfDepth = (6.f + .65f * Weather) * Span((Layer / Interval) % 2 ? Across : -Across, 12, 46, 18);
+		Joint.Z = FMath::Lerp(Joint.Z, Z, Cover);
+		Joint.Shelf = FMath::Lerp(Joint.Shelf, Exposed * ShelfDepth, Cover);
+		Joint.Roof *= 1.f - Cover;
+		Joint.Split *= 1.f - Cover;
+	}
 	if (Level == EClimbLevel::BirchSlab && Column.Crack->Profile == FClimbCrack::EProfile::Slab && Column.Crack->Y < 0.f)
 	{
 		// The bolt on Switchback marks a blank, low-angle panel.
@@ -882,6 +914,13 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		Plane = FMath::Lerp(Plane, float(FMath::Lerp(A.X, B.X, T)), Worn);
 	}
 	float X = Plane + (Free * Relief + (1.f - Slab) * Flaking * (bHallinden && Crack.bSurveyRelief ? .52f : 1.f)) * (1.f - Landing) - Projection;
+	// Keep the ledges within reach of the practice slot. Adjacent banks
+	// still carry the large-scale relief and angle of the original slab.
+	if (PracticeBank(Crack))
+	{
+		const float Face = float(Crack.MouthX(WorldZ)) + Free * (1.7f * Block + .5f * Weather) - Projection;
+		X = FMath::Lerp(X, Face, 1.f - FMath::SmoothStep(39.f, 74.f, Distance));
+	}
 	if (bHallinden && Wing > 0.f)
 	{
 		const float Setback = FMath::Clamp((260.f - Hallinden::Margin(Y)) * .2f, -40.f, 100.f);
@@ -1793,7 +1832,8 @@ void Scree(FSurface& Mesh, const FVector& Origin, float Size, FRandomStream& Ran
 // landing open, with only loose fragments close to the starts.
 void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap)
 {
-	RackBoulder(Mesh);
+	if (Level != EClimbLevel::BirchTutorial) RackBoulder(Mesh);
+	Level = CragOf(Level);
 	if (Level == EClimbLevel::Haller || Level == EClimbLevel::Greggered) return;
 	const bool bHallinden = Level == EClimbLevel::Hallinden;
 	FRandomStream Random(271 + 103 * int32(Level));
@@ -1891,7 +1931,7 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 	Starts.Reset();
 	Bands.Reset();
 	RockTiles.Reset();
-	// The lesson replaces the slab's central seam. Both the forest and
+	// The lesson replaces four of the slab's seams. Both the forest and
 	// the scree use CragOf, but summit triangles point into the new wall.
 	if (bKeepLandscape)
 	{
@@ -1979,7 +2019,7 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 		Band.Top = Cliff.Section.ProcVertexBuffer[Band.Rows * Stride + HalfColumns + MouthColumn].Position.Z;
 		IndexFace(Cliff.Section, Band, ClimbLevel);
 		IndexSplits(Cliff.Section, Band, ClimbLevel);
-		if (I == 0) GroundCover(Cliff, CragOf(ClimbLevel), bKeepLandscape ? nullptr : &WalkMap);
+		if (I == 0) GroundCover(Cliff, ClimbLevel, bKeepLandscape ? nullptr : &WalkMap);
 		if (I == Ends.Num() - 1)
 		{
 			const int32 Start = Band.Rows * (Stride - 1) * 6;

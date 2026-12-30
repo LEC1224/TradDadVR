@@ -78,7 +78,6 @@ bool ClearOfClimbs(EClimbLevel Level, double Y, double Z)
 		}
 		else if (Gap < 124.)
 		{
-			if (Level == EClimbLevel::BirchTutorial && I == 4) return false;
 			for (const auto& Line : ClimbRoutes::For(CragOf(Level)))
 				if (Line.Seam == I || Line.Partner == I) return false;
 		}

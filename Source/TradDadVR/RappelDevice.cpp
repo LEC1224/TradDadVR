@@ -5,12 +5,12 @@
 #include "ProceduralMeshComponent.h"
 
 bool FRappelDevice::Read(int32 I, const FVector& Grip, const FTransform& Belt, FClimbInput& Sample,
-	Protection::FHand& Control)
+	Protection::FHand& Control, const FVector& Stow)
 {
 	const FVector Local = Belt.InverseTransformPosition(Grip);
 	if (Hand != I)
 	{
-		const bool bClose = Hand == INDEX_NONE && FVector::Dist(Local, bMounted ? Front : Rear) < (bMounted ? 6. : 10.);
+		const bool bClose = Hand == INDEX_NONE && FVector::Dist(Local, bMounted ? Front : Stow) < (bMounted ? 6. : 10.);
 		if (bClose && !bNear[I]) Control.Pulse = .15f;
 		bNear[I] = bClose;
 		if (!bClose || !Control.bPressed) return false;
@@ -78,11 +78,11 @@ double FRappelDevice::Payout(double Dt)
 	return Speed * Dt;
 }
 
-void FRappelDevice::Render(const FTransform& Belt, Protection::FModel& Model) const
+void FRappelDevice::Render(const FTransform& Belt, Protection::FModel& Model, const FVector& Stow) const
 {
 	if (!Model.Mesh.IsValid()) return;
-	const FTransform RearPose(FRotator(0., 0., 180.), Rear);
-	const FTransform Pose = bMounted || bReady ? Mount() * Belt : Hand == INDEX_NONE ? RearPose * Belt : Carry;
+	const FTransform Stowed(FRotator(0., 0., 180.), Stow);
+	const FTransform Pose = bMounted || bReady ? Mount() * Belt : Hand == INDEX_NONE ? Stowed * Belt : Carry;
 	Model.Mesh->SetWorldTransform(Pose);
 	const FLinearColor Highlight = bReady ? FLinearColor(.07f, .52f, .22f, .28f) :
 		Hand == INDEX_NONE && (bNear[0] || bNear[1]) ? FLinearColor(.18f, .25f, .18f, .16f) :

@@ -48,10 +48,11 @@ struct FClimbRope
 	ClimbBolts::FLine FixedGear;
 	int32 Belay = INDEX_NONE; // current pitch's lower station, or the ground
 	int32 FinishIndex = INDEX_NONE; // summit locker, separate from resumable pitch clips
+	int32 RequiredFinish = INDEX_NONE; // a guided lead ends at its own station
 	TArray<int32> Clips; // threaded pieces and fixed draws, including any being bumped
 	int32 AnchorClip = INDEX_NONE; // highest seated draw
 	float Confidence = 0.f; // how reassuring the two highest seated clips are
-	TArray<FRopeSpan> Spans; // 0 is the lead. Clip J feeds span J + 1.
+	TArray<FRopeSpan> Spans; // Lead clips feed J + 1. On top rope the master feeds span 1.
 	double LeadLength = 0.;
 	FVector Anchor = FVector::ZeroVector;
 	FVector Velocity = FVector::ZeroVector;
@@ -86,6 +87,10 @@ struct FClimbRope
 
 	void Initialize(AActor* Owner, UMaterialInterface* Hardware, UMaterialInterface* Sheath, UMaterialInterface* BelaySurface);
 	void Reset(bool bKeepPlaced);
+	void Untie();
+	bool StartTopRope(const AClimbingCrag& Wall, int32 Finish);
+	bool IsTopRope() const { return Mode == EMode::TopRope; }
+	bool IsUntied() const { return Mode == EMode::Untied; }
 	// Invalidate anchors as soon as the crag changes, even without tracking.
 	void UseStations(EClimbLevel Level);
 	// Resume or complete a station. The ledge's detailed face must be loaded.
@@ -99,6 +104,12 @@ struct FClimbRope
 		const FVector& Head, const FClimbInput (&Input)[2], float Dt);
 
 private:
+	enum class EMode { Lead, Untied, TopRope };
+	EMode Mode = EMode::Lead;
+	bool bReachedSummit = false;
+	double SupportedZ = 0.; // Unstretched suspension height, in rig space.
+	void AdvanceTopRope(FClimbMotion& Motion, const AClimbingCrag& Wall, const FVector& Head, double Dt);
+	void RouteTopRope(const FVector& Lead, const AClimbingCrag& Wall, double Dt);
 	// Advance runs before the rack update. Snapshot seated clips only,
 	// and deliver any detachments to the rack before drawing this frame.
 	struct FLoadPoint

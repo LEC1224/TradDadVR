@@ -85,7 +85,9 @@ struct FPrint : FBookPrint
 	void List(const FSpread& Spread)
 	{
 		const auto Routes = ClimbRoutes::For(Spread.Level);
-		Text(25, 45, Spread.bShelf || Spread.bReadOnly ? ClimbRoutes::CragName(Spread.Level) : TEXT("Choose a route"), 35, Ink, 330);
+		const bool bLesson = Spread.LessonRoute != INDEX_NONE;
+		Text(25, 45, bLesson ? TEXT("Climbing 101") :
+			Spread.bShelf || Spread.bReadOnly ? ClimbRoutes::CragName(Spread.Level) : TEXT("Choose a route"), 35, Ink, 330);
 		Text(475, 45, FString::Printf(TEXT("%d / %d"), FMath::CountBits(Spread.Completed), Routes.Num()),
 			23, Tick, 80, 1.f);
 		Line({{365, 46}, {375, 56}, {392, 34}}, Tick, 6);
@@ -117,6 +119,7 @@ struct FPrint : FBookPrint
 			const bool bLocked = !Row.Lock.IsEmpty();
 			if (bLocked) Box(21, Top + 2, 458, Bottom - Top - 2, FLinearColor(.52f,.52f,.52f));
 			else if (bSelected) Box(21, Top + 2, 458, Bottom - Top - 2, Gold);
+			else if (bLesson) Box(21, Top + 2, 9, Bottom - Top - 2, Red);
 			++Layer;
 			if (bContinue)
 			{
@@ -133,7 +136,7 @@ struct FPrint : FBookPrint
 			else Detail = Route.Description();
 			if (bLocked) Detail = Row.Lock;
 			const FLinearColor Gray(.14f,.14f,.14f);
-			const bool bTagged = !bContinue && (Route.IsBeginner() || Route.IsExpert());
+			const bool bTagged = !bContinue && (bLesson || Route.IsBeginner() || Route.IsExpert());
 			const float Width = bContinue ? 365.f : Row.Result == FCareer::EResult::Go ? 259.f : 308.f;
 			const float Gap = FMath::Min(48.f, H * .307f);
 			const bool bThirdLine = bTagged && !bCompact;
@@ -148,7 +151,11 @@ struct FPrint : FBookPrint
 				else
 				{
 					Box(97, Mid + Gap - 10, 6, 20, Color);
-					const FString Tag = Route.Level == EClimbLevel::Greggered ?
+					const FString Tag = bLesson ?
+						FString(bLocked ? *Route.Description() : Spread.bHighlight && bSelected ?
+							(Spread.Controls.bVR ? TEXT("Squeeze to start") : TEXT("Enter to start")) :
+							(Spread.Controls.bVR ? TEXT("Point here") : TEXT("Choose this route"))) :
+						Route.Level == EClimbLevel::Greggered ?
 						FString::Printf(TEXT("Beginner   •   %.0f m"), Route.Height() / 100.) :
 						FString(Route.IsExpert() ? TEXT("Expert Climb") : TEXT("Beginner Climb"));
 					Text(110, Mid + Gap, Tag, 19, Color, Width - 13);
@@ -170,7 +177,8 @@ struct FPrint : FBookPrint
 			}
 		}
 		Box(21, bSingle ? SingleBottom : End, 458, 2, Border);
-		const TCHAR* Hint = Spread.bReadOnly ? TEXT("Choose a route at the base with free hands") :
+		const TCHAR* Hint = bLesson && Spread.Controls.bVR ? TEXT("Point at the name, then squeeze grip or trigger") :
+			Spread.bReadOnly ? TEXT("Choose a route at the base with free hands") :
 			!Spread.Controls.bVR ? TEXT("Up / Down     Enter to select     Esc to close") :
 			TEXT("Point and squeeze the grip or trigger");
 		Text(250, 660, Spread.bShelf ? TEXT("Select a route to go to its start") : Hint, 21, Ink, 457, .5f);
@@ -388,10 +396,12 @@ struct FPrint : FBookPrint
 		else if (bYosemite) BigWall(Route, Row.Belay);
 		else SmallCrag(Routes, Row.Route, Spread);
 		Box(24, End, 452, 2, Border);
-		const FString Rule = bYosemite ? FString(TEXT("Clip both draws at each belay")) :
+		const FString Rule = Spread.LessonRoute != INDEX_NONE ?
+			FString::Printf(TEXT("Choose %s on the right"), Routes[Spread.LessonRoute].Name) :
+			bYosemite ? FString(TEXT("Clip both draws at each belay")) :
 			Route.HasMiddleBelay() ? FString::Printf(TEXT("Clip both draws on the ledge at %.0f m"), Route.FirstPitch() / 100.) :
 			FString::Printf(TEXT("Climb all %d sections to the rim"), Route.SectionCount());
-		Text(250, 660, Row.Lock.IsEmpty() ? Rule : Row.Lock, 22, Ink, 454, .5f);
+		Text(250, 660, Spread.LessonRoute != INDEX_NONE || Row.Lock.IsEmpty() ? Rule : Row.Lock, 22, Ink, 454, .5f);
 	}
 };
 
@@ -521,6 +531,7 @@ void FRouteBook::Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask
 	const auto Routes = ClimbRoutes::For(Level);
 	if (Routes.IsEmpty()) return;
 	Spread.Level = Level;
+	Spread.LessonRoute = Level == EClimbLevel::BirchTutorial ? ActiveRoute : INDEX_NONE;
 	Spread.Controls = FClimbControls::Detect(bVR);
 	Spread.Completed = CompletedMask & ((1u << Routes.Num()) - 1);
 	if (!Routes.IsValidIndex(ActiveRoute))
@@ -529,7 +540,9 @@ void FRouteBook::Show(EClimbLevel Level, int32 ActiveRoute, uint32 CompletedMask
 	{
 		if (I == ActiveRoute) InitialRow = Spread.Rows.Num();
 		Spread.Rows.Add({I});
-		if (Career && Career->bActive)
+		if (Spread.LessonRoute != INDEX_NONE && I != ActiveRoute)
+			Spread.Rows.Last().Lock = I < ActiveRoute ? TEXT("Completed") : TEXT("Later in the lesson");
+		else if (Career && Career->bActive && Level != EClimbLevel::BirchTutorial)
 		{
 			Spread.Rows.Last().Lock = Career->Lock(Routes[I]);
 			Spread.Rows.Last().Result = Career->Best[Routes[I].Id];

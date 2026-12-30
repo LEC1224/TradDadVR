@@ -191,9 +191,20 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 		Guide.Spread.Rows[Guide.Spread.Selection].Belay == 18 && Frame(0.f, true) == 1 && Guide.Resume());
 	Guide.Show(EClimbLevel::ElCapitan, 0, 0, false, -2, ElCap::PitchCount - 1);
 	TestEqual(TEXT("Invalid checkpoints expose no continue actions"), Guide.Spread.Rows.Num(), 2);
-	Guide.Show(EClimbLevel::BirchTutorial, INDEX_NONE, 0, false);
-	Frame(0.f, false, false, true);
-	TestFalse(TEXT("The tutorial stays independent of route selection"), Guide.IsOpen());
+	for (int32 Required : {0, 2, 3})
+	{
+		Guide.Show(EClimbLevel::BirchTutorial, Required, (1u << Required) - 1, false);
+		Frame(0.f, false, false, true);
+		if (!TestTrue(TEXT("The lesson opens to its exact route"), Settle() &&
+			Guide.Spread.Selection == Required && Guide.Spread.Rows.Num() == 4)) return false;
+		Frame(-1.f);
+		Frame();
+		TestTrue(TEXT("Another route can be inspected but cannot skip the lesson"),
+			Guide.Spread.Selection != Required && Frame(0.f, true) == INDEX_NONE);
+		Frame(1.f);
+		Frame();
+		TestEqual(TEXT("Only the required route starts"), Frame(0.f, true), Required);
+	}
 	return true;
 }
 #endif

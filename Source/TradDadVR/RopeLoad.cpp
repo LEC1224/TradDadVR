@@ -8,11 +8,13 @@ namespace
 // Shortest loaded path round projecting rock. When the line is straight
 // the constraint acts toward the basket. Behind a lip it acts toward the
 // first bend, with the remaining rope committed to the other side.
-FVector LoadContact(const FVector& Tie, const FVector& Basket, const AClimbingCrag& Wall, double& Distance)
+using FLoadPath = FVector[10];
+int32 LoadPath(const FVector& Tie, const FVector& Basket, const AClimbingCrag& Wall, FLoadPath& Bends)
 {
 	// A taut line bridges hollows. Split only at a projecting edge, then
 	// check each new leg. Bound the work even on a long irregular pitch.
-	FVector Bends[10] = {Tie, Basket};
+	Bends[0] = Tie;
+	Bends[1] = Basket;
 	int32 Last = 1;
 	for (int32 I = 0; I < Last && Last + 1 < UE_ARRAY_COUNT(Bends);)
 	{
@@ -27,6 +29,13 @@ FVector LoadContact(const FVector& Tie, const FVector& Basket, const AClimbingCr
 		for (int32 J = ++Last; J > I + 1; --J) Bends[J] = Bends[J - 1];
 		Bends[I + 1] = Point;
 	}
+	return Last;
+}
+
+FVector LoadContact(const FVector& Tie, const FVector& Basket, const AClimbingCrag& Wall, double& Distance)
+{
+	FLoadPath Bends;
+	const int32 Last = LoadPath(Tie, Basket, Wall, Bends);
 	Distance = 0.;
 	for (int32 J = 1; J <= Last; ++J) Distance += FVector::Dist(Bends[J - 1], Bends[J]);
 	return Bends[1];
@@ -50,6 +59,88 @@ void RappelStance(const FVector& Outlet, const FVector& Contact, const AClimbing
 	Velocity.X = Settle(Velocity.X, TargetX - Outlet.X);
 	Velocity.Y = Settle(Velocity.Y, Contact.Y - Outlet.Y);
 }
+}
+
+void FClimbRope::RouteTopRope(const FVector& Lead, const AClimbingCrag& Wall, double Dt)
+{
+	// Fit the loaded rope around the actual summit lip. Zero spare length
+	// means every pull takes in its own slack, even on a fast mantle.
+	Spans.SetNum(2);
+	FLoadPath Bends;
+	int32 Last = LoadPath(Lead, Anchor + FVector(-2., -.5, .15), Wall, Bends);
+	TArray<FVector, TInlineAllocator<16>> Guides;
+	Guides.Append(Bends, Last + 1);
+	Guides.Add(Anchor);
+	Spans[0].Simulate(Guides, 0., Wall, Dt);
+	// The rendered span stretches during a catch. Its unstretched length
+	// stays fixed until a hand takes the load or the climber descends.
+	if (!bLoaded || Device.bMounted || LeadLength == 0.) LeadLength = Spans[0].Rest;
+
+	// The other side bears on the same lower bar and runs back to the
+	// mat. Both endpoints and all contacts stay fixed for this pitch.
+	if (!Spans[1].Nodes.IsEmpty()) return;
+	Guides.Reset();
+	Guides.Append({Anchor + FVector(.84, .1, -.36), Anchor + FVector(1.13, .2, -1.12),
+		Anchor + FVector(.78, .35, -1.92), Anchor + FVector(0., .5, -2.37)});
+	FVector Feed = GroundFeed;
+	Feed.Z = Wall.GroundHeight(Feed) + .6;
+	Last = LoadPath(Anchor + FVector(-2., .9, -3.2), Feed, Wall, Bends);
+	Guides.Append(Bends, Last + 1);
+	Spans[1].Simulate(Guides, 0., Wall, Dt);
+}
+
+void FClimbRope::AdvanceTopRope(FClimbMotion& Motion, const AClimbingCrag& Wall, const FVector& Head, double Dt)
+{
+	// Take in diagonal reach as well as slack. A step sideways, head turn
+	// or a change of bend at the rim must not pay out a vertical drop.
+	const double Paid = LeadLength + (Spans.Num() == 2 ? Spans[1].Rest : 0.);
+	const double Sag = FMath::Clamp(.01 * Paid, 4., 16.);
+	constexpr double Gravity = 981.;
+	const double Omega = FMath::Sqrt(Gravity / Sag);
+	if (!bLoaded)
+	{
+		bLoaded = bHanging = true;
+		SupportedZ = Motion.Origin.Z + (Device.bMounted ? Sag : 0.);
+		Velocity = FVector::ZeroVector;
+	}
+	Motion.FallSpeed = 0.;
+	Motion.UnheldTime = 0.f;
+	const int32 Steps = RopeTime::Substeps(Dt, RopeTime::LoadHz);
+	for (int32 I = 0; I < Steps; ++I)
+	{
+		const double H = Dt / Steps;
+		SupportedZ -= Device.Payout(H);
+		const double Stretch = SupportedZ - Motion.Origin.Z;
+		const double Tension = Omega * Omega * Stretch - 1.65 * Omega * (Velocity.Z + Device.Speed);
+		Velocity.Z += (FMath::Max(0., Tension) - Gravity) * H;
+		if (Device.bMounted)
+		{
+			// Until the device passes the lip the rock grid contains only
+			// air at waist height. Use the face below it to start backing out.
+			const FVector Outlet = LeadStart(Motion.Origin + Head, Motion.BodyRotation);
+			const FVector Support(Wall.FaceDepth(Outlet) - 87., Anchor.Y, Anchor.Z);
+			RappelStance(Outlet, Support, Wall, Velocity, H);
+		}
+		else
+		{
+			// Keep the lost hold within reach. Only draw the harness
+			// back in when an outward push left it beyond arm's length.
+			const FVector Eye = Motion.Origin + Head;
+			Velocity.X = FMath::Clamp((Wall.FaceDepth(Eye) - Eye.X - 49.) * 3., 0., 55.);
+			Velocity.Y = 0.;
+		}
+		Motion.Origin += Velocity * H;
+		const FVector Eye = Motion.Origin + Head;
+		Motion.Origin.X = FMath::Min(Motion.Origin.X, Wall.FaceDepth(Eye) - Head.X - 21.);
+		const double Ground = Wall.GroundHeight(Motion.Origin);
+		if (Motion.Origin.Z > Ground) continue;
+		// A slip at ankle height simply sets the player on their feet.
+		// Only a controlled descent ends the pitch and unties the rope.
+		Motion.Origin.Z = Motion.GroundZ = Ground;
+		bRappelLanded = Device.bMounted;
+		Unload();
+		break;
+	}
 }
 
 // At an active belay the panel steps back 90 cm at the lip. Sampling
@@ -114,6 +205,14 @@ bool FClimbRope::TakeLoad()
 EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& Wall,
 	const FClimbInput (&Input)[2], const FVector& Head, double Dt)
 {
+	if (IsTopRope())
+	{
+		AdvanceTopRope(Motion, Wall, Head, Dt);
+		for (int32 I : {0, 1})
+			if (Motion.Hands[I].Preview == EClimbGrip::Free)
+				Motion.Hands[I].PalmWorld = FTransform(Input[I].Rotation, Motion.Origin + Input[I].Palm);
+		return EClimbTransition::None;
+	}
 	constexpr double Gravity = 981.;
 	constexpr double MinOmega = 7.;
 	bool bDirect = OnBelayDraw();

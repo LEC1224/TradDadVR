@@ -1,4 +1,5 @@
 #include "ProtectionRack.h"
+#include "BirchLesson.h"
 #include "ClimbRoutes.h"
 #include "Hallinden.h"
 #include "Haller.h"
@@ -158,12 +159,15 @@ void AClimbingCrag::BuildStarts(UMaterialInterface* Material)
 	// Survey once after the ground and wall exist. Batch all the stones
 	// into a single section which stays put across mat moves and wall LODs.
 	constexpr int32 Section = 3;
+	Crag::FSurface Stones;
+	// Both top ropes share a guide stand. Move it back from the crag to
+	// leave a clear walk from the first rappel to the next climb.
+	FTransform Guide = Protection::FGearMat::Approach;
 	if (ClimbLevel == EClimbLevel::BirchTutorial)
 	{
-		Landscape->ClearMeshSection(Section);
-		return;
+		Guide.AddToTranslation({-213., 0., 0.});
+		Slab(Stones, Guide);
 	}
-	Crag::FSurface Stones;
 	const auto Routes = ClimbRoutes::For(ClimbLevel);
 	for (int32 I = 0; I < Routes.Num(); ++I)
 	{
@@ -176,6 +180,13 @@ void AClimbingCrag::BuildStarts(UMaterialInterface* Material)
 			if (!WalkHeight(Feet, false, Feet.Z)) continue;
 			if (Feet.X > FaceDepth(Feet + FVector(0., 0., 163.)) - 25. ||
 				Feet.X > FaceDepth(Feet + FVector(0., 0., 85.)) - 20.) continue;
+			if (ClimbLevel == EClimbLevel::BirchTutorial && I < 2)
+			{
+				FVector Feed(Feet.X - 57., BirchLesson::MasterY(Line), Feet.Z);
+				Feed.Z = GroundHeight(Feed);
+				Starts.Add({I, Feet, Guide, Feed});
+				break;
+			}
 			// Stagger tight neighbours in depth. In particular Black Wing
 			// and Pinion need room to read without entering the next start.
 			const bool bStagger = Routes.IsValidIndex(I + 1) && Routes[I + 1].Level == ClimbLevel &&

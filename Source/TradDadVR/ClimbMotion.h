@@ -77,6 +77,7 @@ struct FClimbMotion
 	FClimbAnchor Hands[2];
 	// Shared between arms. Costs are in points, so increasing capacity buys time.
 	float GripDuration = 1.f;
+	bool bUnlimitedEndurance = false;
 	float Stamina = 100.f;
 	float StaminaFraction() const { return Stamina / MaxStamina; }
 	void SetMaxStamina(float Points);

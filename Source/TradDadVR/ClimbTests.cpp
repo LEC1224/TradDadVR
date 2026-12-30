@@ -3434,6 +3434,37 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 			Pawn->Camp.Scene == EPlayScene::Cabin && !Pawn->Camp.ParkedVan.Mesh->IsVisible() &&
 			Pawn->Camp.Van.Mesh->IsVisible() && !Pawn->Laser.Dot.Mesh->IsVisible());
 	}, .55f));
+	if (FParse::Param(FCommandLine::Get(), TEXT("VanShots")))
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->Camp.Destination = EClimbLevel::BirchTutorial;
+			Pawn->PendingScene = EPlayScene::Crag;
+			Pawn->PlacePlayer(EClimbTransition::ReturnToBase);
+		}, 0.f));
+		Shot(TEXT("LessonArrival"));
+		Key(EKeys::G, true);
+		Key(EKeys::G, false);
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(36));
+		Shot(TEXT("LessonTopo"));
+		for (int32 J : {0, 1, 2, 3})
+		{
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, J]()
+			{
+				Pawn->PendingRoute = J;
+				Pawn->PlacePlayer(EClimbTransition::ReturnToBase);
+			}, 0.f));
+			Shot(FString::Printf(TEXT("LessonStart%d"), J));
+		}
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->Motion.Landing = Pawn->Wall->FinishClips()[3] - FVector(46., 0., 145.);
+			Pawn->Motion.Place(true);
+			Pawn->Rope.FinishIndex = 3;
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([](){}, .3f));
+		Shot(TEXT("LessonGraduation"));
+	}
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn, Original, OriginalBelay, Slot]()
 	{
 		UGameplayStatics::DeleteGameInSlot(Pawn->Camp.SaveSlot, 0);

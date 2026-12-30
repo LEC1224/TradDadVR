@@ -2,30 +2,57 @@
 
 #include "ClimbRope.h"
 
-// Reads the same finished contacts, gear and rope that drive player feedback.
-// Only the practice loadout and arrival stance are set by the lesson.
+struct FRouteBook;
+struct FVanMenu;
+class UWidgetComponent;
+
+// The lesson advances from real holds, placements, clips and touchdowns.
+// Its route numbers are local to the Birch Slab practice guide.
 struct FClimbTutorial
 {
-	enum class EStep { Off, RackCam, RackNut, PlaceCam, ClipCam, PlaceNut, ClipNut, Jugs, Hands, Fists, Fingers, Summit, Complete };
+	enum class EStep { Off, Choose, Climb, Mount, Rappel, Walk, Cuffs, Rack, Place, Clip, Lead, Anchor, Graduate };
 	EStep Step = EStep::Off;
 
-	void Start(AActor* Owner, UMaterialInterface* Preview, FClimbMotion& Motion, Protection::FRack& Gear);
+	void Arrive(AActor* Owner, UMaterialInterface* Preview, FClimbMotion& Motion, Protection::FRack& Gear,
+		FClimbRope& Rope, const AClimbingCrag& Wall, const FVanMenu& Camp, FRouteBook& Guide,
+		int32 Choice, int32 Finish, bool bVR);
 	void Stop();
 	void Hide();
-	bool AtMat() const { return Step == EStep::RackCam || Step == EStep::RackNut; }
-	void Update(const FClimbMotion& Motion, const Protection::FRack& Gear, const FClimbRope& Rope,
-		const AClimbingCrag& Wall, const FVector& Head, float Dt, bool bVR);
+	bool AtMat() const { return Step == EStep::Rack; }
+	bool Choosing() const { return Step == EStep::Choose; }
+	void Filter(FClimbInput (&Input)[2], const FClimbMotion& Motion, Protection::FRack& Gear, const FVector& Head);
+	void Update(FClimbMotion& Motion, const Protection::FRack& Gear, FClimbRope& Rope,
+		const AClimbingCrag& Wall, FRouteBook& Guide, const FVector& Head, const FQuat& Look,
+		float Dt, bool bVR, bool bLanded);
+	bool Graduating() const { return Step == EStep::Graduate; }
+	bool Celebrate(const FVector& Eye, const FQuat& Look, float Dt);
 
 private:
 	friend class FClimbTutorialTest;
-	static constexpr int32 RedCam = 15, GoldNut = 8;
-	FClimbingHand Ghosts[2];
-	Protection::FModel SampleCopy, Tool, Strand, Target, Twist;
-	FCampLabel Prompt, Direction;
-	float Time = 0.f;
+	static constexpr int32 First = 0, Jams = 1, Nuts = 2, Cams = 3;
+	static constexpr int32 GoldNut = 8, RedCam = 15, GoldCam = 16;
+	int32 Line = INDEX_NONE;
 	int32 Move = INDEX_NONE;
 	int32 Piece = INDEX_NONE;
-	void Advance(const FClimbMotion& Motion, const Protection::FRack& Gear);
+	int32 Wanted = INDEX_NONE;
+	int32 CamSide = INDEX_NONE;
+	int32 MatCamSide = INDEX_NONE;
+	float Time = 0.f;
+	float TriggerHint = 0.f;
+	bool bReleased = false;
+	FClimbingHand Ghosts[2];
+	Protection::FModel SampleCopy, Tool, Strand, Target, Twist, Confetti;
+	FCampLabel Prompt, Direction;
+	enum class EHint { None, FirstTopo, NutTopo, CamTopo, Walk, Cuffs, Lower, LeftTrigger, RightTrigger };
+	TWeakObjectPtr<UWidgetComponent> Panel;
+	EHint Hint = EHint::None;
+	bool bLastVR = false;
+	void Initialize(AActor* Owner, UMaterialInterface* Preview);
+	void ShowHint(EHint Control, const FVector& Eye, const FQuat& Look, bool bVR);
+	void HideHint();
+	void Enter(EStep Next);
+	void Choose(int32 Route, const AClimbingCrag& Wall, FRouteBook& Guide, bool bVR);
+	void CheckGear(const Protection::FRack& Gear, const AClimbingCrag& Wall);
 	void HideAnimatedParts();
 	void ShowTarget(const FVector& Point, const FVector& Eye, double Radius);
 	void ShowGear(const FClimbMotion& Motion, const Protection::FRack& Gear, const FClimbRope& Rope,

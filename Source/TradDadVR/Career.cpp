@@ -48,7 +48,7 @@ static bool IsBohusRoute(const ClimbRoutes::FRoute& Route)
 
 FString FCareer::Lock(const ClimbRoutes::FRoute& Route) const
 {
-	if (!bActive) return {};
+	if (!bActive || Route.Level == EClimbLevel::BirchTutorial) return {};
 	if (Pitch(Route) > Length()) return FString::Printf(TEXT("Longest pitch  %d m"), Pitch(Route));
 	// Wider jams introduce cams before the long routes.
 	int32 Required = IsElCap(Route.Level) ? 4 : (IsBohusRoute(Route) || Route.Level == EClimbLevel::Josemity) ? 2 :
@@ -132,6 +132,7 @@ bool FCareer::Train(ESkill Skill)
 
 int32 FCareer::Award(const ClimbRoutes::FRoute& Route, EResult Result)
 {
+	if (Route.Level == EClimbLevel::BirchTutorial) return 0;
 	auto& Previous = Best[Route.Id];
 	if (!bActive || Result <= Previous) return 0;
 	const int32 Base = IsElCap(Route.Level) ? 240 : (IsBohusRoute(Route) || Route.Level == EClimbLevel::Josemity) ? 100 :

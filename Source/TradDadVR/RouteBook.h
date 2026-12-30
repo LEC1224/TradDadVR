@@ -20,6 +20,7 @@ struct FRouteBook
 		EClimbLevel Level = EClimbLevel::Hallinden;
 		TArray<FRow, TInlineAllocator<7>> Rows;
 		int32 Selection = 0;
+		int32 LessonRoute = INDEX_NONE;
 		uint32 Completed = 0;
 		bool bShelf = false;
 		bool bReadOnly = false;

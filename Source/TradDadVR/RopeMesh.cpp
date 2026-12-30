@@ -399,9 +399,10 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 	if (Device.bMounted) BrakeStrand(Path, Belt, Wall);
 	const int32 LeadRing = Path.Num();
 	double PaidCm = 0.;
-	for (int32 K = 0; K <= Clips.Num(); ++K)
+	const int32 Passes = IsTopRope() ? 1 : Clips.Num();
+	for (int32 K = 0; K <= Passes; ++K)
 	{
-		const FRopeSpan& Span = Spans[K == 0 ? 0 : Clips[K - 1] + 1];
+		const FRopeSpan& Span = Spans[IsTopRope() || K == 0 ? K : Clips[K - 1] + 1];
 		PaidCm += Span.Rest;
 		const auto& Nodes = Span.Nodes;
 		if (K && FVector::DistSquared(Nodes[0].P, Eye) < 165. * 165.)

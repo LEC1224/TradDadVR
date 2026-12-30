@@ -183,12 +183,14 @@ public:
 			}
 			else if (PrintSide == EPrint::Notes)
 			{
-				Print(Guidebook.Name, 250, 92, 40, Ink, .5f);
-				Box(48, 150, 404, 8, Binding);
-				Print(TEXT("Do you want"), 250, 265, 50, Ink, .5f);
-				Print(TEXT("to enter the"), 250, 353, 50, Ink, .5f);
-				Print(TEXT("tutorial?"), 250, 441, 50, Ink, .5f);
-				Print(Guidebook.Style, 250, 613, 33, Dye(0x246256), .5f);
+				Print(Guidebook.Name, 250, 80, 46, Ink, .5f);
+				Print(Guidebook.Style, 250, 155, 30, Dye(0x246256), .5f);
+				Box(48, 206, 404, 8, Binding);
+				Print(TEXT("Climb two routes"), 250, 286, 32, Ink, .5f);
+				Print(TEXT("on top rope and rappel"), 250, 342, 32, Ink, .5f);
+				Print(TEXT("down each one. Then"), 250, 398, 32, Ink, .5f);
+				Print(TEXT("lead with nuts and cams."), 250, 454, 32, Ink, .5f);
+				Print(TEXT("Start the tutorial?"), 250, 595, 38, Ink, .5f);
 			}
 			else
 			{

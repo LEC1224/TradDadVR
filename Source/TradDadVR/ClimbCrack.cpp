@@ -277,19 +277,43 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{-15,  570, 595, EProfile::Flare, East}
 	};
 
-	// A parallel cam slot and a nut taper within reach of the ground,
-	// then hand, fist and finger widths with room for a handoff between.
+	// Birch Slab, Climbing 101. Open hand widths accompany the First Step
+	// flakes. On Silver Birch the slot widens to fists and narrows again
+	// to fingers, with room for a handoff between techniques.
+	static constexpr FStation Starter[] = {
+		{0, -8, 4.2f}, {123, 0, 4.6f}, {187, 0, 4.5f}, {295, 8, 4.8f},
+		{341, 7, 4.3f}, {410, -2, 4.7f}, {490, -3, 4.6f}, {518, 0, 4.5f}
+	};
 	static constexpr FStation Practice[] = {
 		{0, -21, 3}, {91, -6, 4.4f}, {111, -4, 4.6f}, {147, -4, 4.6f},
-		{165, 2, 1.7f}, {174, 2, 1.7f}, {185, 2, 3.8f}, {204, 2, 4.5f},
+		{178, 2, 4.7f}, {204, 2, 4.5f},
 		{271, 17, 4.6f}, {294, 19, 7.8f}, {354, 24, 7.8f}, {374, 32, 4.5f},
 		{400, 42, 4.5f}, {422, 49, 2.3f}, {454, 49, 2.3f}, {475, 52, 4.6f},
 		{493, 52, 5.2f}, {556, 39, 4.3f}, {632, 41, 5}, {700, 46, 4.5f}
 	};
+	// Three constrictions with flat bearing faces. The first is within
+	// reach from the ground, the others are a little over a metre apart.
+	static constexpr FStation Wires[] = {
+		{0, -8, 4.2f}, {105, 0, 4.5f}, {147, 0, 4.6f},
+		{165, 2, 1.7f}, {174, 2, 1.7f}, {185, 2, 3.8f}, {204, 2, 4.5f},
+		{257, -6, 4.6f}, {269, -8, 4.6f},
+		{287, -8, 1.7f}, {296, -8, 1.7f}, {307, -8, 3.8f}, {326, -8, 4.5f},
+		{372, 1, 4.8f}, {391, 3, 4.6f},
+		{409, 3, 1.7f}, {418, 3, 1.7f}, {429, 3, 3.8f}, {448, 3, 4.5f}, {480, 0, 4.5f}
+	};
+	// Only the camming range changes, with no wire-sized neck between
+	// the hand and fist sections. Keep both banks parallel at depth.
+	static constexpr FStation Cams[] = {
+		{0, 0, 4.5f}, {224, 0, 4.5f}, {255, -4, 6.6f}, {355, -4, 6.6f},
+		{387, 2, 4.5f}, {495, 2, 4.5f}, {595, 0, 4.5f}
+	};
 	static const TArray<FClimbCrack> Lesson = [] {
 		TArray<FClimbCrack> Line(Slab, UE_ARRAY_COUNT(Slab));
-		Line[4].Profile = EProfile::Practice;
-		Line[4].Path = Practice;
+		Line[0] = {52, -640, 518, EProfile::Practice, Starter};
+		Line[4] = {0, 0, 700, EProfile::Practice, Practice};
+		Line[5] = {49, 228, 480, EProfile::Practice, Wires};
+		Line[6].Height = 555;
+		Line[7] = {-15, 570, 595, EProfile::Parallel, Cams};
 		return Line;
 	}();
 
@@ -450,6 +474,7 @@ double FClimbCrack::MouthX(double Z) const
 	switch (Profile)
 	{
 	case EProfile::Practice:
+	case EProfile::Parallel:
 	case EProfile::Slab: return X + .105 * FMath::Max(0., H - 185.);
 	case EProfile::Stepped: return Base + .105 * Lower - 18. * FMath::SmoothStep(348., 459., H)
 		- 13. * Bend(1290., 1590., 1890.) + 17. * Bend(3560., 3880., 4210.);
@@ -495,7 +520,7 @@ double FClimbCrack::CenterY(float H, float Offset) const
 		const float Wiggle = 4.f * FMath::Sin(H / 89.f) + 2.3f * FMath::Sin(H / 36.f) + .6f * FMath::Sin(H / 15.f);
 		Offset += Wiggle * (1.f - .55f * FMath::SmoothStep(1000.f, 1140.f, H));
 	}
-	else if (Profile != EProfile::Practice && Profile != EProfile::Visor)
+	else if (Profile != EProfile::Practice && Profile != EProfile::Visor && Profile != EProfile::Parallel)
 	{
 		// On the upper prow the crack sweeps sideways. Keep its smaller
 		// bends gentle enough for a fist to bear against both faces.
@@ -549,7 +574,7 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	const double Center = CenterY(float(Z) - BaseZ, S.Offset);
 	const float Exposed = Exposure(Z);
 	Z -= BaseZ;
-	if (Profile == EProfile::Visor)
+	if (Profile == EProfile::Visor || Profile == EProfile::Parallel)
 	{
 		const float Half = .5f * (S.Width + Bevel);
 		return {Center - Half, Center + Half};

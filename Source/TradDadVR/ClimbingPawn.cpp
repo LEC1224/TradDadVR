@@ -353,7 +353,7 @@ EClimbTransition FClimbTracking::Climb(FClimbMotion& Motion, const AClimbingCrag
 {
 	// The rope loads at the start of a fall, but only hangs once it arrests
 	// the drop. Sitting back onto a mounted rappel device skips the fall.
-	const bool bCanCatch = !Rope.bHanging && (Motion.IsFalling() || !Rope.Device.bMounted);
+	const bool bCanCatch = !Rope.IsTopRope() && !Rope.bHanging && (Motion.IsFalling() || !Rope.Device.bMounted);
 	const auto Next = Motion.Step(Wall, Input, Head, Dt, &Rope, Look.GetAxisX());
 	if (!bCanCatch || !Rope.bHanging || Next != EClimbTransition::None) return Next;
 
@@ -633,7 +633,7 @@ void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int3
 	MatRoute = INDEX_NONE;
 	if (Level == EClimbLevel::BirchTutorial)
 	{
-		Tutorial.Start(this, GearPreview, Motion, Gear);
+		Tutorial.Arrive(this, GearPreview, Motion, Gear, Rope, *Wall, Camp, Guide, Choice, WalkUp, bVR);
 		return;
 	}
 	// Visiting the crag without a route keeps the walk-up start of The Snout.
@@ -979,7 +979,7 @@ bool AClimbingPawn::CanChooseRoute() const
 bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input)[2], const FQuat& Look,
 	bool bToggle, bool bAccept, bool bSummon, float Axis, float Dt)
 {
-	if (Wall->GetClimbLevel() == EClimbLevel::BirchTutorial) return false;
+	if (Wall->GetClimbLevel() == EClimbLevel::BirchTutorial && !Tutorial.Choosing()) return false;
 	const bool bWasOpen = Guide.IsOpen();
 	// A hand supporting the climber or holding equipment stays anchored.
 	FClimbInput Reader[] = {Input[0], Input[1]};
@@ -989,6 +989,7 @@ bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input
 	const int32 Selected = Guide.Update(Motion.Origin + Tracking.Head, Look, Motion, Reader,
 		CanChooseRoute(), bAccept && !(bVR && bWasOpen), bToggle, Axis, Dt, bSummon);
 	if (!bWasOpen && !Guide.IsOpen()) return false;
+	Tutorial.Hide();
 	Laser.Hide();
 	Camp.ParkedVan.Highlight(FLinearColor::Transparent);
 
@@ -1319,7 +1320,7 @@ void AClimbingPawn::Tick(float Dt)
 		return;
 	}
 	const FVector BeforeWalk = Motion.Origin;
-	if (!Guide.IsOpen() && !bReadVan && Camp.Scene != EPlayScene::Gym)
+	if (!Guide.IsOpen() && !bReadVan && Camp.Scene != EPlayScene::Gym && !Tutorial.Graduating())
 		Tracking.Drive(Motion, *Wall, View.Yaw, Stick, Turn, Busy[0], Busy[1], Dt, bClimbing ? nullptr : &Camp);
 	if (Gear.Mat.Blocks(Motion.Origin) || Camp.BlocksWalk(Motion.Origin)) Motion.Origin = BeforeWalk;
 	const FVector Head = Tracking.Head;
@@ -1355,6 +1356,22 @@ void AClimbingPawn::Tick(float Dt)
 	}
 
 	const FQuat Look = Tracking.Calibration.GetRotation() * FRotator(0., View.Yaw, 0.).Quaternion();
+	if (Tutorial.Graduating())
+	{
+		StopHaptics(*PC);
+		for (int32 I : {0, 1})
+		{
+			Hands[I].SetVisible(Input[I].bTracked);
+			if (Input[I].bTracked) PoseHand(I, Input[I], Dt);
+		}
+		MoveRig(Input);
+		if (Tutorial.Celebrate(Motion.Origin + Head, Look, Dt))
+		{
+			PendingScene = EPlayScene::Cabin;
+			StartTransition(*PC, EClimbTransition::ReturnToBase);
+		}
+		return;
+	}
 	if (bClimbing) FollowStart(Head);
 	if (bClimbing && !bSummitFade && HandleGuide(*PC, Input, Look, bBack, bSelect, bSummon, Axis, Dt)) return;
 	if (!bClimbing)
@@ -1430,7 +1447,8 @@ void AClimbingPawn::Tick(float Dt)
 			Rope.Read(Motion, Gear, Head, Input, Rappel);
 		}
 	}
-	if (bClimbing && Camp.Career.bActive && !Attempt.Line && Wall->GetClimbLevel() != EClimbLevel::BirchTutorial)
+	if (Tutorial.Step != FClimbTutorial::EStep::Off) Tutorial.Filter(Input, Motion, Gear, Head);
+	else if (bClimbing && Camp.Career.bActive && !Attempt.Line)
 		for (auto& Sample : Input) Sample.bUsingGear = true;
 	const bool WasHolding[2] = {Motion.Hands[0].IsHolding(), Motion.Hands[1].IsHolding()};
 	const bool WasShaking[2] = {Motion.Hands[0].ShakeOut.IsActive(), Motion.Hands[1].ShakeOut.IsActive()};
@@ -1461,8 +1479,10 @@ void AClimbingPawn::Tick(float Dt)
 	{
 		const bool bLanded = Rope.bRappelLanded;
 		Rope.Update(Motion, Gear, *Wall, Head, Input, Dt);
-		if (bLanded) BeginAttempt(Attempt.Index, false);
-		if (Rope.FinishIndex != INDEX_NONE) Next = EClimbTransition::ReturnToBase;
+		if (Tutorial.Step != FClimbTutorial::EStep::Off)
+			Tutorial.Update(Motion, Gear, Rope, *Wall, Guide, Head, Look, Dt, bVR, bLanded);
+		else if (bLanded) BeginAttempt(Attempt.Index, false);
+		if (Rope.FinishIndex != INDEX_NONE && !Tutorial.Graduating()) Next = EClimbTransition::ReturnToBase;
 	}
 	if (bClimbing)
 	{
@@ -1509,7 +1529,6 @@ void AClimbingPawn::Tick(float Dt)
 		TrackRoute(PreviousBelay, Head, Dt);
 		if (bGroundFall) GroundFall();
 	}
-	if (Tutorial.Step != FClimbTutorial::EStep::Off) Tutorial.Update(Motion, Gear, Rope, *Wall, Head, Dt, bVR);
 	ClimbSounds->Update(Motion, PreviousGripStrength, Gear, Head, Dt,
 		Next != EClimbTransition::None, Camp.Scene == EPlayScene::Cabin || Camp.Scene == EPlayScene::Gym);
 	if (Next != EClimbTransition::None) StartTransition(*PC, Next);

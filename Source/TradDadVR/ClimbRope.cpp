@@ -66,19 +66,44 @@ void FClimbRope::Reset(bool bKeepPlaced)
 	FinishIndex = INDEX_NONE;
 	if (!bKeepPlaced)
 	{
+		Mode = EMode::Lead;
+		RequiredFinish = INDEX_NONE;
+		bReachedSummit = false;
 		GroundFeed = BaseFeed;
 		Clips.Reset();
 		Belay = INDEX_NONE;
 		FixedGear.Hide();
 	}
-	Anchor = FVector::ZeroVector;
+	if (!IsTopRope()) Anchor = FVector::ZeroVector;
 	AnchorClip = INDEX_NONE;
-	Confidence = 0.f;
+	Confidence = IsTopRope() ? 1.f : 0.f;
 	for (FHand& Hand : Hands) Hand = {};
 	Spans.Reset();
 	LeadLength = 0.;
 	if (Line.Mesh.IsValid()) Line.Mesh->SetVisibility(false);
 	Mat.Hide();
+}
+
+void FClimbRope::Untie()
+{
+	Reset(false);
+	Mode = EMode::Untied;
+	if (Knot.Mesh.IsValid()) Knot.Mesh->SetVisibility(false);
+}
+
+bool FClimbRope::StartTopRope(const AClimbingCrag& Wall, int32 Finish)
+{
+	const auto Gates = Wall.FinishClips();
+	const auto Starts = Wall.RouteStarts();
+	if (!Gates.IsValidIndex(Finish) || !Starts.IsValidIndex(Finish)) return false;
+	UseStations(Wall.GetClimbLevel());
+	Reset(false);
+	Mode = EMode::TopRope;
+	// This is a pre-threaded master, never a summit clip or a saved station.
+	Anchor = Gates[Finish];
+	Confidence = 1.f;
+	GroundFeed = Starts[Finish].Feed;
+	return true;
 }
 
 void FClimbRope::UseStations(EClimbLevel Level)
@@ -173,6 +198,9 @@ int32 FClimbRope::Find(const FVector& Grip, double& Along) const
 void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const FVector& Head,
 	FClimbInput (&Input)[2], float RightStickY)
 {
+	if (IsUntied()) return;
+	// Keep the device available after a step over the rim, even before mounting.
+	if (IsTopRope() && Motion.bOnTop) bReachedSummit = true;
 	double TakeIn = 0.;
 	const FTransform Belt(Motion.BodyRotation, Motion.Origin + Head);
 	const bool bWasMounted = Device.bMounted;
@@ -198,6 +226,13 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 		}
 		Hand.Grip = RopeGrip(Sample);
 		const FVector Grip = Motion.Origin + Hand.Grip;
+		if (IsTopRope())
+		{
+			// The belayer takes every bight. A hand reaching through the
+			// taut strand to a hold must never catch the rope instead.
+			if (bReachedSummit) Device.Read(I, Grip, Belt, Sample, Control, FRappelDevice::Hip);
+			continue;
+		}
 		if (!Hand.IsHolding())
 		{
 			if (!Motion.bOnTop && Device.Read(I, Grip, Belt, Sample, Control)) continue;
@@ -241,7 +276,7 @@ void FClimbRope::Read(const FClimbMotion& Motion, Protection::FRack& Rack, const
 		Sample.bUsingGear = true;
 		Sample.Squeeze = 0.f;
 	}
-	if (bWasMounted != Device.bMounted && bLoaded)
+	if (!IsTopRope() && bWasMounted != Device.bMounted && bLoaded)
 	{
 		// Moving the load point from knot to tube must not drop the player.
 		const FVector Exit = LeadStart(Belt.GetLocation(), Motion.BodyRotation);
@@ -282,15 +317,26 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	{
 		// Recover the entire pitch at the actual touchdown position. Keep
 		// the feed at this route's base and do not trigger a fall or teleport.
-		const FVector Feed = GroundFeed;
-		Reset(false);
-		GroundFeed = Feed;
+		if (IsTopRope()) Untie();
+		else
+		{
+			const FVector Feed = GroundFeed;
+			const int32 Finish = RequiredFinish;
+			Reset(false);
+			GroundFeed = Feed;
+			RequiredFinish = Finish;
+		}
 		Rack.Reset(false);
 		for (auto& GripHand : Rack.Hands) GripHand.bWaitForRelease = true;
 		Rack.Update(Motion, Head, Input, Wall, 0.f);
 	}
 	const FVector Eye = Motion.Origin + Head;
 	const FTransform Belt(Motion.BodyRotation, Eye);
+	if (IsUntied())
+	{
+		Device.Render(Belt, Tube, FRappelDevice::Hip);
+		return;
+	}
 	int32 Ledge = INDEX_NONE;
 	const EClimbLevel Level = Wall.GetClimbLevel();
 	UseStations(Level);
@@ -331,6 +377,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 			const auto Gates = Wall.FinishClips();
 			for (int32 J = 0; J < Gates.Num() && FinishIndex == INDEX_NONE; ++J)
 			{
+				if (RequiredFinish != INDEX_NONE && RequiredFinish != J) continue;
 				const FVector& Seat = Gates[J];
 				if (FMath::PointDistToSegment(Grip, Seat, Seat + FVector(0., 2.6, 6.)) > 6.5) continue;
 				FinishIndex = J;
@@ -416,7 +463,14 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		Rack.Sounds.Add({Protection::EGearSound::Clip, Belt.TransformPosition(FRappelDevice::Front)});
 		Device.bClicked = false;
 	}
-	Device.Render(Belt, Tube);
+	Device.Render(Belt, Tube, IsTopRope() ? FRappelDevice::Hip : FRappelDevice::Rear);
+	if (IsTopRope())
+	{
+		bReachedSummit |= Motion.bOnTop;
+		RouteTopRope(Lead, Wall, Dt);
+		Draw(Belt, Wall);
+		return;
+	}
 	if (Spans.IsEmpty())
 	{
 		const int32 Draws = FixedGear.Bolts.IsEmpty() ? FixedDraw(Ledges.Num(), 0) : BoltDraw(FixedGear.Bolts.Num());

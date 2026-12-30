@@ -185,7 +185,6 @@ bool FSummitClipTest::RunTest(const FString& Parameters)
 		};
 		for (const auto& Line : ClimbRoutes::For(Level))
 			if (Line.Level == Level) Check(Line.Point(Line.Height()).Y, Line.Name);
-		if (Level == L::BirchTutorial) Check(Wall->CrackPoint(695.f).Y, TEXT("Climbing 101"));
 		TestEqual(TEXT("Only this face's summit clips are available"), Wall->FinishClips().Num(), J);
 	}
 	return true;
@@ -1601,6 +1600,141 @@ bool FClimbRopeFallTest::RunTest(const FString& Parameters)
 	EClimbTransition Next = EClimbTransition::None;
 	for (int32 I = 0; I < 200 && Next == EClimbTransition::None; ++I) Next = Low.Update(true);
 	TestTrue(TEXT("Ground still intercepts a fall before the rope runs out"), Next == EClimbTransition::ReturnToBase);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbTopRopeTest, "TradDadVR.Climbing.Rope.TopRope",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbTopRopeTest::RunTest(const FString& Parameters)
+{
+	auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	const auto Previous = Wall->GetClimbLevel();
+	auto* Probe = Wall->GetWorld()->SpawnActor<AActor>();
+	ON_SCOPE_EXIT { Probe->Destroy(); Wall->SetClimbLevel(Previous); };
+	auto* Root = NewObject<USceneComponent>(Probe);
+	Probe->SetRootComponent(Root);
+	Root->RegisterComponent();
+	Wall->SetClimbLevel(EClimbLevel::BirchTutorial);
+	for (int32 J : {0, 1})
+	{
+		const int32 Hz = J ? 90 : 45;
+		FRopeRig Rig(*Wall);
+		// Match the empty training harness. The regular lead test kit
+		// has a carabiner in the device's right-hip pickup zone.
+		Rig.Rack.Loadout = {};
+		Rig.Dt = 1.f / Hz;
+		auto& M = Rig.Motion;
+		auto& Rope = Rig.Rope;
+		if (!J)
+		{
+			auto* Sheath = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Rope.M_Rope"));
+			Rope.Initialize(Probe, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Protection.M_Protection")),
+				Sheath, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Belay.M_Belay")));
+			Rope.Mat.Initialize(Probe, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_Camper.M_Camper")), Sheath);
+			Rope.Mat.Metres = 20;
+		}
+		Rope.Untie();
+		Rig.Grip(0, Rig.Tie());
+		Rig.Update();
+		TestTrue(TEXT("No invisible strand at the camper"), Rope.IsUntied() && Rope.Spans.IsEmpty() &&
+			!Rope.Hands[0].IsHolding() && !Rope.StartTopRope(*Wall, INDEX_NONE));
+		if (!TestTrue(TEXT("Rig from a real master"), Rope.StartTopRope(*Wall, J))) return false;
+		const auto& Start = Wall->RouteStarts()[J];
+		M.Origin = Start.Feet;
+		M.GroundZ = M.Origin.Z;
+		Rig.Grip(0, Rig.Tie(), 0.f);
+		Rig.Update();
+		const FVector Master = Wall->FinishClips()[J];
+		if (!TestTrue(TEXT("Single continuous rope from harness through master to mat below"),
+			Rope.Spans.Num() == 2 && Rope.Spans[0].Nodes[0].P.Equals(Rig.Tie(), .01) &&
+			Rope.Spans[0].Nodes.Last().P.Equals(Master, .01) &&
+			FVector::Dist(Rope.Spans[1].Nodes[0].P, Master) < 1. &&
+			FVector::Dist2D(Rope.Spans[1].Nodes.Last().P, Start.Feed) < .01 &&
+			FMath::Abs(Rope.GroundFeed.Y - Master.Y) < 1. && Rope.Clips.IsEmpty() && Rope.FinishIndex == INDEX_NONE))
+			return false;
+		double Clearance = UE_DOUBLE_BIG_NUMBER;
+		for (double Height : {135., 163., 193.})
+			Rope.Spans[1].Nearest(Start.Feet + FVector(0., 0., Height), Clearance);
+		TestTrue(FString::Printf(TEXT("Route %d return strand clears the headset by %.1f cm"), J, Clearance),
+			Clearance > 32.);
+		if (!J) TestTrue(TEXT("Tied in with a rope mat"), Rope.Knot.Mesh->IsVisible() &&
+			Rope.Line.Mesh->IsVisible() && Rope.Mat.Cloth.Mesh->IsVisible());
+		Rig.Grip(0, Rig.Tie());
+		Rig.Grip(1, M.Origin + Rig.Head + FRappelDevice::Hip);
+		Rig.Update();
+		TestTrue(TEXT("Climbing hands are free and the device stays stowed below the summit"),
+			!Rope.Hands[0].IsHolding() && Rope.Device.Hand == INDEX_NONE);
+		Rig.Grip(0, Rig.Tie(), 0.f);
+		Rig.Grip(1, Rig.Tie(), 0.f);
+		const double Length = Rope.LeadLength;
+		M.Origin.Z += 245.;
+		M.Fear = M.Panic = 1.f;
+		Rig.Update(true);
+		TestTrue(TEXT("A fast rise takes slack in immediately without exposure"),
+			Length > Rope.LeadLength + 150. && M.Fear == 0.f && M.Panic == 0.f);
+		const double TakenIn = Rope.LeadLength;
+		const double High = M.Origin.Z;
+		double Low = High;
+		for (int32 Frame = 0; Frame < 2 * Hz; ++Frame)
+		{
+			if (Rig.Update(true) != EClimbTransition::None) return TestTrue(TEXT("No fall reset"), false);
+			Low = FMath::Min(Low, M.Origin.Z);
+		}
+		TestTrue(FString::Printf(TEXT("Catch at %d Hz, %.1f cm of stretch"), Hz, High - Low),
+			Rope.bHanging && High - Low > 2. && High - Low < 25. && FMath::Abs(Rope.Velocity.Z) < 1. &&
+			FMath::IsNearlyEqual(Rope.LeadLength, TakenIn, .01));
+		M.Origin.X -= 55.;
+		for (int32 Frame = 0; Frame < 2 * Hz; ++Frame) Rig.Update(true);
+		TestTrue(TEXT("An outward push still leaves the wall within reach"),
+			Wall->FaceDepth(M.Origin + Rig.Head) - M.Origin.X - Rig.Head.X < 52. &&
+			High - M.Origin.Z < 25.);
+		Rope.Unload();
+		M.Origin = Start.Feet + FVector(0., 0., 2.);
+		for (int32 Frame = 0; Frame < Hz; ++Frame) Rig.Update(true);
+		TestTrue(TEXT("Low slips keep the player tied in at the base"), M.CanWalk() && Rope.IsTopRope() && !Rope.bLoaded);
+		const auto& Line = ClimbRoutes::For(Wall->GetClimbLevel())[J];
+		const FVector Rim = Wall->RimAt(Line.Point(Line.Height()).Y);
+		M.Landing = Rim + FVector(110., 0., 0.);
+		M.Place(true);
+		Rig.Update(true);
+		if (J)
+		{
+			// Start at the edge, clear of the slot behind the landing.
+			M.Origin = Rim + FVector(8., 0., 0.);
+			M.Walk(*Wall, Rig.Head, FVector(-23., 0., 0.));
+			Rig.Update(true);
+			TestTrue(FString::Printf(TEXT("Catch before mounting at %.1f past rim"), Rim.X - M.Origin.X),
+				Rope.bHanging && !M.bOnTop);
+		}
+		Rig.Grip(J, M.Origin + Rig.Head + FRappelDevice::Hip);
+		Rig.Update(true);
+		if (!TestEqual(TEXT("Grip picks up the hip device"), Rope.Device.Hand, J)) return false;
+		Rig.Grip(J, M.Origin + Rig.Head + FRappelDevice::Loop, 0.f);
+		Rig.Update(true);
+		if (!TestTrue(TEXT("Either hand can mount after topping out"), Rope.Device.bMounted)) return false;
+		Rig.Update(true);
+		Rig.RightStickY = -1.f;
+		for (int32 Frame = 0; Frame < 4 * Hz && M.Origin.Z > Rim.Z - 125.; ++Frame) Rig.Update(true);
+		if (!TestTrue(TEXT("The rappel clears the cap and descends"), !M.bOnTop && M.Origin.Z < Rim.Z - 100.)) return false;
+		Rig.RightStickY = 0.f;
+		const double Brake = M.Origin.Z;
+		for (int32 Frame = 0; Frame < Hz; ++Frame) Rig.Update(true);
+		TestTrue(TEXT("Centring brakes on the face"), Rope.Device.Speed == 0. && FMath::Abs(Brake - M.Origin.Z) < 35.);
+		Rig.RightStickY = -1.f;
+		for (int32 Frame = 0; Frame < 4 * Hz && Rope.IsTopRope(); ++Frame)
+			if (Rig.Update(true) != EClimbTransition::None) return TestTrue(TEXT("No fall transition on descent"), false);
+		TestTrue(FString::Printf(TEXT("Landing %d Hz, walk %d untied %d hang %d mounted %d spans %d z %.3f floor %.3f"),
+			Hz, M.CanWalk(), Rope.IsUntied(), Rope.bHanging, Rope.Device.bMounted, Rope.Spans.Num(), M.Origin.Z,
+			Wall->GroundHeight(M.Origin)), M.CanWalk() && Rope.IsUntied() &&
+			!Rope.bHanging && !Rope.Device.bMounted && Rope.Spans.IsEmpty() && M.Origin.Z == Wall->GroundHeight(M.Origin));
+		if (!J) TestTrue(TEXT("Only the stowed device remains"), !Rope.Line.Mesh->IsVisible() &&
+			!Rope.Knot.Mesh->IsVisible() && !Rope.Mat.Cloth.Mesh->IsVisible() && Rope.Tube.Mesh->IsVisible());
+		Rope.Reset(false);
+		Rig.Update();
+		TestTrue(TEXT("Reset restores lead mode"), !Rope.IsTopRope() && !Rope.IsUntied() && !Rope.Spans.IsEmpty());
+	}
 	return true;
 }
 

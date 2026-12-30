@@ -115,14 +115,14 @@ Upgrading credits the full price of the previous tier, so going from 9 to 13 pie
 
 ## Climbing 101
 
-The tutorial starts at the gear mat on **Birch Slab** with empty practice loops. Your saved rack stays in the van. Follow the blue hands and rings, using either hand.
+Start beside the camper at **Birch Slab**, untied and wearing an empty harness with a rappel device. Press **right B** (**G** on desktop) for the topo. Match the numbered line on the left to its name on the right, point at **First Step** and squeeze the grip or trigger. The guide only accepts the current lesson.
 
-1. Rack the red cam and gold nut. Turn right and walk to the crack.
-2. Set the cam and clip the rope to its lower carabiner. Wedge the nut higher up and clip its draw too.
-3. Grip a jug and pull down. Follow the crack through hand jams, fists and a finger lock. Keep your fingers in the slot, twist your forearm about 25° either way, then lower your wrist a few centimetres and squeeze.
-4. Pull the rim below your chest to finish. Open the pause menu and choose **Return to van** to leave.
+1. **First Step** gives you unlimited stamina and grip strength. Follow the blue hands over the jugs and crimps. The top rope takes in slack as you climb and catches slips without fear. Pull over the rim. Grip the teal device on your right hip and release it at the front belay loop when it glows green. Hold the right stick down to rappel and let it centre to stop.
+2. Walk to **Silver Birch** with the left stick. Flick the right stick sideways to turn. Read the wrist display guide and squeeze to start. Stamina and grip now count. Better holds let you hang on longer. Follow the hand, fist and finger jams, then rappel again.
+3. Open the topo and select **Double Take**. Rack three gold nuts. From the ground, set one in the marked narrowing above you. Grip the rope at your knot and bring it to the lower carabiner. Climb, protecting the crack with the remaining nuts. Clip the summit anchor to return to the base.
+4. Choose **Bell Mouth** in the topo. Rack two red cams and a gold cam. If both loops are full, grip a nut at your hip and release it over the mat. Squeeze the trigger to retract the cam lobes and ease off inside the parallel crack. Clip the summit anchor to finish the lesson and return to the van.
 
-Clip the summit anchor to restart the lesson at the mat. The lesson gives no route credit. The Birch Slab topo opens the regular crag with your standard rack.
+To leave early, open the pause menu and choose **Return to van**. Your saved kit and route records stay unchanged. Choose the Birch Slab book on the shelf to climb the regular crag with your standard rack.
 
 ## Choose a route at the crag
 

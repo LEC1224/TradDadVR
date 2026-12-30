@@ -5,6 +5,8 @@
 struct FRappelDevice
 {
 	inline static const FVector Rear{-20., 0., -60.};
+	// The empty training harness leaves the right hip free and in view.
+	inline static const FVector Hip{8., 21., -60.};
 	// Lower basket threads the opening between waist webbing and the
 	// upright tie-in. The loaded end tips out and up in front of it.
 	inline static const FVector Loop{8., 0., -56.6};
@@ -25,9 +27,10 @@ struct FRappelDevice
 	double Feed = 0.;
 	double Speed = 0.;
 
-	bool Read(int32 I, const FVector& Grip, const FTransform& Belt, FClimbInput& Sample, Protection::FHand& Control);
+	bool Read(int32 I, const FVector& Grip, const FTransform& Belt, FClimbInput& Sample, Protection::FHand& Control,
+		const FVector& Stow = Rear);
 	void Drive(float Axis, bool bEnabled);
 	double Payout(double Dt);
-	void Render(const FTransform& Belt, Protection::FModel& Model) const;
+	void Render(const FTransform& Belt, Protection::FModel& Model, const FVector& Stow = Rear) const;
 	static void Build(Protection::FModel& Model);
 };

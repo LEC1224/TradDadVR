@@ -199,7 +199,7 @@ bool AClimbingCrag::WalkHeight(const FVector& Feet, bool bSummit, double& Z) con
 	}
 	// Every racking stone remains an obstacle while the cloth is elsewhere.
 	if (ClimbLevel == EClimbLevel::Josemity && (FMath::Abs(Feet.Y) > 1540. || Feet.X < Josemity::Terrace(Feet.Y))) return false;
-	if (Protection::FGearMat::BoulderBlocks(Feet)) return false;
+	if (ClimbLevel != EClimbLevel::BirchTutorial && Protection::FGearMat::BoulderBlocks(Feet)) return false;
 	for (const auto& Start : Starts)
 		if (Protection::FGearMat::BlocksAt(Start.Mat, Feet)) return false;
 	Z = GroundHeight(Feet);

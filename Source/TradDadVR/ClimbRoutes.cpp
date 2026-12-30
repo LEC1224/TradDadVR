@@ -30,6 +30,14 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 		{TEXT("Double Take"), TEXT("4c"), TEXT("Stepped hand jams"), L::BirchSlab, 5, 8},
 		{TEXT("Bell Mouth"), TEXT("5a"), TEXT("Flared fist jams"), L::BirchSlab, 7, 9}
 	};
+	// Reuse the printed names, grades and chalk cells. Each lesson has its
+	// own physical line, independent of the corresponding logbook entry.
+	static constexpr FRoute Lessons[] = {
+		{Birch[0].Name, Birch[0].Grade, TEXT("Jugs and crimps"), L::BirchTutorial, 0, Birch[0].Id},
+		{Birch[2].Name, Birch[2].Grade, TEXT("Hands, fists and fingers"), L::BirchTutorial, 4, Birch[2].Id},
+		{Birch[3].Name, Birch[3].Grade, TEXT("Nut placements"), L::BirchTutorial, 5, Birch[3].Id},
+		{Birch[4].Name, Birch[4].Grade, TEXT("Parallel cam slots"), L::BirchTutorial, 7, Birch[4].Id}
+	};
 	static constexpr FRoute Raven[] = {
 		{TEXT("Split Feather"), TEXT("5b"), TEXT("Wide, winding crack"), L::RavensEdge, 0, 10},
 		{TEXT("Updraft"), TEXT("5c"), TEXT("Face start to hands"), L::RavensEdge, 2, 11},
@@ -69,6 +77,7 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 	case L::Greggered: return Hyllan;
 	case L::Hallinden: return MainWall;
 	case L::BirchSlab: return Birch;
+	case L::BirchTutorial: return Lessons;
 	case L::RavensEdge: return Raven;
 	case L::Haller: return HallerWall;
 	case L::ElCapitan:
@@ -199,6 +208,7 @@ bool FRoute::OnLine(const FVector& Hold) const
 void FAttempt::Start(EClimbLevel Level, int32 Choice, int32 Station)
 {
 	*this = {};
+	if (Level == EClimbLevel::BirchTutorial) return;
 	const auto Routes = For(Level);
 	if (!Routes.IsValidIndex(Choice)) return;
 	Line = &Routes[Choice];
@@ -277,6 +287,7 @@ void FLogbook::Load()
 
 uint32 FLogbook::Ticks(EClimbLevel Level) const
 {
+	if (Level == EClimbLevel::BirchTutorial) return 0;
 	uint32 Page = 0;
 	const auto Routes = For(Level);
 	for (int32 I = 0; I < Routes.Num(); ++I)
@@ -286,6 +297,7 @@ uint32 FLogbook::Ticks(EClimbLevel Level) const
 
 void FLogbook::Record(const FRoute& Route)
 {
+	if (Route.Level == EClimbLevel::BirchTutorial) return;
 	const uint32 Bit = 1u << Route.Id;
 	bDirty |= (Mask & Bit) == 0;
 	Mask |= Bit;

@@ -263,6 +263,11 @@ void FClimbMotion::SetBoldness(float Multiplier)
 
 void FClimbMotion::UpdateFear(const FClimbRope* Rope, const FVector& Head, float Dt)
 {
+	if (Rope && Rope->IsTopRope())
+	{
+		Fear = Panic = PanicTarget = 0.f;
+		return;
+	}
 	float Target = 0.f;
 	PanicTarget = 0.f;
 	if (!HasFooting() && !IsMantling() && !(Rope && Rope->bHanging))
@@ -373,6 +378,13 @@ void FClimbMotion::CheckRest(const AClimbingCrag& Wall, const FVector& Head, flo
 void FClimbMotion::UpdateEffort(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head,
 	float PullSpeed, float Dt, float Rise)
 {
+	if (bUnlimitedEndurance)
+	{
+		Stamina = MaxStamina;
+		Exertion = 0.f;
+		for (auto& Hand : Hands) Hand.GripStrength = 1.f;
+		return;
+	}
 	FRestStance Stance;
 	const bool bSharing = Hands[0].IsHolding() && Hands[1].IsHolding();
 	float Load = 0.f;
@@ -686,7 +698,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		StillTime = 0.f;
 		if (!Rope || !Rope->bHanging)
 			for (FClimbAnchor& Hand : Hands) Hand.ShakeOut = {};
-		if (!Rope || Rope->AnchorClip == INDEX_NONE) return Fall(Wall, Input, Head, Time);
+		if (!Rope || (Rope->AnchorClip == INDEX_NONE && !Rope->IsTopRope())) return Fall(Wall, Input, Head, Time);
 		UpdateEdgeWarning(0.f, Time);
 		return Rope->Advance(*this, Wall, Input, Head, Time);
 	};
@@ -694,10 +706,14 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 	if (bOnTop || (!bOnLedge && HasFooting() && (Wall.GetClimbLevel() == EClimbLevel::Hallinden || Wall.GetClimbLevel() == EClimbLevel::Haller ||
 		Wall.GetClimbLevel() == EClimbLevel::Josemity)))
 	{
+		// Lowering from the summit first backs the player across the cap.
+		// Clear the lip before engaging the hanging headset constraint.
+		const bool bLowering = bOnTop && Rope && Rope->IsTopRope() && Rope->Device.bMounted;
+		if (bLowering) Origin.X -= 85. * Rope->Device.Feed * FMath::Min(Dt, .1f);
 		const double Feet = Wall.EdgeOverhang(Origin, bOnTop);
 		const double Lean = Wall.EdgeOverhang(Origin + FVector(Head.X, Head.Y, 0.), bOnTop);
 		constexpr double LeanLimit = 23.;
-		if (Feet > 0. || Lean > LeanLimit)
+		if (bLowering ? (Feet > 50. || Lean > 35.) : (Feet > 0. || Lean > LeanLimit))
 		{
 			bOnTop = bOnLedge = false;
 			UnheldTime = 0.f;
