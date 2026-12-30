@@ -318,6 +318,9 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		Line[0] = {52, -640, 518, EProfile::Practice, Starter};
 		Line[4] = {0, 0, 700, EProfile::Practice, Practice};
 		Line[5] = {49, 228, 480, EProfile::Practice, Wires};
+		// Even the back of each pinch passes the 18.85 mm wide face
+		// of small blue, but catches the 21.9 mm face of large blue.
+		Line[5].ClearSpan = 1.96f;
 		Line[6] = {49, 286, 480, EProfile::Practice, SideWire, 0, 0, SideRun};
 		Line[7] = {-15, 570, 595, EProfile::Parallel, Cams};
 		return Line;
@@ -613,8 +616,8 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	// training widths behind the bevel for the existing hand techniques.
 	const float Wear = Profile == EProfile::Mixed || Profile == EProfile::Practice ? .55f * Bevel : .35f;
 	const float Chip = Wear == 0.f ? 0.f : FMath::PerlinNoise2D({Z * .137, Recess * .071 + Y});
-	const float Half = Exposed * FMath::Max(.11f,
-		FMath::Lerp(.36f, .5f * Width, Open) + Bevel - Taper + Chip * Wear * (1.f - Lip));
+	const float Half = FMath::Max(.5f * ClearSpan, Exposed * FMath::Max(.11f,
+		FMath::Lerp(.36f, .5f * Width, Open) + Bevel - Taper + Chip * Wear * (1.f - Lip)));
 	// A lip can overhang just one wall. Behind that tooth the slot
 	// broadens into a pocket, then pinches again towards the back.
 	const float Neck = Profile == EProfile::Branch ? .8f : Profile == EProfile::Stepped ? .53f : 0.f;

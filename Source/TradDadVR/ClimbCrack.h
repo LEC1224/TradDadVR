@@ -58,6 +58,9 @@ struct FClimbCrack
 	// A slot on a roof opens up into the stone. Its frame follows
 	// the underside instead of the usual horizontal face break.
 	const FTransform* SlotFrame = nullptr;
+	// Minimum distance between smooth banks through the full depth
+	// of a vertical slot. Zero leaves the surveyed surface alone.
+	float ClearSpan = 0.f;
 
 	static TConstArrayView<FClimbCrack> All(EClimbLevel Level = EClimbLevel::Hallinden);
 	static const FClimbCrack& Nearest(double WorldY, EClimbLevel Level = EClimbLevel::Hallinden);

@@ -233,6 +233,11 @@ void EvaluateNut(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const F
 	// gentle taper even a small gap can mean centimetres of travel.
 	if (!Here.Fits() || Here.Left < -.001 || Here.Right > .001) return;
 
+	// In a smooth through-slot a twisted nut can touch on opposite
+	// corners while held. If even its wider pair of faces clears the
+	// throat, that contact slips on release and cannot support the wire.
+	if (Crack.ClearSpan > 2. * Size.NutPoint(1., 0., 1.).X) return;
+
 	// Test the *remaining* clearance after a short pull. A sideways
 	// meander in a parallel crack should not count as a constriction.
 	double Neck = 0.;

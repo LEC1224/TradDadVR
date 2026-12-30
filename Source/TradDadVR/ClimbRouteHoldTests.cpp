@@ -552,7 +552,48 @@ bool FBirchLessonRouteTest::RunTest(const FString& Parameters)
 				TestFalse(TEXT("Large nuts cannot enter the side seam"), FitsInHand(Slot, Catalogue()[Id], InSeam, 0.));
 			}
 		}
-		if (bSide) Place(BirchLesson::SmallBlue, Z, J);
+		if (bSide)
+		{
+			Place(BirchLesson::SmallBlue, Z, J);
+			continue;
+		}
+
+		// Slip past the same shoulders that seat all three larger sizes.
+		// Check both tapers, a diagonal corner catch and a tilted wire.
+		const FSize& Small = Catalogue()[BirchLesson::SmallBlue];
+		for (double Depth : {2., 5., 12., 22.})
+		for (double Twist : {0., 35., 60., 90., 135.})
+		for (double Tilt : {0., 25.})
+		{
+			const FQuat Aim = FRotator(-25., 0., Tilt).Quaternion() *
+				FQuat(FVector::UpVector, FMath::DegreesToRadians(Twist));
+			const FTransform Inside(Aim, Slot.Point(Z) + FVector(Depth, 0., 0.));
+			FPiece SmallNut;
+			SmallNut.Location = ELocation::InHand;
+			SmallNut.Head = FTransform(Aim, Slot.Point(Z) - FVector(6., 0., 0.));
+			const FString Pose = FString::Printf(TEXT("Small blue at %.0f cm, depth %.0f, twist %.0f, tilt %.0f"),
+				Z, Depth, Twist, Tilt);
+			if (!TestTrue(Pose + TEXT(" enters freely"), MoveHeld(Slot, Small, {}, SmallNut.Head, Inside, false))) return false;
+			FTransform Down = Inside;
+			Down.AddToTranslation({0., 0., -15.});
+			const bool bThrough = Slide(Slot, Small, {}, SmallNut.Head, Down);
+			if (Tilt == 0. && (Twist == 0. || Twist == 90.))
+				TestTrue(Pose + TEXT(" clears the pinch on either face"), bThrough);
+			SmallNut.Fit = Evaluate(Slot, Small, SmallNut.Head, 0.);
+			SmallNut.Release(Small, Slot);
+			if (!TestTrue(Pose + TEXT(" slides on release"), !SmallNut.Fit.bSeated &&
+				SmallNut.Location == ELocation::Sliding)) return false;
+			const double ReleaseZ = SmallNut.Head.GetLocation().Z;
+			bool bSlipped = false;
+			for (int32 Frame = 0; Frame < 90 && SmallNut.Location != ELocation::Rack; ++Frame)
+			{
+				SmallNut.FlashTime -= 1.f / 90.f;
+				SmallNut.Fall(Small, Slot, 1.f / 90.f);
+				if (SmallNut.Location == ELocation::Placed) break;
+				bSlipped |= SmallNut.Location != ELocation::Rack && SmallNut.Head.GetLocation().Z < ReleaseZ - 6.;
+			}
+			TestTrue(Pose + TEXT(" falls visibly and returns to the rack"), bSlipped && SmallNut.Location == ELocation::Rack);
+		}
 	}
 	for (double Z : {130., 195., 410., 535.}) Place(15, Z);
 	Place(16, 300.);
