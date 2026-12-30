@@ -8,6 +8,6 @@ public class TradDadVR : ModuleRules
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore" });
         if (target.Platform == UnrealTargetPlatform.Android) PrivateDependencyModuleNames.Add("FrameOpenXR");
         if (target.Type == TargetType.Editor) PrivateDependencyModuleNames.AddRange(new[] { "RHI", "ImageCore" });
-        PrivateDependencyModuleNames.AddRange(new[] { "EnhancedInput", "HeadMountedDisplay", "XRBase", "ProceduralMeshComponent", "Slate", "SlateCore", "UMG" });
+        PrivateDependencyModuleNames.AddRange(new[] { "EnhancedInput", "GeometryCore", "HeadMountedDisplay", "XRBase", "ProceduralMeshComponent", "Slate", "SlateCore", "UMG" });
     }
 }

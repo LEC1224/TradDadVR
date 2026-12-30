@@ -1,5 +1,5 @@
 #include "VanMenu.h"
-#include "BookPrint.h"
+#include "BookArt.h"
 #include "CampMesh.h"
 #include "Components/WidgetComponent.h"
 #include "Widgets/SLeafWidget.h"
@@ -12,9 +12,16 @@ const auto Gold = FCampMesh::Paint(FTopoBook::Gold, 1.f);
 const auto Paper = FCampMesh::Paint(0xffefd0, 1.f);
 const auto Ink = FCampMesh::Paint(0x152e34, 1.f);
 const auto Red = FCampMesh::Paint(0xb3341e, 1.f);
-const auto Rope = FCampMesh::Paint(0xe66c1a, 1.f);
-const auto Stone = FCampMesh::Paint(0xbbab96, 1.f);
-const auto Sky = FCampMesh::Paint(0xd7e6db, 1.f);
+const auto Rope = FCampMesh::Paint(0xe05018, 1.f);
+const auto Stone = FCampMesh::Paint(0xb69c81, 1.f);
+const auto Shade = FCampMesh::Paint(0x826b5c, 1.f);
+const auto Light = FCampMesh::Paint(0xe5ca9e, 1.f);
+const auto Sky = FCampMesh::Paint(0x99cad0, 1.f);
+const auto Jacket = FCampMesh::Paint(0x009584, 1.f);
+const auto Denim = FCampMesh::Paint(0x304966, 1.f);
+const auto Skin = FCampMesh::Paint(0xe8945c, 1.f);
+const auto SkinShadow = FCampMesh::Paint(0x883d24, 1.f);
+const auto Steel = FCampMesh::Paint(0xacc7c7, 1.f);
 constexpr float Margin = 32, ButtonTop = 574, ButtonWidth = 207, ButtonHeight = 94;
 
 struct FTip
@@ -25,7 +32,7 @@ struct FTip
 };
 
 constexpr FTip Spreads[] = {
-	{TEXT("Fear on lead"), {TEXT("Near the last clip"), TEXT("Far above the last clip")},
+	{TEXT("Fear on lead"), {TEXT("Near the clip"), TEXT("Far above it")},
 		{TEXT("The higher you climb"), TEXT("above your last clip,"), TEXT("the more your field"), TEXT("of view narrows."),
 		 TEXT("Fear drains stamina"), TEXT("faster. Find a solid"), TEXT("placement and clip"), TEXT("the rope to it.")}},
 	{TEXT("Standing rests"), {TEXT("Feet on a ledge"), TEXT("No support for your feet")},
@@ -43,165 +50,366 @@ constexpr FTip Spreads[] = {
 };
 static_assert(UE_ARRAY_COUNT(Spreads) == FClimbingTips::Count);
 
-struct FPrint : FBookPrint
-{
-	using FBookPrint::FBookPrint;
+// The same side view and scale on both halves of the runout comparison.
+// All body and wall coordinates are centimetres from the harness tie-in.
+constexpr float LeadScale = 1.2f;
+constexpr float NearCm = 60.f, HighCm = 300.f;
+enum class EPose { Lead, Rest, Hang };
 
-	// Side view. Change only the feature being compared in the two drawings.
-	void Climber(float Y, int32 Spread, bool bGood)
+struct FPlate : FBookArt
+{
+	using FBookArt::FBookArt;
+
+	void Hills(float Left, float Right, float Top, float Bottom)
 	{
-		const bool bRest = Spread == 1;
-		const float Clip = Y + (Spread == 2 ? 181 : bGood ? 143 : 212);
-		const auto Accent = bGood ? Green : Red;
-		Box(347, Y, 121, 234, Stone);
-		for (float H : {17.f, 52.f, 169.f})
-			Box(311, Y + H, 54, 15, Stone, true);
-		++Layer;
-		if (bRest && bGood)
+		const float W = Right - Left;
+		const float H = Bottom - Top;
+		const float Horizon = Bottom - H * .27f;
+		const auto Mist = FCampMesh::Paint(0x71a1a0, 1.f);
+		const auto Ridge = FCampMesh::Paint(0x446e6c, 1.f);
+		Shape(Sky, {{Left,Top},{Right,Top},{Right,Bottom},{Left,Bottom}});
+		Oval(Gold, {Left + 33, Top + 34}, 19, 19);
+		Shape(Mist, {{Left,Horizon},{Left+W*.15f,Horizon-16},{Left+W*.24f,Horizon-10},
+			{Left+W*.37f,Horizon+4},{Left+W*.6f,Horizon-25},{Right,Horizon},{Right,Bottom},{Left,Bottom}});
+		Shape(Ridge, {{Left,Horizon+9},{Left+W*.23f,Horizon+27},{Left+W*.4f,Horizon+26},
+			{Left+W*.7f,Horizon-1},{Right,Horizon},{Right,Bottom},{Left,Bottom}});
+		// The dark foreground pines echo the crag covers.
+		for (int32 I = 0; I < 6; ++I)
 		{
-			Box(238, Y + 208, 126, 26, Stone);
-			Line({{238, Y+208}, {347, Y+208}}, Green, 6);
-		}
-		// Hands, helmet, jacket and two legs reaching toward the rock.
-		Line({{242, Y+79}, {269, Y+44}, {319, Y+14}}, Ink, 15);
-		Line({{229, Y+121}, {274, Y+156}, {265, Y+199}, {288, Y+199}}, Ink, 17);
-		Line({{232, Y+123}, {260, Y+185}, {316, Y+163}}, Ink, 16);
-		Box(226, Y+30, 42, 44, Ink, true);
-		++Layer;
-		Box(219, Y+24, 50, 29, Gold, true);
-		Box(233, Y+46, 45, 7, Gold, true);
-		Line({{245, Y+69}, {229, Y+121}}, Green, 37);
-		++Layer;
-		Line({{237, Y+78}, {281, Y+83}, {321, Y+49}}, Ink, 14);
-		Line({{209, Y+107}, {251, Y+118}}, Gold, 11);
-		if (bRest)
-		{
-			Box(56, Y+79, 120, 25, Ink, true);
-			++Layer;
-			Box(61, Y+84, bGood ? 109 : 33, 15, bGood ? FCampMesh::Paint(0x79e088, 1.f) : Gold, true);
-			Line({{68, Y+156}, {111, Y+(bGood ? 123 : 189)}}, Accent, 8);
-			const float Tip = Y + (bGood ? 123 : 189);
-			Line({{82, Tip}, {111, Tip}, {111, Y+156}}, Accent, 8);
-			return;
-		}
-		Line({{351, Clip-25}, {325, Clip-21}, {325, Clip}}, Ink, 8);
-		Line({{250, Y+118}, {325, Clip}, {307, Y+234}}, Rope, 8);
-		++Layer;
-		Box(313, Clip-15, 23, 24, Ink, true);
-		++Layer;
-		Box(318, Clip-10, 13, 14, Spread == 2 ? Accent : Gold, true);
-		if (Spread == 0)
-		{
-			Line({{194, Y+118}, {135, Y+118}, {135, Clip}, {194, Clip}}, Accent, 7);
-		}
-		else
-		{
-			// A magnified placement flash at the same clipping height.
-			Line({{132, Y+168}, {163, Clip}, {302, Clip}}, Ink, 3);
-			Box(56, Y+61, 130, 130, Accent, true);
-			++Layer;
-			Line({{108, Y+119}, {114, Y+164}, {127, Y+164}, {134, Y+119}}, Paper, 5);
-			Box(94, Y+86, 54, 39, Gold);
-			Line({{92, Y+86}, {98, Y+131}, {144, Y+131}, {150, Y+86}, {92, Y+86}}, Ink, 6);
+			const float X = Left + 10 + 16 * I;
+			const float Height = 33.f - I * 2.f - (I % 2) * 8.f;
+			Shape(Ink, {{X-10,Bottom},{X-5,Bottom-Height*.35f},{X-8,Bottom-Height*.31f},
+				{X,Bottom-Height},{X+7,Bottom-Height*.31f},{X+4,Bottom-Height*.35f},{X+12,Bottom}});
 		}
 	}
 
-	void Cam(float Y, bool bGood)
+	// Irregular weathered banks. Keep the lips exactly under the fingers and shoes.
+	void Cliff(EPose Pose, float Right, float Top, float Bottom)
 	{
-		// Print the same spiral profiles as the live gear, looking along
-		// the axle. The two rear lobes coincide with the front pair.
+		const bool bTall = Bottom > 200;
+		const bool bHang = Pose == EPose::Hang;
+		TArray<FVector2f> Edge;
+		if (bHang)
+		{
+			Edge = {{10,Top},{15,-123},{28,-119},{39,-109},{53,-108},{64,-101},
+				{73,-84},{94,-70},{102,-38},{99,-10},{108,8},{105,13},{89,20},{88,39},{99,72},{95,Bottom}};
+		}
+		else
+		{
+			Edge = {{55,Top},{51,-108},{38,-108},{36,-104},{38,-100},{50,-97},
+				{48,-85},{39,-81},{38,-76},{46,-73},{47,-62},{37,-59},{36,-55},
+				{44,-51},{45,-41},{39,-24},{43,-5},{40,6},{45,20},{39,29},
+				{27,32},{25,36},{34,40},{36,57},{41,67},{35,78}};
+			if (Pose == EPose::Rest)
+				Edge.Append({{26,89},{3,94},{-46,94},{-51,98},{-46,109},{-25,Bottom}});
+			else
+				Edge.Append({{30,85},{-2,89},{-4,94},{12,99},{31,98},{38,109}});
+			if (bTall)
+				Edge.Append({{42,121},{31,172},{37,185},{30,197},{33,218},{44,231},
+					{41,249},{32,266},{34,287},{41,297},{35,318}});
+			Edge.Add({bTall ? 27.f : 39.f, Bottom});
+		}
+		const int32 N = Edge.Num();
+		Edge.Append({{Right,Bottom},{Right,Top}});
+		Shape(Stone, Edge);
+		// A strip of sunlight on the rounded outside edge, broken by the shadows under the flakes.
+		Edge.SetNum(N);
+		for (int32 I = N-1; I >= 0; --I) Edge.Add(Edge[I] + FVector2f(8 + (I*7)%11, 0));
+		Shape(Light, Edge);
+		if (bHang)
+		{
+			Shape(Shade, {{15,-123},{35,-123},{70,-113},{105,-81},{142,-71},{98,-60},
+				{94,-70},{73,-84},{64,-101},{53,-108},{39,-109},{28,-119}});
+			Shape(Shade, {{114,41},{151,-18},{Right,-39},{Right,-30},{154,-13}});
+			Shape(Light, {{Right,13},{Right,Bottom},{166,Bottom},{191,68}});
+			return;
+		}
+		Shape(Shade, {{37,-103},{61,-99},{76,-108},{59,-90},{49,-82},{50,-97}});
+		Shape(Shade, {{37,-55},{59,-54},{80,-69},{57,-43},{54,-18},{49,-32},{45,-41},{44,-51}});
+		Shape(Shade, {{25,36},{51,36},{69,24},{56,39},{41,42},{36,57},{34,40}});
+		Shape(Shade, {{74,Top},{85,Top},{75,-80},{81,-36},{68,-6},{76,-38},{68,-77}});
+		Shape(Shade, {{86,51},{65,74},{54,Bottom},{68,Bottom},{63,86}});
+		if (bTall)
+		{
+			Shape(Shade, {{-4,94},{35,91},{48,85},{37,98},{12,99}});
+			Shape(Shade, {{58,106},{39,176},{49,190},{50,204},{31,197},{37,185},{31,172}});
+			Shape(Light, {{Right,107},{70,168},{78,207},{70,263},{Right,221}});
+			Shape(Shade, {{43,230},{56,244},{37,272},{32,266},{41,249}});
+			Shape(Shade, {{47,Bottom},{77,277},{Right,253},{Right,259},{82,279},{72,Bottom}});
+		}
+		else
+		{
+			Shape(Shade, {{Right,Top},{Right,Top+32},{119,-21},{103,18},{104,-16}});
+			Shape(Light, {{Right,-35},{Right,3},{145,22},{101,84},{117,45}});
+			if (Pose == EPose::Rest)
+			{
+				Shape(Shade, {{-51,98},{2,101},{42,95},{21,Bottom},{-25,Bottom},{-46,109}});
+				Brush(Green, {{-43,94,3},{4,94,3},{27,90,2}});
+			}
+		}
+	}
+
+	void Head(float X, float Y)
+	{
+		// Profile under a vented yellow helmet. The chin strap and brim
+		// stay dark enough to separate the face from the rock.
+		Oval(Ink, {X-3,Y+1}, 13, 16);
+		Oval(Skin, {X+2,Y}, 11, 13);
+		Shape(Skin, {{X+10,Y-6},{X+17,Y+1},{X+12,Y+3},{X+11,Y+9},{X+3,Y+11}});
+		Shape(Ink, {{X-3,Y+2},{X+5,Y+8},{X+13,Y+5},{X+11,Y+13},{X+3,Y+16},{X-7,Y+10}});
+		Oval(Ink, {X+8,Y-2}, 1.6f, 1.9f);
+		Oval(Skin, {X-5,Y+2}, 3, 4);
+		Oval(Gold, {X-2,Y-9}, 16, 11);
+		Brush(Gold, {{X-15,Y-2,3},{X+16,Y-8,2}});
+		Brush(Ink, {{X-15,Y+1,1.8f},{X+16,Y-5,1.8f}});
+		Brush(Ink, {{X-11,Y-8,1.6f},{X-8,Y-10,1.6f}});
+		Brush(Ink, {{X-4,Y-10,1.6f},{X-1,Y-12,1.6f}});
+	}
+
+	void Boot(float X, float Y, float Drop)
+	{
+		Brush(Ink, {{X,Y,7},{X+9,Y+3+Drop,5},{X+18,Y+4+Drop,4}});
+		Brush(Gold, {{X-3,Y-2,2.4f},{X+3,Y-1,3},{X+12,Y+2+Drop,1.8f}});
+	}
+
+	void Climber(EPose Pose)
+	{
+		const bool bLead = Pose == EPose::Lead, bHang = Pose == EPose::Hang;
+		const float Shoulder = bLead ? 0.f : -8.f;
+		// Far arm and leg in shadow, then the closer bent leg.
+		if (bHang)
+		{
+			Brush(SkinShadow, {{-5,-51,8},{3,-83,6},{23,-120,4},{29,-124,5}});
+			Brush(Ink, {{-5,4,13},{31,9,10},{26,48,6}});
+			Boot(27,52,10);
+			Brush(Denim, {{-12,5,14},{17,27,10},{7,36,9},{-8,58,6}});
+			Boot(-9,62,12);
+		}
+		else if (bLead)
+		{
+			Brush(SkinShadow, {{1,-52,8},{15,-81,6},{37,-107,4},{42,-110,5}});
+			Brush(Ink, {{-7,4,14},{28,-17,10},{19,3,8},{14,21,6}});
+			Boot(14,24,0);
+			Brush(Denim, {{-12,5,14},{-11,43,10},{-18,59,9},{-19,79,6}});
+			Boot(-19,82,0);
+		}
+		else
+		{
+			Brush(SkinShadow, {{-3,-54,8},{21,-59,6},{39,-80,4},{43,-84,5}});
+			Brush(Ink, {{-8,5,13},{9,44,10},{4,84,6}});
+			Boot(4,86,0);
+			Brush(Denim, {{-14,4,14},{-16,43,10},{-23,60,9},{-26,84,6}});
+			Boot(-26,86,0);
+		}
+		Brush(Skin, {{Shoulder,-57,8},{Shoulder+2,-70,8}});
+		Brush(Green, {{-10,-9,16},{Shoulder-3,-43,19},{Shoulder,-53,12}});
+		Brush(Jacket, {{-4,-11,11},{Shoulder+3,-44,14},{Shoulder,-54,10}});
+		Head(Shoulder+3, -73);
+		if (bHang)
+		{
+			Brush(SkinShadow, {{16,-75,7},{45,-108,5.5f},{49,-112,6.5f}});
+			Brush(Skin, {{-6,-53,8},{18,-77,6},{45,-108,4},{49,-112,5}});
+			Brush(Ink, {{37,-105,2.4f},{45,-99,2.4f}});
+			Brush(Green, {{-9,-52,10},{4,-66,8}});
+		}
+		else
+		{
+			Brush(SkinShadow, {{17,-37,7.5f},{27,-45,7.5f},{39,-58,5.5f},{43,-62,6.5f}});
+			Brush(Skin, {{Shoulder-3,-52,8},{17,-37,6},{27,-45,6},{39,-58,4},{43,-62,5}});
+			Brush(Ink, {{31,-56,2.4f},{39,-49,2.4f}});
+			Brush(Green, {{Shoulder-5,-52,10},{Shoulder+7,-43,8}});
+		}
+		// Harness, leg loop, chalk bag and a single racked carabiner.
+		Brush(Ink, {{-29,-5,6},{3,0,6}});
+		Brush(Rope, {{-29,-5,3.8f},{3,0,3.8f}});
+		Brush(Ink, {{-23,9,3},{-13,15,3},{-1,11,3}});
+		Brush(Denim, {{-34,-4,7},{-35,7,6}});
+		Brush(Paper, {{-41,-6,2},{-28,-5,2}});
+		Brush(Steel, {{-21,-1,1.7f},{-25,9,1.7f},{-24,14,1.7f},{-18,13,1.7f},{-14,0,1.7f}});
+	}
+
+	// Pull the bight through the lower basket. Leave both rope ends visible
+	// at the same scale, even when the last piece is several metres below.
+	void Lead(float Distance, float Bottom)
+	{
+		Brush(Ink, {{47,Distance-22,6},{33,Distance-20,5},{21,Distance-9,5}});
+		Brush(Steel, {{47,Distance-22,2},{33,Distance-20,2},{21,Distance-9,2}});
+		Oval(Ink, {20,Distance-5}, 11, 14);
+		Oval(Gold, {20,Distance-5}, 8, 11);
+		Oval(Ink, {20,Distance-5}, 5, 7);
+		Brush(Paper, {{0,0,4},{9,19,4},{18,Distance,4},{10,Distance+25,4},{4,Bottom-4,4}});
+		Brush(Rope, {{0,0,2.7f},{9,19,2.7f},{18,Distance,2.7f},{10,Distance+25,2.7f},{4,Bottom-4,2.7f}});
+		Brush(Gold, {{13,Distance+1,2},{18,Distance+4,2},{24,Distance+3,2}});
+	}
+
+	void Runout(FVector2f Tie, float Distance, FLinearColor Accent)
+	{
+		Place(Tie, LeadScale);
+		Hills(-95,90,-120,340);
+		Cliff(EPose::Lead,90,-120,340);
+		Climber(EPose::Lead);
+		Lead(Distance,340);
+		// Measure the vertical difference from the harness to the clipped rope.
+		Brush(Accent, {{-60,0,2},{-60,Distance,2}});
+		for (float H : {0.f, Distance})
+		{
+			Brush(Accent, {{-70,H,2},{-50,H,2}});
+			for (float X = -43; X < (H == HighCm ? 8 : -34); X += 10)
+				Brush(Accent, {{X,H,1.3f},{X+3,H,1.3f}});
+		}
+	}
+
+	void Stance(float Y, bool bRest)
+	{
+		const auto Pose = bRest ? EPose::Rest : EPose::Hang;
+		const float Waist = bRest ? 119 : 138;
+		Place({276,Y+Waist});
+		Hills(-244,192,-Waist,234-Waist);
+		Cliff(Pose,192,-Waist,234-Waist);
+		Climber(Pose);
+		// The same cuff bar as in the lesson, with the direction of change.
+		Place({125,Y+106});
+		Brush(Ink, {{-48,0,13},{48,0,13}});
+		Brush(bRest ? FCampMesh::Paint(0x79e088,1) : Gold, {{-48,0,8},{bRest ? 48.f : -26.f,0,8}});
+		const float D = bRest ? -1.f : 1.f;
+		const auto Accent = bRest ? Green : Red;
+		Brush(Accent, {{-20,49-15*D,4},{20,49+15*D,4}});
+		Brush(Accent, {{-4,49+15*D,4},{20,49+15*D,4},{20,49-9*D,4}});
+	}
+
+	// Across a crack the two rock faces have independent weathering, but
+	// the bearing surfaces still line up with the hardware profiles.
+	void Banks(float Lip, float Base)
+	{
+		Shape(Sky, {{-218,0},{218,0},{218,234},{-218,234}});
+		for (float S : {-1.f,1.f})
+		{
+			const float L = S * Lip, B = S * Base, Edge = S * 218;
+			const float Shift = S * 14;
+			Shape(Stone, {{Edge,0},{L+Shift,0},{L,33},{L,53},{B,176},{B,207},{B+Shift,234},{Edge,234}});
+			Shape(Light, {{L+Shift,0},{L,33},{L,53},{B,176},{B,207},{B+Shift,234},
+				{B+2*Shift,234},{B+Shift,172},{L+2*Shift,88},{L+Shift,41},{L+3*Shift,0}});
+			Shape(Shade, {{Edge,56+Shift},{S*182,83+Shift},{S*155,83+Shift},{L+Shift,114+Shift},
+				{S*150,106+Shift},{S*187,91+Shift},{Edge,90+Shift}});
+			Shape(Shade, {{Edge,164+Shift},{S*193,153+Shift},{S*145,180+Shift},{S*183,172+Shift},
+				{S*153,234},{Edge,234}});
+			Shape(Light, {{S*145,0},{S*159,0},{S*147,46-Shift},{S*161,73-Shift},{S*139,52-Shift}});
+			Brush(Shade, {{L+Shift,1,1},{L,33,2},{L,53,2},{B,176,2},{B,207,2},{B+Shift,233,1}});
+		}
+	}
+
+	void Cam(bool bGood)
+	{
+		// The lobes use the game's actual spiral, seen along the axle.
 		const auto& Size = Protection::Catalogue()[15];
 		const double Pull = bGood ? .58 : .04;
 		const double Scale = 184. / Size.Width;
 		const float Gap = float(.5 * FMath::Lerp(Size.Width, Size.Closed(), Pull) * Scale);
-		const float Axis = Y+92;
-		for (float S : {-1.f, 1.f})
-		{
-			const float X = 250 + S * Gap;
-			Box(S < 0 ? 32 : X, Y, 218 - Gap, 234, Stone);
-			Line({{X, Y}, {X, Y+234}}, Ink, 5);
-		}
-		Box(242, Axis, 16, 142, Ink);
-		Box(217, Y+207, 66, 12, Ink, true);
+		Banks(Gap, Gap);
+		constexpr float Axis = 92;
+		Brush(Ink, {{0,Axis,9},{0,225,9}});
+		Brush(Steel, {{-2,Axis,4},{-2,230,4}});
+		Brush(Ink, {{-31,208,6},{31,208,6}});
 		for (int32 I : {0, 1})
 		{
 			const Protection::FLobe Lobe(Size, I, Pull);
-			auto Map = [&](FVector P) { return FVector2f(250.f + float(Scale * P.Y), Axis - float(Scale * P.Z)); };
+			auto Map = [&](FVector P) { return FVector2f(float(Scale * P.Y), Axis - float(Scale * P.Z)); };
 			const FVector2f Pivot = Map(Lobe.Pivot);
 			TArray<FVector2f> Profile{Pivot};
-			++Layer;
 			for (int32 J = 0; J <= Protection::FSize::ArcSteps; ++J)
-			{
-				const FVector2f P = Map(Lobe.Point(J));
-				Profile.Add(P);
-				Line({Pivot, P}, I ? Gold : Rope, 16);
-			}
-			Profile.Add(Pivot);
-			++Layer;
-			Line(MoveTemp(Profile), Ink, 6);
+				Profile.Add(Map(Lobe.Point(J)));
+			Shape(Ink, Profile);
+			const FVector2f Centre = .5f * (Pivot + Profile[Profile.Num()/2]);
+			for (auto& P : Profile) P = FMath::Lerp(P, Centre, .10f);
+			Shape(I ? Gold : Rope, Profile);
+			Oval(Ink, Centre, 8, 8);
 		}
-		++Layer;
-		Line({{226, Axis}, {274, Axis}}, Ink, 16);
-		++Layer;
-		for (float X : {226.f, 274.f}) Box(X-5, Axis-5, 10, 10, Paper, true);
+		Brush(Ink, {{-24,Axis,9},{24,Axis,9}});
+		for (float X : {-24.f, 24.f}) Oval(Paper, {X,Axis}, 5, 5);
 	}
 
-	void Nut(float Y, bool bGood)
+	void Nut(bool bGood, bool bInset = false)
 	{
-		for (float S : {-1.f, 1.f})
+		const float Lip = bGood ? 66.f : 108.f;
+		if (!bInset) Banks(Lip, 52);
+		else
 		{
-			const float Side = 250 + S * 66;
-			const float Base = 250 + S * 52;
-			const float Lip = bGood ? Side : Side + S * 42;
-			Box(S < 0 ? 32 : 369, Y, 99, 234, Stone);
-			for (int32 Row = 0; Row < 234; Row += 2)
-			{
-				const float T = FMath::Clamp((Row - 53.f) / 123.f, 0.f, 1.f);
-				const float Edge = FMath::Lerp(Lip, Base, T);
-				Box(S < 0 ? 130 : Edge, Y + Row, 120 - FMath::Abs(Edge - 250), 2.2f, Stone);
-			}
-			Line({{Lip, Y}, {Lip, Y+53}, {Base, Y+176}, {Base, Y+234}}, Ink, 5);
-			Line({{250+S*19, Y+26}, {250+S*12, Y+234}}, Ink, 7);
+			for (float S : {-1.f,1.f})
+				Shape(Stone, {{S*Lip,53},{S*52,176},{S*89,176},{S*119,116},{S*119,53}});
 		}
-		++Layer;
-		Line({{231, Y+26}, {269, Y+26}}, Ink, 7);
-		for (int32 Row = 0; Row < 123; Row += 2)
+		Brush(Ink, {{-13,230,4},{-19,32,4},{-16,26,4},{16,26,4},{19,32,4},{13,230,4}});
+		Shape(Ink, {{-69,50},{69,50},{55,179},{-55,179}});
+		Shape(Gold, {{-63,56},{63,56},{49,173},{-49,173}});
+		Shape(FCampMesh::Paint(0xda9125,1.f), {{30,56},{63,56},{49,173},{23,173}});
+		Shape(Paper, {{-53,60},{-34,60},{-38,130}});
+		for (float S : {-1.f,1.f})
 		{
-			const float Half = 66 - 14 * Row / 123.f;
-			Box(250-Half, Y+53+Row, 2*Half, 2.2f, Gold);
-		}
-		++Layer;
-		Line({{184, Y+53}, {316, Y+53}, {302, Y+176}, {198, Y+176}, {184, Y+53}}, Ink, 6);
-		++Layer;
-		for (float S : {-1.f, 1.f})
-		{
-			const float Base = 250 + S * 52;
-			if (bGood) Line({{250+S*66, Y+53}, {Base, Y+176}}, Green, 13);
-			else Box(Base-10, Y+166, 20, 20, Red, true);
+			if (bGood) Brush(Green, {{S*66,53,6},{S*52,176,6}});
+			else Oval(Red, {S*52,176}, 11, 11);
 		}
 	}
+
+	void Quality(float Y, bool bGood)
+	{
+		Place({260,Y+120});
+		Hills(-228,208,-120,114);
+		Cliff(EPose::Lead,208,-120,114);
+		Brush(Ink, {{20,NearCm,2},{-66,NearCm,2},{-113,30,2}});
+		Climber(EPose::Lead);
+		Lead(NearCm,114);
+		// Enlarge the nut and show its contact inside the flash colour.
+		const auto Accent = bGood ? Green : Red;
+		Oval(Accent, {39,NearCm-22}, 8, 8);
+		Oval(Accent, {-136,-4}, 75, 75);
+		Oval(Paper, {-136,-4}, 65, 65);
+		Place({124,Y+64},.45f);
+		Nut(bGood, true);
+	}
+};
+
+struct FPrint : FBookPrint
+{
+	using FBookPrint::FBookPrint;
 
 	void Examples(int32 Spread)
 	{
 		Box(0, 0, 500, 700, Paper);
+		++Layer;
+		FPlate Art(*this);
 		for (int32 I : {0, 1})
 		{
+			const bool bGood = I == 0;
 			const float Y = 32 + I * 328.f;
-			++Layer;
-			Box(32, Y, 436, 234, Sky);
-			++Layer;
-			if (Spread == 3) Cam(Y, I == 0);
-			else if (Spread == 4) Nut(Y, I == 0);
-			else Climber(Y, Spread, I == 0);
-			++Layer;
-			const float Mid = Y+268;
-			if (I == 0) Line({{42, Mid}, {54, Mid+12}, {75, Mid-14}}, Green, 7);
+			switch (Spread)
+			{
+			case 0: Art.Runout({136+234.f*I,176}, bGood ? NearCm : HighCm, bGood ? Green : Red); break;
+			case 1: Art.Stance(Y, bGood); break;
+			case 2: Art.Quality(Y, bGood); break;
+			case 3: Art.Place({250,Y}); Art.Cam(bGood); break;
+			case 4: Art.Place({250,Y}); Art.Nut(bGood); break;
+			}
+		}
+		Art.Print();
+		for (int32 I : {0, 1})
+		{
+			const float X = Spread == 0 ? 28 + 234.f * I : 40;
+			const float Mid = Spread == 0 ? 629 : 300 + I * 328.f;
+			if (Spread == 0)
+			{
+				const float Distance = I == 0 ? NearCm : HighCm;
+				const float Centre = 176 + .5f * LeadScale * Distance;
+				const float Marker = 64 + 234.f * I;
+				Box(Marker-39, Centre-20, 78, 40, I == 0 ? Green : Red, true);
+				++Layer;
+				Text(Marker, Centre, I == 0 ? TEXT("60 cm") : TEXT("3 m"), 26, Paper, 66, .5f);
+			}
+			if (I == 0) Line({{X, Mid}, {X+12, Mid+12}, {X+33, Mid-14}}, Green, 7);
 			else
 			{
-				Line({{45, Mid-12}, {69, Mid+12}}, Red, 7);
-				Line({{45, Mid+12}, {69, Mid-12}}, Red, 7);
+				Line({{X+3, Mid-12}, {X+27, Mid+12}}, Red, 7);
+				Line({{X+3, Mid+12}, {X+27, Mid-12}}, Red, 7);
 			}
-			Text(91, Mid, Spreads[Spread].Example[I], 25, Ink, 380);
+			Text(X+48, Mid, Spreads[Spread].Example[I], 25, Ink, Spread == 0 ? 164 : 380);
 		}
 	}
 
@@ -239,9 +447,10 @@ struct FPrint : FBookPrint
 		++Layer;
 		// A cam and an axle on the upper part of the binding. Keep the
 		// complete title on the strip that remains visible under 101.
-		Box(32, 113, 436, 234, Sky);
-		++Layer;
-		Cam(113, true);
+		FPlate Art(*this);
+		Art.Place({250,113});
+		Art.Cam(true);
+		Art.Print();
 		Text(258, 535, TEXT("Climbing 102"), 51, Paper, 433, .5f);
 		Text(258, 623, TEXT("Advanced tips"), 31, Gold, 406, .5f);
 	}
