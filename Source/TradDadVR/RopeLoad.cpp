@@ -130,6 +130,7 @@ void FClimbRope::AdvanceTopRope(FClimbMotion& Motion, const AClimbingCrag& Wall,
 			Velocity.Y = 0.;
 		}
 		Motion.Origin += Velocity * H;
+		if (IsElCap(Wall.GetClimbLevel())) Motion.ClearFlake(Wall, Head, &Velocity);
 		const FVector Eye = Motion.Origin + Head;
 		Motion.Origin.X = FMath::Min(Motion.Origin.X, Wall.FaceDepth(Eye) - Head.X - 21.);
 		const double Ground = Wall.GroundHeight(Motion.Origin);
@@ -372,6 +373,7 @@ EClimbTransition FClimbRope::Advance(FClimbMotion& Motion, const AClimbingCrag& 
 		SwingTime = FMath::Max(0., SwingTime - H);
 		const FVector Before = Motion.Origin;
 		Motion.Origin += Velocity * H;
+		if (IsElCap(Wall.GetClimbLevel())) Motion.ClearFlake(Wall, Head, &Velocity);
 		// At a roof a nearby crack can be on a different panel. Keep
 		// headset clearance on the same rock grid as the loaded strand.
 		const FVector NewEye = Motion.Origin + Head;

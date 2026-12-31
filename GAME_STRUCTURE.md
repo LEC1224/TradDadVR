@@ -93,6 +93,8 @@ Run `Climbing.RockGaps` for transverse banks and blocked openings, `Climbing.Sto
 
 **Swedish rock.** [BirchSlab.cpp](Source/TradDadVR/BirchSlab.cpp) tilts, folds and fractures the sheet on both Birch variants. [SwedishGranite.cpp](Source/TradDadVR/SwedishGranite.cpp) shapes independent plates and the bevels on the other Swedish faces. [StoneFoot.cpp](Source/TradDadVR/StoneFoot.cpp) checks for continuous shoe support and clearance above each plate. Run `Climbing.StoneFoot`, `Climbing.Formation` and `Climbing.Routes.UpdraftStart` for toe placement, controller squeezes away from Birch’s main seams and the first clip on Updraft. Compare `PairJam` with `PairCam` and `BirchPocket` with `BirchPocketHand` in the route shots. Also inspect `BirchPlates`, `Pinion` and `GothenburgKnobs`. See [Swedish granite](Docs/SwedishGranite.md) for the routes and references.
 
+**Yosemite.** [ElCapRoute.cpp](Source/TradDadVR/ElCapRoute.cpp) and [ElCapStone.cpp](Source/TradDadVR/ElCapStone.cpp) shape the dihedrals, slabs and projecting flakes. `FlakeGap` measures the air behind a blade. Head clearance, palm support, rope motion and inferred foot support account for the two sides. See [Yosemite rock and climbing](Docs/YosemiteRock.md) for pitch landmarks, sources and checks.
+
 ## Hands and movement
 
 Players should be able to climb what they can see and reach. A jam can start anywhere the hand fits. Keep assistance local to the wrist and fingers during entry, then anchor the loaded hand at the measured contact. Preserve free movement between lines, including where a crack closes and the player needs a face hold.

@@ -742,7 +742,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("VirtualTop"), L::Josemity, 0, 0., {-368.,104.,1057.}, {-92.,33.,925.});
 	Detail(TEXT("VirtualLip"), L::Josemity, 0, 0., {-189.,-27.,687.}, {-630.,0.,799.});
 	Detail(TEXT("Merced"), L::Josemity, 0, 0., {-694.,100.,984.}, {-16062.,-2953.,-12889.});
-	Detail(TEXT("VirtualCorner"), L::Josemity, 0, 0., {-377.,48.,192.}, {-14.,0.,364.});
+	Detail(TEXT("VirtualCorner"), L::Josemity, 0, 0., {-306.,92.,269.}, {-33.,0.,387.});
 	if (bShots)
 	{
 		// Looking out to the river while reaching along the slot must
@@ -828,7 +828,11 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("FreeblastSlab"), L::Freerider, 1, 6855., {-142., 112., -118.}, {0., 0., 130.});
 	Detail(TEXT("FreeblastOffRoute"), L::Freerider, 1, 7140., {-227., 436., -71.}, {0., 419., 90.});
 	Detail(TEXT("FreeblastBolt"), L::Freerider, 1, 9990., {-65., 12., -41.}, {0., -13., -10.});
+	Detail(TEXT("HollowFlake"), L::Freerider, 1, 34250., {-132., -182., -60.}, {-30., 77., 12.});
+	Detail(TEXT("TheEar"), L::Freerider, 1, 39030., {-84., -113., 0.}, {-31., 65., 34.});
 	Detail(TEXT("Monster"), L::Freerider, 1, 42580., {-130., -77., -90.}, {0., 0., 70.});
+	Detail(TEXT("EnduroCorner"), L::Freerider, 1, 59950., {-123., -8., -32.}, {0., 0., 89.});
+	Detail(TEXT("FinalChimney"), L::Freerider, 1, 83340., {-202., 36., -74.}, {0., -14., 28.});
 	Open();
 	Press(Player->NavigateMenu, -1.f);
 	Shot(TEXT("SlowRiderContinue"));
@@ -863,8 +867,12 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	{
 		const auto& Roof = ElCap::Traverses(L::ElCapitan)[0];
 		const double Exit = Roof.ToY - Roof.FromY;
+		Detail(TEXT("TexasFlake"), L::ElCapitan, 0, 37670., {-136., 110., -61.}, {-31., -46., 63.});
+		Detail(TEXT("BehindTexas"), L::ElCapitan, 0, 37670., {-27., -86., 0.}, {-28., 26., 45.});
 		Detail(TEXT("GreatRoof"), L::ElCapitan, 0, Roof.Z, {-535., Exit + 80., -195.}, {0., Exit * .5, 15.});
 		Detail(TEXT("UnderGreatRoof"), L::ElCapitan, 0, Roof.Z, {-128., -10., -67.}, {0., Exit * .55, 10.});
+		Detail(TEXT("PancakeFlake"), L::ElCapitan, 0, 73400., {-87., 53., -26.}, {-13., -74., 8.});
+		Detail(TEXT("ChangingCorners"), L::ElCapitan, 0, 77980., {-172., 7., -49.}, {0., 0., 115.});
 	}
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Saved, Nose, Free]()
 	{

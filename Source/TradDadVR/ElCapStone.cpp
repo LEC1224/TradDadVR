@@ -5,6 +5,25 @@ namespace ElCap
 {
 using Crag::Noise;
 
+// On Upper Enduro the left bank breaks off in a short, flatter facet.
+// The last draw before the runout hangs down this face. Keep its stud
+// at the surveyed -25 cm offset, well outside the finger seam.
+static constexpr float EnduroStud = 63190.f;
+static float EnduroFacet(EClimbLevel Level, float Y, float Z)
+{
+	if (Level != EClimbLevel::Freerider || FMath::Abs(Z - EnduroStud) > 84.f) return 0.f;
+	return Crag::Span(Y, -44.f, -16.f, 11.f) * Crag::Span(Z - EnduroStud, -48.f, 14.f, 36.f);
+}
+
+// On the last moves out of the lower dihedral, and where the steep
+// wall switches sides in Changing Corners, a narrow strip of crystals
+// follows the sealed fracture before the next finger locks appear.
+static float Transfer(EClimbLevel Level, float Z)
+{
+	if (Level != EClimbLevel::ElCapitan) return 0.f;
+	return Z < 57200.f ? Crag::Span(Z, 56113.f, 56728.f, 143.f) : Crag::Span(Z, 77511.f, 77944.f, 166.f);
+}
+
 // Broad joint planes can be followed across blank panels. Only part of a
 // plane is open. The rest continues as a wrinkle, or an overhanging edge.
 // Keep the two bolt backplates and the hanging draws clear of chips.
@@ -89,8 +108,19 @@ Crag::FJoint Joint(EClimbLevel Level, float Y, float Z, float Exposed, float Low
 		const float Across = Along + Reach * FMath::SmoothStep(6.f, 61.f, H);
 		const float Side = 27.f * Noise(Z / 22.f, 7.13f);
 		const float ReachY = H > 0.f ? Across - Reach : Along;
-		const float Cover = Crag::Span(ReachY, Side - 30.f, Side + 35.f, 19.f);
 		const float Chip = Noise(ReachY * .047f, Z / 31.f);
+		if (Rail.Z < Belays[1])
+		{
+			// On Freeblast, short flakes climb one bank at a time
+			// before the crack turns under the roof. The lips taper
+			// irregularly and stay level through the traverse itself.
+			const float Shift = H < 0.f ? (H < -73.f ? -24.f : 19.f) : (H < 78.f ? -19.f : 23.f);
+			const float D = ReachY - Shift - .64f * Side;
+			const float Cover = Crag::Span(D, -14.f, 11.f + 4.f * Chip, 14.f);
+			const float Dip = (H < 0.f || H > 65.f) ? FMath::Clamp(.013f * D * Side + 2.8f * Chip, -6.f, 6.f) : 0.f;
+			return {Z + Dip * Cover, (5.7f + 2.18f * Chip) * Cover, 0.f, 0.f};
+		}
+		const float Cover = Crag::Span(ReachY, Side - 30.f, Side + 35.f, 19.f);
 		return {Z, (5.8f + 1.26f * Chip) * Cover, 0.f, 0.f};
 	}
 
@@ -108,12 +138,45 @@ Crag::FJoint Joint(EClimbLevel Level, float Y, float Z, float Exposed, float Low
 	const float Split = FMath::SmoothStep(Seal + .14f, Seal + .29f, Break);
 	const float Cut = FMath::SmoothStep(Seal, Seal + .17f, Break);
 	const float Roof = FMath::SmoothStep(.45f, .61f, -Break + .12f * Strata);
-	const float Rock = Exposed * BoltClearance(Y, Z + Rise + Dip) * FMath::SmoothStep(0.f, 127.f, Crag::ExtentY - FMath::Abs(Y));
+	float Rock = Exposed * BoltClearance(Y, Z + Rise + Dip) * FMath::SmoothStep(0.f, 127.f, Crag::ExtentY - FMath::Abs(Y));
+	Rock *= 1.f - EnduroFacet(Level, Y, Z + Rise + Dip);
+	// A through-going fracture cannot also be a step repeated across
+	// the inside and outside of the same thin sheet.
+	if (const auto* Sheet = FlakeAt(Level, Z))
+		Rock *= 1.f - Sheet->Cover(Z) * Crag::Span(Y * Sheet->Bank, 49, 159, 13);
 	const float Flake = 1.f + .56f * Noise(.015f * Y, .0057f * Z);
 	Crag::FJoint Bed{Z + Rise + Dip, Rock * (4.8f * Cut + 7.9f * Split) * Flake,
 		Rock * Roof * 9.5f, Rock * Split, .56f + 1.08f * Noise(.029f * Y, .04f * Z)};
 	const auto Move = MoveAt(Level, Z, 82.f);
 	if (Move == EMove::Crack || FMath::Abs(Y) > 620.f) return Bed;
+	if (Level == EClimbLevel::Freerider && Move == EMove::Wide && Z > Bottom(7) && Z < Top(9))
+	{
+		// In the Hollow Flake, Ear and Monster the swollen banks
+		// shed isolated spalls. Where the joint closes down to fists
+		// most of the edge has worn away. Never repeat a whole bed
+		// across the gap or stretch its tail down behind the blade.
+		const float Wing = 1.f - FMath::SmoothStep(52.f, 92.f, FMath::Abs(Y));
+		if (!Wing) return Bed;
+		const float Width = Read(Survey(Level)[Main], Z).Width;
+		const float Open = FMath::SmoothStep(9.12f, 10.36f, Width);
+		const float Side = Noise(Z * .041f, 2.61f) < 0.f ? -1.f : 1.f;
+		const float CutY = Noise(Z * .055f, 6.81f);
+		const float Tilt = Noise(Z * .031f, .34f);
+		const float Along = Y * Side;
+		const float D = Along - (24.f + 12.f * CutY);
+		const float Chip = Noise(Y * .095f, Z * .031f);
+		const float Rind = Crag::Span(D + 2.1f * Chip, -7.f, 6.f + 5.f * Tilt, 7.f + 3.f * CutY);
+		const float Tail = Crag::Span(D, 2.f, 18.f + 9.f * CutY, 8.f);
+		const float Shear = FMath::Clamp(D * (.59f * Tilt - .08f) + 2.5f * Chip, -6.8f, 6.8f);
+		const float Tip = FMath::Max(Rind, Tail * (.35f + .37f * Chip));
+		const float Wear = FMath::Lerp(.21f, 1.f, Open) * (5.63f + 2.3f * Chip + 1.16f * CutY);
+		const float Return = Y > 0.f && Z < Top(8) ? 1.f - FMath::SmoothStep(28.f, 37.f, Y) : 1.f;
+		Bed.Shelf = FMath::Lerp(Bed.Shelf, Rock * Wear * Tip * Return, Wing);
+		Bed.Z = FMath::Lerp(Bed.Z, Z + .65f * Dip + Shear, Wing);
+		Bed.Roof *= 1.f - Wing;
+		Bed.Split *= 1.f - Wing;
+		return Bed;
+	}
 	// Shallow, staggered crystal edges replace jams on polished rock.
 	// The longer runouts higher up have fewer secondary flakes within
 	// reach. Preserve the positive slab angle between the little lips.
@@ -121,14 +184,15 @@ Crag::FJoint Joint(EClimbLevel Level, float Y, float Z, float Exposed, float Low
 	const bool bJug = Move == EMove::Jugs;
 	const float Side = Noise(Z * .041f, 2.61f) < 0.f ? -1.f : 1.f;
 	const float Along = Y * Side;
-	const float Centre = 28.f + 21.f * Noise(.059f * Z, 3.25f);
+	const float Crossover = Transfer(Level, Z);
+	const float Centre = 28.f - 8.f * Crossover + (21.f - 13.f * Crossover) * Noise(.059f * Z, 3.25f);
 	const float Length = 13.f + 9.f * Noise(.081f * Z, 5.45f) - 3.f * Hard;
 	const float MainEdge = Crag::Span(Along, Centre - Length, Centre + Length, 11.f);
 	const float Other = 34.f + 29.f * Noise(.043f * Z, 1.14f);
 	const float Second = Crag::Span(-Along, Other - 9.f, Other + 12.f, 9.f) *
 		FMath::SmoothStep(-.16f + .51f * Hard, .18f + .51f * Hard, Noise(.062f * Z, 9.2f));
 	const float Size = bSlab ? 3.25f : bJug ? 8.4f : 5.9f - 1.35f * Hard;
-	const float Purchase = Size * (1.f + .24f * Noise(.046f * Y, Z / 95.f));
+	const float Purchase = (Size + 1.18f * Crossover) * (1.f + .24f * Noise(.046f * Y, Z / 95.f));
 	const float Cover = 1.f - FMath::SmoothStep(bSlab ? 395.f : 68.f, bSlab ? 610.f : 116.f, FMath::Abs(Y));
 	// Broken crystals continue as faint steps beyond the handholds.
 	// Let their ends rise and fall independently across the slab.
@@ -139,6 +203,26 @@ Crag::FJoint Joint(EClimbLevel Level, float Y, float Z, float Exposed, float Low
 	Bed.Roof *= 1.f - Cover;
 	Bed.Split *= 1.f - Cover;
 	return Bed;
+}
+
+// Each small exposed arris wears at its own angle. Use the same lateral
+// coordinates all along the pitch, even when streaming replaces a tile.
+// The measured pinch of a split and the six Great Roof flakes are fixed.
+void Rake(float Y, const Crag::FJoint& Bed, int32 Step, float& Z, float& Projection)
+{
+	if (Step == 0 || Step > 3 || Bed.Shelf < .25f || Bed.Split > 0.f ||
+		FMath::Abs(Bed.Z - GreatRoof.Z) < 144.f) return;
+	const float Coarse = Noise(.023f * Y + .0047f * Bed.Z, .014f * Bed.Z);
+	const float Fine = Noise(.047f * Y, .041f * Bed.Z + 2.7f);
+	const float Open = FMath::SmoothStep(.25f, 2.35f, Bed.Shelf);
+	const float T = Step == 1 ? .2f : Step == 2 ? .62f : 1.f;
+	// Flatter polish on short ripples. A deeper lip may tip outwards
+	// into a palm smear or rise back behind the fingertip.
+	const float Radius = .36f + .29f * Fine;
+	const float Rise = FMath::Clamp(Bed.Shelf * (.013f + .21f * Coarse + .142f * Fine), -1.6f, 1.53f);
+	const float Roll = Step == 1 ? .38f : Step == 2 ? .52f : .64f;
+	Z += Open * (Radius * (Step == 1 ? .82f : 1.f) + T * Rise - Roll);
+	Projection -= Open * Bed.Shelf * (Step == 1 ? .112f : Step == 2 ? .21f : 0.f) * Fine;
 }
 
 // Cool fine-grained patches in warmer grey granite. Rain streaks run
@@ -177,7 +261,69 @@ FVector Edge(int32 Side, float Z, EClimbLevel Level)
 	return Boundary;
 }
 
-static FVector Panel(EClimbLevel Level, const Crag::FColumn& C, float Z, bool bAboveLip)
+// Horizontal section from the main seam to the next joint on the
+// outside of a detached sheet. Traverse the main wall, round the root,
+// return along the BACK of the flake, then turn over the exposed nose.
+// Thus the hand, eye and rope can actually enter the gap from the side.
+static void TurnSheet(FVector& P, const FVector& Middle, const FVector& Outer,
+	const FFlake& Leaf, float D, float Z, float& Shade, float& Surface)
+{
+	const float Weight = Leaf.Cover(Z);
+	const float Drift = Noise(Z * .0049f, Leaf.Bank + .46f);
+	const float Slant = Noise(Z * .0018f, 4.71f);
+	const float H = (Z - Leaf.Base) / (Leaf.Crown - Leaf.Base);
+	const float Root = 139.f + 8.f * Slant;
+	const float Tip = 41.f + 24.f * Slant - 12.f * H + 7.f * Drift;
+	const float Gap = Leaf.Clearance * (1.f + .14f * Drift + .078f * Slant);
+	const float Skin = Leaf.Thickness * (1.f + .28f * Slant + .15f * Drift);
+	const float Width = (Outer.Y - Middle.Y) * Leaf.Bank;
+	float X, Y;
+	if (D <= 55.f)
+	{
+		// Keep the first 30 cm beside the mouth at hand scale.
+		const float T = FMath::Max(0.f, (D - 30.f) / 25.f);
+		Y = D + (Root - 55.f) * T * T;
+		X = -.021f * Y;
+	}
+	else if (D <= 65.f)
+	{
+		const float T = (D - 55.f) / 10.f;
+		Y = Root + 16.f * T * (1.f - T);
+		X = FMath::Lerp(-.021f * Root, -Gap * .94f, T);
+	}
+	else if (D <= 106.f)
+	{
+		const float T = (D - 65.f) / 41.f;
+		Y = FMath::Lerp(Root, Tip, T);
+		X = -Gap * (.94f + .06f * T);
+	}
+	else if (D <= 124.f)
+	{
+		const float T = (D - 106.f) / 18.f;
+		Y = Tip - (22.f + 11.f * Drift) * T * (1.f - T);
+		X = -Gap - Skin * T;
+	}
+	else
+	{
+		const float End = FMath::Abs(Leaf.Bank < 0.f ? Seams[Main - 1] : Seams[Main + 1]);
+		// Ease the stretched outside of the blade back to the
+		// original sampling interval at the outboard joint.
+		const float U = (D - 124.f) / (End - 124.f);
+		const float T = U + U * U * (1.f - U) * (1.f - (End - 124.f) / (Width - Tip));
+		Y = FMath::Lerp(Tip, Width, T);
+		X = FMath::Lerp(-Gap - Skin, float(Outer.X - Middle.X), T)
+			- (7.f + 21.f * Drift) * T * (1.f - T);
+	}
+	const float Shadow = Crag::Span(D, 52.f, 78.f, 31.f);
+	const float Back = Crag::Span(D, 70.f, 104.f, 9.f);
+	Shade *= 1.f - Weight * (.59f * Shadow + .24f * Back);
+	Surface *= 1.f - .88f * Weight * Crag::Span(D, 45, 144, 21);
+	P.X = FMath::Lerp(P.X, Middle.X + X, Weight);
+	P.Y = FMath::Lerp(P.Y, Middle.Y + Leaf.Bank * Y, Weight);
+}
+
+static FVector Panel(EClimbLevel Level, const Crag::FColumn& C, float Z, bool bAboveLip,
+	float& Shade, float& Surface)
 {
 	const auto Cracks = Survey(Level);
 	const auto& Slot = *C.Crack;
@@ -208,6 +354,27 @@ static FVector Panel(EClimbLevel Level, const Crag::FColumn& C, float Z, bool bA
 		const FVector& Outer = I == Main ? B : A;
 		P.X = FMath::Lerp(P.X, FMath::Lerp(Middle.X, Outer.X, Bank), Near);
 		P.Y = FMath::Lerp(P.Y, Middle.Y + C.Y, Near * (1.f - Bank));
+		if (const auto* Leaf = FlakeAt(Level, Z); Leaf && C.Y * Leaf->Bank > 0.f)
+			TurnSheet(P, Middle, Outer, *Leaf, FMath::Abs(C.Y), Z, Shade, Surface);
+		const auto Corner = CornerAt(Level, Z);
+		if (Corner.Amount > 0.f)
+		{
+			// A narrow throat at the back widens into two shoe planes.
+			// The cleft has much steeper returns and a body-width floor.
+			const float D = FMath::Abs(C.Y);
+			const float S = C.Y > 0.f ? 1.f : -1.f;
+			const float Bend = Noise(Z * .0078f, .74f);
+			const float Weight = Corner.Amount * (1.f - FMath::SmoothStep(71.f, 159.f, D));
+			const float Roll = Transfer(Level, Z) * (1.f - FMath::SmoothStep(27.f, 68.f, D));
+			const float Slope = (.85f + S * (.84f * Corner.Bias + .128f * Bend)) * (1.f - .61f * Roll);
+			const float Throat = 31.f + 4.f * Bend;
+			const float Depth = Corner.bCleft ? (83.f + 17.f * S * Bend) * FMath::SmoothStep(Throat, Throat + 24.f, D) :
+				Slope * FMath::Max(0.f, FMath::Min(91.f, D) - 9.f);
+			P.X = FMath::Lerp(P.X, Middle.X - Depth, Weight);
+			P.Y = FMath::Lerp(P.Y, Middle.Y + C.Y, Weight);
+			Shade *= 1.f - .34f * Weight * (1.f - FMath::SmoothStep(4.f, Corner.bCleft ? 53.f : 34.f, D));
+			Surface *= 1.f - .68f * Weight;
+		}
 		// The corner recedes diagonally from the lip. The first hand-length
 		// beside the exit slot stays clear even under the deepest roof.
 		for (const auto& Rail : Traverses(Level))
@@ -216,8 +383,8 @@ static FVector Panel(EClimbLevel Level, const Crag::FColumn& C, float Z, bool bA
 			if (!Rail.RoofDepth || H < 64.f || H > 910.f || C.Y * (Rail.FromY - Rail.ToY) <= 0.f) continue;
 			const float Chip = Noise(.018f * H, .023f * C.Y);
 			const float Sweep = FMath::SmoothStep(115.f, 430.f, H);
-			const float Corner = 90.f + 62.f * Sweep + 13.f * Chip;
-			const float End = FMath::SmoothStep(17.f + 22.f * Sweep, Corner, FMath::Abs(C.Y));
+			const float ReturnY = 90.f + 62.f * Sweep + 13.f * Chip;
+			const float End = FMath::SmoothStep(17.f + 22.f * Sweep, ReturnY, FMath::Abs(C.Y));
 			P.X = FMath::Lerp(FMath::Lerp(Middle.X, Outer.X, End), P.X, FMath::SmoothStep(167.f, 910.f, H));
 		}
 	}
@@ -282,7 +449,8 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel L
 		return;
 	}
 
-	FVector P = Panel(Level, Column, Z, bAboveLip);
+	float Shade = 1.f, Surface = 1.f;
+	FVector P = Panel(Level, Column, Z, bAboveLip, Shade, Surface);
 	if (K < Crag::FirstColumn)
 	{
 		const auto S = Read(Crack, Z);
@@ -316,8 +484,15 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, EClimbLevel L
 	// Glacial polish softens the blocks between the small raised lips.
 	// Retain the mottling in the grain so blank rock still has scale.
 	const float Polish = 1.f - Read(Crack, Z).Rise;
-	P.X += BoltClearance(Column.Y, Z) * ((1.f - .72f * Polish + 2.4f * Weather) * Erode * Break - Projection);
+	P.X += BoltClearance(Column.Y, Z) * (Surface * (1.f - .72f * Polish + 2.4f * Weather) * Erode * Break - Projection);
+	const float Facet = EnduroFacet(Level, Column.Y, Z);
+	if (Facet > 0.f)
+	{
+		const auto Axis = Read(Survey(Level)[Main], EnduroStud);
+		const double Plane = Axis.Relief - 9. + .11 * (Y - Axis.Offset + 25.) - .033 * (Z - EnduroStud);
+		P.X = FMath::Lerp(P.X, Plane, Facet);
+	}
 	const float Light = 1.f + Free * (.14f * Fracture + .09f * Grain - .44f * Seam + .09f * Plate - .12f * Weather);
-	Emit(P, GraniteColor(Y, Z) * Light * (1.f - .86f * Recess));
+	Emit(P, GraniteColor(Y, Z) * (Shade * Light) * (1.f - .86f * Recess));
 }
 }

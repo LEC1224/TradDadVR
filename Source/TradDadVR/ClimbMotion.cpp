@@ -667,6 +667,33 @@ void FClimbMotion::UpdateEdgeWarning(float Target, float Dt)
 	if (FMath::Abs(EdgeWarning - Target) < .001f) EdgeWarning = Target;
 }
 
+// Inside a detached flake, the eye has two stops. If the gap
+// narrows above the climber, follow the return towards the open
+// side. Pushing straight out would take the head through the slab.
+void FClimbMotion::ClearFlake(const AClimbingCrag& Wall, const FVector& Head, FVector* Velocity)
+{
+	const FVector Eye = Origin + Head;
+	FVector2D Gap;
+	if (!Wall.FlakeGap(Eye, Gap) || Eye.X <= Gap.X - 5.) return;
+	if (Gap.Y - Gap.X < 42.)
+	{
+		double Blocked = Eye.Y, Open = Wall.CrackPoint(Eye.Z).Y;
+		for (int32 I = 0; I < 8; ++I)
+		{
+			const double Y = .5 * (Blocked + Open);
+			FVector2D Room;
+			if (Wall.FlakeGap({Eye.X, Y, Eye.Z}, Room) && Room.Y - Room.X < 42.) Blocked = Y;
+			else Open = Y;
+		}
+		Origin.Y = Open - Head.Y;
+		if (Velocity && (Open - Eye.Y) * Velocity->Y < 0.) Velocity->Y = 0.;
+		if (!Wall.FlakeGap(Origin + Head, Gap) || Gap.Y - Gap.X < 42.) return;
+	}
+	const double X = FMath::Clamp(Eye.X, Gap.X + 21., Gap.Y - 21.);
+	if (Velocity && (X - Eye.X) * Velocity->X < 0.) Velocity->X = 0.;
+	Origin.X = X - Head.X;
+}
+
 EClimbTransition FClimbMotion::Fall(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, double Dt)
 {
 	constexpr double Gravity = 981.; // cm/s²
@@ -716,6 +743,7 @@ EClimbTransition FClimbMotion::Fall(const AClimbingCrag& Wall, const FClimbInput
 		Origin.X -= OutwardSpeed * Travel;
 		Origin.Z -= (FallSpeed + .5 * Gravity * Travel) * Travel;
 		FallSpeed += Gravity * Travel;
+		if (IsElCap(Wall.GetClimbLevel())) ClearFlake(Wall, Head);
 		Origin.X = FMath::Min(Origin.X, Wall.FaceDepth(Origin + Head) - 21. - Head.X);
 		if (LandingType != EClimbTransition::None)
 		{
@@ -918,6 +946,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			Origin.Z = FMath::Min(Origin.Z, bVisor ? Ceiling : FMath::Max(PreviousZ, Ceiling));
 		}
 	}
+	if (IsElCap(Level)) ClearFlake(Wall, Head);
 	// A sideways lean into the return must stop against the side of
 	// the corner. Projecting it out along X could skip the entire roof.
 	const FVector Probe = Origin + Head;

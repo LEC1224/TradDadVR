@@ -180,6 +180,8 @@ Choose the fourth book in the van. Select **The Snout** or **Slow Rider** on the
 
 **Slow Rider** opens with a short slab, a wide crack and a thin seam. Traverse left under a roof just above the first belay. On pitches 2 and 3, follow the bolts up the leaning slabs on small crimps. Higher up, look for the Hollow Flake, the Monster Offwidth, three bolts at the Boulder Problem, the Enduro Corner and the jug traverse to Round Table.
 
+At Texas Flake, Hollow Flake and the Ear, look for the passage **behind the flake**. You can brace between its inner face and the main wall. In corners, follow the thin seam and look for a stance where you can stem across the two faces. The game infers foot support from your position. See [Yosemite rock and climbing](Docs/YosemiteRock.md) for the pitch landmarks.
+
 Slow Rider groups [the 32 pitches described on theCrag](https://www.thecrag.com/en/climbing/united-states/yosemite-national-park/route/20684809) into 20 leads to keep existing belay saves. Two downclimbs become rising traverses. Both Captain Rock lines have fewer reachable edges and longer gaps between protection as you climb. The holds, distances and bolts here describe the game.
 
 Pull onto each ledge and **clip both fixed draws** to save the belay and get your gear back. Complete all 19 belays in order and mantle onto the summit for the check mark. Pause to check the pitch and elevation. Each route keeps its own highest belay. The guide at the base offers **Continue** for either saved climb. **Continue The Snout** in the van also works with existing saves. **Start at base** preserves both high points. Moves and placements above a belay are lost when you leave.

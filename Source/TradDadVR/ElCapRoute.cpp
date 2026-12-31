@@ -69,6 +69,54 @@ static float Grain(float Z, float Phase)
 	return FMath::PerlinNoise2D({Z, Phase});
 }
 
+const FFlake* FlakeAt(EClimbLevel Level, float Z)
+{
+	// Each leaf rises from an attached heel and merges again above its
+	// crown. Texas, Hollow and the Ear admit a body behind the blade.
+	static constexpr FFlake Texas{36360, 39210, -1, 53, 38};
+	static constexpr FFlake Boot{41410, 43860, -1, 22, 23};
+	static constexpr FFlake Pancake{72490, 74540, -1, 9, 14};
+	static constexpr FFlake Hollow{33320, 35110, 1, 49, 31};
+	static constexpr FFlake Ear{38090, 39910, 1, 54, 46};
+	if (Level == EClimbLevel::ElCapitan)
+	{
+		if (Z > Texas.Base && Z < Texas.Crown) return &Texas;
+		if (Z > Boot.Base && Z < Boot.Crown) return &Boot;
+		if (Z > Pancake.Base && Z < Pancake.Crown) return &Pancake;
+	}
+	else if (Level == EClimbLevel::Freerider)
+	{
+		if (Z > Hollow.Base && Z < Hollow.Crown) return &Hollow;
+		if (Z > Ear.Base && Z < Ear.Crown) return &Ear;
+	}
+	return nullptr;
+}
+
+FCorner CornerAt(EClimbLevel Level, float Z)
+{
+	auto Cut = [Z](float Low, float High, float Bias, bool bCleft = false) -> FCorner
+	{
+		if (Z <= Low || Z >= High) return {};
+		const float W = FMath::SmoothStep(Low, Low + 342.f, Z) * (1.f - FMath::SmoothStep(High - 357.f, High, Z));
+		return {W, Bias, bCleft};
+	};
+	if (Level == EClimbLevel::ElCapitan)
+	{
+		if (Z < 9200.f) return Cut(4480, 8710, .34f);
+		if (Z < 57200.f) return Cut(54280, 56920, -.18f);
+		// The steeper wall switches sides above the blind transfer.
+		return Cut(76270, 80360, FMath::Lerp(-.51f, .52f, FMath::SmoothStep(77500.f, 78340.f, Z)));
+	}
+	if (Level == EClimbLevel::Freerider)
+	{
+		if (Z < 17500.f) return Cut(13570, 16960, -.19f, true);
+		if (Z < 62000.f) return Cut(57620, 61650, .48f);
+		if (Z < 66500.f) return Cut(62440, 66100, .35f);
+		return Cut(81460, 84610, -.23f, true);
+	}
+	return {};
+}
+
 TConstArrayView<FTraverse> Traverses(EClimbLevel Level)
 {
 	static constexpr FTraverse West[] = {
@@ -200,6 +248,8 @@ struct FSurvey
 			const float Y = FMath::Lerp(P ? Pitches[P - 1].Y : 0.f, Route.Y, Traverse)
 				+ Route.Bend * Mid + 42.f * Boulder + Free * (45.f * Grain(Z / 320.f, 5.3f) + 10.f * Grain(Z / 98.f, 12.8f));
 			const float Step = (P > 0) ? float(ClimbLedges::Depth) * (1.f - FMath::SmoothStep(0.f, .68f, T)) : 0.f;
+			const auto* Leaf = FlakeAt(Level, Z);
+			const FCorner Corner = CornerAt(Level, Z);
 
 			for (int32 I = 0; I < UE_ARRAY_COUNT(Seams); ++I)
 			{
@@ -238,6 +288,14 @@ struct FSurvey
 				float Face = X + FMath::Lerp(Bank + Blade, Step + .11f * Bank,
 					Dist < 250.f && !bLine ? FMath::Max(Mix, Twin) : 0.f) +
 					(bLine ? Free * (1.f - .96f * Mix) : 1.f) * (3.f * Grain(Z / 37.f, Phase + 2.f) + .66f * Grain(Z / 11.f, Phase + 8.f));
+				if (Leaf && I - Main == Leaf->Bank)
+				{
+					// The outboard joint is on the outside of the flake. Bring
+					// both banks and the placement profile out with that face.
+					const float Cover = Leaf->Cover(Z);
+					Offset = FMath::Lerp(Offset, Y + .28f * Lateral + Kink, Cover);
+					Face = FMath::Lerp(Face, X + Step - Leaf->Clearance - Leaf->Thickness + 12.f * Grain(Z / 286.f, Phase), Cover);
+				}
 
 				// The horizontal rail crosses closed joints. Merge the banks
 				// here, ending the canopy just short of the outgoing crack.
@@ -288,6 +346,29 @@ struct FSurvey
 				{
 					Width = FMath::Lerp(Width, 1.47f + .91f * FMath::Sin(Z / 8.6f + .8f * Swell) + .21f * Pocket, Mix);
 					Taper *= 1.f - .87f * Mix;
+				}
+				if (bLine && !Corner.bCleft && Corner.Amount > 0.f && Move == EMove::Crack)
+				{
+					// Finger-width grooves in the apex retain occasional hand
+					// pods. Existing wide breaks, scars and blank panels survive.
+					const float Pod = FMath::SmoothStep(.13f, .54f, Grain(Z / 134.f, 4.77f));
+					const float Thin = FMath::Clamp(2.84f + .39f * Aspect, 2.26f, 3.27f);
+					Width = FMath::Lerp(Width, Thin, Corner.Amount * (1.f - Pod));
+					// The lower dihedral opens progressively before the wide
+					// break. Two shorter hand pods interrupt the Upper Enduro
+					// seam below the fixed piece. Retain the narrow necks.
+					auto Widen = [&](float A, float B)
+					{
+						const float W = FMath::SmoothStep(A - 43.f, A, Z) * (1.f - FMath::SmoothStep(B, B + 51.f, Z));
+						const float Hands = FMath::Clamp(4.85f + .42f * Aspect, 4.25f, 5.57f);
+						Width = FMath::Lerp(Width, FMath::Max(Width, Hands), W);
+					};
+					if (bFreeRider)
+					{
+						Widen(62528.f, 62663.f);
+						Widen(62825.f, 63066.f);
+					}
+					else Widen(54690.f, 54843.f);
 				}
 				const float Vein = Grain(Z / 623.f, Phase + 4.f) + .32f * Grain(Z / 156.f, Phase + 3.f);
 				const float Threshold = (FMath::Abs(I - Main) == 1 ? -.18f : -.035f) + .22f * Z / Height;

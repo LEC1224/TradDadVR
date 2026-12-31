@@ -3,6 +3,8 @@
 #include "ElCap.h"
 #include "ClimbCrack.h"
 
+namespace Crag { struct FJoint; }
+
 namespace ElCap
 {
 // Reference positions on the unwarped wall. At each elevation all the
@@ -24,6 +26,29 @@ TConstArrayView<FTraverse> Traverses(EClimbLevel Level);
 
 enum class EMove : uint8 { Crack, Slab, Edges, Scars, Wide, Jugs };
 EMove MoveAt(EClimbLevel Level, float Z, float Margin = 0.f);
+
+// Exfoliation sheets turn back across the wall in plan. The signed
+// bank gives the side carrying the sheet. All dimensions are in cm.
+struct FFlake
+{
+	float Base, Crown, Bank, Clearance, Thickness;
+
+	float Cover(float Z) const
+	{
+		return FMath::SmoothStep(Base, Base + 217.f, Z) * (1.f - FMath::SmoothStep(Crown - 147.f, Crown, Z));
+	}
+};
+const FFlake* FlakeAt(EClimbLevel Level, float Z);
+
+// A broad dihedral and a deep, narrow cleft have different sections.
+// Bias is the difference of the two plane inclinations across the seam.
+struct FCorner
+{
+	float Amount = 0.f, Bias = 0.f;
+	bool bCleft = false;
+};
+FCorner CornerAt(EClimbLevel Level, float Z);
+void Rake(float Y, const Crag::FJoint& Bed, int32 Step, float& Z, float& Projection);
 
 // Uniform stations keep a cam trial or rope contact independent of pitch
 // number. A stance has two mouths at the same Z. Recess holds the step from

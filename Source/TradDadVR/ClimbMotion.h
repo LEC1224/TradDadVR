@@ -136,5 +136,6 @@ private:
 	void UpdateEffort(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head,
 		float PullSpeed, float Dt, float Rise = 0.f);
 	void UpdateEdgeWarning(float Target, float Dt);
+	void ClearFlake(const AClimbingCrag& Wall, const FVector& Head, FVector* Velocity = nullptr);
 	EClimbTransition Fall(const AClimbingCrag& Wall, const FClimbInput (&Input)[2], const FVector& Head, double Dt);
 };

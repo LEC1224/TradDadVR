@@ -117,6 +117,41 @@ static float Corner(float Y, float Z, float Tip)
 	return Free * FMath::Lerp(Back, HeelFace, FMath::SmoothStep(395.f, Heel, Z)) - 18.f * Tread;
 }
 
+// Short, oblique breaks in the entry corner. Bend consecutive rows of
+// the granite into a tilted tip and an asymmetric root. Keep the stance,
+// jam banks, broad clean roof and blind reach at the lip intact.
+static void CornerPlates(FVector& P, int32 Row, float Y)
+{
+	struct FPlate
+	{
+		int32 Ridge;
+		float Centre, Left, Right, Incline, Depth, Rake;
+	};
+	static constexpr FPlate Plates[] = {
+		{18,-65, 36, 20, .31f, 4.9f, .29f}, {26, 51, 20, 42, -.28f, 6.7f, -.06f},
+		{34,-49, 39, 18, -.4f, 7.8f, .11f}, {47,-87, 24, 53, .25f, 5.3f, .39f},
+		{52, 33, 12, 27, -.38f, 4.1f, .18f}, {64,-35, 29, 13, .32f, 6.8f, .04f}
+	};
+	for (const auto& Plate : Plates)
+	{
+		const int32 N = Row - Plate.Ridge;
+		if (N < -3 || N > 4) continue;
+		const float D = Y - Plate.Centre;
+		const float W = Span(D, -Plate.Left * .61f, Plate.Right * .52f, 14.f);
+		if (!W) continue;
+		const float Wear = Noise(.066f * Y, .27f * Plate.Ridge);
+		const float Dip = FMath::Clamp(D * Plate.Incline + 1.4f * Wear, -8.f, 8.f);
+		const float Depth = Plate.Depth * (1.f + .43f * Wear);
+		const float Step = 621.f / 80.f;
+		// The loading edge occupies a slanted section of the original
+		// sheet, fading to nothing before the flake meets the slot.
+		const float Tip = N <= 0 ? (N + 4.f) * .25f : (5.f - N) * .25f;
+		const float Return = N > 0 ? Depth * Plate.Rake - Step : 0.f;
+		P.Z += W * Tip * (Dip + Return);
+		P.X -= W * Depth * Tip * (N <= 0 ? .9f - .15f * N : -.1f);
+	}
+}
+
 // Shape the underside, the broken lip and the two different heights
 // of the exit blocks. The last few cm beside the split stay on the
 // slot frame so the visible banks and finger contacts agree.
@@ -319,6 +354,7 @@ void Carve(FSurface& Rock, FClimbBand& Band, FCragWalk& Walk)
 			P.Y += (Edge - Centre.Y) * (1.f - Free);
 			const float Roll = FMath::Clamp((Z - Lip) / (Rim - Lip), 0.f, 1.f);
 			Fold(P, OutlineAtY, Z, T, Roll);
+			if (Row < 70 && K > MouthColumn) CornerPlates(P, Row, Y);
 			Rock.Point(P, Patina(P, Y, Z, Roll, In, D));
 			if (Row) Cell(U, Row > Up + OpenFirst && Row <= Up + OpenLast);
 		}

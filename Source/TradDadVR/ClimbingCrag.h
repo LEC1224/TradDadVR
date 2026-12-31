@@ -171,6 +171,7 @@ public:
 	double LedgeOverhang(const FVector& Landing, const FVector& Position) const;
 	void UpdateDetail(double EyeZ);
 	double FaceDepth(const FVector& Position) const;
+	bool FlakeGap(const FVector& Position, FVector2D& Gap) const;
 	FVector IntoFace(const FVector& Position) const;
 	bool IsSteepOverhang(const FClimbContact& Entry) const;
 	bool CeilingAt(const FVector& Position, FVector& Into, FPlane& Surface) const;

@@ -391,9 +391,9 @@ static void ShadePalms(UMaterialParameterCollectionInstance& Effects, const FCli
 		if (Input && (Input[I].bTracked || Anchor.IsHolding()))
 		{
 			const FVector P = Motion.bOnTop ? Motion.Origin + Input[I].Palm : Anchor.PalmWorld.GetLocation();
-			// The smaller crags encode a multiple of 8 cm. At 900 m,
-			// centimetres overflow a half float. M_ElCap uses the index
-			// of a 64 cm interval (exact through the summit) instead.
+			// M_ElCap, shared by Captain Rock and Josemity Classics,
+			// uses a 64 cm interval index. At 900 m, centimetres
+			// overflow a half float. Other rock uses multiples of 8 cm.
 			// Positive remainders keep alpha 0 reserved for hidden hands.
 			const double Step = bElCap ? 64. : 8.;
 			const double Index = FMath::FloorToDouble((P.Z - 1.) / Step);
@@ -415,7 +415,7 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 		Effects->SetScalarParameterValue(TEXT("LedgeHeight"), Motion.Landing.Z);
 		Effects->SetScalarParameterValue(TEXT("EdgeWarning"), Motion.EdgeWarning);
 		ShadePalms(*Effects, Motion, Camp.Scene == EPlayScene::Crag ? Input : nullptr,
-			IsElCap(Wall->GetClimbLevel()));
+			IsElCap(Wall->GetClimbLevel()) || Wall->GetClimbLevel() == EClimbLevel::Josemity);
 	}
 	const bool bDim = (Motion.Fear > .02f || Motion.Panic > .02f) && Camp.Scene == EPlayScene::Crag && !Menu.bOpen && FearMaterial;
 	PeripheralMask->SetVisibility(bDim || bSummitFade);

@@ -773,6 +773,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 
 	if (IsElCap(Level))
 	{
+		ElCap::Rake(BaseY, Lower, Step, Z, Projection);
 		// In the sealed panel above the Great Roof, keep the full-width
 		// change of seam on two planar rows. Otherwise the column shift
 		// stretches the edges of a single flake across the entire traverse.
@@ -2432,10 +2433,56 @@ const FRockFrontTile& AClimbingCrag::FrontTile(int32 Y, int32 Z) const
 	return Tile;
 }
 
+// Most columns have just one exterior surface. Under an exfoliation
+// sheet a ray crosses the outside, the back of the blade and the main
+// wall. Measure those intersections on the currently loaded triangles.
+bool AClimbingCrag::FlakeGap(const FVector& Position, FVector2D& Gap) const
+{
+	if (!Stream) return false;
+	const auto* Leaf = ElCap::FlakeAt(ClimbLevel, Position.Z);
+	if (!Leaf) return false;
+	const FVector Local = GetActorTransform().InverseTransformPosition(Position);
+	const auto& Seam = ElCap::Survey(ClimbLevel)[ElCap::Main];
+	const double Across = Leaf->Bank * (Local.Y - Seam.Point(Local.Z).Y);
+	if (Across < 5. || Across > 160.) return false;
+	TArray<double, TInlineAllocator<8>> In, Out;
+	const FBox Ray = FBox::BuildAABB(Local, FVector(UE_BIG_NUMBER, .001, .001));
+	VisitStone(Ray, [&](const FVector& A, const FVector& B, const FVector& C)
+	{
+		const FVector PA = A - Local, PB = B - Local, PC = C - Local;
+		const double WA = (PB ^ PC).X, WB = (PC ^ PA).X, WC = (PA ^ PB).X;
+		const double Area = WA + WB + WC;
+		if (FMath::Abs(Area) < UE_DOUBLE_SMALL_NUMBER) return;
+		if (Area < 0. ? FMath::Max3(WA, WB, WC) > UE_DOUBLE_SMALL_NUMBER :
+			FMath::Min3(WA, WB, WC) < -UE_DOUBLE_SMALL_NUMBER) return;
+		(Area > 0. ? In : Out).Add((WA * A.X + WB * B.X + WC * C.X) / Area);
+	});
+	// A back face in isolation cannot support a climber. Require solid
+	// granite in front, and stop at the very next wall behind each exit.
+	double Widest = 5.;
+	for (double Back : Out)
+	{
+		bool bFront = false;
+		double Rear = UE_DOUBLE_BIG_NUMBER;
+		for (double Hit : In)
+		{
+			if (Hit < Back - 2.) bFront = true;
+			if (Hit > Back + .01) Rear = FMath::Min(Rear, Hit);
+		}
+		if (!bFront || Rear - Back <= Widest || Rear - Back > 85.) continue;
+		Widest = Rear - Back;
+		Gap = {Back, Rear};
+	}
+	return Widest > 5.;
+}
+
 double AClimbingCrag::RockFront(const FVector& Point) const
 {
 	const int32 Y = FMath::FloorToInt(Point.Y), Z = FMath::FloorToInt(Point.Z);
-	return FrontTile(Y, Z).Front[Z & FRockFrontTile::Mask][Y & FRockFrontTile::Mask];
+	const double Front = FrontTile(Y, Z).Front[Z & FRockFrontTile::Mask][Y & FRockFrontTile::Mask];
+	FVector2D Gap;
+	if (Point.X > Front && FlakeGap(Point, Gap) && Point.X > Gap.X + .55) return Gap.Y;
+	return Front;
 }
 
 double AClimbingCrag::RopeIntrusion(const FVector& A, const FVector& B, double& Along) const
@@ -2443,7 +2490,8 @@ double AClimbingCrag::RopeIntrusion(const FVector& A, const FVector& B, double& 
 	// Grid traversal in the wall plane. Reject an entire tile when even
 	// the deepest end of the link clears its most projecting rock.
 	const FVector D = B - A;
-	const double MaxX = FMath::Max(A.X, B.X) + .55;
+	constexpr double Radius = .55;
+	const double MaxX = FMath::Max(A.X, B.X) + Radius;
 	int32 Y = FMath::FloorToInt(A.Y), Z = FMath::FloorToInt(A.Z);
 	const int32 EndY = FMath::FloorToInt(B.Y), EndZ = FMath::FloorToInt(B.Z);
 	const int32 SY = D.Y < 0. ? -1 : 1, SZ = D.Z < 0. ? -1 : 1;
@@ -2464,8 +2512,30 @@ double AClimbingCrag::RopeIntrusion(const FVector& A, const FVector& B, double& 
 		const double Exit = Boundary >= 1. - 1.e-10 ? 1. : Boundary;
 		if (!bClear)
 		{
-			const double Deep = D.X > 0. ? Exit : T;
-			const double Hit = A.X + Deep * D.X + .55 - Tile.Front[Z & FRockFrontTile::Mask][Y & FRockFrontTile::Mask];
+			double Deep = D.X > 0. ? Exit : T;
+			const double Front = Tile.Front[Z & FRockFrontTile::Mask][Y & FRockFrontTile::Mask];
+			double Hit = A.X + Deep * D.X + Radius - Front;
+			if (Hit > Push && Stream && ElCap::FlakeAt(ClimbLevel, Z))
+			{
+				const FVector P = A + D * Deep;
+				FVector2D Gap;
+				if (FlakeGap(P, Gap) && P.X > Gap.X + Radius)
+				{
+					// A strand normal to the face may cross the whole
+					// blade within one YZ cell. Check the last point in
+					// solid rock as well as the end in the air behind it.
+					Hit = P.X + Radius - Gap.Y;
+					if (FMath::Abs(D.X) > UE_DOUBLE_SMALL_NUMBER && Gap.X + 2. * Radius - Front > Hit)
+					{
+						const double Back = (Gap.X + Radius - A.X) / D.X;
+						if (Back >= T && Back <= Exit)
+						{
+							Deep = Back;
+							Hit = Gap.X + 2. * Radius - Front;
+						}
+					}
+				}
+			}
 			if (Hit > Push)
 			{
 				Push = Hit;
@@ -2479,7 +2549,7 @@ double AClimbingCrag::RopeIntrusion(const FVector& A, const FVector& B, double& 
 			(SY != SZ && (bClear || FMath::Abs(TY - TZ) < 1.e-9)))
 		{
 			const FVector Cross = Exit >= 1. ? B : A + D * Exit + FVector(0., 1.e-9, 1.e-9);
-			const double Hit = Cross.X + .55 - RockFront(Cross);
+			const double Hit = Cross.X + Radius - RockFront(Cross);
 			if (Hit > Push) { Push = Hit; Along = Exit; }
 		}
 		if (Exit >= 1.) break;
@@ -2887,6 +2957,28 @@ EClimbRest AClimbingCrag::FootSupport(const FVector& Feet, bool bBraced) const
 	const double Other = FMath::Min(Tread[0], Tread[1]);
 	if (Other >= 7. || (Best >= 9. && Other >= 4.)) return EClimbRest::Shelf;
 	if (Corner[0] && Corner[1]) return EClimbRest::Corner;
+	if (Stream && bBraced)
+	{
+		// In the flake a climber can oppose the rear wall with their
+		// back. A dihedral needs two inward-facing patches for the shoes.
+		FVector2D Gap;
+		if (FlakeGap(Feet, Gap) && Gap.Y - Gap.X >= 38. && Gap.Y - Gap.X <= 72. &&
+			P.X >= Gap.X + 8. && P.X <= Gap.Y - 8.) return EClimbRest::Corner;
+		if (ElCap::CornerAt(ClimbLevel, P.Z).Amount > 0.f)
+		{
+			for (double Spread : {32., 40., 48.})
+			{
+				auto Opposes = [&](double Sign)
+				{
+					FClimbContact Shoe;
+					if (!FindSloper(Feet + FVector(0., Sign * Spread, 0.), Shoe, true)) return false;
+					return Shoe.Point.X > Feet.X - 20. && Shoe.Point.X < Feet.X + 66. &&
+						Shoe.Normal.Y * Sign < -.35 && Shoe.Normal.Z > -.32;
+				};
+				if (Opposes(-1.) && Opposes(1.)) return EClimbRest::Corner;
+			}
+		}
+	}
 	// Without foot trackers, allow two secure hands to balance a high
 	// step on one foot, or two small edges that don't quite oppose.
 	if (bBraced && (Best >= 5.5 || Other > 0.)) return EClimbRest::Brace;
@@ -2899,6 +2991,8 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 	const FVector Local = GetActorTransform().InverseTransformPosition(Palm);
 	if (Local.Z < 8. && !(Stream && bTrace)) return false;
 
+	FVector2D Gap;
+	const double RayStart = FlakeGap(Palm, Gap) && Local.X >= Gap.X ? Gap.X : -UE_DOUBLE_BIG_NUMBER;
 	double Front = UE_DOUBLE_BIG_NUMBER;
 	FVector Normal = FVector::ZeroVector;
 	auto Intersect = [&](const FProcMeshVertex& A, const FProcMeshVertex& B, const FProcMeshVertex& C)
@@ -2909,7 +3003,7 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 		const double Area = WA + WB + WC;
 		if (Area < UE_DOUBLE_SMALL_NUMBER || FMath::Min3(WA, WB, WC) < -UE_DOUBLE_SMALL_NUMBER) return;
 		const double X = (WA * A.Position.X + WB * B.Position.X + WC * C.Position.X) / Area;
-		if (X >= Front) return;
+		if (X < RayStart || X >= Front) return;
 		Front = X;
 		// Each vertex normal already averages the adjacent faces. Interpolating
 		// keeps the palm angle continuous across mesh diagonals.

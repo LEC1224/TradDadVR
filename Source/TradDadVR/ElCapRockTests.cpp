@@ -1,6 +1,7 @@
 #include "ClimbingCrag.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ClimbMotion.h"
 #include "ElCapTestRoutes.h"
 #include "CragWall.h"
 #include "ElCapRoute.h"
@@ -222,6 +223,81 @@ bool FElCapRockTest::RunTest(const FString& Parameters)
 		(Ready - Begin) * 1000., MaxVertices, bNut, bCam));
 	TestTrue(TEXT("Horizontal protection can bear on the actual folds"), bNut || bCam);
 	TestTrue(TEXT("Resident mesh stays below half a million vertices"), MaxVertices < 500000);
+
+	// Trace the two separate surfaces from outside and from inside.
+	// Retain a body-width corridor on the big flakes. A deep groove
+	// or a pair of tall ribs drawn on the front cannot pass this test.
+	const bool bFree = Route == EClimbLevel::Freerider;
+	constexpr float Nose[] = {37670.f}, West[] = {34250.f, 39030.f};
+	for (float Z : bFree ? TConstArrayView<float>(West) : TConstArrayView<float>(Nose))
+	{
+		const auto* Leaf = ElCap::FlakeAt(Route, Z);
+		if (!TestNotNull(TEXT("The mapped flake has a section at this elevation"), Leaf)) return false;
+		Wall->UpdateDetail(Z);
+		int32 Clear = 0, Backed = 0;
+		for (int32 I = -5; I <= 5; ++I)
+		{
+			const FVector Mouth = Line.Point(Z + I * 36.);
+			FVector Eye = Mouth + FVector(-26., Leaf->Bank * 83., 0.);
+			FVector2D Gap;
+			if (!Wall->FlakeGap(Eye, Gap) || Gap.Y - Gap.X < 42. || Gap.Y - Gap.X > 68.) continue;
+			Eye.X = .5 * (Gap.X + Gap.Y);
+			const FVector Outside = Eye - FVector(127., 0., 0.);
+			const double Outer = Wall->FaceDepth(Outside);
+			double Along = 0.;
+			if (Outer > Gap.X - 15. || FMath::Abs(Wall->FaceDepth(Eye) - Gap.Y) > .3 ||
+				Wall->RockFront(Eye) < Eye.X + 16. || Wall->RockFront(Outside) > Gap.X - 12. ||
+				Wall->RopeIntrusion(Eye, Eye + FVector(0., 3., 0.), Along) > .01) continue;
+			double Reverse;
+			const double Through = Wall->RopeIntrusion(Eye, Outside, Along);
+			const double Back = Wall->RopeIntrusion(Outside, Eye, Reverse);
+			TestTrue(TEXT("A strand cannot cut straight through the flake in either direction"),
+				Through > 12. && FMath::IsNearlyEqual(Through, Back, .01) && FMath::IsNearlyEqual(1. - Along, Reverse, .001));
+			const FVector Head(0., 0., 163.);
+			const FClimbInput Idle[2]{};
+			for (double Lean : {Gap.X + 4., Gap.Y - 4.})
+			{
+				FClimbMotion Motion;
+				Motion.Origin = FVector(Lean, Eye.Y, Eye.Z) - Head;
+				Motion.Step(*Wall, Idle, Head, .01f);
+				TestTrue(TEXT("A lean stops against either face without passing through the blade"),
+					Motion.Origin.X >= Gap.X + 20.99 && Motion.Origin.X <= Gap.Y - 20.99);
+			}
+			++Clear;
+			if (Wall->FootSupport(Eye, true) == EClimbRest::Corner) ++Backed;
+		}
+		TestTrue(FString::Printf(TEXT("At %.1f m, %d of 11 samples inside the blade clear the head and rope, %d can brace"),
+			Z * .01f, Clear, Backed), Clear >= 7 && Backed >= 5);
+	}
+
+	const float Angle = bFree ? 59950.f : 55780.f;
+	Wall->UpdateDetail(Angle);
+	int32 Dihedral = 0, Stemming = 0, Finger = 0;
+	for (int32 I = -25; I <= 25; ++I)
+	{
+		const double Z = Angle + 8. * I;
+		const FVector Mouth = Line.Point(Z);
+		const FVector Feet = Mouth - FVector(43., 0., 0.);
+		const double Left = Wall->FaceDepth(Feet - FVector(0., 45., 0.));
+		const double Right = Wall->FaceDepth(Feet + FVector(0., 45., 0.));
+		if (Mouth.X - Left > 9. && Mouth.X - Right > 9.) ++Dihedral;
+		if (Wall->FootSupport(Feet, true) == EClimbRest::Corner) ++Stemming;
+		const auto S = ElCap::Read(Line, Z);
+		if (S.Rise > .9f && S.Width < FClimbContact::HandWidthCm) ++Finger;
+	}
+	TestTrue(FString::Printf(TEXT("Opposing corner banks at %d samples, %d stances, %d thin openings"),
+		Dihedral, Stemming, Finger), Dihedral > 35 && Stemming >= 5 && Finger > 8);
+	if (bFree)
+	{
+		Wall->UpdateDetail(83340.);
+		const FVector P = Line.Point(83340.);
+		for (double Side : {-1., 1.})
+		{
+			const double Near = Wall->FaceDepth(P + FVector(0., Side * 22., 0.));
+			const double Turn = Wall->FaceDepth(P + FVector(0., Side * 63., 0.));
+			TestTrue(TEXT("The final cleft has two steep returns around the open channel"), Near - Turn > 57.);
+		}
+	}
 	for (const auto& Rail : ElCap::Traverses(Route))
 	{
 		if (!Rail.RoofDepth) continue;

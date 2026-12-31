@@ -114,7 +114,7 @@ static TUniquePtr<FDetail> Carve(FSlice Cut)
 struct FProfile
 {
 	Crag::FColumn Columns[Crag::Stride];
-	TArray<int32> Full, Coarse;
+	TArray<int32> Full, Coarse, Folded;
 
 	explicit FProfile(EClimbLevel Level)
 	{
@@ -123,8 +123,13 @@ struct FProfile
 			Columns[U] = Crag::ColumnAt(U - Crag::HalfColumns, Level);
 			Full.Add(U);
 			const int32 D = FMath::Abs(Columns[U].Offset);
-			if (D == 0 || D == Crag::MouthColumn || (D >= Crag::FirstColumn && (U % 7 == 0 || U == Crag::Stride - 1)))
-				Coarse.Add(U);
+			const bool bKeep = D == 0 || D == Crag::MouthColumn ||
+				(D >= Crag::FirstColumn && (U % 7 == 0 || U == Crag::Stride - 1));
+			if (bKeep) Coarse.Add(U);
+			// A coarsened wall must still turn all the way around the
+			// flake. Include both tangencies and the narrow return.
+			const float Y = FMath::Abs(Columns[U].Y);
+			if (bKeep || (Y >= 25.f && Y <= 137.f && (U % 3 == 0 || Y >= 53.f))) Folded.Add(U);
 		}
 	}
 
@@ -156,6 +161,11 @@ struct FProfile
 		// Sample the heel and tip of a roof in the distant mesh too.
 		// Otherwise the climb and the view from below disagree on the lip.
 		float Spacing = 58.f;
+		const float Mid = .5f * (Slice.Low + Slice.High);
+		const bool bFolded = FlakeAt(Level, Mid) || FlakeAt(Level, Slice.Low) || FlakeAt(Level, Slice.High) ||
+			CornerAt(Level, Mid).Amount > 0.f;
+		const auto& Profile = bFolded ? Folded : Coarse;
+		if (bFolded) Spacing = 31.f;
 		for (const auto& Rail : Traverses(Level))
 			if (Rail.RoofDepth && Rail.Z + 86.f > Slice.Low && Rail.Z < Slice.High) Spacing = 9.f;
 		const int32 Intervals = FMath::RoundToInt((Slice.High - Slice.Low) / Spacing);
@@ -164,9 +174,9 @@ struct FProfile
 			if (I == 0 && Slice.FirstIndex) continue;
 			const float Z = FMath::Lerp(Slice.Low, Slice.High, float(I) / Intervals);
 			const bool bAboveLip = I == 0 && Crag::IsLedge(Level, Slice.Low);
-			const auto& Row = I == 0 || I == Intervals ? Full : Coarse;
+			const auto& Row = I == 0 || I == Intervals ? Full : Profile;
 			for (int32 U : Row) Point(Mesh, Level, Columns[U], Z, 0.f, 0.f, bAboveLip);
-			if (I > 0) Join(Mesh, I == 1 ? Full : Coarse, Row);
+			if (I > 0) Join(Mesh, I == 1 ? Full : Profile, Row);
 		}
 		if (Crag::IsLedge(Level, Slice.High))
 		{
