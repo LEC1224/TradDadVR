@@ -365,8 +365,18 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{1710, 12, 2.1f}, {1790, 5, 4.1f}, {1895, -12, 5}
 	};
 	static constexpr FStation Feather[] = {
-		{708, -48, 1}, {799, -22, 4}, {834, -16, 2}, {870, 1, 4.7f},
-		{936, -5, 4.2f}, {991, 21, 1.8f}, {1128, 43, 2}
+		{708, -61, 1}, {758, -32, 3.2f}, {799, -22, 4}, {834, -21, 2}, {870, 3, 4.7f},
+		{936, -5, 4.2f}, {991, 33, 1.8f}, {1041, 34, 3.5f}, {1090, 62, 2.7f}, {1128, 64, 2}
+	};
+	// Pinion runs down one side of a stack of wedges. Its stepped
+	// pinches follow the breaks between blocks, independent of Updraft.
+	static constexpr FStation Pinion[] = {
+		{0,-12,2}, {144,6,3.8f}, {195,3,4.2f}, {231,-18,4.7f}, {256,-19,4.8f},
+		{318,-5,2}, {362,26,3.8f}, {425,29,5}, {517,14,4.6f}, {575,23,7},
+		{638,56,4.3f}, {684,53,3}, {747,47,3.7f}, {780,27,4.5f}, {843,24,3.9f},
+		{890,38,1.8f}, {956,17,4.1f}, {975,5,4.8f}, {1032,4,4}, {1082,-11,3.9f},
+		{1195,-9,4.6f}, {1267,24,4.2f}, {1360,29,3}, {1410,41,4.4f}, {1515,38,4.3f},
+		{1580,8,4.8f}, {1660,11,3.2f}, {1710,34,2.1f}, {1790,21,4.1f}, {1895,16,5}
 	};
 	static const FClimbCrack Edge[] = {
 		{-84, -668, 1654, EProfile::Flare, East},
@@ -374,7 +384,7 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{ 37, -318, 1838, EProfile::Splitter, Crest},
 		{ 55, -184, 1914, EProfile::Branch, Feather, 708, 1128, {}, {NearThin, 1}},
 		{  0,    0, 2000, EProfile::Arete, Raven},
-		{ 82,  154, 1895, EProfile::Stepped, Crest},
+		{ 82,  154, 1895, EProfile::Stepped, Pinion},
 		{ 34,  324, 1731, EProfile::Branch, LowFlake, 139, 437, {}, {LeftThin, 1}},
 		{-36,  502, 1591, EProfile::Fingers, Thin}
 	};

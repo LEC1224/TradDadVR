@@ -35,8 +35,8 @@ FJoint Joint(const FColumn& Column, float Z, int32 Layer)
 	float H = Z + Dip(Y, Z) + Drift * Span(Z, 94, 890, 87);
 	// Most of the granite is intact. Small scales weather out on one
 	// bank, often disappearing into the middle of a much broader plane.
-	float Throw = FMath::SmoothStep(.18f, .52f, Facet) * (4.8f + 2.8f * Wear);
-	float Roof = FMath::SmoothStep(.34f, .65f, -Facet) * (6.6f - 3.f * Wear);
+	float Throw = FMath::Clamp((Facet - .13f) * 2.9f, 0.f, 1.f) * (5.4f + 3.2f * Wear);
+	float Roof = FMath::Clamp((-Facet - .31f) * 3.2f, 0.f, 1.f) * (6.6f - 3.f * Wear);
 	float Split = 0.f, Gap = 0.f;
 	auto Break = [&](float Start, float End, float Depth, float Opening)
 	{
@@ -51,15 +51,16 @@ FJoint Joint(const FColumn& Column, float Z, int32 Layer)
 	// Each open break is one folded surface, including its buried back.
 	switch (int32(Z))
 	{
-	case 200: Break(-191, -103, 9, 1.9f); break;
+	case 162: Break(-702, -678, 8, 0); break;
+	case 200: Break(-351, -319, 5, 0); Break(-191, -103, 9, 1.9f); break;
 	case 234: Break(349, 473, 11, 2.7f); break;
-	case 265: Break(-771, -632, 8, 0); break;
+	case 265: Break(-771, -632, 8, 0); Break(21, 64, 8, 0); break;
 	case 299: Break(-109, 13, 14, 3.1f); break;
-	case 320: Break(-637, -532, 7, 0); break;
+	case 320: Break(-637, -532, 7, 0); Break(248, 283, 4, 0); break;
 	case 357: Break(371, 575, 17, 4.7f); break;
 	case 411: Break(-24, 136, 18, 4.5f); Break(-733, -533, 12, 2.1f); break;
 	case 435: Break(109, 209, 7, 0); break;
-	case 480: Break(-622, -459, 8, 0); break;
+	case 480: Break(-622, -459, 8, 0); Break(529, 576, 7, 0); break;
 	case 516: Break(-184, -41, 12, 2.3f); break;
 	case 552: Break(-732, -642, 6, 0); Break(209, 393, 15, 3.9f); break;
 	case 611: Break(9, 117, 6, 0); break;
@@ -83,7 +84,7 @@ FJoint Joint(const FColumn& Column, float Z, int32 Layer)
 		Split *= 1.f - Slab;
 	}
 	// The walk-up to Silver Birch and Climbing 101 share the first two
-	// hand positions. Round the noses but keep the reaches unchanged.
+	// hand positions. Keep the reaches unchanged.
 	const float First = Z == 136 ? Span(Y, -38, -23, 16) : Z == 162 ? Span(Y, 22, 43, 16) : 0.f;
 	H = FMath::Lerp(H, Z, First);
 	Throw = FMath::Lerp(Throw, 6.25f, First);
@@ -116,7 +117,7 @@ FJoint Joint(const FColumn& Column, float Z, int32 Layer)
 	return {H, Free * Throw, Free * Roof, Free * Split, Gap};
 }
 
-// Section through successive plates. A rounded nose rolls into an
+// Section through successive plates. A narrow bevel meets an
 // inclined facet, with a different rake at each end. The opposing roof
 // returns towards the climber independently of the lower bank.
 void Section(const FColumn& Column, const FJoint& Lower, const FJoint& Upper,
@@ -138,7 +139,7 @@ void Section(const FColumn& Column, const FJoint& Lower, const FJoint& Upper,
 		? Span(FMath::Abs(Y - Column.Crack->Y), 16, 31, 12) : 0.f;
 	const float Rake = FMath::Lerp(FMath::Lerp(.094f + .32f * Grain + .23f * Erosion,
 		-.014f + .032f * Grain, Split), .045f + .06f * Grain, Worn);
-	const float Radius = FMath::Lerp(.53f + .38f * Erosion, .23f + .06f * Erosion, Worn) * Amount;
+	const float Radius = FMath::Lerp(.266f + .19f * Erosion, .21f + .06f * Erosion, Worn) * Amount;
 	const float Heel = Radius + Depth * Rake;
 	const float Even = FMath::Lerp(Lower.Z, Upper.Z, T);
 	if (Step <= 3)
@@ -207,13 +208,14 @@ void Weather(const FColumn& Column, float Z, float Y, float Wear, float& Relief,
 		const float Edge = FMath::Min3(Block.HalfWidth - FMath::Abs(Across),
 			Block.HalfHeight * .63f - FMath::Abs(Up), Block.HalfWidth * 1.24f - FMath::Abs(.69f * Across + Up));
 		if (Edge < -11.f) continue;
-		const float Fissure = 1.f - FMath::SmoothStep(0.f, 8.f, FMath::Abs(Edge + 1.f));
-		const float Plane = FMath::SmoothStep(-6.f, 10.f, Edge) *
-			(.69f + .23f * Across / Block.HalfWidth + .19f * Up / Block.HalfHeight);
+		const float Fissure = FMath::Max(0.f, 1.f - FMath::Abs(Edge + 1.f) / 6.7f);
+		const float Corner = FMath::Max(0.f, Up - .38f * Across - .17f * Block.HalfHeight);
+		const float Plane = FMath::Clamp((Edge + 4.f) / 10.f, 0.f, 1.f) *
+			(.73f + .24f * Across / Block.HalfWidth + (.29f * Up - .56f * Corner) / Block.HalfHeight);
 		Relief += 2.8f * Fissure - Block.Throw * Plane;
 		Shade *= 1.f - .39f * Fissure;
 	}
-	// Narrow diagonal faults split from a main lip, rounding over where
+	// Narrow diagonal faults split from a main lip, fading where
 	// the intervening plate thins. These use the displaced world Y.
 	const float Grain = Noise(.051f * Y, .043f * Z);
 	const float Vein = FMath::Abs(Noise(.009f * Y + .0043f * Z, .003f * Z + 14.f) + .032f * Grain);

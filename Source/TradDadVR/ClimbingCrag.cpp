@@ -4,6 +4,7 @@
 #include "ClimbCrack.h"
 #include "BirchSlab.h"
 #include "SwedishGranite.h"
+#include "StoneFoot.h"
 #include "RockGaps.h"
 #include "ClimbLedges.h"
 #include "Algo/BinarySearch.h"
@@ -425,13 +426,25 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	float Roof = 0.f;
 	if (Level == EClimbLevel::RavensEdge)
 	{
-		// Most of the rib is bare. Recesses under the two bands of wide
+		// Most of the rib is bare. Recesses under the lower bands of wide
 		// jams and ledges at the reversals provide alternative handoffs.
 		Shelf *= .68f;
+		// Updraft starts by rocking from a fractured plate on the left
+		// to its right bank and back. The top lip gives a stance to clip
+		// before moving into the hand crack above the first draw.
+		if (Z == 136) Shelf = FMath::Max(Shelf, (6.2f - 2.4f * Weather) * Span(Y, -364, -333, 19));
+		if (Z == 162) Shelf = FMath::Max(Shelf, (8.5f + 2.8f * Fresh) * Span(Y, -304, -276, 16));
+		if (Z == 200) Shelf = FMath::Max(Shelf, (8.f + 2.f * Weather) * Span(Y, -358, -332, 22));
 		if (Z == 200 || Z == 516) Roof = Span(Y, -83, 72, 32);
 		if (Z == 357 || Z == 707) Split = Span(Y, -224, 46, 26);
 		if (Z == 456 || Z == 861) Shelf = FMath::Max(Shelf, 6.f * Span(Y, -41, 186, 36));
 		if (Z == 584 || Z == 931) Roof = Span(Y, 119, 314, 42);
+		if (Z == 299) Split = Span(Y, 147, 259, 17);
+		if (Z == 411) Split = Span(Y, -494, -301, 28);
+		if (Z == 658) Split = Span(Y, -397, -269, 19);
+		if (Z == 795) Split = Span(Y, 185, 322, 20);
+		if (Z == 480 || Z == 736)
+			Shelf = FMath::Max(Shelf, (4.7f + 2.4f * Fresh) * Span(Y, 417, 541, 24));
 	}
 	else switch (int32(Z))
 	{
@@ -734,7 +747,8 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		}
 	}
 
-	if (Level == EClimbLevel::Hallinden)
+	if (Level == EClimbLevel::Greggered || Level == EClimbLevel::Hallinden ||
+		Level == EClimbLevel::Haller || Level == EClimbLevel::RavensEdge)
 		SwedishGranite::Bevel(Column, Lower, Upper, Step, Z, Projection, Recess);
 
 	if (Level == EClimbLevel::Greggered)
@@ -2044,6 +2058,7 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 		Ends.Add(Height + 700.f);
 
 	FRandomStream Random(319 + 93 * int32(ClimbLevel));
+	TSet<FIntPoint> Placed;
 	TArray<float> Joints(Levels, UE_ARRAY_COUNT(Levels));
 	if (ClimbLevel == EClimbLevel::Greggered)
 	{
@@ -2064,7 +2079,7 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 		Band.Bottom = Cliff.Section.ProcVertexBuffer[HalfColumns].Position.Z;
 		Band.Top = Cliff.Section.ProcVertexBuffer[Band.Rows * Stride + HalfColumns + MouthColumn].Position.Z;
 		IndexFace(Cliff.Section, Band, ClimbLevel);
-		if (ClimbLevel == EClimbLevel::Hallinden) SwedishGranite::Outcrops(Cliff, Band, ClimbLevel);
+		SwedishGranite::Outcrops(Cliff, Band, ClimbLevel);
 		if (I == 0) GroundCover(Cliff, ClimbLevel, bKeepLandscape ? nullptr : &WalkMap);
 		if (I == Ends.Num() - 1)
 		{
@@ -2072,7 +2087,7 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 			WalkMap.Index(Cliff.Section, FCragWalk::Summit, Start, Start + ShelfRows * (Stride - 1) * 6);
 		}
 		DistantWall(Distant, Cliff.Section, Band.Rows, Sides, ClimbLevel);
-		Scatter(Cliff, Band, ClimbLevel);
+		Scatter(Cliff, Band, ClimbLevel, Ends.Num() > 1 ? &Placed : nullptr);
 		IndexSplits(Cliff.Section, Band, ClimbLevel);
 		// UE culls a whole primitive, not individual sections. Keep the
 		// approach on the root and give each upper band its own bounds.
@@ -2808,17 +2823,12 @@ EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbConta
 // stance below the headset, allowing a step up with one foot.
 EClimbRest AClimbingCrag::FootSupport(const FVector& Feet, bool bBraced) const
 {
+	using namespace StoneFoot;
 	const FVector P = GetActorTransform().InverseTransformPosition(Feet);
 	const FBox Reach(P - FVector(22., 60., 22.), P + FVector(82., 60., 34.));
-	struct FSample
-	{
-		double X = 0., Z = 0., Depth = 0.;
-	};
 	// Three neighbouring samples must belong to a continuous tread.
 	// Keep the two shoes apart even when they share one wide ledge.
-	constexpr int32 Lanes = 18;
-	constexpr double Spacing = 3.;
-	FSample Toe[2][Lanes];
+	FToes Toe;
 	Crag::VisitFace(Bands, Reach, false, [&](const auto& V, int32 Start, int32, int32 Stride)
 	{
 		const auto& A = V[Start].Position;
@@ -2827,21 +2837,21 @@ EClimbRest AClimbingCrag::FootSupport(const FVector& Feet, bool bBraced) const
 		const auto& D = V[Start + 3 * Stride + 1].Position;
 		const double Width = B.Y - A.Y;
 		if (Width < .01 || FMath::Abs(B.Z - A.Z) > .72 * Width ||
-			FMath::Max(C.X - A.X, D.X - B.X) < 3.5) return;
+			FMath::Max(C.X - A.X, D.X - B.X) < Minimum) return;
 		for (int32 Side : {0, 1})
 		{
 			const double Sign = Side ? 1. : -1.;
 			const double Near = Sign * ((Side ? A.Y : B.Y) - P.Y);
 			const double Far = Near + Width;
-			const int32 First = FMath::Max(0, FMath::CeilToInt((Near - 9.) / Spacing));
-			for (int32 I = First; I < Lanes && 9. + I * Spacing <= Far; ++I)
+			const int32 First = FMath::Max(0, FMath::CeilToInt((Near - FirstToe) / Spacing));
+			for (int32 I = First; I < Lanes && FirstToe + I * Spacing <= Far; ++I)
 			{
-				const double T = (P.Y + Sign * (9. + I * Spacing) - A.Y) / Width;
+				const double T = (P.Y + Sign * (FirstToe + I * Spacing) - A.Y) / Width;
 				const FVector Lip = FMath::Lerp(A, B, T);
 				if (!Reach.IsInsideOrOn(Lip)) continue;
 				const FVector Back = FMath::Lerp(C, D, T);
 				const double Depth = Back.X - Lip.X;
-				if (Depth < 3.5 || FMath::Abs(Back.Z - Lip.Z) > .50 * Depth ||
+				if (Depth < Minimum || FMath::Abs(Back.Z - Lip.Z) > .50 * Depth ||
 					FMath::Abs(Back.Y - Lip.Y) > 1.25 * Depth || Back.X < P.X - 5.) continue;
 				// A deep but finger-height slot does not admit a shoe.
 				const auto& Upper = V[Start + 5 * Stride].Position;
@@ -2849,10 +2859,11 @@ EClimbRest AClimbingCrag::FootSupport(const FVector& Feet, bool bBraced) const
 				const FVector Roof = FMath::Lerp(Upper, Next, T);
 				if (Roof.Z < Lip.Z + 5. && Roof.X < Lip.X + 4.) continue;
 				auto& Sample = Toe[Side][I];
-				if (Depth > Sample.Depth) Sample = {Lip.X, Lip.Z, Depth};
+				if (Depth > Sample.Depth) Sample = {Lip.X, Lip.Z, Depth, Back.Z - Lip.Z};
 			}
 		}
 	});
+	AddParts(Bands, P, Reach, Toe, [&](const FBox& Box, FBed Visit) { Crag::VisitFace(Bands, Box, true, Visit); });
 	double Tread[2] = {};
 	bool Corner[2] = {};
 	for (int32 Side : {0, 1})
@@ -2862,6 +2873,7 @@ EClimbRest AClimbingCrag::FootSupport(const FVector& Feet, bool bBraced) const
 			const auto& A = Toe[Side][I - 1];
 			const auto& B = Toe[Side][I];
 			const auto& C = Toe[Side][I + 1];
+			if (A.Part != B.Part || C.Part != B.Part) continue;
 			const double Depth = FMath::Min3(A.Depth, B.Depth, C.Depth);
 			if (Depth <= 0. || FMath::Abs(A.Z - B.Z) > 2.5 || FMath::Abs(C.Z - B.Z) > 2.5 ||
 				FMath::Abs(A.X - B.X) > 6. || FMath::Abs(C.X - B.X) > 6.) continue;

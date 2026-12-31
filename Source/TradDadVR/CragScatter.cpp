@@ -187,7 +187,7 @@ bool ChipAt(FSurface& Mesh, FClimbBand& Band, const FVector2D& Centre, const FBe
 }
 }
 
-void Scatter(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level)
+void Scatter(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level, TSet<FIntPoint>* Placed)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_Scatter);
 	// A rotated triangular lattice gives fewer dead spots than random
@@ -210,6 +210,9 @@ void Scatter(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level)
 		FRandomStream Random(int32(uint32(I) * 73856093u ^ uint32(J) * 19349663u ^ uint32(CragOf(Level)) * 83492791u));
 		const FVector2D Cell = U * (Step * (I + .5 * (J & 1))) + V * (HeightStep * J);
 		if (Cell.X < Box.Min.Y - 36. || Cell.X > Box.Max.Y + 36. || Cell.Y < Box.Min.Z - 36. || Cell.Y > Box.Max.Z + 36.) continue;
+		// Two bands can cover the same ray where the granite curls
+		// over itself. Never scatter twice in one lattice cell.
+		if (Placed && Placed->Contains(FIntPoint(I, J))) continue;
 		const FVector2D Drift(18. * Noise(.0016f * Cell.X, .0017f * Cell.Y),
 			18. * Noise(.0015f * Cell.Y + 7.f, .0019f * Cell.X));
 		const bool bSlope = Random.FRand() < (bSmall ? .63f : .39f);
@@ -229,7 +232,11 @@ void Scatter(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level)
 				continue;
 			}
 			if (!ClearOfClimbs(Level, P.X, P.Y)) continue;
-			if (ChipAt(Mesh, Band, P, Bed, Random, Trial + 1 < Trials ? bSlope : !bSlope)) break;
+			if (ChipAt(Mesh, Band, P, Bed, Random, Trial + 1 < Trials ? bSlope : !bSlope))
+			{
+				if (Placed) Placed->Add({I, J});
+				break;
+			}
 		}
 	}
 	Band.Chips.Sort([](const FClimbChip& A, const FClimbChip& B) { return A.Bounds.Min.Z < B.Bounds.Min.Z; });

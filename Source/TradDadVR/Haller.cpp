@@ -265,12 +265,25 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 	const float Flake = FMath::SmoothStep(.39f, .6f, -Bank + .22f * Bed);
 	const float Lip = FMath::Max(Cut * (5.f + 4.f * Bed), Edge * (bThin ? 3.8f : 5.2f) * (1.f + .38f * Scatter));
 	const float Amount = Exposed * (1.f - Panel) * FMath::SmoothStep(0.f, 34.f, Local);
-	const float Split = bThin ? 0.f : FMath::SmoothStep(.46f, .61f, Bank + .26f * Bed) * Amount;
+	// Where a cross joint meets a dipping flake one side can continue
+	// across the slab, the other dives into a short oblique recess.
+	const float Outward = FMath::SmoothStep(39.f, 106.f, D);
+	const float Strike = FMath::Clamp((Y - C.Crack->Y) * (.44f + .19f * Bed), -43.f, 43.f);
+	const float Tilt = Strike * FMath::Clamp(2.4f * Noise(.0029f * Y, .0024f * H), -1.f, 1.f);
+	const float Fork = Outward * FMath::SmoothStep(.26f, .57f, FMath::Abs(Noise(.013f * Y + .004f * H, .0031f * H)));
+	const float Split = bThin ? 0.f : FMath::SmoothStep(.46f, .61f, Bank + .26f * Bed + .19f * Fork) * Amount;
 	const float Grain = Noise(.011f * Y, .0052f * H);
 	const float Skew = (C.Rim - Floor) / HighPoint;
 	const float Warp = 1.f - FMath::SmoothStep(.52f, 1.f, FMath::Abs(Bed));
-	return {H + ((4.f * Bank + 16.f * Grain + 11.f * Bed) * Skew + 2.2f * Scatter) * Amount,
-		Lip * Amount + Split * 7.f, Flake * Amount * 6.f * Warp, Split, 2.f * FMath::Max(0.f, Scatter)};
+	// Where the skyline drops away a bed can be only a few cm tall.
+	// Limit its shift to the space between neighbouring beds. Otherwise
+	// a dipping joint can cross its neighbour and leave a paper edge.
+	const float Shift = (4.f * Bank + 16.f * Grain + 11.f * Bed + Tilt * Outward) * Skew + 2.2f * Scatter;
+	const float Room = .33f * Skew * FMath::Min(Z - Joints[Layer-1], Joints[Layer+1] - Z);
+	const float Dip = FMath::Lerp(Shift, FMath::Clamp(Shift, -Room, Room), FMath::SmoothStep(126.f, 235.f, D));
+	return {H + Dip * Amount,
+		Lip * Amount + Split * (7.f + 5.f * Fork), Flake * Amount * 6.f * Warp, Split,
+		2.f * FMath::Max(0.f, Scatter) + Fork * (1.8f + Bank)};
 }
 
 FLinearColor Granite(float Y, float Z)
@@ -377,9 +390,9 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 	const float J = Cycle(Joint, 805.f), B = Cycle(Sheet, 594.f);
 	const float Slant = Cycle(C.Y - .295f * Z + 64.f * Block + 13.f * Cross, 421.f);
 	const float Split = 1.f - FMath::SmoothStep(0.f, 52.f, FMath::Abs(J));
-	const float Scar = (1.f - FMath::SmoothStep(0.f, 12.f, FMath::Abs(B))) *
+	const float Scar = FMath::Max(0.f, 1.f - FMath::Abs(B) / 10.f) *
 		FMath::SmoothStep(-.3f,.24f, Fracture + .28f * Block);
-	const float Fold = (1.f - FMath::SmoothStep(0.f, 23.f, FMath::Abs(Slant))) *
+	const float Fold = FMath::Max(0.f, 1.f - FMath::Abs(Slant) / 18.f) *
 		FMath::SmoothStep(-.24f,.2f, .25f - Fracture);
 	const float Ridge = FMath::Min(1.f, FMath::Max(0.f, 1.f - FMath::Abs(J - 153.f) / 154.f));
 	const float Slab = FMath::Clamp(.013f * B, 0.f, 1.f) * FMath::Clamp(1.f - B / 282.f, 0.f, 1.f);

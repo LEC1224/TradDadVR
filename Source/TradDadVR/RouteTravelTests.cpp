@@ -495,7 +495,88 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("BirchWest"), L::BirchSlab, 1, 292., {-346., -201., -135.}, {0., -89., 10.});
 	Detail(TEXT("BirchSilver"), L::BirchSlab, 2, 258., {-194., -85., -56.}, {0., 0., 25.});
 	Detail(TEXT("BirchEast"), L::BirchSlab, 3, 335., {-346., 42., -74.}, {0., 135., 0.});
+	Detail(TEXT("BirchPair"), L::BirchSlab, 1, 184., {-140., -114., 11.}, {-30., -129., 3.});
+	Detail(TEXT("BirchPocket"), L::BirchSlab, 2, 212., {-53., 109., 4.}, {29., 139., 0.});
+	Detail(TEXT("BirchPlates"), L::BirchSlab, 3, 438., {-128., 108., 23.}, {0., 49., 0.});
 	Detail(TEXT("BirchBlock"), L::BirchSlab, 2, 330., {-92., 32., -16.}, {0., 33., 0.});
+	if (bShots)
+	{
+		// Track the controller through a squeeze, including automatic
+		// wrist assistance and the final hand pose under load.
+		auto Grasp = [&](const TCHAR* Name, FVector Palm, EClimbGrip Expected, bool bPocket, bool bCrimp)
+		{
+			const auto Camera = MakeShared<FTransform>();
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Camera, Palm, Expected, bPocket, bCrimp]()
+			{
+				*Camera = Player->Eyes->GetRelativeTransform();
+				Player->SetActorTickEnabled(false);
+				const FTransform Pose(FRotator(Expected == EClimbGrip::Sloper ? 0. : 59., 0., 0.), Palm);
+				FClimbMotion M;
+				const auto& Hand = M.Hands[1];
+				if (!TestTrue(TEXT("Tracked purchase on a projecting stone"),
+					FBirchBlockSample::TakeFace(*Player->Wall, Player->Tracking.Head, Pose, M) &&
+					Hand.Grip == Expected && Hand.Contact.IsCrimp(Hand.Grip) == bCrimp &&
+					Hand.Contact.bFingerPocket == bPocket)) return;
+				Player->Hands[1].Update(Hand.PalmWorld, Hand.Contact, Hand.Grip, .25f, 1.f, 1.f, L::BirchSlab);
+				const FVector Eye = M.Origin + Player->Tracking.Head + FVector(14., -13., 11.);
+				Player->Eyes->SetWorldLocationAndRotation(Eye, (Hand.Contact.Point - Eye).Rotation());
+			}, 0.f));
+			Shot(Name);
+			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
+			{
+				Player->Eyes->SetRelativeTransform(*Camera);
+				Player->SetActorTickEnabled(true);
+			}, 0.f));
+			ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+		};
+		Grasp(TEXT("BirchPocketHand"), {17., 146.5, 206.}, EClimbGrip::Ledge, true, false);
+		// Moving two centimetres down and out on the same irregular
+		// plate reduces the purchase from a jug to a fingertip edge.
+		Grasp(TEXT("BirchJug"), FBirchBlockSample::SilverPlate(false), EClimbGrip::Ledge, false, false);
+		Grasp(TEXT("BirchCrimp"), FBirchBlockSample::SilverPlate(true), EClimbGrip::Ledge, false, true);
+		Grasp(TEXT("BirchSloper"), {8.998, 568.132, 236.840}, EClimbGrip::Sloper, false, false);
+		// Compare actual use of two disconnected meshes at the very
+		// same point. Keep the eye fixed while swapping hand for cam.
+		const auto Camera = MakeShared<FTransform>();
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Camera]()
+		{
+			*Camera = Player->Eyes->GetRelativeTransform();
+			Player->SetActorTickEnabled(false);
+			double U = 0.;
+			const auto* Slot = FBirchBlockSample::BetweenPlates(*Player->Wall, 184., U);
+			if (!TestNotNull(TEXT("Separate plates enclose a gap"), Slot)) return;
+			const FBirchBlockSample Sample{*Slot, U};
+			FClimbMotion M;
+			if (!TestTrue(TEXT("Jam in the measured opening"), Sample.Jam(*Player->Wall, Player->Tracking.Head, M))) return;
+			const auto& Hand = M.Hands[1];
+			Player->Hands[1].Update(Hand.PalmWorld, Hand.Contact, Hand.Grip, .25f, 1.f, 1.f, L::BirchSlab);
+			const FVector Eye = Sample.Lip() + FVector(-40., -7., 17.);
+			Player->Eyes->SetWorldLocationAndRotation(Eye, (Sample.Lip() - Eye).Rotation());
+		}, 0.f));
+		Shot(TEXT("PairJam"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+		{
+			double U = 0.;
+			const auto* Slot = FBirchBlockSample::BetweenPlates(*Player->Wall, 184., U);
+			if (!TestNotNull(TEXT("Same opening for gear"), Slot)) return;
+			const FBirchBlockSample Sample{*Slot, U};
+			Protection::FPiece Cam;
+			if (!TestTrue(TEXT("Cam sits where the jam was"), Sample.PlaceRed(*Player->Wall, Cam) &&
+				&Player->Wall->CrackAt(Cam.Head.GetLocation()) == Slot)) return;
+			Cam.FlashTime = 0.f;
+			Player->Hands[1].SetVisible(false);
+			Player->Gear.Models[0].Draw(Protection::Catalogue()[15], Cam, false, true);
+		}, 0.f));
+		Shot(TEXT("PairCam"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
+		{
+			Player->Hands[1].SetVisible(true);
+			Player->Gear.Models[0].Mesh->SetVisibility(false);
+			Player->Eyes->SetRelativeTransform(*Camera);
+			Player->SetActorTickEnabled(true);
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	}
 	if (bShots)
 	{
 		const auto Camera = MakeShared<FTransform>();
@@ -637,6 +718,9 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Press(Player->ToggleMenu);
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.44f));
 	Enter(L::RavensEdge);
+	Detail(TEXT("RavenFace"), L::RavensEdge, 2, 836., {-1320., -86., -428.}, {0., 0., 35.});
+	Detail(TEXT("Pinion"), L::RavensEdge, 3, 613., {-329., -146., -73.}, {0., -25., 33.});
+	Detail(TEXT("BlackWing"), L::RavensEdge, 2, 711., {-171., 115., -121.}, {0., 0., 41.});
 	Detail(TEXT("RavenSummit"), L::RavensEdge, 2, 2000., {-308., 230., 242.}, {202., -123., 34.});
 	Detail(TEXT("RavenOffRoute"), L::RavensEdge, 4, 589., {-309., 191., -51.}, {-45., 290., 70.});
 	Open();
@@ -705,6 +789,8 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("GroggyredView"), L::Greggered, 2, 1500., {-240., 200., 90.}, {-6500., -1000., -1500.});
 	Detail(TEXT("Farmor"), L::Greggered, 2, 135., {-178., -42., 28.}, {0., 6., 89.});
 	Detail(TEXT("GroggyredNuts"), L::Greggered, 0, 347., {-65., 27., -20.}, {0., 0., 2.});
+	Detail(TEXT("GothenburgKnobs"), L::Greggered, 1, 502., {-119., -82., 51.}, {0., -49., 10.});
+	Detail(TEXT("ThreeBreaks"), L::Greggered, 4, 773., {-639., -357., -93.}, {0., 0., 15.});
 	Enter(L::Haller);
 	Detail(TEXT("OdinSummit"), L::Haller, 3, 5500., {-189., 195., 182.}, {211., 0., 83.});
 	Open();

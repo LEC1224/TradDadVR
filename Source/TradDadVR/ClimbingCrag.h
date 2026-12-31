@@ -217,6 +217,7 @@ private:
 	friend class FRockSurvey;
 	friend class FClimbOffRouteTest;
 	friend class FClimbBirchTravel;
+	friend class FClimbFormationTest;
 	friend class FClimbGeometryBenchmark;
 	friend class FRouteStartTest;
 

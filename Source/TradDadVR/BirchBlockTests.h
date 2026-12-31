@@ -11,6 +11,38 @@ struct FBirchBlockSample
 
 	FVector Lip() const { return Slot.Frame().TransformPosition(Slot.Point(U)); }
 
+	// Two approaches to exactly the same plate beside Silver Birch.
+	static FVector SilverPlate(bool bShallow)
+	{
+		const FVector Deep(2.411, -45.658, 384.501);
+		return bShallow ? Deep - FVector(2., 0., 2.) : Deep;
+	}
+
+	// Look in from air, just as a player reaching towards the upright
+	// split would. There is no authored route or slot ID on either rock.
+	static const FClimbCrack* BetweenPlates(const AClimbingCrag& Wall, double Z, double& Along)
+	{
+		const double Y = -417. + .24 * (Z - 184.);
+		for (double X = -100.; X < 105.; X += 4.)
+		{
+			const FVector Approach(X, Y, Z);
+			const auto* S = Wall.CrossCrack(Approach);
+			if (!S || S->LoadsOverLip()) continue;
+			Along = S->Frame().InverseTransformPosition(Approach).Z;
+			return S;
+		}
+		return nullptr;
+	}
+
+	static bool TakeFace(const AClimbingCrag& Wall, const FVector& Head, const FTransform& Pose, FClimbMotion& Motion)
+	{
+		Motion.Origin = Pose.GetLocation() - Head - FVector(44., 15., 3.);
+		FClimbInput Input[2] = {};
+		Input[1] = {Pose.GetLocation() - Motion.Origin, 1.f, true, Pose.GetRotation()};
+		Motion.Step(Wall, Input, Head, 1.f / 90.f);
+		return Motion.Hands[1].IsHolding();
+	}
+
 	bool Jam(const AClimbingCrag& Wall, const FVector& Head, FClimbMotion& Motion) const
 	{
 		const FVector Along = Slot.Point(U + 3.) - Slot.Point(U - 3.);

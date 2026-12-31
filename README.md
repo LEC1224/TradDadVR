@@ -328,6 +328,10 @@ The placement grades, catches and automatic brake are game mechanics. Do not use
 
 ## Climb
 
+Move a few centimetres along the same piece of rock and try a different wrist angle. A knob can give you a thin edge at one end, a jug where the lip deepens and a sloper across the top. A short hollow with a low ceiling can take two or three fingers as a pocket. The thumb stays outside.
+
+At Birch Slab, try the gap between the two tilted blocks left of Switchback. Jam a hand there, then take it out and try the red cam in the same opening. Short breaks between plates can also take a wire where your hand won't fit.
+
 - You can look in any direction while catching a hold or pulling on it. Under a roof, point your fingers into the crack even when you're looking out toward the lip.
 - As you climb around a corner, your harness slowly turns with your head. Look down at the gear loops to keep them still while you reach.
 - Use the **grip** button for rock, rope and gear. Reach into a crack or over the lip of a shelf and squeeze the grip. A short pulse and the sound of your hand hitting stone confirm the catch. Better placements ring higher and longer. Keep gripping and pull your controller down to raise yourself. Catch the next hold before letting go.

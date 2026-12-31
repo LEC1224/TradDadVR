@@ -13,7 +13,7 @@ struct FBedHit
 };
 
 bool ProjectBed(const FSurface& Mesh, const FClimbBand& Band, FVector2D Q, FBedHit& Hit);
-void Scatter(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level);
+void Scatter(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level, TSet<FIntPoint>* Placed = nullptr);
 
 template<typename F>
 void VisitParts(const TArray<FClimbBand>& Bands, const FBox& Box, F Visit)

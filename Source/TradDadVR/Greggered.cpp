@@ -38,12 +38,14 @@ TConstArrayView<FClimbCrack> Survey()
 	};
 	// Unlisted splits between the routes let the climber move laterally.
 	static constexpr S Flake[] = {
-		{0,0,1.3f}, {191,10,1,11}, {405,57,2,23}, {657,29,1,47},
-		{810,-22,2.3f,57}, {1005,-29,1,72}, {1290,0,1.8f,90}
+		{0,0,1.3f}, {191,10,1,11}, {285,9,1.4f,15}, {342,61,2.8f,22},
+		{405,57,2,23}, {657,29,1,47}, {766,16,1.3f,53},
+		{810,-22,2.3f,57}, {937,-49,2.1f,66}, {1005,-29,1,72}, {1290,0,1.8f,90}
 	};
 	static constexpr S Rib[] = {
-		{0,0,1}, {404,10,2,41}, {522,-24,1.3f,59}, {760,-50,2.3f,80},
-		{964,-41,1.5f,90}, {1300,15,2.3f,121}, {1550,0,1,158}
+		{0,0,1}, {404,10,2,41}, {477,8,2.4f,54}, {522,-24,1.3f,59},
+		{576,-19,2.7f,68}, {616,-47,2,72}, {760,-50,2.3f,80},
+		{964,-41,1.5f,90}, {1300,15,2.3f,121}, {1409,9,1.6f,138}, {1455,39,2.5f,151}, {1550,0,1,158}
 	};
 	static constexpr S Corner[] = {
 		{0,0,1.6f}, {303,-20,2,14}, {475,-31,1.2f,29}, {926,48,1.7f,65},
@@ -115,7 +117,13 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 	const float Course = bBreak ? 11.f * FMath::SmoothStep(.04f, .44f, Cut + .55f * Fleck) :
 		4.2f * FMath::SmoothStep(.17f, .53f, Chip + .33f * Fleck);
 	const float Wing = 1.f - FMath::SmoothStep(1260.f, 1480.f, FMath::Abs(Y));
-	const float Warp = 19.f * Noise(.0028f * Y, .0031f * H) + 5.f * Cut + 1.8f * Fleck;
+	// Opposed shear sets break the three main cross joints into rising
+	// and descending ramps between the routes. Fade before the nut seats.
+	const float Slip = FMath::Clamp(.47f * (Y + 657.f), -31.f, 31.f) * Span(H, 227, 522, 133)
+		- FMath::Clamp(.38f * (Y - 187.f), -27.f, 27.f) * Span(H, 571, 934, 142)
+		+ FMath::Clamp(.57f * (Y - 847.f), -35.f, 35.f) * Span(H, 892, 1104, 187);
+	const float Warp = 19.f * Noise(.0028f * Y, .0031f * H) + 5.f * Cut + 1.8f * Fleck
+		+ Slip * FMath::SmoothStep(26.f, 143.f, D);
 	const float Z = H + Wing * Bank * Warp * FMath::SmoothStep(0.f, 54.f, FMath::Min(H, C.Rim - H));
 
 	// Spalls expose a short ledge on one or both banks. Bias the deeper
@@ -146,7 +154,7 @@ static FLinearColor Gneiss(float Y, float Z)
 	const float Iron = Noise(.003f * Y, .006f * Z);
 	const float Quartz = 1.f - FMath::SmoothStep(.012f, .085f, FMath::Abs(Band + .26f));
 	const float Stain = FMath::SmoothStep(.19f,.6f,Noise(.009f * Y, .0014f * Z) + .21f * Iron);
-	const auto Rock = FMath::Lerp(FLinearColor(.202f,.214f,.227f), FLinearColor(.322f,.265f,.223f),
+	const auto Rock = FMath::Lerp(FLinearColor(.178f,.19f,.203f), FLinearColor(.313f,.297f,.28f),
 		FMath::SmoothStep(-.46f, .65f, Iron));
 	return Rock * (1.f + .22f * Band + .29f * Quartz - .39f * Stain);
 }
@@ -191,8 +199,8 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 	const float Grain = Noise(.008f * Y, .008f * Z);
 	const float Sheet = Noise(.0017f * Y, .011f * (Z + .11f * Y) + .18f * Grain);
 	const float JointLine = Noise(.009f * (Y - .1f * Z), .002f * Z);
-	const float Step = FMath::SmoothStep(-.08f, .04f, Sheet);
-	const float Scar = 1.f - FMath::SmoothStep(.015f, .14f, FMath::Abs(JointLine - .185f));
+	const float Step = FMath::Clamp((Sheet + .064f) * 11.f, 0.f, 1.f);
+	const float Scar = FMath::Max(0.f, 1.f - 9.5f * FMath::Abs(JointLine - .185f));
 	const float Free = FMath::SmoothStep(30.f, 105.f, D);
 	const float Return = FMath::SmoothStep(1210.f, 1740.f, FMath::Abs(C.Y));
 	// Intersect a few long shear planes, so broad unbroken blocks
@@ -206,7 +214,13 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 		+ 25.f * Diagonal - 27.f * Panel) * Free;
 	const float Flank = (C.Y < 490.f ? -1.f : 1.f) * 32.f * FMath::SmoothStep(13.f, 158.f, D)
 		* (1.f - FMath::SmoothStep(64.f, 170.f, FMath::Abs(C.Y - 490.f)));
-	Face.X += Fold + Flank + 290.f * Return + 2.8f * Grain * FMath::SmoothStep(7.f, 38.f, D) - Projection;
+	// The dark host retreats around hard irregular knots. Clip the
+	// protruding grains with each other instead of rounding the knuckles.
+	const float Vein = Noise(.028f * Y + .019f * Z, .047f * Z);
+	const float Rib = Noise(.021f * Z - .038f * Y, .012f * Y);
+	const float Knot = FMath::Clamp(FMath::Min(Vein + .25f * Grain, .32f - Rib) - .18f, 0.f, .61f);
+	const float Knuckles = 12.5f * Knot * (1.f - Return) * FMath::SmoothStep(38.f, 120.f, C.Rim - Z);
+	Face.X += Fold + Flank + 290.f * Return + (2.8f * Grain - Knuckles) * FMath::SmoothStep(7.f, 38.f, D) - Projection;
 	const float Shade = (1.f - .69f * Recess) * (1.f - Free * (.29f * Scar + .16f * Diagonal) + .09f * Grain);
 	Mesh.SetPoint(Vertex, Face, Gneiss(Y,Z) * Shade);
 	Vertex.Color.A = FMath::RoundToInt(255.f * (1.f - FMath::SmoothStep(44.f, 128.f, D)));
