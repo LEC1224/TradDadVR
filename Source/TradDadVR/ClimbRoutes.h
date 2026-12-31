@@ -4,6 +4,8 @@
 
 namespace ClimbRoutes
 {
+inline constexpr int32 RouteCapacity = 64;
+
 // The book, starting position and scoring all read the same physical seam.
 // Id is a permanent bit in the player's logbook, independent of page order.
 struct FRoute
@@ -16,6 +18,7 @@ struct FRoute
 	uint8 Id;
 	int32 Partner = INDEX_NONE;
 
+	uint64 Bit() const { return uint64(1) << Id; }
 	FString Description() const { return FString::Printf(TEXT("%s   •   %s"), Grade, Style); }
 	const FClimbCrack& Crack() const { return FClimbCrack::All(Level)[Seam]; }
 	double Height() const { return Crack().Height - Crack().BaseZ; }
@@ -74,13 +77,13 @@ struct FLogbook
 	uint32 Ticks(EClimbLevel Level) const;
 	void Record(const FRoute& Route);
 	void Flush();
-	int32 Count() const { return FMath::CountBits(Mask); }
+	int32 Count() const { return FMath::CountBits64(Mask); }
 	bool Pending() const { return bDirty; }
 
 	FString Slot = TEXT("RouteTicks");
 
 private:
-	uint32 Mask = 0;
+	uint64 Mask = 0;
 	bool bDirty = false;
 };
 }

@@ -8,6 +8,104 @@
 #include "Misc/ScopeExit.h"
 #include "Serialization/MemoryWriter.h"
 
+namespace
+{
+// Write the original records independently of the current serializer. Each
+// format had a 32-bit attempt mask and exactly 32 one-byte results.
+enum class ELegacyCareer { FlatPrices, SizePrices, Technique, Difficulty };
+
+bool WriteLegacyCareer(const FString& File, FCareer Old, ELegacyCareer Version, int32 Spent = 0)
+{
+	TArray<uint8> Data;
+	FMemoryWriter Writer(Data);
+	int32 Serial = 1;
+	uint32 Tried = uint32(Old.Tried);
+	Writer << Serial << Old.bActive << Old.Cash << Old.XP << Old.Rope << Old.Harness << Old.Strength << Old.Boldness << Tried;
+	Writer.Serialize(Old.Best, 32);
+	for (auto& Count : Old.Owned) Writer << Count;
+	for (auto& Station : Old.Belays) Writer << Station;
+	for (auto& Fell : Old.BelayFalls) Writer << Fell;
+	if (Version >= ELegacyCareer::SizePrices)
+	{
+		Writer << Spent;
+		int32 NoLegacyStock = 0;
+		for (int32 I = 0; I < Old.Owned.Num(); ++I) Writer << NoLegacyStock;
+	}
+	if (Version >= ELegacyCareer::Technique) Writer << Old.Technique;
+	if (Version >= ELegacyCareer::Difficulty) Writer << Old.Difficulty;
+	uint32 CRC = FCrc::MemCrc32(Data.GetData(), Data.Num());
+	Writer << CRC;
+	return UGameplayStatics::SaveDataToSlot(Data, File + TEXT("A"), 0);
+}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerRouteCapacityTest, "TradDadVR.Climbing.Career.RouteCapacity",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FCareerRouteCapacityTest::RunTest(const FString& Parameters)
+{
+	using namespace ClimbRoutes;
+	using R = FCareer::EResult;
+	const FString File = TEXT("RouteCapacity") + FGuid::NewGuid().ToString();
+	ON_SCOPE_EXIT
+	{
+		for (const TCHAR* Suffix : {TEXT("A"), TEXT("B"), TEXT("Ticks"), TEXT("Ticks_B")})
+			UGameplayStatics::DeleteGameInSlot(File + Suffix, 0);
+	};
+	FCareer Old;
+	Old.bActive = true;
+	Old.Difficulty = FClimbDifficulty::Preset(FClimbDifficulty::EMode::TradDad);
+	Old.Technique = 3;
+	Old.Owned[15] = 4;
+	Old.Belays[0] = 8;
+	Old.BelayFalls[0] = true;
+	Old.Best[0] = R::Redpoint;
+	Old.Best[29] = R::Onsight;
+	Old.Tried = 1u | (1u << 29);
+	FCareer Current;
+	if (!TestTrue(TEXT("Load the last 32-result career"), WriteLegacyCareer(File, Old, ELegacyCareer::Difficulty, 420) &&
+		Current.Load(File))) return false;
+	TestTrue(TEXT("Legacy attempts, grades, equipment, training and belays keep their offsets"), Current.Tried == Old.Tried &&
+		Current.Best[0] == R::Redpoint && Current.Best[29] == R::Onsight && Current.Best[32] == R::None &&
+		Current.Owned == Old.Owned && Current.Difficulty == Old.Difficulty && Current.EarnedXP() == 420 &&
+		Current.Technique == 3 && Current.Belays[0] == 8 && Current.BelayFalls[0]);
+	// Exercise all boundaries even before a named route uses the final ID.
+	auto Route = For(EClimbLevel::BirchSlab)[0];
+	for (int32 Id : {31, 32, RouteCapacity - 1})
+	{
+		Route.Id = uint8(Id);
+		TestTrue(TEXT("New route is untried"), !(Current.Tried & Route.Bit()));
+		Current.Tried |= Route.Bit();
+		TestTrue(TEXT("New result pays once"), Current.Award(Route, R::Go) > 0 && !Current.Award(Route, R::Go));
+	}
+	FCareer Reloaded;
+	if (!TestTrue(TEXT("Both blocks persist together"), Current.Save() && Reloaded.Load(File) &&
+		Reloaded.Tried == Current.Tried && Reloaded.Best[0] == R::Redpoint && Reloaded.Best[29] == R::Onsight &&
+		Reloaded.Best[31] == R::Go && Reloaded.Best[32] == R::Go && Reloaded.Best[RouteCapacity - 1] == R::Go)) return false;
+	TArray<uint8> Data;
+	if (!UGameplayStatics::LoadDataFromSlot(Data, File + TEXT("B"), 0) || Data.Num() < 5) return false;
+	Data[Data.Num() - 5] ^= 1;
+	TestTrue(TEXT("Damage to the last result restores the old career"), UGameplayStatics::SaveDataToSlot(Data, File + TEXT("B"), 0) &&
+		Reloaded.Load(File) && Reloaded.Tried == Old.Tried && Reloaded.Best[29] == R::Onsight && Reloaded.Best[32] == R::None);
+
+	FLogbook Book;
+	Book.Slot = File + TEXT("Ticks");
+	const FString Backup = Book.Slot + TEXT("_B");
+	const TArray<uint8> Legacy{1, 1, 0, 0, 0x20, 0xfe, 0xff, 0xff, 0xdf};
+	if (!UGameplayStatics::SaveDataToSlot(Legacy, Book.Slot, 0)) return false;
+	Book.Load();
+	Book.Record(Route);
+	Book.Load();
+	TestTrue(TEXT("Version one and two logbooks merge without aliasing"), Book.Count() == 3 &&
+		Book.Ticks(EClimbLevel::Hallinden) == 1u && Book.Ticks(EClimbLevel::Josemity) == 1u);
+	if (!UGameplayStatics::LoadDataFromSlot(Data, Backup, 0) || Data.Num() != 17) return false;
+	Data.Last() ^= 0x80;
+	if (!UGameplayStatics::SaveDataToSlot(Data, Backup, 0)) return false;
+	Book.Load();
+	TestEqual(TEXT("Damaged high bits leave the old ticks intact"), Book.Count(), 2);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerDifficultyTest, "TradDadVR.Climbing.Career.Difficulty",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -23,16 +121,7 @@ bool FCareerDifficultyTest::RunTest(const FString& Parameters)
 	C.Technique = 3;
 	C.Cash = 550;
 	C.XP = 420;
-	C.bDirty = true;
-	if (!TestTrue(TEXT("Write career"), C.Save())) return false;
-	TArray<uint8> Bytes, Tail;
-	FMemoryWriter Writer(Tail);
-	Writer << C.Difficulty;
-	if (!UGameplayStatics::LoadDataFromSlot(Bytes, File+TEXT("A"),0)) return false;
-	Bytes.SetNum(Bytes.Num()-Tail.Num());
-	const uint32 CRC = FCrc::MemCrc32(Bytes.GetData(),Bytes.Num()-4);
-	FMemory::Memcpy(Bytes.GetData()+Bytes.Num()-4,&CRC,4);
-	TestTrue(TEXT("Load pre-difficulty save as Sport Climber including Technique"), UGameplayStatics::SaveDataToSlot(Bytes,File+TEXT("A"),0) &&
+	TestTrue(TEXT("Load pre-difficulty save as Sport Climber including Technique"), WriteLegacyCareer(File, C, ELegacyCareer::Technique) &&
 		C.Load(File) && C.Difficulty == D{} && C.Technique == 3 && C.Cash == 550 && C.XP == 420);
 
 	FSaveMenu Menu;
@@ -229,9 +318,8 @@ bool FCareerTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Level cap"), !C.Train(FCareer::ESkill::Strength) && C.XP == 0);
 	TestEqual(TEXT("Spent XP stays in the lifetime total"), C.EarnedXP(), 2500);
 	TestTrue(TEXT("Save career"), C.Save());
-	// The seven new routes use existing unused mask bits and result slots.
 	// Alternate between this older record and one with Håller progress.
-	C.Tried |= 1u << HallerRoutes[0].Id;
+	C.Tried |= HallerRoutes[0].Bit();
 	TestEqual(TEXT("Håller pays the Bohuslän base"), C.Award(HallerRoutes[0], R::Go), 100);
 	TestEqual(TEXT("Håller pays only the improvement"), C.Award(HallerRoutes[0], R::Redpoint), 50);
 	TestEqual(TEXT("The last route has an independent result"), C.Award(HallerRoutes[6], R::Onsight), 200);
@@ -272,17 +360,7 @@ bool FCareerLegacyPriceTest::RunTest(const FString& Parameters)
 	Old.Cash = 200;
 	++Old.Owned[0];
 	++Old.Owned[15];
-	TArray<uint8> Data;
-	FMemoryWriter Writer(Data);
-	int32 Serial = 1;
-	Writer << Serial << Old.bActive << Old.Cash << Old.XP << Old.Rope << Old.Harness << Old.Strength << Old.Boldness << Old.Tried;
-	Writer.Serialize(Old.Best, sizeof(Old.Best));
-	for (auto& Count : Old.Owned) Writer << Count;
-	for (auto& Station : Old.Belays) Writer << Station;
-	for (auto& Fell : Old.BelayFalls) Writer << Fell;
-	uint32 CRC = FCrc::MemCrc32(Data.GetData(), Data.Num());
-	Writer << CRC;
-	TestTrue(TEXT("Write original save"), UGameplayStatics::SaveDataToSlot(Data, Slot + TEXT("A"), 0));
+	TestTrue(TEXT("Write original save"), WriteLegacyCareer(Slot, Old, ELegacyCareer::FlatPrices));
 	FCareer C;
 	TestTrue(TEXT("Old levels and balances survive repricing"), C.Load(Slot) && C.Strength == 2 &&
 		C.Boldness == 1 && C.XP == 500 && C.EarnedXP() == 845 && C.Cash == 200 && C.Owned == Old.Owned);
@@ -312,17 +390,8 @@ bool FTechniqueSaveTest::RunTest(const FString& Parameters)
 	C.bActive = true;
 	C.XP = 2500;
 	TestTrue(TEXT("New career has basic technique and no training cost"), C.Technique == 1 && C.EarnedXP() == 2500);
-	TestTrue(TEXT("Save one prior purchase"), C.Train(FCareer::ESkill::Boldness) && C.Save());
-	// Recreate the previous size-priced record by removing the appended fields.
-	TArray<uint8> Data;
-	if (!UGameplayStatics::LoadDataFromSlot(Data, File + TEXT("A"), 0) || Data.Num() < 8) return false;
-	TArray<uint8> Extra;
-	FMemoryWriter ExtraWriter(Extra);
-	ExtraWriter << C.Technique << C.Difficulty;
-	Data.SetNum(Data.Num() - Extra.Num());
-	const uint32 CRC = FCrc::MemCrc32(Data.GetData(), Data.Num() - sizeof(uint32));
-	FMemory::Memcpy(Data.GetData() + Data.Num() - sizeof(CRC), &CRC, sizeof(CRC));
-	UGameplayStatics::SaveDataToSlot(Data, File + TEXT("A"), 0);
+	TestTrue(TEXT("Save one prior purchase"), C.Train(FCareer::ESkill::Boldness) &&
+		WriteLegacyCareer(File, C, ELegacyCareer::SizePrices, 200));
 	TestTrue(TEXT("Existing profiles keep XP and levels"), C.Load(File) && C.Technique == 1 &&
 		C.Boldness == 1 && C.XP == 2300 && C.EarnedXP() == 2500);
 	for (int32 Level = 1; Level < 5; ++Level)

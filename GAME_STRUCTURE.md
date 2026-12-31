@@ -143,7 +143,7 @@ Keep three numbers distinct. A **catalogue ID** identifies one size, e.g. gold n
 
 The bin opens `FConfirmDialog` with the selected mode and save ID. `FClimberSave::DeleteFiles` removes only that mode’s named slots and backups. Removing the active game clears pending writes in `HandleCabinPanel` and keeps the selector open. Extend discovery and deletion together when adding a slot.
 
-**Save compatibility matters when adding content.** Preserve permanent route IDs, catalogue IDs and station order. `Tried`, the logbook mask and `Best[32]` have room for 32 route IDs. `FCareer::Serialize` writes one count per catalogue entry with no stored array length. Adding a size requires an old-save reader or migration, even if appended. Test an old save, a damaged newest copy and a switch between independent saves using disposable test IDs. See [CareerTests.cpp](Source/TradDadVR/CareerTests.cpp).
+**Save compatibility matters when adding content.** Preserve permanent route IDs, catalogue IDs and station order. `Tried`, the logbook mask and `Best` support 64 route IDs. Use `FRoute::Bit()` for a permanent route ID. Individual guide pages still use a 32-bit local index. Career stores the extra 32 attempts and results after difficulty, ahead of the checksum. The logbook merges both its original 9-byte records and its 17-byte version 2 records. `FCareer::Serialize` writes one count per catalogue entry with no stored array length. Adding a size requires an old-save reader or migration, even if appended. Test an old save, a damaged newest copy and a switch between independent saves using disposable test IDs. See [CareerTests.cpp](Source/TradDadVR/CareerTests.cpp).
 
 ## Runtime
 

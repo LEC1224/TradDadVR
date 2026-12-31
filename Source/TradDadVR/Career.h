@@ -15,8 +15,8 @@ struct FCareer
 	FClimbDifficulty Difficulty;
 	int32 Cash = 0, XP = 0, Rope = 0, Harness = 0, Strength = 0, Boldness = 0;
 	int32 Technique = 1;
-	uint32 Tried = 0;
-	EResult Best[32] = {};
+	uint64 Tried = 0;
+	EResult Best[ClimbRoutes::RouteCapacity] = {};
 	TArray<int32> Owned;
 	bool BelayFalls[2] = {};
 	int32 Belays[2] = {INDEX_NONE, INDEX_NONE};

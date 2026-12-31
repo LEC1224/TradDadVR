@@ -622,7 +622,7 @@ void AClimbingPawn::BeginAttempt(int32 Choice, bool bRestoreBelay)
 	if (Attempt.Belay == INDEX_NONE) bFell = false;
 	else if (IsElCap(Level) && bRestoreBelay)
 		bFell = C.BelayFalls[Level == EClimbLevel::Freerider ? 1 : 0];
-	bFirstTry = Attempt.Line && Attempt.Belay == INDEX_NONE && !(C.Tried & (1u << Attempt.Line->Id));
+	bFirstTry = Attempt.Line && Attempt.Belay == INDEX_NONE && !(C.Tried & Attempt.Line->Bit());
 }
 
 void AClimbingPawn::StartRoute(int32 Choice, int32 Restart, bool bApproach, int32 WalkUp)
@@ -1508,7 +1508,7 @@ void AClimbingPawn::Tick(float Dt)
 			}
 			if (!Motion.HasFooting() && !Motion.IsMantling())
 			{
-				const uint32 Bit = 1u << Attempt.Line->Id;
+				const uint64 Bit = Attempt.Line->Bit();
 				if (!(C.Tried & Bit))
 				{
 					C.Tried |= Bit;

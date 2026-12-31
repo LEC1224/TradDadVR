@@ -265,16 +265,20 @@ bool FAttempt::Finish(const FVector& Landing)
 
 // Two alternating copies, like the belay saves. Merge ticks so replaying a
 // climb or recovering a partial write never replaces an unrelated ascent.
-static uint32 ReadTicks(const FString& Name)
+static uint64 ReadTicks(const FString& Name)
 {
 	if (!UGameplayStatics::DoesSaveGameExist(Name, 0)) return 0;
 	TArray<uint8> Data;
-	if (!UGameplayStatics::LoadDataFromSlot(Data, Name, 0) || Data.Num() != 9 || Data[0] != 1) return 0;
-	uint32 Bits = 0;
-	for (int32 I = 0; I < 4; ++I)
+	if (!UGameplayStatics::LoadDataFromSlot(Data, Name, 0) || Data.IsEmpty()) return 0;
+	// Each copy carries its own version. The first update normally
+	// leaves a 32-bit backup alongside the new 64-bit log.
+	const int32 Bytes = Data[0] == 1 ? 4 : Data[0] == 2 ? 8 : 0;
+	if (!Bytes || Data.Num() != 1 + 2 * Bytes) return 0;
+	uint64 Bits = 0;
+	for (int32 I = 0; I < Bytes; ++I)
 	{
-		if (Data[5 + I] != uint8(~Data[1 + I])) return 0;
-		Bits |= uint32(Data[1 + I]) << (8 * I);
+		if (Data[1 + Bytes + I] != uint8(~Data[1 + I])) return 0;
+		Bits |= uint64(Data[1 + I]) << (8 * I);
 	}
 	return Bits;
 }
@@ -291,14 +295,14 @@ uint32 FLogbook::Ticks(EClimbLevel Level) const
 	uint32 Page = 0;
 	const auto Routes = For(Level);
 	for (int32 I = 0; I < Routes.Num(); ++I)
-		if (Mask & (1u << Routes[I].Id)) Page |= 1u << I;
+		if (Mask & Routes[I].Bit()) Page |= 1u << I;
 	return Page;
 }
 
 void FLogbook::Record(const FRoute& Route)
 {
 	if (Route.Level == EClimbLevel::BirchTutorial) return;
-	const uint32 Bit = 1u << Route.Id;
+	const uint64 Bit = Route.Bit();
 	bDirty |= (Mask & Bit) == 0;
 	Mask |= Bit;
 	Flush();
@@ -308,12 +312,12 @@ void FLogbook::Flush()
 {
 	if (!bDirty) return;
 	const FString Backup = Slot + TEXT("_B");
-	const uint32 A = ReadTicks(Slot), B = ReadTicks(Backup);
+	const uint64 A = ReadTicks(Slot), B = ReadTicks(Backup);
 	Mask |= A | B;
 	const FString& Target = A != B && (A | B) == A ? Backup : Slot;
-	TArray<uint8> Data{1};
-	for (int32 I = 0; I < 4; ++I) Data.Add(uint8(Mask >> (8 * I)));
-	for (int32 I = 0; I < 4; ++I) Data.Add(uint8(~Data[1 + I]));
+	TArray<uint8> Data{2};
+	for (int32 I = 0; I < 8; ++I) Data.Add(uint8(Mask >> (8 * I)));
+	for (int32 I = 0; I < 8; ++I) Data.Add(uint8(~Data[1 + I]));
 	bDirty = !UGameplayStatics::SaveDataToSlot(Data, Target, 0) || ReadTicks(Target) != Mask;
 }
 }

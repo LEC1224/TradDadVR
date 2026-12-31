@@ -150,8 +150,13 @@ int32 FCareer::Award(const ClimbRoutes::FRoute& Route, EResult Result)
 
 void FCareer::Serialize(FArchive& Ar)
 {
-	Ar << Sequence << bActive << Cash << XP << Rope << Harness << Strength << Boldness << Tried;
-	Ar.Serialize(Best, sizeof(Best));
+	// Keep every original field at its previous byte offset. The extra
+	// attempts and results follow all previously released layouts.
+	constexpr int32 FirstBlock = 32;
+	uint32 Low = uint32(Tried);
+	Ar << Sequence << bActive << Cash << XP << Rope << Harness << Strength << Boldness << Low;
+	Ar.Serialize(Best, FirstBlock * sizeof(EResult));
+	if (Ar.IsLoading()) Tried = Low;
 	for (auto& Count : Owned) Ar << Count;
 	for (auto& Station : Belays) Ar << Station;
 	for (auto& Fell : BelayFalls) Ar << Fell;
@@ -171,6 +176,13 @@ void FCareer::Serialize(FArchive& Ar)
 	// All previous formats inherit Sport Climber, including the first
 	// Technique saves which have only their checksum after the level.
 	if (Ar.IsSaving() || Ar.TotalSize() - Ar.Tell() > int64(sizeof(uint32))) Ar << Difficulty;
+	if (Ar.IsSaving() || Ar.TotalSize() - Ar.Tell() > int64(sizeof(uint32)))
+	{
+		uint32 High = uint32(Tried >> FirstBlock);
+		Ar << High;
+		Ar.Serialize(Best + FirstBlock, (ClimbRoutes::RouteCapacity - FirstBlock) * sizeof(EResult));
+		if (Ar.IsLoading()) Tried |= uint64(High) << FirstBlock;
+	}
 }
 
 static FString CareerSlot(const FString& Prefix, int32 Serial)
