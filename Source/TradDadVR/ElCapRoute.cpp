@@ -367,6 +367,10 @@ struct FSurvey
 					{
 						Widen(62528.f, 62663.f);
 						Widen(62825.f, 63066.f);
+						// Two short openings in the return above the sealed
+						// panel. A narrow throat separates the two hand rests.
+						Widen(64548.f, 64669.f);
+						Widen(64792.f, 64889.f);
 					}
 					else Widen(54690.f, 54843.f);
 				}
