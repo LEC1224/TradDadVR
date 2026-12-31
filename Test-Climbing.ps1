@@ -10,6 +10,8 @@ param(
     [Parameter(ParameterSetName='Scenes')]
     [ValidateRange(1, 300)]
     [int] $SoakCycles,
+    [Parameter(ParameterSetName='Scenes')]
+    [switch] $SoakAllCrags,
     [Parameter(ParameterSetName='Menu')]
     [switch] $VanShots,
     [Parameter(ParameterSetName='Routes')]
@@ -32,6 +34,7 @@ $root = $env:UE_5_9_ROOT
 if (!$root) { $root = Join-Path $env:ProgramFiles 'Epic Games\UE_5.9' }
 $editor = Join-Path $root 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $project = Join-Path $PSScriptRoot 'TradDadVR.uproject'
+if ($SoakAllCrags -and !$SoakCycles) { $SoakCycles = 1 }
 $specific = if ($SoakCycles) { 'TradDadVR.Soak.SceneChanges' } elseif ($VanShots) { 'TradDadVR.Climbing.Menu' }
     elseif ($RouteShots) { 'TradDadVR.Climbing.Routes.Travel' }
     elseif ($ElCapReplayHz) {
@@ -80,6 +83,7 @@ if ($ElCapReplayHz) {
     if ($ElCapPitch) { $options += "-ElCapPitch=$ElCapPitch" }
 }
 if ($SoakCycles) { $options += "-ClimbSoakCycles=$SoakCycles" }
+if ($SoakAllCrags) { $options += '-ClimbSoakAllCrags' }
 if ($ProfileCPU) {
     $trace = "$run.utrace"
     $options += @('-trace=cpu,frame,bookmark', "-tracefile=$trace")
@@ -203,6 +207,9 @@ if ($VanShots -or $RouteShots) {
 }
 if ($SoakCycles -and @($messages -match 'LogAutomationController: Benchmark Scene cycle ').Count -ne $SoakCycles) {
     throw "Expected $SoakCycles complete scene cycles. See $log"
+}
+if ($SoakAllCrags -and @($messages -match 'LogAutomationController: Benchmark Scene cycle .* for 10 visits,').Count -ne $SoakCycles) {
+    throw "Expected ten visits per cycle with all crags enabled. See $log"
 }
 $messages -match 'LogAutomationController: Benchmark ' | ForEach-Object {
     Write-Host ($_ -replace '^.*LogAutomationController: Benchmark ', '')

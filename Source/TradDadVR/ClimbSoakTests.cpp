@@ -45,12 +45,18 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 	const int32 SavedBelay = Player->Camp.ElCapBelay();
 	const int32 SavedFree = Player->FreeBelay;
 	constexpr int32 High = ElCap::PitchCount - 2;
+	const bool bAllCrags = FParse::Param(FCommandLine::Get(), TEXT("ClimbSoakAllCrags"));
 	for (int32 Cycle = 1; Cycle <= Cycles; ++Cycle)
 	{
-		// Alternate the two streamed faces without changing the six-visit benchmark.
-		const auto BigWall = Cycle % 2 ? EClimbLevel::ElCapitan : EClimbLevel::Freerider;
-		for (const auto Level : {EClimbLevel::BirchTutorial, EClimbLevel::BirchSlab,
-			EClimbLevel::RavensEdge, EClimbLevel::Hallinden, BigWall, EClimbLevel::BirchSlab})
+		// Keep the original six visits comparable. In the extended pass
+		// also switch between the regional rock and landscape materials.
+		using L = EClimbLevel;
+		TArray<L, TInlineAllocator<10>> Tour{L::BirchTutorial, L::BirchSlab, L::RavensEdge, L::Hallinden};
+		if (bAllCrags) Tour.Append({L::Haller, L::Greggered, L::Josemity, L::IndianCreek});
+		Tour.Add(Cycle % 2 ? L::ElCapitan : L::Freerider);
+		Tour.Add(L::BirchSlab);
+		const int32 Visits = Tour.Num();
+		for (const auto Level : Tour)
 		{
 			ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Level]()
 			{
@@ -140,7 +146,7 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 			GEngine->ForceGarbageCollection(true);
 		}, 0.f));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(4));
-		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Cycle, SavedBelay, SavedFree]()
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Results, Cycle, Visits, SavedBelay, SavedFree]()
 		{
 			if (!TestTrue(TEXT("Back at the van after collection"), Player.IsValid() && IsValid(Player->Wall) &&
 				Player->Camp.Scene == EPlayScene::Cabin && !Player->Tutorial.AtMat())) return;
@@ -171,8 +177,8 @@ bool FClimbSceneSoak::RunTest(const FString& Parameters)
 			TestEqual(TEXT("No extra pawn components after travel"), PawnCount, Results->PawnCount);
 			TestEqual(TEXT("No extra crag components after travel"), WallCount, Results->WallCount);
 			const double Memory = FPlatformMemory::GetStats().UsedPhysical / (1024. * 1024.);
-			AddInfo(FString::Printf(TEXT("Benchmark Scene cycle %d took %.1f ms for six visits, %d components (%d pawn, %d crag, %d audio, %d stations), %.1f MiB resident"),
-				Cycle, Results->BuildMs, Owned.Num() + WallCount, PawnCount, WallCount, AudioCount, Lazy.Num() - AudioCount, Memory));
+			AddInfo(FString::Printf(TEXT("Benchmark Scene cycle %d took %.1f ms for %d visits, %d components (%d pawn, %d crag, %d audio, %d stations), %.1f MiB resident"),
+				Cycle, Results->BuildMs, Visits, Owned.Num() + WallCount, PawnCount, WallCount, AudioCount, Lazy.Num() - AudioCount, Memory));
 			Results->BuildMs = 0.;
 		}, 0.f));
 	}

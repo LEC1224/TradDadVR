@@ -529,6 +529,8 @@ Use `-Render` to exercise the renderer offscreen. To check for leaks during repe
 
 Each cycle visits Climbing 101, Birch Slab, Raven's Edge, Lindhallen, the 850 m belay on Captain Rock and Birch Slab again, returning to the van between climbs. Odd cycles visit The Snout and even cycles visit Slow Rider. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse.
 
+Use `-SoakAllCrags -SoakCycles 2` to include Håller, Groggyred, Josemity Classics and Indian Creek on each trip. This gives ten visits per cycle and checks both high starts over two cycles.
+
 Both screenshot commands print their output directory under `Saved/Automation`. The van test captures the cabin, save menu, training gym, gear catalog and fingertip book controls. The route test includes the guides, chalked starts, threaded rappel device, belays, summit and two views of the Great Roof. At Indian Creek it captures all seven starts, both tower belays, Sundial’s bulge, Cradle’s wide crack and a fixed draw on Evening Star.
 
 `TradDadVR.Climbing.Protection.RouteRack` tests all 23 sizes on the smaller routes using the rack, normal fit grades and gravity. At Indian Creek it checks for a good or perfect placement on each of the nine pitches and a nut placement in the unnamed seam between Thin Change and Sundial. `TradDadVR.Climbing.Career.IndianCreek` checks the gear needed to unlock each route and the payouts across saves. `TradDadVR.Climbing.Career.RouteCapacity` checks that earlier careers and sandbox logbooks retain their progress.

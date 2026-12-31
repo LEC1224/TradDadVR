@@ -211,6 +211,7 @@ Use PowerShell at the repo root. [Setup](README.md#set-up-the-project) needs UE 
 | Check visuals offscreen | Run `.\Test-Climbing.ps1 -VanShots` or `.\Test-Climbing.ps1 -RouteShots`. Open the PNGs in the printed directory. Extend `ClimbTests.cpp` or `RouteTravelTests.cpp` if the camera misses the change. |
 | Check terrain or endurance | Use `-Filter TradDadVR.Survey.Rock` for thin folds or `-Filter TradDadVR.Endurance` for both Captain Rock ascents and gear. Replay the Great Roof with `.\Test-Climbing.ps1 -ElCapReplayHz 45 -ElCapPitch 16 -Unpaced`. |
 | Investigate a stall | `.\Test-Climbing.ps1 -Isolated -SoakCycles 2 -ProfileCPU` records `Climb_` scopes for Unreal Insights. Run `-ProfileMemory` separately for allocations. `-Filter TradDadVR.Performance` measures CPU work and `-Render -Filter TradDadVR.Rendering` counts desktop draws and primitives. Measure stereo frame time on the Frame. |
+| Check travel across the rock types | `.\Test-Climbing.ps1 -SoakAllCrags -SoakCycles 2` loads all eight destinations, the tutorial and a return to Birch in each cycle. Check the component counts, upper station and rope cache after returning from both Captain Rock lines. |
 
 For new tests, start with [ClimbTests.cpp](Source/TradDadVR/ClimbTests.cpp) for controller sequences, `RackTestKit.h` and `GearTestPlacement.h` for gear or `ElCapTestRoutes.h` for long climbs. Assert the player-visible result and the state that must survive a reset.
 
