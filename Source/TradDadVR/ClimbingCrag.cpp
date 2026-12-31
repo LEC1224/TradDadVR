@@ -2,7 +2,8 @@
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include "ClimbCrack.h"
-#include "BirchLesson.h"
+#include "BirchSlab.h"
+#include "RockGaps.h"
 #include "ClimbLedges.h"
 #include "Algo/BinarySearch.h"
 #include "Async/ParallelFor.h"
@@ -303,6 +304,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	const float Y = Column.Y;
 	const float Z = Joints[Layer];
 	const bool bBoundary = Layer == 0 || Layer == Joints.Num() - 1;
+	if (Level == EClimbLevel::BirchSlab) return BirchSlab::Joint(Column, Z, Layer);
 	if (Level == EClimbLevel::Greggered) return Greggered::Joint(Column, Joints, Layer);
 	if (Level == EClimbLevel::Haller) return Haller::Joint(Column, Joints, Layer);
 	if (bBoundary) return {Z, 0, 0, 0};
@@ -387,16 +389,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	float Shelf = 4.7f * FMath::SmoothStep(.28f, .56f, Fresh + .24f * Weather);
 	float Split = 0.f;
 	float Roof = 0.f;
-	if (Level == EClimbLevel::BirchSlab)
-	{
-		// Broad, offset steps to either side of the hand crack.
-		const float Bank = Layer % 2 ? -1.f : 1.f;
-		Shelf = FMath::Max(Shelf, (6.f + Weather) * Span(Bank * Y, 20, 92, 24));
-		if (Z == 357 || Z == 658) Split = Span(Y, -371, 142, 53);
-		if (Z == 480 || Z == 827) Split = Span(Y, -85, 438, 83);
-		if (Z == 265 || Z == 736) Roof = Span(Y, 145, 268, 35);
-	}
-	else if (Level == EClimbLevel::RavensEdge)
+	if (Level == EClimbLevel::RavensEdge)
 	{
 		// Most of the rib is bare. Recesses under the two bands of wide
 		// jams and ledges at the reversals provide alternative handoffs.
@@ -457,40 +450,6 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	Shelf = FMath::Max(Shelf, Split * (11.f + 4.f * Weather) + Widen * 6.f);
 	FJoint Joint{FMath::Lerp(H, Z, Start), Exposed * Shelf * (1.f - Roof),
 		Exposed * Roof * (8.5f + 2.f * Weather), Split * Exposed, Widen * 2.28f};
-	// On the short practice lines, cut broad flakes next to the crack.
-	// Leave a deep alternative opposite each shallow crimp. On the leads,
-	// stagger handholds to either side so the wire or cam can stay in place.
-	if (PracticeBank(*Column.Crack))
-	{
-		const float Across = Y - Column.Crack->Y;
-		const float Cover = Span(Across, -39, 39, 22);
-		const bool bFirst = Column.Crack->Y < 0.f;
-		const int32 Move = bFirst ? MakeConstArrayView(BirchLesson::Steps).IndexOfByKey(Z) : INDEX_NONE;
-		const int32 Interval = Column.Crack->Profile == FClimbCrack::EProfile::Parallel ? 4 : 2;
-		float ShelfDepth = 0.f;
-		if (Move != INDEX_NONE)
-		{
-			const bool bThin = BirchLesson::Crimp(Move) && Across * BirchLesson::Side(Move) > 0.;
-			ShelfDepth = bThin ? 2.45f : 6.1f + .35f * Weather;
-		}
-		else if (!bFirst && Layer % Interval == 0)
-			ShelfDepth = (6.f + .65f * Weather) * Span((Layer / Interval) % 2 ? Across : -Across, 12, 46, 18);
-		Joint.Z = FMath::Lerp(Joint.Z, Z, Cover);
-		Joint.Shelf = FMath::Lerp(Joint.Shelf, Exposed * ShelfDepth, Cover);
-		Joint.Roof *= 1.f - Cover;
-		Joint.Split *= 1.f - Cover;
-	}
-	if (Level == EClimbLevel::BirchSlab && Column.Crack->Profile == FClimbCrack::EProfile::Slab && Column.Crack->Y < 0.f)
-	{
-		// The bolt on Switchback marks a blank, low-angle panel.
-		// Stagger fingertip edges across it, fading out the deep folds.
-		const float Across = Y - Column.Crack->Y;
-		const float Cover = Span(Z, 337, 596, 60) * Span(Across, -52, 52, 15);
-		const float Edge = Span((Layer & 1) ? Across : -Across, 14, 44, 14);
-		Joint.Shelf = FMath::Lerp(Joint.Shelf, Exposed * Edge * (3.4f + .5f * Weather), Cover);
-		Joint.Roof *= 1.f - Cover;
-		Joint.Split *= 1.f - Cover;
-	}
 	if (Level == EClimbLevel::Hallinden) TransferEdges(Joint, Column, Z, Exposed, Layer);
 	return Joint;
 }
@@ -515,7 +474,11 @@ FVector2D Shear(float Y, float Z, EClimbLevel Level)
 		// Moving corners on Prize Master and Foxtrot Tutor converge high
 		// up the face. Keep the two banks of each crack incompressible.
 		const float Pin = Level == EClimbLevel::Hallinden && B.Y - A.Y > 260.f ? 34.f : 0.f;
-		const float T = FMath::Clamp((Y - A.Y - Pin) / (B.Y - A.Y - 2.f * Pin), 0.f, 1.f);
+		// Keep the lesson's reach measured from the crack even where
+		// the adjacent flake sweeps inwards across the same panel.
+		const float LeftBank = Level == EClimbLevel::BirchTutorial &&
+			A.Profile == FClimbCrack::EProfile::Practice && A.Y < 0.f ? 30.f : Pin;
+		const float T = FMath::Clamp((Y - A.Y - LeftBank) / (B.Y - A.Y - LeftBank - Pin), 0.f, 1.f);
 		const FVector2D Left = Displacement(A), Right = Displacement(B);
 		// In the first two metres the starting slab stays flush with its crack.
 		const float Foot = Span(Y, -60, 60, 41) * (1.f - FMath::SmoothStep(234.f, 318.f, Z));
@@ -687,7 +650,9 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	float Projection = 0.f;
 	float Recess = 0.f;
 	const float Nose = .44f * Lower.Shelf + .58f * Lower.Roof;
-	if (Step <= 3)
+	if (CragOf(Level) == EClimbLevel::BirchSlab)
+		BirchSlab::Section(Column, Lower, Upper, Step, Z, Projection, Recess);
+	else if (Step <= 3)
 	{
 		constexpr float Roll[] = {0, .38f, .52f, .64f};
 		constexpr float Undercut[] = {0, .38f, .28f, .19f};
@@ -829,7 +794,10 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const float Rough = (1.f - .91f * Slab) * (1.14f * Grain + 4.1f * Weather) + 12.8f * Block;
 	float Abrasion = 0.f;
 	float Shade = 1.f;
-	if (Z <= Height) FractureRock(Level == EClimbLevel::BirchSlab ? -Y : Y, Z, Weather, Abrasion, Shade);
+	const bool bBirch = Level == EClimbLevel::BirchSlab;
+	if (bBirch && FMath::Abs(BaseY) < 805.f)
+		BirchSlab::Weather(Column, Z, Y, Weather, Abrasion, Shade);
+	else if (Z <= Height) FractureRock(bBirch ? -Y : Y, Z, Weather, Abrasion, Shade);
 	else
 	{
 		// Sharp, broken sides on broad plates, with a dark undercut along the fault.
@@ -867,7 +835,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const float Blocks = 12.f * Span(BlockEdge, -504, -429, 9) * Span(Z + .21f * (BaseY + 460.f), 219, 352, 8)
 		+ 9.f * Span(BaseY + .21f * (Z - 590.f) - 4.f * Weather, -140, -77, 7) * Span(Z - .11f * BaseY, 554, 647, 6)
 		+ 14.f * Span(BaseY - .15f * (Z - 560.f) + 4.f * Weather, 366, 461, 8) * Span(Z + .29f * (BaseY - 356.f), 539, 622, 9);
-	const float Relief = (Rough + (1.f - .6f * Wing) * Abrasion - Blocks) * (1.f - .98f * Core)
+	const float Relief = (Rough + (1.f - .6f * Wing) * Abrasion - (bBirch ? 0.f : Blocks)) * (1.f - .98f * Core)
 		- 5.4f * Flake + (28.f + 24.f * Block) * Round
 		+ Wing * ((bHallinden ? 19.f : 73.f) * Block + 12.f * Weather - 117.f * FMath::Square(1.f - FMath::Min(1.f, Z / Height)));
 	float Landing = Span(BaseY, -26, 26, 63) * FMath::SmoothStep(Summit - 125.f, Summit, Z);
@@ -885,7 +853,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const float Sidepull = Span(Y + .072f * (Z - 220.f), 26, 63, 10) * Span(Z, 192, 255, 20);
 	const float Bearing = FMath::Max(Amount * (1.f - FMath::SmoothStep(.3f, .6f, Fraction)),
 		FMath::SmoothStep(.06f, .85f, Upper.Shelf) * FMath::SmoothStep(.6f, 1.f, Fraction));
-	const float Flaking = Cleavage(Y, Z + 317.f * int32(Level), Grain, Weather, Shade)
+	const float Flaking = (bBirch ? .48f * Grain : Cleavage(Y, Z + 317.f * int32(Level), Grain, Weather, Shade))
 		* FMath::SmoothStep(4.f, 21.f, Distance) * (1.f - Starter) * (1.f - Sidepull) * (1.f - Bearing);
 	float Plane = Column.X + float(Shift.X);
 	if (Stance)
@@ -1503,6 +1471,11 @@ int32 LipStart(const FClimbBand& Band, int32 Column)
 // overhang or break in the joint must never support a cam by itself.
 void IndexSplits(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel Level)
 {
+	if (CragOf(Level) == EClimbLevel::BirchSlab)
+	{
+		IndexGaps(Surface, Band);
+		return;
+	}
 	const auto& V = Surface.ProcVertexBuffer;
 	for (int32 Row = 1; Row < Band.Rows; ++Row)
 	{
@@ -2528,16 +2501,40 @@ EClimbGrip AClimbingCrag::ProbeFace(const FTransform& Palm, bool bLeft, FClimbCo
 		}
 	});
 	if (OnChip != EClimbGrip::Free) return OnChip;
+	const bool bBirch = CragOf(ClimbLevel) == EClimbLevel::BirchSlab;
 	VisitFace(Bands, Reach, true, [&](const auto& V, int32 Start, int32 Count, int32 RowSize)
 	{
 		for (int32 Step = 0; Step < Count; ++Step)
 		{
-			if (Probe.Bearing.Z < 0. && Step != 4 && Step != RowsPerBed - 2) continue;
+			const bool bMeasure = bBirch && Count == RowsPerBed;
+			if (!bMeasure && Probe.Bearing.Z < 0. && Step != 4 && Step != RowsPerBed - 2) continue;
 			const int32 Index = Start + Step * RowSize;
 			const FVector& A = V[Index].Position;
 			const FVector& B = V[Index + 1].Position;
 			const FVector& C = V[Index + RowSize].Position;
 			const FVector& D = V[Index + RowSize + 1].Position;
+			if (bMeasure && !bLateral)
+			{
+				// Trace the roll out to the nose. A change of slope can
+				// produce a bearing anywhere, on either side of a block.
+				const bool bUp = Probe.Bearing.Z > 0.;
+				const int32 Outward = bUp ? -RowSize : RowSize;
+				int32 Lip = bUp ? Index : Index + RowSize;
+				auto RollsIn = [&](int32 Edge)
+				{
+					const FVector L = V[Edge - Outward].Position - V[Edge].Position;
+					const FVector R = V[Edge + 1 - Outward].Position - V[Edge + 1].Position;
+					return L.X + R.X > .85 * (FMath::Abs(L.Z) + FMath::Abs(R.Z));
+				};
+				if (!RollsIn(Lip)) continue;
+				const int32 Limit = bUp ? Start : Start + Count * RowSize;
+				while (Lip != Limit && RollsIn(Lip + Outward)) Lip += Outward;
+				const FVector& Left = V[Lip].Position;
+				const FVector& Right = V[Lip + 1].Position;
+				Probe.Sample(A, B, D, Left, Right);
+				Probe.Sample(A, D, C, Left, Right);
+				continue;
+			}
 			// An undercut slopes down from the recess to the nose. A steep
 			// section of slab below an ordinary shelf has no underside.
 			if (Probe.Bearing.Z < 0. && C.Z >= A.Z && D.Z >= B.Z) continue;

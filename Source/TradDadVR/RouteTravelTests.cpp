@@ -1,6 +1,7 @@
 #include "ClimbingPawn.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "BirchBlockTests.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
@@ -490,6 +491,57 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	// Match the small head turn at First Step. The moss should stay above the chalk.
 	Detail(TEXT("FirstStep"), L::BirchSlab, 0, 149., {-141., 23., 20.}, {0., -33., -1.});
 	Detail(TEXT("FirstStepTurn"), L::BirchSlab, 0, 149., {-141., 23., 20.}, {0., -26., 3.});
+	Detail(TEXT("BirchFace"), L::BirchSlab, 2, 330., {-936., -123., 207.}, {0., -69., 2.});
+	Detail(TEXT("BirchWest"), L::BirchSlab, 1, 292., {-346., -201., -135.}, {0., -89., 10.});
+	Detail(TEXT("BirchSilver"), L::BirchSlab, 2, 258., {-194., -85., -56.}, {0., 0., 25.});
+	Detail(TEXT("BirchEast"), L::BirchSlab, 3, 335., {-346., 42., -74.}, {0., 135., 0.});
+	Detail(TEXT("BirchBlock"), L::BirchSlab, 2, 330., {-92., 32., -16.}, {0., 33., 0.});
+	if (bShots)
+	{
+		const auto Camera = MakeShared<FTransform>();
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Camera]()
+		{
+			*Camera = Player->Eyes->GetRelativeTransform();
+			Player->SetActorTickEnabled(false);
+			// A measured opening under the plate, away from the guide line.
+			const FVector Approach(8., 44., 333.);
+			const auto* Slot = Player->Wall->CrossCrack(Approach);
+			if (!TestNotNull(TEXT("Oblique break beside Silver Birch"), Slot)) return;
+			const FBirchBlockSample Sample{*Slot, Approach.Y - Slot->Y};
+			FClimbMotion M;
+			if (!TestTrue(TEXT("Jam in the visible break"), Sample.Jam(*Player->Wall, Player->Tracking.Head, M))) return;
+			const FVector Eye = M.Origin + Player->Tracking.Head;
+			const auto& Hand = M.Hands[1];
+			Player->Hands[1].Update(Hand.PalmWorld, Hand.Contact, Hand.Grip, .25f, 1.f, 1.f, L::BirchSlab);
+			Player->Eyes->SetWorldLocationAndRotation(Eye, (Sample.Lip() - Eye).Rotation());
+		}, 0.f));
+		Shot(TEXT("BirchJam"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player]()
+		{
+			// Use a spare rack model for the capture. The next normal
+			// tick restores it without changing the player's loadout.
+			const FVector Approach(8., 82., 322.);
+			const auto* Slot = Player->Wall->CrossCrack(Approach);
+			if (!TestNotNull(TEXT("Second seat under the same block"), Slot)) return;
+			const FBirchBlockSample Sample{*Slot, Approach.Y - Slot->Y};
+			Protection::FPiece Cam;
+			if (!TestTrue(TEXT("Good reachable red cam"), Sample.PlaceRed(*Player->Wall, Cam) &&
+				Cam.Fit.Grade() >= Protection::EGrade::Good && FClimbRope::Accessible(Cam.Draw(), *Player->Wall))) return;
+			Cam.FlashTime = 0.f;
+			Player->Gear.Models[0].Draw(Protection::Catalogue()[15], Cam, false, true);
+			const FVector Eye = Sample.Lip() + FVector(-59., -42., 5.);
+			const FVector Aim = Sample.Lip() + FVector(-2., -16., -5.);
+			Player->Eyes->SetWorldLocationAndRotation(Eye, (Aim - Eye).Rotation());
+		}, 0.f));
+		Shot(TEXT("BirchCam"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Player, Camera]()
+		{
+			Player->Gear.Models[0].Mesh->SetVisibility(false);
+			Player->Eyes->SetRelativeTransform(*Camera);
+			Player->SetActorTickEnabled(true);
+		}, 0.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
+	}
 	Open();
 	Shot(TEXT("GuideBirch"));
 	Confirm(L::BirchSlab, 2);

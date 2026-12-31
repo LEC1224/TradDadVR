@@ -17,12 +17,6 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 
 	// Survey stations in cm give height, lateral offset and aperture just
 	// behind the mouth. Closely spaced changes put necks between wider pods.
-	static constexpr FStation West[] = {
-		{0, 29, 4}, {112, 6, 6}, {124, 9, 3}, {146, 12, 6}, {213, -14, 8},
-		{237, -36, 5}, {253, -37, 2}, {296, -41, 5}, {372, 23, 3},
-		{398, 20, 6}, {521, 14, 7}, {539, 5, 3}, {548, -5, 6}, {596, -8, 4},
-		{716, -58, 2}, {756, -54, 7}, {802, -66, 4}
-	};
 	static constexpr FStation Thin[] = {
 		{0, -67, 1}, {126, -59, 2.4f}, {138, -54, 1.4f}, {163, -40, 2.8f},
 		{217, -43, 2}, {236, -39, 4.8f}, {258, -36, 4}, {271, -26, 1.7f},
@@ -247,33 +241,59 @@ TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 		{-128, Hallinden::Corner, 5500 + Hallinden::CornerBase, EProfile::Flare, Corner, 0, 0, EastRuns, {}, true, false, Hallinden::CornerBase}
 	};
 
-	// Birch Slab. An open hand crack arcs right past the low steps.
-	// The narrower left line and a flake above it offer a shorter exit.
+	// Birch Slab. First Step skirts the left of a loose-looking plate.
+	// The short seam on the other side runs up and away from its toe.
+	static constexpr FStation Pods[] = {
+		{0, 29, 4}, {78, 3, 5}, {112, 6, 6}, {124, 9, 3}, {146, 12, 6},
+		{168, 11, 6.7f}, {204, -15, 8}, {237, -36, 5}, {253, -37, 2}, {296, -41, 5},
+		{312, -40, 4.5f}, {341, -5, 2.8f}, {353, 14, 3.2f}, {372, 23, 3},
+		{398, 20, 6}, {421, 3, 6.8f}, {449, 4, 4.1f}, {478, 19, 5.3f}, {518, 14, 7}
+	};
+	static constexpr FStation Leaf[] = {
+		{171, -83, 1}, {192, -80, 3.5f}, {204, -72, 2}, {220, -68, 3.8f},
+		{276, 11, 4.4f}, {302, 26, 1.6f}, {359, 24, 4}, {397, 59, 2.3f}, {437, 64, .9f}
+	};
+	// Keep the rightward hand-size arc continuous, even where another
+	// fracture peels away from the seam and the face changes direction.
 	static constexpr FStation Birch[] = {
 		{0, -21, 3}, {91, -6, 4.4f}, {152, 0, 4.8f}, {204, 2, 4.1f},
-		{271, 17, 5.2f}, {324, 21, 4.3f}, {389, 40, 4.7f}, {442, 52, 4.1f},
-		{493, 52, 5.2f}, {556, 39, 4.3f}, {632, 41, 5}, {700, 46, 4.5f}
+		{242, 4, 4.6f}, {271, 17, 5.2f}, {324, 21, 4.3f}, {376, 43, 4.7f},
+		{408, 42, 4.8f}, {442, 52, 4.1f}, {493, 52, 5.2f}, {541, 36, 4.6f},
+		{568, 36, 4.3f}, {617, 55, 5}, {647, 56, 4.5f}, {700, 46, 4.5f}
 	};
 	// A thin pod for small wires and cams, a short break at the bolt
 	// and a switch to the hand crack on the right of the slab.
 	static constexpr FStation Ramp[] = {
 		{0, 26, 6}, {91, 10, 3.5f}, {113, 8, .69f}, {128, 8, 1.29f}, {143, 8, 1.5f},
 		{175, -1, 4.4f}, {211, -8, 3.8f}, {257, -6, 2}, {333, 19, 3.6f},
-		{391, 24, 4.8f}, {445, 14, 2}, {519, 38, 4}, {663, 42, 4.5f}
+		{377, 40, 4.8f}, {391, 39, 4.6f}, {435, -9, 1.8f}, {459, -13, 2.4f},
+		{504, 31, 4}, {539, 35, 3.8f}, {582, 15, 2.4f}, {637, 42, 4.5f}
 	};
 	static constexpr FOpening Switchback[] = {{-100, 261}, {335, 750}};
 	static constexpr FStation Spur[] = {
-		{262, -34, 1}, {313, -22, 3.8f}, {377, -16, 5}, {417, 3, 2},
-		{428, 7, 4.1f}, {505, 13, 4}, {578, 31, 1}
+		{262, 49, 1}, {307, 30, 3.8f}, {347, -18, 5}, {385, -17, 2},
+		{428, 32, 4.1f}, {477, 27, 4}, {520, -22, 1.7f}, {578, -35, .9f}
+	};
+	// Double Take steps right around a block, then comes back left.
+	// Its eastern fracture diverges behind the nose and dies in the slab.
+	static constexpr FStation Stair[] = {
+		{0, -26, 3}, {84, 6, 4.3f}, {140, 6, 5.1f}, {169, -6, 4.3f},
+		{213, -7, 4.8f}, {252, 39, 4.1f}, {270, 47, 2.1f}, {283, 47, 4.7f},
+		{343, 49, 4.5f}, {379, 17, 5.3f}, {400, -14, 3.5f}, {458, -17, 4.5f},
+		{484, -8, 5}, {502, 17, 2.4f}, {539, 20, 4.6f}, {595, -13, 4.1f}, {676, -11, 5}
+	};
+	static constexpr FStation Return[] = {
+		{242, -104, 1}, {294, -75, 4.2f}, {312, -54, 2.3f}, {371, 34, 4.8f},
+		{413, 33, 3.3f}, {451, 17, 2}, {483, -26, 4.4f}, {551, -55, 1}
 	};
 	static const FClimbCrack Slab[] = {
-		{ 52, -640, 518, EProfile::Stepped, West},
-		{ 31, -474, 556, EProfile::Branch, LowFlake, 139, 437},
+		{ 52, -640, 518, EProfile::Stepped, Pods},
+		{ 31, -474, 556, EProfile::Branch, Leaf, 171, 437},
 		{-24, -285, 637, EProfile::Slab, Ramp, 0, 0, Switchback},
 		{-11, -142, 663, EProfile::Branch, Spur, 262, 578, {}, {NearThin, 1}},
 		{  0,    0, 700, EProfile::Slab, Birch},
-		{ 49,  228, 676, EProfile::Stepped, West},
-		{ 61,  411, 642, EProfile::Branch, Spur, 262, 578, {}, {RightThin, 1}},
+		{ 49,  228, 676, EProfile::Stepped, Stair},
+		{ 61,  411, 642, EProfile::Branch, Return, 242, 551, {}, {RightThin, 1}},
 		{-15,  570, 595, EProfile::Flare, East}
 	};
 
