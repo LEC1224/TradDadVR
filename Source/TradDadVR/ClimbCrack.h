@@ -68,6 +68,12 @@ struct FClimbCrack
 	// All contact solvers work in slot coordinates. X goes into the face,
 	// Y crosses the opening and Z follows it. Upright slots use world axes.
 	bool IsCross() const { return Profile == EProfile::Cross; }
+	// Only a transverse lip redirects a downward load out of the
+	// opening. A measured upright gap still loads its banks downwards.
+	bool LoadsOverLip() const
+	{
+		return IsCross() && (!SlotFrame || FMath::Abs(SlotFrame->GetUnitAxis(EAxis::Z).Z) < .7);
+	}
 	FTransform Frame() const
 	{
 		if (SlotFrame) return *SlotFrame;

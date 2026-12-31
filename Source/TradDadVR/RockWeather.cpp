@@ -84,7 +84,10 @@ void SmoothFolds(TArray<FProcMeshVertex>& V, int32 Rows, const FColumn* Columns,
 	if (Creases.IsEmpty()) return;
 	TBitArray<> Marked(false, V.Num());
 	TArray<int32> Dirty;
-	for (int32 Pass = 0; Pass < 32 && !Creases.IsEmpty(); ++Pass)
+	// At a steep skyline several neighbouring folds can share a vertex.
+	// Once the isolated folds are gone, damp the remaining corrections
+	// so one bank does not keep undoing the correction to the other.
+	for (int32 Pass = 0; Pass < 80 && !Creases.IsEmpty(); ++Pass)
 	{
 		for (const auto& Edge : Creases)
 		{
@@ -132,7 +135,8 @@ void SmoothFolds(TArray<FProcMeshVertex>& V, int32 Rows, const FColumn* Columns,
 			const double W = Weight(A, GA) + Weight(B, GB) + Weight(C, GC) + Weight(D, GD);
 			if (W < 1.e-10) continue;
 			const double Angle = FMath::Acos(Dot / FMath::Sqrt(L.SizeSquared() * R.SizeSquared()));
-			const double Scale = FMath::Min(((bRoof ? .69 : .86) - Angle) / W, 3. / FMath::Sqrt(W));
+			const double Damping = Pass < 32 ? 1. : .31;
+			const double Scale = Damping * FMath::Min(((bRoof ? .69 : .86) - Angle) / W, 3. / FMath::Sqrt(W));
 			Move(A, GA * Scale);
 			Move(B, GB * Scale);
 			Move(C, GC * Scale);

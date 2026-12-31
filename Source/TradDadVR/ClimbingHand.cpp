@@ -545,7 +545,9 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FHandPlacement& Placement, cons
 	}
 	if (Grip == EClimbGrip::Sloper)
 	{
-		return Curl(Finger, {4., 7., 8.}, Finger.Spread);
+		// The heel stays planted while the fingers follow rock rolling
+		// back up behind the contact. Keep each phalanx its full length.
+		return Curl(Finger, FVector(4., 7., 8.) - FVector(Hit.KnuckleLiftDegrees), Finger.Spread);
 	}
 	return Curl(Finger, Finger.RestAngles, Finger.Spread);
 }
@@ -636,7 +638,7 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 	const bool bFist = IsFist(Grip);
 	const bool bClosed = bFist || Grip == EClimbGrip::Gear || Grip == EClimbGrip::Rope;
 	const float Fold = bClosed ? .92f : Grip == EClimbGrip::Point ? .64f : Grip == EClimbGrip::HandJam ? .25f : .12f;
-	const FVector Up = Placement.Crack.IsCross() ? -FVector::RightVector : FVector::UpVector;
+	const FVector Up = Placement.Crack.LoadsOverLip() ? -FVector::RightVector : FVector::UpVector;
 	const FVector Upright = Mirror(Frame.InverseTransformVectorNoScale(Up), bLeft);
 	const FVector Arm = Hit.WristAxis.IsNearlyZero() ? FVector::ForwardVector
 		: Mirror(Frame.InverseTransformVectorNoScale(Hit.WristAxis), bLeft);

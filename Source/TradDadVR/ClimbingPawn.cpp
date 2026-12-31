@@ -1615,7 +1615,10 @@ void AClimbingPawn::Tick(float Dt)
 		{
 			UE_LOG(LogTemp, Display, TEXT("Climb: %s %s at %.1f cm, floor %.1f cm, quality %.2f, grip %.2f, stamina %.2f"),
 				I ? TEXT("right") : TEXT("left"),
-				!Anchor.IsHolding() ? TEXT("release") : Anchor.Grip == EClimbGrip::Ledge ? TEXT("ledge") :
+				!Anchor.IsHolding() ? TEXT("release") :
+					Anchor.Contact.bFingerPocket ? TEXT("finger pocket") :
+					Anchor.Contact.IsCrimp(Anchor.Grip) ? (Anchor.Contact.bFullCrimp ? TEXT("full crimp") : TEXT("open crimp")) :
+					Anchor.Grip == EClimbGrip::Ledge ? (Anchor.Contact.Quality > .68f ? TEXT("jug") : TEXT("ledge")) :
 					Anchor.Grip == EClimbGrip::Undercling ? TEXT("undercling") :
 					Anchor.Grip == EClimbGrip::Sidepull ? TEXT("sidepull") :
 					Anchor.Grip == EClimbGrip::Gaston ? TEXT("gaston") :

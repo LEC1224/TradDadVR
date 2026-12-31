@@ -24,10 +24,12 @@ struct FClimbContact
 	bool bThumbDown = false;
 	bool bLoaded = false;
 	bool bFullCrimp = false;
+	bool bFingerPocket = false;
 	bool bOffRoute = false;
 	bool bTwistOnly = false;
 	float FingerTwist = 0.f;
 	float FingerLock = 0.f;
+	float KnuckleLiftDegrees = 0.f;
 	float NeckSupport = 1.f;
 	float Quality = 0.f;
 	float DepthCm = 0.f;
@@ -46,7 +48,7 @@ struct FClimbContact
 	bool IsCrimp(EClimbGrip Grip) const
 	{
 		// Shallow upward-facing edges, including the lower lip of a horizontal.
-		return Grip == EClimbGrip::Ledge && DepthCm > 0.f && DepthCm <= 2.7f;
+		return Grip == EClimbGrip::Ledge && !bFingerPocket && DepthCm > 0.f && DepthCm <= 2.7f;
 	}
 
 	void TransformJam(const FTransform& Frame)
@@ -82,6 +84,17 @@ struct FCrossJoint
 	FBox Bounds{ForceInit};
 	TArray<FClimbCrack::FStation> Stations;
 	FClimbCrack Crack{};
+	// A measured upright pair has its own origin. Keep the transform
+	// stable while the array grows or a tile is retained by a hanging hand.
+	TSharedPtr<FTransform> LocalFrame;
+};
+
+// Independently triangulated pieces of the cliff. A part stores no grip
+// type or partner. The same index ranges supply hands, gear and clearance.
+struct FStonePart
+{
+	FBox Bounds{ForceInit};
+	int32 First = 0, End = 0;
 };
 
 // The same small patch supplies the visible rock, pad contacts and rope
@@ -92,7 +105,7 @@ struct FClimbChip
 	static constexpr int32 Rows = 3;
 	FBox Bounds{ForceInit};
 	int32 Start = 0;
-	bool bSloper = false;
+	int32 FirstIndex = 0;
 };
 
 // Each band has independent render bounds. Contacts always use section 0
@@ -105,6 +118,7 @@ struct FClimbBand
 	FBox Bounds{ForceInit};
 	TArray<FClimbStripGroup> Face;
 	TArray<FClimbChip> Chips;
+	TArray<FStonePart> Parts;
 	TSharedRef<TArray<FCrossJoint>> Splits = MakeShared<TArray<FCrossJoint>>();
 	int32 Rows = 0;
 	int32 LipStride = 0;

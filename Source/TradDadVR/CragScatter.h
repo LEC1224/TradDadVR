@@ -6,7 +6,34 @@
 
 namespace Crag
 {
+struct FBedHit
+{
+	double X = UE_DOUBLE_BIG_NUMBER;
+	FLinearColor Color;
+};
+
+bool ProjectBed(const FSurface& Mesh, const FClimbBand& Band, FVector2D Q, FBedHit& Hit);
 void Scatter(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level);
+
+template<typename F>
+void VisitParts(const TArray<FClimbBand>& Bands, const FBox& Box, F Visit)
+{
+	for (const auto& Band : Bands)
+	{
+		if (!Band.Bounds.Intersect(Box)) continue;
+		for (const auto& Part : Band.Parts)
+			if (Part.Bounds.Intersect(Box)) Visit(Band.Surface(), Part);
+	}
+}
+
+template<typename F>
+void PartTriangles(const FProcMeshSection& Surface, const FStonePart& Part, F Visit)
+{
+	const auto& V = Surface.ProcVertexBuffer;
+	const auto& T = Surface.ProcIndexBuffer;
+	for (int32 I = Part.First; I < Part.End; I += 3)
+		Visit(V[T[I]], V[T[I+1]], V[T[I+2]]);
+}
 
 template<typename F>
 void VisitChips(const TArray<FClimbBand>& Bands, const FBox& Box, F Visit)

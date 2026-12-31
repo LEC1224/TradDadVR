@@ -99,6 +99,18 @@ void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 	const float Cover = Span(D, -218, 218, 148);
 	const float Dip = Z + .18f * D + 5.f * Weather;
 	const FLinearColor Moss(.63f, .73f, .47f);
+	// Intersect a long, leaning ridge with two unequal fracture planes.
+	// The ridge feathers to a point where the planes meet. Use the same
+	// falloff for the cut and its shadow so the sharp end reads in granite.
+	auto Plate = [&](float Along, float From, float To, float Lean, float Width)
+	{
+		const float AcrossBed = Along + Lean * (Dip - .5f * (From + To)) + 1.7f * Weather;
+		const float Ridge = FMath::Min(.37f * (AcrossBed - 21.f), .17f * (Width - AcrossBed));
+		const float End = FMath::Min(.17f * (Dip - From - .61f * Along), .41f * (To - Dip + .25f * Along));
+		const float Raised = FMath::Max(0.f, FMath::Min(Ridge, End)) * FMath::SmoothStep(17.f, 44.f, Along);
+		Relief -= Raised;
+		Shade *= 1.f - .17f * FMath::SmoothStep(.2f, 4.f, Raised) * (1.f - FMath::SmoothStep(3.f, 10.f, Raised));
+	};
 	if (Seam.Y == Prismaster)
 	{
 		// A shallow right-facing book dissolves into the slab within
@@ -110,6 +122,10 @@ void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 		const float Shelf = Span(Dip, 1210, 1510, 16);
 		const float Roof = Span(Dip, 4730, 5060, 18) * Span(Across, 23, 280, 34);
 		Relief -= Cover * (Depth * (.06f + .32f * Side) * CornerWall + 12.f * Lap + 22.f * Shelf + 42.f * Roof);
+		Plate(-D, 3205.f, 3638.f, .17f, 136.f);
+		Plate(D, 3440.f, 3907.f, -.22f, 169.f);
+		Plate(-D, 3710.f, 4095.f, -.11f, 108.f);
+		Plate(D, 4050.f, 4544.f, .13f, 125.f);
 		Shade *= 1.f - Cover * (.13f * Side * CornerWall + .3f * Roof);
 		Tint = FMath::Lerp(Tint, Moss, .49f * Shelf * Span(Across, -158, -67, 55));
 	}
@@ -127,6 +143,8 @@ void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 		const float Return = Span(Y, Twin + 28, Twin + 149, 51);
 		Relief = FMath::Lerp(Relief, -8.f - 15.f * End + Weather * 4.f, Stone);
 		Relief -= 18.f * Return * Span(Dip, 1340, 2460, 62);
+		if (Seam.Y == Ettan) Plate(-D, 1840.f, 2260.f, -.18f, 137.f);
+		else Plate(D, 2016.f, 2455.f, .16f, 116.f);
 		Relief *= 1.f - .86f * Crux * Cover;
 		Shade *= 1.f - .22f * Stone * (1.f - End);
 		Tint = FMath::Lerp(Tint, FLinearColor(1.2f, 1.04f, .79f), Stone * End);

@@ -102,8 +102,8 @@ static TUniquePtr<FDetail> Carve(FSlice Cut)
 	Band.Top = Cut.High;
 	Band.LipStride = Cut.High == Height ? Crag::Stride : Crag::IsLedge(Level, Cut.High) ? Crag::LedgeStride : 0;
 	Crag::IndexFace(Mesh.Section, Band, Level);
-	Crag::IndexSplits(Mesh.Section, Band, Level);
 	Crag::Scatter(Mesh, Band, Level);
+	Crag::IndexSplits(Mesh.Section, Band, Level);
 	Mesh.Finish();
 	return Result;
 }

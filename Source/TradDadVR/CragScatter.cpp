@@ -5,16 +5,8 @@
 
 namespace Crag
 {
-namespace
-{
 // Cast against the indexed sheet before upload. A silhouette or a
 // recess behind the front face must not sprout a floating flake.
-struct FBedHit
-{
-	double X = UE_DOUBLE_BIG_NUMBER;
-	FLinearColor Color;
-};
-
 bool ProjectBed(const FSurface& Mesh, const FClimbBand& Band, FVector2D Q, FBedHit& Hit)
 {
 	const auto& V = Mesh.Section.ProcVertexBuffer;
@@ -61,6 +53,8 @@ bool ProjectBed(const FSurface& Mesh, const FClimbBand& Band, FVector2D Q, FBedH
 	return Hit.X < UE_DOUBLE_BIG_NUMBER;
 }
 
+namespace
+{
 bool ClearOfClimbs(EClimbLevel Level, double Y, double Z)
 {
 	if (Z < 65.) return false;
@@ -169,7 +163,7 @@ bool ChipAt(FSurface& Mesh, FClimbBand& Band, const FVector2D& Centre, const FBe
 	}
 	FClimbChip& Chip = Band.Chips.AddDefaulted_GetRef();
 	Chip.Start = Mesh.Section.ProcVertexBuffer.Num();
-	Chip.bSloper = bSlope;
+	Chip.FirstIndex = Mesh.Section.ProcIndexBuffer.Num();
 	// All vertices of this flake recede to one point just inside the bed.
 	// Store small relative offsets to preserve precision high on Captain Rock.
 	// The actual positions and normals still drive hand and rope contact.

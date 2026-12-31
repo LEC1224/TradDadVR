@@ -105,7 +105,7 @@ void FPiece::ResolveDraw(const AClimbingCrag& Wall)
 	// carabiner out edge-on, with its narrow dimension across the crack.
 	if (!ClearsRock(Wall, Pose.Top, 1.1, 2))
 	{
-		const FVector Across = Crack.IsCross() ? FVector::RightVector : FVector::UpVector;
+		const FVector Across = Crack.LoadsOverLip() ? FVector::RightVector : FVector::UpVector;
 		Pose.Upper = FRotationMatrix::MakeFromZY(FVector::ForwardVector, Across).ToQuat()
 			* FQuat(FVector::UpVector, FMath::Atan2(FQuickdraw::Side.X, FQuickdraw::Side.Y));
 	}

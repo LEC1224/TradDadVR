@@ -2,6 +2,7 @@
 
 #include "ClimbingCrag.h"
 #include "CragWall.h"
+#include "RockGaps.h"
 
 namespace Josemity
 {
@@ -154,7 +155,10 @@ static void Fold(FVector& P, const FCut& Edge, float Z, float T, float Roll)
 	const float Tooth = Span(Y, -24, -10, 9);
 	const float Oblique = Rise + .39f * (Y + 16.f);
 	const float Exit = FMath::SmoothStep(1.f, 13.f, -Y);
-	const float Scar = 11.f * Span(Oblique, 7, 11, 6);
+	// A strip of intact granite separates the short pad return from
+	// the diagonal recess above it, including at the low end of the scar.
+	const float Shoulder = 1.f - Tooth * (1.f - FMath::SmoothStep(2.f, 6.f, Rise));
+	const float Scar = 11.f * Span(Oblique, 7, 11, 6) * Shoulder;
 	const float Bevel = 19.f * FMath::Max(0.f, (Roll - .75f) * 4.f)
 		- 9.f * FMath::Min(1.f, Roll * 3.f) + 4.f * Abrasion;
 	const float Notch = 10.f * Span(Y + Roll * 14.f, -67, -57, 6);
@@ -167,7 +171,8 @@ static void Fold(FVector& P, const FCut& Edge, float Z, float T, float Roll)
 
 	// Only the short chalked crown has a positive return for the pads.
 	const float Neck = FMath::Clamp(Rise / .86f, 0.f, 1.f);
-	P.X += Tooth * Span(Rise, 0, 2, 15) * (-7.f + 3.2f * Neck);
+	const float Worn = 2.32f + .34f * Noise(.081f * Y, 7.4f);
+	P.X += Tooth * Span(Rise, 0, 2, 15) * (-7.f + Worn * Neck);
 	// A separate chipped arris slopes away on the right slab.
 	P.X += Right * Span(Y, 50, 204, 32) * Span(Rise + .19f * Y, 28, 33, 6) * 7.f;
 }
@@ -268,6 +273,12 @@ void Carve(FSurface& Rock, FClimbBand& Band, FCragWalk& Walk)
 	}
 	auto& V = Rock.Section.ProcVertexBuffer;
 	V.Reserve(Cap + (ShelfRows + 1) * Stride);
+	// The window behind the roof omits two cells on some rows. Collect
+	// the two exterior ranges as they are built instead of assuming
+	// fixed offsets in the index buffer across that opening.
+	FClimbBand Skin;
+	Skin.Parts.Reserve(2 * Band.Rows);
+	Skin.Splits = Band.Splits;
 	// Shared nose positions, separate normals at the top. Only the
 	// middle cell at the very back of the slot can be absent.
 	auto Cell = [&](int32 U, bool bOpen)
@@ -277,6 +288,7 @@ void Carve(FSurface& Rock, FClimbBand& Band, FCragWalk& Walk)
 	};
 	for (int32 Row = 0; Row <= Band.Rows; ++Row)
 	{
+		const int32 StartRow = Rock.Section.ProcIndexBuffer.Num();
 		const bool bRoof = Row >= Up && Row <= Up + Out;
 		const bool bTurn = Row > Up + Out;
 		const float T = FMath::Clamp(float(Row - Up) / Out, 0.f, 1.f);
@@ -310,7 +322,16 @@ void Carve(FSurface& Rock, FClimbBand& Band, FCragWalk& Walk)
 			Rock.Point(P, Patina(P, Y, Z, Roll, In, D));
 			if (Row) Cell(U, Row > Up + OpenFirst && Row <= Up + OpenLast);
 		}
+		if (Row)
+		{
+			const int32 EndRow = Rock.Section.ProcIndexBuffer.Num();
+			constexpr int32 BankIndices = 6 * (HalfColumns - MouthColumn);
+			Skin.Parts.Add({FBox(ForceInit), StartRow, StartRow + BankIndices});
+			Skin.Parts.Add({FBox(ForceInit), EndRow - BankIndices, EndRow});
+		}
 	}
+	Skin.Bounds = Rock.Section.SectionLocalBox;
+	IndexGaps(Rock.Section, Skin);
 	const int32 Start = Rock.Section.ProcIndexBuffer.Num();
 	// The top slab rises gently back to the headwall. Match the opening
 	// to the same buried vertices that form the roof, including its lean.

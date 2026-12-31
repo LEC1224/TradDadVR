@@ -62,14 +62,21 @@ bool FRockSurvey::RunTest(const FString&)
 				const FVector2D Site(P.Y, P.Z);
 				Closest = FMath::Min(Closest, Nearest(Site));
 				Holds.FindOrAdd(Bucket(Site)).Add(Site);
-				if (Chip.bSloper) ++Slopers;
+				if (Chip.Bounds.GetSize().Z > 40. ||
+					!V.IsValidIndex(Chip.Start + (FClimbChip::Rows + 1) * FClimbChip::Width - 1) ||
+					!Id.IsValidIndex(Chip.FirstIndex + FClimbChip::Rows * (FClimbChip::Width - 1) * 6 - 1))
+				{
+					++BadChips;
+					continue;
+				}
+				const int32 Lip = Chip.Start + 2 * FClimbChip::Width + 1;
+				const FVector Run = V[Lip].Position - V[Lip - FClimbChip::Width].Position;
+				if (FMath::Square(Run.Y) + FMath::Square(Run.Z) >= 16.) ++Slopers;
 				else ++Crimps;
 				for (const auto& Route : ClimbRoutes::For(Level))
 				{
 					if (Route.Level == Level && Route.OnLine(P)) ++OnRoute;
 				}
-				if (Chip.Bounds.GetSize().Z > 40. ||
-					!V.IsValidIndex(Chip.Start + (FClimbChip::Rows + 1) * FClimbChip::Width - 1)) ++BadChips;
 			}
 			const int32 End = (Band.Rows + 1) * Stride;
 			TArray<int32> Wings;

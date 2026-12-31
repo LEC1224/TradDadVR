@@ -334,7 +334,7 @@ FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& Wor
 	const double Slope = FMath::Clamp(Crack.MouthX(P.Z + .5) - Crack.MouthX(P.Z - .5), -.3, .3);
 	// At a horizontal lip the cable bends down over the shelf. The part
 	// inside the slot pulls outwards, not sideways along the joint.
-	const FVector Load = Crack.IsCross() ? -FVector::ForwardVector : FVector(-.4 - Slope, 0., -1.).GetSafeNormal();
+	const FVector Load = Crack.LoadsOverLip() ? -FVector::ForwardVector : FVector(-.4 - Slope, 0., -1.).GetSafeNormal();
 	Fit.Alignment = FMath::SmoothStep(.47, .98, -Head.GetUnitAxis(EAxis::Z) | Load);
 	if (Size.bCam) EvaluateCam(Fit, Crack, Size, Head, Trigger);
 	else EvaluateNut(Fit, Crack, Size, Head, Load);

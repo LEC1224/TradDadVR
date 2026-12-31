@@ -110,7 +110,7 @@ void FPiece::Fall(const FSize& Size, const FClimbCrack& Crack, float Dt)
 	{
 		FTransform Goal = Head;
 		// In a horizontal seam the hanging draw pulls the wire over the lip.
-		const FVector Out = Crack.IsCross() ? -Crack.Frame().GetUnitAxis(EAxis::X) : -FVector::UpVector;
+		const FVector Out = Crack.LoadsOverLip() ? -Crack.Frame().GetUnitAxis(EAxis::X) : -FVector::UpVector;
 		Goal.AddToTranslation(Out * Travel);
 		const bool bMoving = Slide(Crack, Size, Fit, Head, Goal);
 		Fit = Evaluate(Crack, Size, Head, 0.);
@@ -438,7 +438,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 				double Tightest = 0.;
 				for (double Pull : Piece.Fit.Pull) Tightest = FMath::Max(Tightest, Pull);
 				const bool bRemove = Size.bCam ? Trigger >= FMath::Min(.99, Tightest + .015)
-					: (Crack.IsCross() ? ((Goal.GetLocation() - Piece.Head.GetLocation()) | Crack.Frame().GetUnitAxis(EAxis::X)) > .25
+					: (Crack.LoadsOverLip() ? ((Goal.GetLocation() - Piece.Head.GetLocation()) | Crack.Frame().GetUnitAxis(EAxis::X)) > .25
 						: Goal.GetLocation().Z > Piece.Head.GetLocation().Z + .25);
 				if (Hand.bGripping && (bRemove || bDrag))
 				{

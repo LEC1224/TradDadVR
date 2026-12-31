@@ -980,8 +980,26 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		// Moving to a different slot starts a fresh insertion and twist.
 		FCrossStorage JointOwner;
 		const FClimbCrack* Cross = Wall.CrossCrack(Palm, &JointOwner);
-		const bool bSameEntry = Previous == EClimbGrip::FingerJam && Cross == Hand.EntryPads.Cross &&
-			(Cross || &FClimbCrack::NearestAt(Hand.FingerEntry.GetLocation(), Level) == &FClimbCrack::NearestAt(Palm, Level));
+		if (Cross)
+		{
+			// A short slot can seat a wire even where a hand has no
+			// space. Keep the 2 cm end clearance used by MeasureSlot.
+			const double U = Cross->Frame().InverseTransformPosition(Palm).Z;
+			if (U < 2. || U >= Cross->Height - 2.) Cross = nullptr;
+		}
+		const bool bSameBank = Previous == EClimbGrip::FingerJam && !Hand.EntryPads.Cross &&
+			&FClimbCrack::NearestAt(Hand.FingerEntry.GetLocation(), Level) == &FClimbCrack::NearestAt(Palm, Level);
+		if (bSameBank && Cross)
+		{
+			// A nearby opening may be nearer to the wrist but unable to
+			// take the fingers. Keep accumulating the turn on the bank
+			// actually entered, even while that opening stays in range.
+			FTransform Trial = Hand.PalmWorld;
+			FClimbContact Pads;
+			if (FClimbingHand::MeasureJam(Trial, I == 0, Previous, Pads, Level, Cross) == EClimbGrip::Free)
+				Cross = nullptr;
+		}
+		const bool bSameEntry = Cross ? Previous == EClimbGrip::FingerJam && Cross == Hand.EntryPads.Cross : bSameBank;
 		const bool bTurning = bSameEntry && Hand.UpdateFingerLock(Sample, Palm, I == 0, Level);
 		if (bTurning)
 		{
@@ -991,6 +1009,13 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		{
 			Hand.Contact = {};
 			Hand.Preview = FClimbingHand::MeasureJam(Hand.PalmWorld, I == 0, Previous, Hand.Contact, Level, Cross);
+			if (Cross && Hand.Preview == EClimbGrip::Free)
+			{
+				// The wrist can align with the other bank at an intersection.
+				Hand.Contact = {};
+				Hand.Preview = FClimbingHand::MeasureJam(Hand.PalmWorld, I == 0, Previous, Hand.Contact, Level);
+				if (IsJam(Hand.Preview)) Cross = nullptr;
+			}
 			if (Hand.Contact.Cross) Hand.Contact.CrossOwner = MoveTemp(JointOwner);
 			// A straight insertion previews a jam. Curling around the lip
 			// before twisting can instead take the shelf or underside.

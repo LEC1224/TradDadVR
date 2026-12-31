@@ -40,13 +40,17 @@ bool FClimbOffRouteTest::RunTest(const FString&)
 				const int32 Lip = Chip.Start + 2 * W;
 				const FVector Direction = V[Lip + 2].Position - V[Lip + 1].Position;
 				const double Tilt = FMath::Atan2(Direction.Z, Direction.Y);
-				const int32 Type = Chip.bSloper ? 1 : FMath::Abs(Tilt) > 1. ? 2 : 0;
+				// Choose test approaches from the actual width of the facet
+				// projected on the wall. The mesh contains no grip flag.
+				const FVector Run = V[Lip + 1].Position - V[Lip - W + 1].Position;
+				const bool Broad = FMath::Square(Run.Y) + FMath::Square(Run.Z) >= 16.;
+				const int32 Type = Broad ? 1 : FMath::Abs(Tilt) > 1. ? 2 : 0;
 				const bool bTrySwing = !bSwung && Type == 0 && Level == EClimbLevel::Hallinden &&
 					Chip.Bounds.Min.Z > 2550. && Chip.Bounds.Min.Y > 1900. && Chip.Bounds.Max.Y < 4050.;
 				if (Tried[Type] >= 32 && !bTrySwing) continue;
 				++Tried[Type];
 				FVector Target = .5 * (V[Lip + 1].Position + V[Lip + 2].Position);
-				if (Chip.bSloper) Target = .5 * Target + .25 * (V[Lip - W + 1].Position + V[Lip - W + 2].Position);
+				if (Broad) Target = .5 * Target + .25 * (V[Lip - W + 1].Position + V[Lip - W + 2].Position);
 				const FQuat Turn(FVector::ForwardVector, Tilt);
 				FTransform Pose;
 				auto Catch = [&]()
@@ -55,14 +59,14 @@ bool FClimbOffRouteTest::RunTest(const FString&)
 					for (double X : {-6., -8., -4.5, -9.5})
 					for (double Z : {-4., -3., -5., -2., -6.})
 					{
-						const FVector Offset = Turn.RotateVector(Chip.bSloper ? FVector(-1.5, 0., 0.) : FVector(X, 0., Z));
-						const FQuat Rotation = Chip.bSloper ? FQuat::Identity : Turn * FRotator(Pitch, 0., 0.).Quaternion();
+						const FVector Offset = Turn.RotateVector(Broad ? FVector(-1.5, 0., 0.) : FVector(X, 0., Z));
+						const FQuat Rotation = Broad ? FQuat::Identity : Turn * FRotator(Pitch, 0., 0.).Quaternion();
 						Pose = FTransform(Rotation, Target + Offset);
 						FClimbContact Contact;
 						const auto Grip = Cliff->FindFaceGrip(Pose, true, Contact);
 						if (Contact.bOffRoute && Contact.Quality > 0.f && Grip != EClimbGrip::Free &&
-							(Chip.bSloper ? Grip == EClimbGrip::Sloper : Contact.FingerCount >= 2)) return true;
-						if (Chip.bSloper) return false;
+							(Broad ? Grip == EClimbGrip::Sloper : Contact.FingerCount >= 2)) return true;
+						if (Broad) return false;
 					}
 					return false;
 				};

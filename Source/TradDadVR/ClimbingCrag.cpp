@@ -3,6 +3,7 @@
 
 #include "ClimbCrack.h"
 #include "BirchSlab.h"
+#include "SwedishGranite.h"
 #include "RockGaps.h"
 #include "ClimbLedges.h"
 #include "Algo/BinarySearch.h"
@@ -177,12 +178,12 @@ constexpr FEdge Crossings[] = {
 	{2260,9,72,9}, {2288,-85,41,7}, {2322,-34,36,6},
 	// Broken staircase across the central shield.
 	{2947,-67,58,8}, {2978,-58,-9,7}, {3015,-51,35,10}, {3044,-42,17,7},
-	{3077,-33,81,8}, {3116,9,47,11}, {3144,-32,41,6}, {3173,-55,63,7},
-	{3208,-48,-8,8}, {3239,-63,46,9}, {3275,8,121,7}, {3309,-28,47,6},
+	{3077,-33,81,8}, {3116,9,47,11}, {3144,-32,41,8}, {3173,-55,63,7},
+	{3208,-52,-2,10}, {3239,-63,46,9}, {3275,8,121,7}, {3309,-36,53,9},
 	{3335,-62,-8,9}, {3367,-42,45,11}, {3402,-65,38,7},
 	// Short roof and the ledges on its right.
 	{3976,-53,48,7}, {4010,-28,112,12}, {4040,10,63,8}, {4077,-36,41,10},
-	{4106,-58,22,6}, {4137,-76,-8,9}, {4171,-36,61,7}, {4208,-34,47,8},
+	{4106,-61,34,10}, {4137,-76,-8,9}, {4171,-36,61,7}, {4208,-34,47,8},
 	// Wind-scoured blocks above the last landing.
 	{4881,-71,45,6}, {4913,-44,74,8}, {4947,12,60,8}, {4983,-39,38,7},
 	{5012,-110,-8,10}, {5041,-45,52,7}, {5079,-48,24,9}, {5109,-33,68,6},
@@ -274,8 +275,24 @@ void TransferEdges(FJoint& Joint, const FColumn& Column, float Z, float Exposed,
 {
 	const FClimbCrack& Slot = *Column.Crack;
 	const float Across = Column.Y - Slot.Y;
-	if (!Slot.bSurveyRelief || FMath::Abs(Across) > 68.f) return;
+	if (!Slot.bSurveyRelief) return;
 	const float H = HallindenHeight(Column, Z);
+	const bool bPair = Slot.Y == Hallinden::Ettan || Slot.Y == Hallinden::Twin;
+	const bool bCrux = bPair && H - Slot.BaseZ >= Hallinden::CruxBottom - 50.f &&
+		H - Slot.BaseZ <= Hallinden::CruxTop + 50.f;
+	const bool bFacet = (Slot.Y == Hallinden::Prismaster && H > 2160.f) ||
+		(bPair && H - Slot.BaseZ > 1270.f && !bCrux);
+	if (bFacet)
+	{
+		// On the flanks, individual beds end against oblique fractures.
+		// Leave the long, clean faces of the larger blocks between them.
+		const float Ridge = Noise(Column.Y * .012f - Z * .0049f, Z * .0083f);
+		const float Break = FMath::SmoothStep(.04f, .34f, Ridge);
+		Joint.Shelf *= .14f + .86f * Break;
+		Joint.Split *= Break;
+		Joint.Roof *= .14f + .86f * Break;
+	}
+	if (FMath::Abs(Across) > 68.f) return;
 	const bool bBridge = Slot.Exposure(H) < .99f || !Slot.IsOpen(H - 58.f) || !Slot.IsOpen(H + 58.f);
 	const FVector2D Opening = Slot.Section(Slot.MouthX(H) + 1.5, H);
 	const double Width = Opening.Y - Opening.X;
@@ -284,15 +301,32 @@ void TransferEdges(FJoint& Joint, const FColumn& Column, float Z, float Exposed,
 	// between the cracks. Leave the outer lip to the natural bedding.
 	if (!bBridge && Width > 10.5 && ((Slot.Y == Hallinden::Ettan && Across < 0.f) ||
 		(Slot.Y == Hallinden::Twin && Across > 0.f))) return;
-	const bool bCrux = (Slot.Y == Hallinden::Ettan || Slot.Y == Hallinden::Twin) &&
-		H - Slot.BaseZ >= Hallinden::CruxBottom - 50.f && H - Slot.BaseZ <= Hallinden::CruxTop + 50.f;
 	// Taper each end of a bridge back into its own bank. Otherwise the
 	// thin extremities of a succession of shelves line up in a saw edge.
 	const float Break = Noise(.023f * Across, .0087f * Z + Slot.Y);
-	const float Reach = (((Layer & 1) != 0) == (Across > 0.f) ? 43.f : 26.f) + 10.f * Break;
-	const float Cover = Span(FMath::Abs(Across), 7.f, Reach, 22.f);
-	Joint.Z = FMath::Lerp(Joint.Z, Z - .047f * Across + 2.6f * Break, Cover);
-	const float DepthCm = bCrux ? 4.7f : 8.4f;
+	const float Slant = Noise(.0037f * Slot.Y + .015f * Z, 2.27f);
+	const float Fracture = Noise(.053f * Across + .0091f * Z, .59f * Layer);
+	const float Reach = (((Layer & 1) != 0) == (Across > 0.f) ? 43.f : 26.f) + 16.f * Break;
+	float Cover = Span(FMath::Abs(Across), 7.f, Reach, 18.f + 8.f * Slant);
+	if (bFacet)
+	{
+		// A thin, open finger crack needs only isolated lips. At each
+		// interruption preserve purchase next to the mouth but carry the
+		// fracture farther across just one bank. On the wide bays that
+		// bank is the chockstone between the two openings.
+		const float Side = FMath::Sign(Across);
+		const float Fault = Noise(.0187f * Z, .003f * Slot.Y);
+		const float LongBank = Width > 8.65 && bPair ? (Slot.Y == Hallinden::Ettan ? 1.f : -1.f)
+			: Fault < 0.f ? -1.f : 1.f;
+		const float Inside = bBridge || Width < 2.05 ? 13.f : 4.f;
+		const float Extent = Side == LongBank ? 35.f + 24.f * Slant : Inside;
+		Cover *= 1.f - FMath::SmoothStep(Extent, Extent + 11.f, FMath::Abs(Across));
+		if (!bBridge && Width >= 2.05 && Width < 8.65)
+			Cover *= FMath::SmoothStep(.09f, .31f, Fracture + .36f * Break);
+	}
+	const float Angle = bCrux ? -.047f : .31f * Slant - .039f;
+	Joint.Z = FMath::Lerp(Joint.Z, Z + Angle * Across + 2.6f * Break, Cover);
+	const float DepthCm = bCrux ? 4.7f : 7.7f + 2.4f * Fracture + 1.4f * Slant;
 	if (bCrux) Joint.Shelf *= 1.f - Cover;
 	Joint.Shelf = FMath::Max(Joint.Shelf, Cover * Exposed * (DepthCm + .7f * Noise(Z * .01f, Slot.Y)));
 	Joint.Roof *= 1.f - Cover;
@@ -405,7 +439,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	case 299: Split = Span(Y, -97, 865, 82); break;
 	case 552: Split = Span(Y, -1029, -190, 104); break;
 	case 827: Split = Span(Y, 352, 1160, 90); break;
-	case 200: Split = FMath::Max(Span(Y, -747, -398, 45), Span(Y, -85, -24, 14)); break;
+	case 200: Split = FMath::Max(Span(Y, -747, -398, 45), Span(Y, -123, -24, 16)); break;
 	case 736: Split = Span(Y, -639, -429, 64); break;
 	// Broken edges across the lower, middle and upper face.
 	case 707:
@@ -700,6 +734,9 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		}
 	}
 
+	if (Level == EClimbLevel::Hallinden)
+		SwedishGranite::Bevel(Column, Lower, Upper, Step, Z, Projection, Recess);
+
 	if (Level == EClimbLevel::Greggered)
 	{
 		Greggered::SetPoint(Mesh, Vertex, Column, Z, Projection, Recess);
@@ -882,6 +919,23 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		Plane = FMath::Lerp(Plane, float(FMath::Lerp(A.X, B.X, T)), Worn);
 	}
 	float X = Plane + (Free * Relief + (1.f - Slab) * Flaking * (bHallinden && Crack.bSurveyRelief ? .52f : 1.f)) * (1.f - Landing) - Projection;
+	// A smooth diagonal break cuts through the plate at the foot of
+	// Sideways to Hell. Keep the two staggered lips and the unbroken
+	// return into the neck, where the crack pinches shut at the front.
+	if (bHallinden && Lower.Z > 176.f && Lower.Z < 217.f && Lower.Split > 0.f && Step <= 8)
+	{
+		const float Cover = Span(Y, -104, -29, 17) * Lower.Split;
+		const float Bend = FMath::Clamp(.046f * (Y + 53.f), -1.f, 1.f);
+		const float Shelf = 194.8f + .065f * FMath::Abs(Y + 58.f) + .28f * Bend;
+		const float Flare = 2.1f + 2.86f * FMath::SmoothStep(39.f, 60.f, -Y);
+		const float Depths[] = {-5.6f, -3.1f, 4.f, 11.6f, 12.1f, -1.6f, -2.05f, -1.8f, -.7f};
+		const float Rises[] = {-.32f, 0.f, -.07f, -.15f, Flare + .54f, Flare, Flare + 3.9f, Flare + 8.6f, Flare + 14.2f};
+		// Carry the upper lip up into a broad flank. Otherwise the
+		// fold smoother erodes the free end back into a narrow blade.
+		const float Bank = Cover * (Step == 8 ? .34f : Step == 7 ? .83f : 1.f);
+		X = FMath::Lerp(X, Depths[Step] - 1.3f * Bend, Bank);
+		WorldZ = FMath::Lerp(WorldZ, Shelf + Rises[Step], Bank);
+	}
 	// Keep the ledges within reach of the practice slot. Adjacent banks
 	// still carry the large-scale relief and angle of the original slab.
 	if (PracticeBank(Crack))
@@ -1466,74 +1520,11 @@ int32 LipStart(const FClimbBand& Band, int32 Column)
 	return (Band.Rows + 1) * Stride + Column - (Stride - Band.LipStride) / 2;
 }
 
-// Read each open fold from the fine mesh once. Only the overlap of the
-// lower shelf and the roof has two bearing faces. An isolated ledge,
-// overhang or break in the joint must never support a cam by itself.
+// All gaps, including those between independently built parts, are
+// measured on the fine triangles after all the exposed pieces are present.
 void IndexSplits(const FProcMeshSection& Surface, FClimbBand& Band, EClimbLevel Level)
 {
-	if (CragOf(Level) == EClimbLevel::BirchSlab)
-	{
-		IndexGaps(Surface, Band);
-		return;
-	}
-	const auto& V = Surface.ProcVertexBuffer;
-	for (int32 Row = 1; Row < Band.Rows; ++Row)
-	{
-		// In addition to the folded shelf and roof, the relief itself
-		// can form narrow V-shaped slots. These meet along a single row.
-		const bool bFold = Row % RowsPerBed == 3;
-		FCrossJoint Run;
-		auto Finish = [&]()
-		{
-			if (Run.Stations.Num() > 1)
-			{
-				Run.Crack.Height = Run.Stations.Last().Z;
-				Run.Crack.Profile = FClimbCrack::EProfile::Cross;
-				Run.Crack.Path = Run.Stations;
-				Band.Splits->Add(MoveTemp(Run));
-			}
-			Run = {};
-		};
-		for (int32 U = 0; U < Stride; ++U)
-		{
-			const int32 Start = Row * Stride + U;
-			const FVector& Lip = V[Start - (bFold ? 2 : 1) * Stride].Position;
-			const FVector& Floor = V[Start].Position;
-			const FVector& Ceiling = V[bFold ? Start + Stride : Start].Position;
-			const FVector& Overhang = V[Start + (bFold ? 2 : 1) * Stride].Position;
-			const double Front = FMath::Max(Lip.X, Overhang.X);
-			const double Back = FMath::Min(Floor.X, Ceiling.X);
-			if (Back - Front < 1.4 || Overhang.Z <= Lip.Z + .4 ||
-				(bFold && Ceiling.Z <= Floor.Z + .4) ||
-				FMath::Abs(ColumnAt(U - HalfColumns, Level).Offset) <= MouthColumn)
-			{
-				if (!Run.Stations.IsEmpty()) Finish();
-				continue;
-			}
-			auto HeightAt = [](const FVector& A, const FVector& B, double X)
-			{
-				return FMath::Lerp(A.Z, B.Z, (X - A.X) / (B.X - A.X));
-			};
-			const double A = HeightAt(Lip, Floor, Front), B = HeightAt(Overhang, Ceiling, Front);
-			const double C = HeightAt(Lip, Floor, Back), D = HeightAt(Overhang, Ceiling, Back);
-			// Reject shallow dimples and gaps narrower than the smallest nut.
-			if (B - A < .7 || (!bFold && B - A > 1.75 * (Back - Front)))
-			{
-				if (!Run.Stations.IsEmpty()) Finish();
-				continue;
-			}
-			const double Y = .5 * (Floor.Y + Ceiling.Y);
-			if (!Run.Stations.IsEmpty() && Y <= Run.Crack.Y + Run.Stations.Last().Z + .01) Finish();
-			if (Run.Stations.IsEmpty()) Run.Crack.Y = float(Y);
-			Run.Stations.Add({float(Y - Run.Crack.Y), float(-.5 * (A + B)), float(B - A), float(Front),
-				float(Back - Front), float(.5 * (A + B - C - D)), float((D - C) - (B - A))});
-			Run.Bounds += FVector(Front, Y, A);
-			Run.Bounds += FVector(Front, Y, B);
-			Run.Bounds += FVector(Back, Y, C);
-			Run.Bounds += FVector(Back, Y, D);
-		}
-		Finish();
-	}
+	IndexGaps(Surface, Band);
 }
 
 // Index the generated rock once. The wider shoulders skew in all three
@@ -1613,6 +1604,7 @@ struct FFaceProbe
 	FVector Base[4];
 	FVector Normals[4];
 	FClimbContact Hit;
+	const AClimbingCrag* Wall = nullptr;
 	static constexpr double Pad = .45; // Compressed thickness under the distal bone, in cm.
 
 	FFaceProbe(const FTransform& Palm, bool bLeft)
@@ -1627,7 +1619,85 @@ struct FFaceProbe
 			Base[I] = Palm.TransformPosition(FClimbingHand::FingerBase(I, bLeft));
 	}
 
-	void Sample(const FVector& A, const FVector& B, const FVector& C, const FVector& Lip0, const FVector& Lip1)
+	struct FSpan
+	{
+		FVector Ends[2], Normal, Lip;
+	};
+	using FSpans = TArray<FSpan, TInlineAllocator<6>>;
+
+	void Curl(int32 I, const FVector* Cut, const FVector& N, const FVector& Lip0, const FVector* Lip1)
+	{
+		const FVector Origin = Base[I] - Pad * N;
+		const FVector Segment = Cut[1] - Cut[0];
+		const double Length = Segment.Size();
+		if (Segment.X < .001) return;
+		const FVector Axis = Segment / Length;
+		const double Closest = (Origin - Cut[0]) | Axis;
+		const double OffsetSq = (Origin - Cut[0] - Axis * Closest).SizeSquared();
+		const double Reach = FClimbingHand::PadReach(I) - .04;
+		if (OffsetSq > Reach * Reach) return;
+		const double Radius = FMath::Sqrt(Reach * Reach - OffsetSq);
+		if (Closest + Radius <= 0. || Closest - Radius >= Length) return;
+
+		// The finger must clear the lip before it can curl over the edge.
+		// Spend the length needed to get there before measuring purchase.
+		const FVector End = Cut[0] + Axis * FMath::Min(Length, Closest + Radius);
+		const FVector Edge = (Lip1 ? *Lip1 : Lip0) - Lip0;
+		const double Span = Bearing.Y == 0. ? Edge.Y : Edge.Z;
+		FVector Lip = Lip0;
+		if (Lip1)
+		{
+			if (FMath::Abs(Span) < .001) return;
+			const double T = (Bearing.Y == 0. ? End.Y - Lip0.Y : End.Z - Lip0.Z) / Span;
+			Lip = Lip0 + Edge * FMath::Clamp(T, 0., 1.);
+		}
+		const double Rise = (Lip - Base[I]) | Bearing;
+		if (Base[I].X > Lip.X - .5 && Rise > -.5) return;
+		const double ToLip = FMath::Sqrt(FMath::Square(Base[I].X - Lip.X) + FMath::Square(FMath::Max(0., Rise + Pad)));
+		const double Limit = Rise < -Pad ? Length : (Lip.X + Reach - ToLip - Cut[0].X) / Axis.X;
+		if (Limit < FMath::Max(0., Closest - Radius)) return;
+		FVector Touch = Cut[0] + Axis * FMath::Min3(Limit, Length, Closest + Radius);
+		if (Touch.X - Lip.X <= FMath::Max(.65f, Hit.FingerDepth[I])) return;
+		if (Wall)
+		{
+			// A projecting plate can taper into another surface. Stop
+			// where the pad meets the obstruction, even if the hidden
+			// triangle continues behind it. Solve the curl at that depth.
+			const FTransform& Frame = Wall->GetActorTransform();
+			auto Clear = [&](const FVector& Point)
+			{
+				const FVector Skin = Point + Pad * N;
+				FClimbContact Surface;
+				return !Wall->FindSloper(Frame.TransformPosition(Skin), Surface, true) ||
+					Frame.InverseTransformPosition(Surface.Point).X >= Skin.X - .05;
+			};
+			if (!Clear(Touch))
+			{
+				FVector Blocked = Touch;
+				Touch = Cut[0] + Axis * FMath::Max(0., Closest - Radius);
+				if (!Clear(Touch)) return;
+				for (int32 Step = 0; Step < 6 && Blocked.X - Touch.X > .08; ++Step)
+				{
+					const FVector Mid = .5 * (Blocked + Touch);
+					if (Clear(Mid)) Touch = Mid;
+					else Blocked = Mid;
+				}
+			}
+		}
+		const FVector Delta = Touch - Origin;
+		// A fully curled finger still has a minimum length. Reject targets
+		// behind the knuckle or requiring backwards hyperextension.
+		if (Delta.SizeSquared() < FMath::Square(2.73) || (Delta | Along) < -1.7 || (Delta | Back) > .85)
+			return;
+		const float Purchase = float(Touch.X - Lip.X);
+		if (Purchase <= FMath::Max(.65f, Hit.FingerDepth[I])) return;
+		Hit.FingerDepth[I] = Purchase;
+		Hit.Pads[I] = Touch + Pad * N;
+		Normals[I] = N;
+	}
+
+	void Sample(const FVector& A, const FVector& B, const FVector& C, const FVector& Lip0, const FVector& Lip1,
+		FSpans* Spans = nullptr)
 	{
 		const FVector N = ((C - A) ^ (B - A)).GetSafeNormal();
 		if ((N | Bearing) < .57 || (N | (Along + Back)) < .16) return;
@@ -1647,41 +1717,40 @@ struct FFaceProbe
 			}
 			if (Count != 2) continue;
 			if (Cut[0].X > Cut[1].X) Swap(Cut[0], Cut[1]);
-			const FVector Segment = Cut[1] - Cut[0];
-			const double Length = Segment.Size();
-			if (Segment.X < .001) continue;
-			const FVector Axis = Segment / Length;
-			const double Closest = (Origin - Cut[0]) | Axis;
-			const double OffsetSq = (Origin - Cut[0] - Axis * Closest).SizeSquared();
-			const double Reach = FClimbingHand::PadReach(I) - .04;
-			if (OffsetSq > Reach * Reach) continue;
-			const double Radius = FMath::Sqrt(Reach * Reach - OffsetSq);
-			if (Closest + Radius <= 0. || Closest - Radius >= Length) continue;
+			if (!Spans) Curl(I, Cut, N, Lip0, &Lip1);
+			else if (Cut[1].X - Cut[0].X > .001) Spans[I].Add(FSpan{{Cut[0], Cut[1]}, N, Cut[0]});
+		}
+	}
 
-			// The finger must clear the lip before it can curl over the edge.
-			// Spend the length needed to get there before measuring purchase.
-			const FVector End = Cut[0] + Axis * FMath::Min(Length, Closest + Radius);
-			const FVector Edge = Lip1 - Lip0;
-			const double Span = Bearing.Y == 0. ? Edge.Y : Edge.Z;
-			if (FMath::Abs(Span) < .001) continue;
-			const double T = (Bearing.Y == 0. ? End.Y - Lip0.Y : End.Z - Lip0.Z) / Span;
-			const FVector Lip = Lip0 + Edge * FMath::Clamp(T, 0., 1.);
-			const double Rise = (Lip - Base[I]) | Bearing;
-			if (Base[I].X > Lip.X - .5 && Rise > -.5) continue;
-			const double ToLip = FMath::Sqrt(FMath::Square(Base[I].X - Lip.X) + FMath::Square(FMath::Max(0., Rise + Pad)));
-			const double Limit = Rise < -Pad ? Length : (Lip.X + Reach - ToLip - Cut[0].X) / Axis.X;
-			if (Limit < FMath::Max(0., Closest - Radius)) continue;
-			const FVector Touch = Cut[0] + Axis * FMath::Min3(Limit, Length, Closest + Radius);
-			const FVector Delta = Touch - Origin;
-			// A fully curled finger still has a minimum length. Reject targets
-			// behind the knuckle or requiring backwards hyperextension.
-			if (Delta.SizeSquared() < FMath::Square(2.73) || (Delta | Along) < -1.7 || (Delta | Back) > .85)
-				continue;
-			const float Purchase = float(Touch.X - Lip.X);
-			if (Purchase <= FMath::Max(.65f, Hit.FingerDepth[I])) continue;
-			Hit.FingerDepth[I] = Purchase;
-			Hit.Pads[I] = Touch + Pad * N;
-			Normals[I] = N;
+	// A loose block has no row order. Follow each finger plane across
+	// adjoining facets to find the outer rim. A subdivision through the
+	// middle of a flat patch must not shorten the measured purchase.
+	template<typename TTriangles>
+	void Fragment(TTriangles Triangles)
+	{
+		FSpans Spans[4];
+		Triangles([&](const auto& A, const auto& B, const auto& C)
+		{
+			const FVector N = (C.Position - A.Position) ^ (B.Position - A.Position);
+			if ((N | Bearing) <= 1.14 * FMath::Abs(N.X)) return;
+			Sample(A.Position, B.Position, C.Position, A.Position, B.Position, Spans);
+		});
+		for (int32 I = 0; I < 4; ++I)
+		{
+			auto& Cuts = Spans[I];
+			Cuts.Sort([](const FSpan& A, const FSpan& B) { return A.Ends[0].X < B.Ends[0].X; });
+			for (int32 J = 0; J < Cuts.Num(); ++J)
+			{
+				auto& Cut = Cuts[J];
+				for (int32 K = J - 1; K >= 0; --K)
+				{
+					const auto& Outer = Cuts[K];
+					if (!Outer.Ends[1].Equals(Cut.Ends[0], .12) || (Outer.Normal | Cut.Normal) < .80) continue;
+					Cut.Lip = Outer.Lip;
+					break;
+				}
+				Curl(I, Cut.Ends, Cut.Normal, Cut.Lip, nullptr);
+			}
 		}
 	}
 
@@ -1995,7 +2064,7 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 		Band.Bottom = Cliff.Section.ProcVertexBuffer[HalfColumns].Position.Z;
 		Band.Top = Cliff.Section.ProcVertexBuffer[Band.Rows * Stride + HalfColumns + MouthColumn].Position.Z;
 		IndexFace(Cliff.Section, Band, ClimbLevel);
-		IndexSplits(Cliff.Section, Band, ClimbLevel);
+		if (ClimbLevel == EClimbLevel::Hallinden) SwedishGranite::Outcrops(Cliff, Band, ClimbLevel);
 		if (I == 0) GroundCover(Cliff, ClimbLevel, bKeepLandscape ? nullptr : &WalkMap);
 		if (I == Ends.Num() - 1)
 		{
@@ -2004,6 +2073,7 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 		}
 		DistantWall(Distant, Cliff.Section, Band.Rows, Sides, ClimbLevel);
 		Scatter(Cliff, Band, ClimbLevel);
+		IndexSplits(Cliff.Section, Band, ClimbLevel);
 		// UE culls a whole primitive, not individual sections. Keep the
 		// approach on the root and give each upper band its own bounds.
 		Band.Tile = Rock;
@@ -2192,18 +2262,40 @@ const FClimbCrack* AClimbingCrag::CrossCrack(const FVector& Position, FCrossStor
 		if (Position.Z < Band.Bounds.Min.Z - 8. || Position.Z > Band.Bounds.Max.Z + 8.) continue;
 		for (const FCrossJoint& Run : *Band.Splits)
 		{
-			if (!Run.Bounds.ExpandBy(FVector(22., .01, 7.)).IsInsideOrOn(Position)) continue;
+			const FVector Margin = Run.LocalFrame ? FVector(22., 7., .01) : FVector(22., .01, 7.);
+			if (!Run.Bounds.ExpandBy(Margin).IsInsideOrOn(Position)) continue;
 			const FClimbCrack& Crack = Run.Crack;
-			const double Along = Position.Y - Crack.Y;
+			const FVector P = Crack.Frame().InverseTransformPosition(Position);
+			const double Along = P.Z;
 			if (!Crack.IsOpen(Along)) continue;
-			const FVector2D Edges = Crack.Section(Position.X, Along);
-			const double Offset = FMath::Abs(Position.Z + .5 * (Edges.X + Edges.Y));
-			if (Offset < Distance && Offset < .5 * (Edges.Y - Edges.X) + 6.)
+			const FVector2D Edges = Crack.Section(P.X, Along);
+			const double Offset = FMath::Abs(P.Y - .5 * (Edges.X + Edges.Y));
+			if (Offset >= .5 * (Edges.Y - Edges.X) + 6.) continue;
+			const double Inset = Crack.Inset(P);
+			if (Inset < -22. || Inset > Crack.DepthAt(Along) + .75) continue;
+			// A corner can offer several openings. Prefer the one
+			// entered already, then the nearest visible mouth.
+			const double Score = Offset + .35 * FMath::Max(0., -Inset);
+			if (Score < Distance)
 			{
-				Distance = Offset;
+				Distance = Score;
 				Best = &Crack;
 				if (JointOwner && Stream) *JointOwner = Band.Splits;
 			}
+		}
+	}
+	if (Best)
+	{
+		// Prefer a hand or head actually inside the continuous bank over a
+		// nearby dimple. A short break may also end right at this bank.
+		const auto& Bank = FClimbCrack::NearestAt(Position, ClimbLevel);
+		const double Depth = Bank.Inset(Position);
+		if (Depth >= -14. && Depth < Bank.DepthAt(Position.Z) && Bank.IsOpen(Position.Z))
+		{
+			const FVector2D Opening = Bank.Section(Position.X, Position.Z);
+			if (Position.Y >= Opening.X && Position.Y <= Opening.Y &&
+				FMath::Abs(Position.Y - .5 * (Opening.X + Opening.Y)) + .35 * FMath::Max(0., -Depth) <= Distance)
+				return nullptr;
 		}
 	}
 	return Best;
@@ -2259,6 +2351,13 @@ void AClimbingCrag::VisitStone(const FBox& Box,
 			Triangle(V[A].Position, V[A + 1].Position, V[A + PitchU + 1].Position);
 			Triangle(V[A].Position, V[A + PitchU + 1].Position, V[A + PitchU].Position);
 		}
+	});
+	VisitParts(Bands, Box, [&](const auto& Surface, const FStonePart& Part)
+	{
+		PartTriangles(Surface, Part, [&](const auto& A, const auto& B, const auto& C)
+		{
+			Triangle(A.Position, B.Position, C.Position);
+		});
 	});
 	VisitChips(Bands, Box, [&](const auto& V, const FClimbChip& Chip)
 	{
@@ -2423,7 +2522,7 @@ bool AClimbingCrag::IsSteepOverhang(const FClimbContact& Entry) const
 	// +X in a roof slot points into the ceiling. Measuring along world Z
 	// here could sample the wall behind the player or the far side of the lip.
 	const double MinUp = FMath::Sin(FMath::DegreesToRadians(35.)) - UE_DOUBLE_SMALL_NUMBER;
-	if (Entry.Cross && Entry.Cross->SlotFrame)
+	if (Entry.Cross && Entry.Cross->SlotFrame && !Entry.Cross->SlotFrame->GetRotation().IsIdentity())
 		return Entry.Cross->SlotFrame->GetUnitAxis(EAxis::X).Z >= MinUp;
 
 	// Measure across a hand span around the inserted pads. Follow the mouth
@@ -2431,6 +2530,17 @@ bool AClimbingCrag::IsSteepOverhang(const FClimbContact& Entry) const
 	const FVector& P = Entry.Point;
 	constexpr double Radius = 10.;
 	double Run;
+	if (Entry.Cross && !Entry.Cross->LoadsOverLip())
+	{
+		// An upright gap has a translated frame. Its mouth can still
+		// lean out, and a short run may end within a hand span.
+		const auto& Seam = *Entry.Cross;
+		const double Mid = Seam.Frame().InverseTransformPosition(P).Z;
+		const double Low = FMath::Max(0., Mid - Radius);
+		const double High = FMath::Min(double(Seam.Height), Mid + Radius);
+		if (High <= Low) return false;
+		return FVector(High - Low, 0., Seam.MouthX(Low) - Seam.MouthX(High)).GetSafeNormal().Z >= MinUp;
+	}
 	if (Entry.Cross)
 	{
 		const FVector Up(0., 0., Radius);
@@ -2470,50 +2580,52 @@ EClimbGrip AClimbingCrag::ProbeFace(const FTransform& Palm, bool bLeft, FClimbCo
 
 	FFaceProbe Probe(Local, bLeft);
 	const bool bLateral = Probe.Bearing.Y != 0.;
+	const FBox Reach = FBox::BuildAABB(P, FVector(14.));
+	// Keep each projecting piece separate. Two unrelated single finger
+	// contacts cannot combine into a jug through the gap between them.
+	FClimbContact Projecting;
+	EClimbGrip OnStone = EClimbGrip::Free;
+	auto Piece = [&](auto Triangles, bool bRecovery)
+	{
+		FFaceProbe Edge(Local, bLeft);
+		Edge.Wall = Probe.Wall;
+		Edge.Fragment(Triangles);
+		FClimbContact Pads;
+		const EClimbGrip Shape = Edge.Finish(Frame, bLeft, Pads);
+		if (Shape == EClimbGrip::Free) return;
+		Pads.bOffRoute = bRecovery;
+		if (bRecovery) Pads.Quality = FMath::Min(.44f, Pads.Quality);
+		if (OnStone == EClimbGrip::Free || Pads.Quality > Projecting.Quality)
+		{
+			Projecting = Pads;
+			OnStone = Shape;
+		}
+	};
+	VisitParts(Bands, Reach, [&](const auto& S, const FStonePart& Part)
+	{
+		// Check the projecting faces and anything behind them, including
+		// the original shelf where the tip of a plate meets the wall.
+		Probe.Wall = this;
+		Piece([&](auto Visit) { PartTriangles(S, Part, Visit); }, false);
+	});
+	VisitChips(Bands, Reach, [&](const auto& V, const FClimbChip& Chip)
+	{
+		Piece([&](auto Visit) { ChipTriangles(V, Chip, Visit); }, true);
+	});
 	// Require fingers reaching across the lip. A vertical blade pressed
 	// against one bank has no purchase, even with the palm turned sideways.
 	if (bLateral && Probe.Along.Y * Probe.Bearing.Y > .4)
 		Probe.SampleBank(FClimbCrack::NearestAt(P, ClimbLevel), P);
-	const FBox Reach = FBox::BuildAABB(P, FVector(14.));
-	// Keep the flake separate from the bed behind it. Fingers on two
-	// unrelated surfaces must not combine to manufacture a jug.
-	EClimbGrip OnChip = EClimbGrip::Free;
-	VisitChips(Bands, Reach, [&](const auto& V, const FClimbChip& Chip)
-	{
-		if (Chip.bSloper) return;
-		FFaceProbe Edge(Local, bLeft);
-		constexpr int32 W = FClimbChip::Width;
-		for (int32 J = 0; J < W - 1; ++J)
-		{
-			const int32 I = Chip.Start + 2 * W + J;
-			const FVector& A = V[I].Position;
-			const FVector& B = V[I + 1].Position;
-			const FVector& C = V[I + W].Position;
-			const FVector& D = V[I + W + 1].Position;
-			Edge.Sample(A, B, D, A, B);
-			Edge.Sample(A, D, C, A, B);
-		}
-		OnChip = Edge.Finish(Frame, bLeft, Out);
-		if (OnChip != EClimbGrip::Free)
-		{
-			Out.bOffRoute = true;
-			Out.Quality = FMath::Min(.44f, Out.Quality);
-		}
-	});
-	if (OnChip != EClimbGrip::Free) return OnChip;
-	const bool bBirch = CragOf(ClimbLevel) == EClimbLevel::BirchSlab;
 	VisitFace(Bands, Reach, true, [&](const auto& V, int32 Start, int32 Count, int32 RowSize)
 	{
 		for (int32 Step = 0; Step < Count; ++Step)
 		{
-			const bool bMeasure = bBirch && Count == RowsPerBed;
-			if (!bMeasure && Probe.Bearing.Z < 0. && Step != 4 && Step != RowsPerBed - 2) continue;
 			const int32 Index = Start + Step * RowSize;
 			const FVector& A = V[Index].Position;
 			const FVector& B = V[Index + 1].Position;
 			const FVector& C = V[Index + RowSize].Position;
 			const FVector& D = V[Index + RowSize + 1].Position;
-			if (bMeasure && !bLateral)
+			if (!bLateral)
 			{
 				// Trace the roll out to the nose. A change of slope can
 				// produce a bearing anywhere, on either side of a block.
@@ -2535,23 +2647,40 @@ EClimbGrip AClimbingCrag::ProbeFace(const FTransform& Palm, bool bLeft, FClimbCo
 				Probe.Sample(A, D, C, Left, Right);
 				continue;
 			}
-			// An undercut slopes down from the recess to the nose. A steep
-			// section of slab below an ordinary shelf has no underside.
-			if (Probe.Bearing.Z < 0. && C.Z >= A.Z && D.Z >= B.Z) continue;
-			// A diagonal break or projecting block may expose a ledge anywhere
-			// between joints. Require a shallow top before testing individual pads.
-			if (Probe.Bearing.Z > 0. && Step > 2 &&
-				C.X - A.X < 2. * FMath::Abs(C.Z - A.Z) && D.X - B.X < 2. * FMath::Abs(D.Z - B.Z)) continue;
-			const int32 LipIndex = bLateral ? Index + (A.X + C.X > B.X + D.X ? 1 : 0)
-				: Probe.Bearing.Z > 0. ? (Step <= 2 ? Start : Index) : Index + RowSize;
+			const int32 LipIndex = Index + (A.X + C.X > B.X + D.X ? 1 : 0);
 			const FVector& Lip0 = V[LipIndex].Position;
-			const FVector& Lip1 = V[LipIndex + (bLateral ? RowSize : 1)].Position;
+			const FVector& Lip1 = V[LipIndex + RowSize].Position;
 			Probe.Sample(A, B, D, Lip0, Lip1);
 			Probe.Sample(A, D, C, Lip0, Lip1);
 		}
 	});
-	const EClimbGrip Grip = Probe.Finish(Frame, bLeft, Out);
-	if (Grip != EClimbGrip::Free) return Grip;
+	EClimbGrip Grip = OnStone;
+	if (OnStone == EClimbGrip::Free) Grip = Probe.Finish(Frame, bLeft, Out);
+	else Out = Projecting;
+	if (Grip != EClimbGrip::Free)
+	{
+		// Fingers curling into a short cavity need headroom right through
+		// the opening. Use the same walls that stop the cam lobes. Never
+		// count a distant ceiling or a shallow divot as a pocket.
+		if (Grip == EClimbGrip::Ledge && Out.DepthCm >= 2. && Out.FingerCount < 4)
+		{
+			const auto* Slot = CrossCrack(Frame.InverseTransformPosition(Out.Point));
+			if (Slot && !Slot->SlotFrame && Slot->Height <= 10.)
+			{
+				int32 Enclosed = 0;
+				for (int32 I = 0; I < 4; ++I)
+				{
+					if (Out.FingerDepth[I] <= 0.) continue;
+					const FVector Pad = Slot->Frame().InverseTransformPosition(Frame.InverseTransformPosition(Out.Pads[I]));
+					if (!Slot->IsOpen(Pad.Z) || Slot->Inset(Pad) < 1.4 || Slot->DepthAt(Pad.Z) < Slot->Inset(Pad)) continue;
+					const FVector2D Gap = Slot->Section(Pad.X, Pad.Z);
+					if (Gap.Y - Gap.X <= 5. && Pad.Y - Gap.X >= 1. && FMath::Abs(Pad.Y - Gap.Y) < .95) ++Enclosed;
+				}
+				Out.bFingerPocket = Enclosed == Out.FingerCount;
+			}
+		}
+		return Grip;
+	}
 
 	return bAllowSloper && FindPalmSupport(Palm, Out) ? EClimbGrip::Sloper : EClimbGrip::Free;
 }
@@ -2583,6 +2712,26 @@ bool AClimbingCrag::FindPalmSupport(const FTransform& Palm, FClimbContact& Out) 
 	Patch.Tangent = (Palm.GetUnitAxis(EAxis::Y) ^ N).GetSafeNormal();
 	Patch.Quality = Patch.SloperQuality(Palm.GetRotation());
 	if (Patch.Quality <= 0.f) return false;
+	// A smooth patch can sit just above the nose of a different plate.
+	// A hard step under the heel would cut through the wrist. Beyond
+	// the knuckles the fingers can extend to follow the changing slope.
+	for (const double Run : {-FClimbingHand::WristToPalmCm, 4., 8., 11.})
+	{
+		const FVector Skin = Patch.Point + Run * Patch.Tangent;
+		FClimbContact Obstacle;
+		if (!FindSloper(Skin, Obstacle, true)) continue;
+		const double Rise = (Obstacle.Point - Skin) | N;
+		if (Run <= 4.)
+		{
+			if (Rise > .65) return false;
+			continue;
+		}
+		const double Reach = ((Obstacle.Point - Patch.Point) | Patch.Tangent) - 4.;
+		if (Rise <= .18) continue;
+		const double Lift = FMath::RadiansToDegrees(FMath::Atan2(Rise - .18, Reach));
+		if (Lift > 40.) return false;
+		Patch.KnuckleLiftDegrees = FMath::Max(Patch.KnuckleLiftDegrees, float(Lift + 6.));
+	}
 	Out = Patch;
 	return true;
 }
@@ -2606,7 +2755,9 @@ EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbConta
 	const FBox Reach = FBox::BuildAABB(GetActorTransform().InverseTransformPosition(Palm.GetLocation()), FVector(22.));
 	if (!Bands.ContainsByPredicate([&](const FClimbBand& Band)
 	{
-		return Band.Bounds.Intersect(Reach) && Band.Face.ContainsByPredicate([&](const FClimbStripGroup& Group)
+		if (!Band.Bounds.Intersect(Reach)) return false;
+		if (Band.Parts.ContainsByPredicate([&](const FStonePart& Part) { return Part.Bounds.Intersect(Reach); })) return true;
+		return Band.Face.ContainsByPredicate([&](const FClimbStripGroup& Group)
 		{
 			return Group.Bounds.Intersect(Reach) && Group.Strips.ContainsByPredicate(
 				[&](const FClimbStrip& Strip) { return Strip.Bounds.Intersect(Reach); });
@@ -2618,7 +2769,9 @@ EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbConta
 	}
 	EClimbGrip Best = FindFaceGrip(Palm, bLeft, Out);
 	const FTransform Raw = Palm;
-	if (Best != EClimbGrip::Sloper && Out.Quality > .91f) return Best;
+	// Once the pads have entered an enclosed pocket, pitching the wrist
+	// onto a wider ledge would drive the fingers through its ceiling.
+	if (Out.bFingerPocket || (Best != EClimbGrip::Sloper && Out.Quality > .91f)) return Best;
 	const bool bOnEdge = Best != EClimbGrip::Free && Best != EClimbGrip::Sloper;
 	const FVector Wrist = Raw.GetLocation() - Raw.GetUnitAxis(EAxis::X) * FClimbingHand::WristToPalmCm;
 	const FVector Bearing = Crag::FFaceProbe(Raw, bLeft).Bearing;
@@ -2763,6 +2916,10 @@ bool AClimbingCrag::FindSloper(const FVector& Palm, FClimbContact& Out, bool bTr
 			Intersect(V[A], V[A + RowSize + 1], V[A + RowSize]);
 		}
 	});
+	VisitParts(Bands, Ray, [&](const auto& Surface, const FStonePart& Part)
+	{
+		PartTriangles(Surface, Part, Intersect);
+	});
 	const double Sheet = Front;
 	VisitChips(Bands, Ray, [&](const auto& V, const FClimbChip& Chip)
 	{
@@ -2813,6 +2970,27 @@ bool FClimbEdgeTest::RunTest(const FString& Parameters)
 		};
 		TestTrue(TEXT("A broad shelf supports multiple loaded pads"),
 			Shelf(5., 4.) == EClimbGrip::Ledge && Hit.FingerCount >= 2 && Hit.Quality > 0.f);
+		const FClimbContact Reference = Hit;
+		// Subdivide the same surface into strips narrower than a fingertip
+		// and deliver triangles in reverse order without a tagged edge.
+		FFaceProbe Fine(Palm, bLeft);
+		Fine.Fragment([&](auto Visit)
+		{
+			const double Y = Fine.Base[1].Y;
+			for (int32 J = 15; J >= 0; --J)
+			{
+				FProcMeshVertex A, B, C, D;
+				A.Position = {J * .25, Y - 5., 4.};
+				B.Position = {J * .25, Y + 5., 4.};
+				C.Position = A.Position + FVector(.25, 0., 0.);
+				D.Position = B.Position + FVector(.25, 0., 0.);
+				Visit(A, D, C);
+				Visit(A, B, D);
+			}
+		});
+		TestTrue(TEXT("Triangle boundaries do not change the exposed lip"),
+			Fine.Finish(FTransform::Identity, bLeft, Hit) == EClimbGrip::Ledge &&
+			Hit.FingerCount == Reference.FingerCount && FMath::Abs(Hit.DepthCm - Reference.DepthCm) < .001f);
 		TestTrue(TEXT("One finger alone cannot anchor the climber"),
 			Shelf(.6, 4.) == EClimbGrip::Free && Hit.FingerCount == 0 && Hit.Quality == 0.f);
 		TestTrue(TEXT("Brushing the rim with all four tips gives no leverage"),
