@@ -539,19 +539,19 @@ bool FClimbStonePairTest::RunTest(const FString& Parameters)
 		const auto Notches = Build(1.7, 0., Flare, 18.);
 		if (!TestEqual(TEXT("One short gap between corners"), Notches->Num(), 1)) return false;
 		const auto& Slot = (*Notches)[0].Crack;
-		const FSize& Wire = Catalogue()[4];
+		const FSize& NutSize = Catalogue()[4];
 		for (const float Rate : {30.f, 90.f, 144.f})
 		{
 			FPiece Nut;
 			Nut.Location = ELocation::InHand;
 			Nut.Head = FTransform(FVector(-4., 216., 160.));
-			if (!TestTrue(TEXT("Insert above the constriction"), Slide(Slot, Wire, Nut.Fit, Nut.Head,
+			if (!TestTrue(TEXT("Insert above the constriction"), Slide(Slot, NutSize, Nut.Fit, Nut.Head,
 				FTransform(FVector(7., 216., 160.))))) return false;
-			Nut.Fit = Evaluate(Slot, Wire, Nut.Head, 0.);
-			Nut.Release(Wire, Slot);
+			Nut.Fit = Evaluate(Slot, NutSize, Nut.Head, 0.);
+			Nut.Release(NutSize, Slot);
 			TestTrue(TEXT("Wire is initially loose"), Nut.Location == ELocation::Sliding);
 			for (int32 Tick = 0; Tick < Rate && Nut.Location == ELocation::Sliding; ++Tick)
-				Nut.Fall(Wire, Slot, 1.f / Rate);
+				Nut.Fall(NutSize, Slot, 1.f / Rate);
 			if (Flare > 0.)
 				TestTrue(TEXT("Wire catches on the converging corners under downward load"),
 					Nut.Location == ELocation::Placed && Nut.Fit.bSeated && Nut.Head.GetLocation().Z < 156.);
