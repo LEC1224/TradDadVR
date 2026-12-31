@@ -374,6 +374,14 @@ struct FSurvey
 					}
 					else Widen(54690.f, 54843.f);
 				}
+				// The final break in the seam of Changing Corners takes
+				// a hand under the stance. Taper it shut again at the rim.
+				if (bLine && !bFreeRider && P == 17 && End < 122.f)
+				{
+					const float Rest = FMath::SmoothStep(7.f, 33.f, End) * (1.f - FMath::SmoothStep(74.f, 122.f, End));
+					Width = FMath::Lerp(Width, 4.7f + .38f * Neck, Rest);
+					Taper *= 1.f - .72f * Rest;
+				}
 				const float Vein = Grain(Z / 623.f, Phase + 4.f) + .32f * Grain(Z / 156.f, Phase + 3.f);
 				const float Threshold = (FMath::Abs(I - Main) == 1 ? -.18f : -.035f) + .22f * Z / Height;
 				if (bBlank && Dist < 600.f) Sealed = FMath::Max(Sealed, Mix);
