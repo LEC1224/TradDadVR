@@ -4,9 +4,11 @@
 #include "ClimbRoutes.h"
 #include "ElCap.h"
 #include "Haller.h"
+#include "IndianCreekTopo.h"
 #include "Josemity.h"
 #include "Hallinden.h"
 
+#include "BookPrint.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/WidgetComponent.h"
 #include "Fonts/FontMeasure.h"
@@ -137,6 +139,7 @@ public:
 		const bool bVisor = Crag.Level == EClimbLevel::Josemity;
 		const bool bHaller = Crag.Level == EClimbLevel::Haller;
 		const bool bGreggered = Crag.Level == EClimbLevel::Greggered;
+		const bool bCreek = Crag.Level == EClimbLevel::IndianCreek;
 		const double Height = bElCap ? ElCap::Height : bHaller ? Haller::HighPoint : FClimbCrack::Nearest(0., Crag.Level).Height;
 		auto Dye = [](uint32 RGB) { return FCampMesh::Paint(RGB, 1.f); };
 		const auto Paper = Dye(0xffefd0), Ink = Dye(0x152e34), Binding = Dye(Crag.Ink);
@@ -314,12 +317,18 @@ public:
 		Box(0, 0, 9, 700, Ink);
 		Box(16, 0, 2, 700, bPage ? Dye(0xe4c491) : Paper);
 		Box(37, 76, 434, 3, TextColor);
-		const FString Region = bVisor ? FString(TEXT("MERCED CANYON")) : bElCap ? FString(TEXT("YOSEMITE VALLEY")) :
+		const FString Region = bCreek ? FString(TEXT("UTAH")) : bVisor ? FString(TEXT("MERCED CANYON")) : bElCap ? FString(TEXT("YOSEMITE VALLEY")) :
 			bGreggered ? FString(TEXT("GOTHENBURG")) : FString::Printf(TEXT("TOPO   /   %02d"), Index + 1);
-		double Shortest = Height;
-		if (bGreggered)
-			for (const auto& Route : Routes) Shortest = FMath::Min(Shortest, Route.Height());
-		const FString Metres = bVisor ? FString::Printf(TEXT("%.0f m"), Routes[0].Length() / 100.) : Shortest < Height ? FString::Printf(TEXT("%.0f–%.0f m"), Shortest / 100., Height / 100.) :
+		double Shortest = Height, Longest = Height;
+		if (bGreggered || bCreek)
+		{
+			for (const auto& Route : Routes)
+			{
+				Shortest = FMath::Min(Shortest, Route.Length());
+				Longest = FMath::Max(Longest, Route.Length());
+			}
+		}
+		const FString Metres = bVisor ? FString::Printf(TEXT("%.0f m"), Routes[0].Length() / 100.) : Shortest < Longest ? FString::Printf(TEXT("%.0f–%.0f m"), Shortest / 100., Longest / 100.) :
 			FString::Printf(TEXT("%.0f m"), Height / 100.);
 		Print(Region, 37, 42, 23, TextColor, 0.f);
 		Print(Metres, 470, 42, 24, TextColor, 1.f);
@@ -337,6 +346,13 @@ public:
 		}
 		else if (bVisor) Print(Routes[0].Name, 254, 641, 27, TextColor, .5f);
 		else Print(FString::Printf(TEXT("%d routes   /   %s"), Routes.Num(), Crag.Style), 254, 641, 27, TextColor, .5f);
+		if (bCreek)
+		{
+			using Panel = IndianCreek::FTopoPlate;
+			FBookPrint Page(Geo, Out, ++Layer);
+			Panel{Start, VisitTop, Width, Base - VisitTop}.Draw(Page, bPage ? Panel::EDetail::Numbered : Panel::EDetail::Cover);
+			return Page.Layer;
+		}
 		Box(Start, VisitTop, Width, Base - VisitTop, bElCap ? Dye(0xb9d3dc) : bPage ? Dye(0x9cc3c2) : Paper);
 		++Layer;
 		const float Sun = bVisor ? 117.f : Index == 1 ? 136.f : 370.f;

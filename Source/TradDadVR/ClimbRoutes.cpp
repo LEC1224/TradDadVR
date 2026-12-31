@@ -4,6 +4,7 @@
 #include "ClimbLedges.h"
 #include "ElCap.h"
 #include "Haller.h"
+#include "IndianCreek.h"
 #include "Josemity.h"
 #include "Kismet/GameplayStatics.h"
 #include "VanMenu.h"
@@ -71,8 +72,19 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 	static constexpr FRoute Classics[] = {
 		{TEXT("Virtual Reality"), TEXT("5.11d"), TEXT("6 m hand crack roof"), L::Josemity, 0, 29}
 	};
+	// West tower, the five single-pitch splitters, then the east tower.
+	static constexpr FRoute Creek[] = {
+		{TEXT("Dry Lightning"), TEXT("5.11-"), TEXT("2 pitches, 22 + 26 m"), L::IndianCreek, 0, 30},
+		{TEXT("Copper Wire"), TEXT("5.12-"), TEXT("Finger splitter"), L::IndianCreek, 1, 31},
+		{TEXT("Thin Change"), TEXT("5.11d"), TEXT("Fingers to thin hands"), L::IndianCreek, 2, 32},
+		{TEXT("Sundial"), TEXT("5.10"), TEXT("Steep hand crack"), L::IndianCreek, 4, 33},
+		{TEXT("Red Freight"), TEXT("5.10"), TEXT("Flake to wide hands"), L::IndianCreek, 5, 34},
+		{TEXT("Cradle"), TEXT("5.11"), TEXT("Fists to stacks"), L::IndianCreek, 6, 35},
+		{TEXT("Evening Star"), TEXT("5.13-"), TEXT("2 pitches, 24 + 30 m"), L::IndianCreek, 7, 36}
+	};
 	switch (Level)
 	{
+	case L::IndianCreek: return Creek;
 	case L::Josemity: return Classics;
 	case L::Greggered: return Hyllan;
 	case L::Hallinden: return MainWall;
@@ -88,11 +100,18 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 
 bool FRoute::IsExpert() const
 {
+	if (Level == EClimbLevel::IndianCreek)
+		return Seam == IndianCreek::Wire || Seam == IndianCreek::Cradle || Seam == IndianCreek::Star;
 	return IsElCap(Level) || Level == EClimbLevel::Josemity || (Level == EClimbLevel::Haller && (Seam == Haller::Minaret || Seam == Haller::Ratt));
 }
 
 int32 FRoute::MiddleStation() const
 {
+	if (Level == EClimbLevel::IndianCreek)
+	{
+		if (Seam == IndianCreek::Lightning) return 0;
+		if (Seam == IndianCreek::Star) return 1;
+	}
 	if (Level == EClimbLevel::Hallinden)
 	{
 		if (Seam == 2) return ClimbLedges::PrismasterStation;
@@ -171,7 +190,12 @@ int32 FRoute::FixedDraws(int32 Pitch) const
 {
 	int32 Count = 0;
 	for (const auto& Bolt : ClimbBolts::Survey(Level))
-		if (Bolt.Seam == Seam && (!IsElCap(Level) || ElCap::PitchAt(Bolt.Z) == Pitch)) ++Count;
+	{
+		if (Bolt.Seam != Seam) continue;
+		const int32 OnPitch = IsElCap(Level) ? ElCap::PitchAt(Bolt.Z) :
+			HasMiddleBelay() && Bolt.Z > MiddleHeight() ? 1 : 0;
+		if (OnPitch == Pitch) ++Count;
+	}
 	return Count;
 }
 

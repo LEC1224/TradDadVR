@@ -4,6 +4,7 @@
 #include "ElCap.h"
 #include "ClimbLedges.h"
 #include "Haller.h"
+#include "IndianCreek.h"
 #include "Josemity.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
@@ -62,6 +63,35 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 		Canape.MiddleStation() == ClimbLedges::CanapeStation && Canape.MiddleHeight() == Haller::CanapeBelay);
 	TestTrue(TEXT("The fifth section of Odin Line ends at the 22 m belay"),
 		Tor.SectionCount() == 12 && Tor.SectionHeight(5) == Haller::TorBelay);
+	const auto Creek = For(EClimbLevel::IndianCreek);
+	if (!TestEqual(TEXT("Seven Indian Creek lines"), Creek.Num(), 7)) return false;
+	TestTrue(TEXT("Dry Lightning and Evening Star have separate 22 and 24 m ledges"),
+		Creek[0].FirstPitch() == 2200. && Creek[6].FirstPitch() == 2400. &&
+		Creek[0].MiddleStation() != Creek[6].MiddleStation());
+	for (int32 I = 1; I < 6; ++I)
+		TestFalse(TEXT("The five central lines are single pitches"), Creek[I].HasMiddleBelay());
+	TestTrue(TEXT("Evening Star's two fixed draws are below the belay"),
+		Creek[6].FixedDraws() == 2 && Creek[6].FixedDraws(1) == 0);
+	for (const auto& Line : Creek)
+	{
+		const auto& Slot = Line.Crack();
+		TestEqual(TEXT("Splitters terminate on their own skyline"), IndianCreek::Rim(Slot.Point(Slot.Height).Y), Slot.Height);
+		double Min = FClimbCrack::Depth, Max = 0.;
+		bool bParallel = true;
+		for (double Z = 5.; Z < Slot.Height; Z += 10.)
+		{
+			const auto Front = Slot.Section(Slot.MouthX(Z) + 2., Z);
+			const auto Back = Slot.Section(Slot.MouthX(Z) + 22., Z);
+			const double Gap = Back.Y - Back.X;
+			Min = FMath::Min(Min, Gap);
+			Max = FMath::Max(Max, Gap);
+			bParallel &= Front.Equals(Back, .01) && Gap > 0.;
+		}
+		TestTrue(FString::Printf(TEXT("Continuous parallel banks on %s"), Line.Name), bParallel);
+		if (Line.Seam == IndianCreek::Wire) TestTrue(TEXT("Pure finger splitter"), Max < 2.5 && Max - Min < .2);
+		if (Line.Seam == IndianCreek::Sundial) TestTrue(TEXT("Hands through the bulge"), Min > 4. && Max < 5.2 &&
+			Slot.MouthX(1310.) - Slot.MouthX(1570.) > 90.);
+	}
 	const auto& Reality = For(EClimbLevel::Josemity)[0];
 	TestTrue(TEXT("15 m includes the roof, with a 9 m vertical gain"),
 		Reality.Length() == 1500. && Reality.Height() == 900. && FCareer::Pitch(Reality) == 15);
@@ -74,15 +104,17 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 	Attempt.Catch(Reality.Point(Josemity::Jug));
 	TestTrue(TEXT("A deep jam and the lip cannot skip the middle of the ceiling"),
 		Attempt.SectionsClimbed() == 3 && !Attempt.Finish(Reality.Point(Reality.Height())));
-	uint32 Ids = 0;
+	uint64 Ids = 0;
 	for (const auto& Crag : Destinations)
 	{
 		const auto Routes = For(Crag.Level);
-		TestEqual(TEXT("One page per crag"), Routes.Num(), Crag.Level == EClimbLevel::Josemity ? 1 : IsElCap(Crag.Level) ? 2 : Crag.Level == EClimbLevel::Haller ? 7 : 5);
+		const bool bSeven = Crag.Level == EClimbLevel::Haller || Crag.Level == EClimbLevel::IndianCreek;
+		TestEqual(TEXT("One page per crag"), Routes.Num(), Crag.Level == EClimbLevel::Josemity ? 1 : IsElCap(Crag.Level) ? 2 : bSeven ? 7 : 5);
 		for (int32 I = 0; I < Routes.Num(); ++I)
 		{
 			const auto& Route = Routes[I];
-			const uint32 Bit = 1u << Route.Id;
+			if (!TestTrue(TEXT("Route ID fits the logbook"), Route.Id < RouteCapacity)) return false;
+			const uint64 Bit = Route.Bit();
 			TestFalse(TEXT("Distinct tick per line"), (Ids & Bit) != 0);
 			Ids |= Bit;
 			const FVector Top = Route.Point(Route.Height());
@@ -172,7 +204,7 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("One tick per mantle"), Attempt.Finish(Top));
 		}
 	}
-	TestEqual(TEXT("All permanent IDs accounted for"), Ids, (1u << 30) - 1u);
+	TestEqual(TEXT("All permanent IDs accounted for"), Ids, (uint64(1) << 37) - 1u);
 	return true;
 }
 
@@ -221,7 +253,7 @@ bool FRouteTicksTest::RunTest(const FString& Parameters)
 	for (const auto& Crag : Destinations)
 		for (const auto& Route : For(Crag.Level)) Book.Record(Route);
 	Book.Load();
-	TestEqual(TEXT("All 30 routes have independent ticks"), Book.Count(), 30);
+	TestEqual(TEXT("All 37 routes have independent ticks"), Book.Count(), 37);
 	for (const auto& Crag : Destinations)
 		TestEqual(TEXT("All ticks survive reloading"), Book.Ticks(Crag.Level), (1u << For(Crag.Level).Num()) - 1u);
 	return true;

@@ -7,6 +7,7 @@
 #include "CragWall.h"
 #include "Haller.h"
 #include "Hallinden.h"
+#include "IndianCreek.h"
 
 namespace
 {
@@ -36,6 +37,7 @@ FLinearColor SummitStone(EClimbLevel Level, FVector P, float Mineral)
 {
 	if (Level == EClimbLevel::Hallinden) return Hallinden::Granite(P.Y, P.Z, Mineral);
 	if (Level == EClimbLevel::Haller) return Haller::Granite(P.Y, P.Z);
+	if (Level == EClimbLevel::IndianCreek) return IndianCreek::Sandstone(P.Y, P.Z);
 	if (IsElCap(Level)) return ElCap::GraniteColor(P.Y, P.Z);
 	if (Level == EClimbLevel::Josemity) return FLinearColor(.495f, .446f, .385f);
 	return FMath::Lerp(Crag::RockColor(Level), FLinearColor(.164f, .16f, .155f), Mineral * .54f);
@@ -49,7 +51,7 @@ void Outcrop(Crag::FSurface& Faces, FProcMeshSection& Plants, const FCragWalk& W
 	using namespace Crag;
 	const FVector Base = Sites[Index].Base;
 	const float Seed = Sites[Index].Id * 3.17f;
-	const bool bWooded = !IsElCap(Level) && Level != EClimbLevel::Josemity;
+	const bool bWooded = !IsElCap(Level) && Level != EClimbLevel::Josemity && Level != EClimbLevel::IndianCreek;
 	auto Width = [&](int32 Side)
 	{
 		float Reach = Random.FRandRange(330.f, 472.f);

@@ -30,7 +30,7 @@ constexpr int32 MainWallSeams[] = {-216, -166, -118, -58, 0, 98, 132, 217};
 constexpr int32 HallerSeams[] = {-216, -166, -118, -58, 0, 68, 135, 208};
 constexpr const auto& SeamColumns(EClimbLevel Level)
 {
-	if (Level == EClimbLevel::Haller) return HallerSeams;
+	if (Level == EClimbLevel::Haller || Level == EClimbLevel::IndianCreek) return HallerSeams;
 	return Level == EClimbLevel::Hallinden ? MainWallSeams : Seams;
 }
 

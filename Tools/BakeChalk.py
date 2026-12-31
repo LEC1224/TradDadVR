@@ -8,9 +8,10 @@ from PIL import Image
 root = Path(__file__).resolve().parents[1]
 routes = re.findall(r'\{TEXT\("([^"]+)"\), TEXT\("([^"]+)"\), TEXT\("[^"]+"\), L::\w+, \d+, (\d+)',
                     (root / "Source/TradDadVR/ClimbRoutes.cpp").read_text(encoding="utf-8"))
-atlas = np.zeros((2048, 1024), np.uint8)
-# Fifteen rows of two marks fit the same mobile texture. Keep the fingertip
-# scale and tighten the space between name and grade (see RouteChalk.cpp).
+# Keep every original mark at the same texel density. The square atlas
+# fits fifteen rows of four marks (see RouteChalk.cpp).
+atlas = np.zeros((2048, 2048), np.uint8)
+columns = atlas.shape[1] // 512
 cell_height = 136
 
 # Hand-drawn centre lines, in pairs of x/y digits. Baseline 8, x-height 3.
@@ -34,8 +35,9 @@ paths = {
     't': '21273857 0353', 'u': '13172847656368', 'v': '133863',
     'w': '1328284444686873', 'x': '1368 6318', 'y': '13284765 63684A2B0A', 'z': '13631868',
     'ä': '6353331416284764 6368 2020 5050', 'å': '6353331416284764 6368 3041322130',
-    '1': '033138', '3': '11406154345667583818', '4': '410676 5158', '5': '611114345466584818',
-    '6': '6021141728586765441525', '7': '016028', '+': '1565 3337', '.': '1818',
+    '0': '3011141738586764614030', '1': '033138', '2': '12113050616345171868',
+    '3': '11406154345667583818', '4': '410676 5158', '5': '611114345466584818',
+    '6': '6021141728586765441525', '7': '016028', '+': '1565 3337', '-': '1565', '.': '1818',
 }
 
 
@@ -94,15 +96,15 @@ def paint(name, grade, index):
     dust = rng.normal(0, 1, tile.shape)
     smudge = sum(np.roll(dust, (i, j), (0, 1)) for i in range(-2, 3) for j in range(-2, 3)) / 5
     tile *= np.clip(.84 + .24*dust + .13*smudge, .02, 1.)
-    row, col = index // 2 * cell_height, index % 2 * 512
+    row, col = index // columns * cell_height, index % columns * 512
     mark = np.clip(tile * 255, 0, 255).astype(np.uint8)
     # Leave the two-texel guard sampled by RouteChalk.cpp completely clear.
     assert not (mark[:2].any() or mark[-2:].any() or mark[:, :2].any() or mark[:, -2:].any()), name
     atlas[row:row+cell_height, col:col+512] = mark
 
 
-assert sorted(int(r[2]) for r in routes) == list(range(30))
-assert len(routes) <= 2 * (atlas.shape[0] // cell_height)
+assert sorted(int(r[2]) for r in routes) == list(range(37))
+assert len(routes) <= columns * (atlas.shape[0] // cell_height)
 for name, grade, number in routes:
     paint(name, grade, int(number))
 target = root / 'Saved/T_RouteChalk.tga'

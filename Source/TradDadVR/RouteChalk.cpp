@@ -53,7 +53,7 @@ void TrimChalk(FChalkPolygon& Poly, int32 Axis, double Limit, double Sign)
 
 void AClimbingCrag::BuildChalk()
 {
-	// BakeChalk.py packs two 512 x 136 labels per row. Keep the same
+	// BakeChalk.py packs four 512 x 136 labels per row. Keep the same
 	// 44 cm writing width and derive the height from the cell aspect.
 	constexpr double CellHeight = 136., Width = 44., Height = Width * CellHeight / 512.;
 	Chalk->ClearAllMeshSections();
@@ -63,7 +63,7 @@ void AClimbingCrag::BuildChalk()
 		if (Line.Level != ClimbLevel) continue; // Each Yosemite face has its own start.
 		const FVector Centre = ChalkSite(*this, Line);
 		const FBox Patch = FBox::BuildAABB(Centre, FVector(UE_BIG_NUMBER, Width / 2., Height / 2.));
-		const FVector2D Cell(512 * (Line.Id % 2), CellHeight * (Line.Id / 2));
+		const FVector2D Cell(512 * (Line.Id % 4), CellHeight * (Line.Id / 4));
 		VisitStone(Patch, [&](const FVector& A, const FVector& B, const FVector& C)
 		{
 			FChalkPolygon Points{A, B, C};
@@ -84,7 +84,7 @@ void AClimbingCrag::BuildChalk()
 				V.Color = FLinearColor(Deposit, Deposit, .94f * Deposit).QuantizeRound();
 				// Leave a two-texel guard inside each cell.
 				const FVector2D UV((P.Y - Patch.Min.Y) / Width, (Patch.Max.Z - P.Z) / Height);
-				V.UV0 = (Cell + FVector2D(2.) + UV * FVector2D(508., CellHeight - 4.)) / FVector2D(1024., 2048.);
+				V.UV0 = (Cell + FVector2D(2.) + UV * FVector2D(508., CellHeight - 4.)) / 2048.;
 				Mesh.SectionLocalBox += V.Position;
 			}
 			for (int32 I = 2; I < Points.Num(); ++I)

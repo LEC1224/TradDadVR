@@ -234,6 +234,43 @@ bool FCareerBudgetTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerCreekTest, "TradDadVR.Climbing.Career.IndianCreek",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FCareerCreekTest::RunTest(const FString& Parameters)
+{
+	using R = FCareer::EResult;
+	const auto Routes = ClimbRoutes::For(EClimbLevel::IndianCreek);
+	if (!TestEqual(TEXT("Five single pitches and two tower routes"), Routes.Num(), 7)) return false;
+	FCareer C;
+	const FString File = TEXT("Creek") + FGuid::NewGuid().ToString();
+	ON_SCOPE_EXIT { for (const TCHAR* Suffix : {TEXT("A"), TEXT("B")}) UGameplayStatics::DeleteGameInSlot(File + Suffix, 0); };
+	C.Load(File);
+	C.bActive = true;
+	// Advance from the starter rack with the minimum payout on each
+	// beginner line. The first 18 m splitter needs no rope upgrade.
+	for (const auto& Crag : Destinations)
+		for (const auto& Route : ClimbRoutes::For(Crag.Level))
+			if (Route.IsBeginner() && C.Lock(Route).IsEmpty()) C.Award(Route, R::Go);
+	constexpr int32 FingerCam = 6 + 13;
+	TestTrue(TEXT("One cam cannot start Copper Wire"), C.Buy(FingerCam) && !C.Lock(Routes[1]).IsEmpty());
+	TestTrue(TEXT("The 20 m rope reaches Copper Wire with two cams"), C.Buy(FingerCam) && C.Lock(Routes[1]).IsEmpty());
+	TestTrue(TEXT("The 24 m splitter still needs a rope upgrade"), !C.Lock(Routes[2]).IsEmpty());
+	TestTrue(TEXT("Copper Wire pays for the 30 m upgrade"), C.Award(Routes[1], R::Go) == 100 && C.Buy(0));
+	TestTrue(TEXT("Both towers use their longer pitch"), C.Pitch(Routes[0]) == 26 && C.Pitch(Routes[6]) == 30);
+	for (const auto& Route : Routes)
+		TestEqual(Route.Name, C.Lock(Route).IsEmpty(), C.Pitch(Route) <= 30);
+	TestTrue(TEXT("A finish on a 30 m pitch opens the last splitter"),
+		!C.Lock(Routes[5]).IsEmpty() && C.Award(Routes[6], R::Go) == 100 && C.Buy(1) && C.Lock(Routes[5]).IsEmpty());
+	C.Tried |= Routes[1].Bit() | Routes[6].Bit();
+	TestTrue(TEXT("Reload independently across the old 32-bit boundary"), C.Save() && C.Load(File) &&
+		C.Best[Routes[1].Id] == R::Go && C.Best[Routes[6].Id] == R::Go && C.Best[Routes[2].Id] == R::None &&
+		C.Tried == (Routes[1].Bit() | Routes[6].Bit()));
+	TestTrue(TEXT("A redpoint pays only the improvement"), C.Award(Routes[6], R::Redpoint) == 50 &&
+		!C.Award(Routes[6], R::Go) && C.Award(Routes[5], R::Onsight) == 200);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCareerTest, "TradDadVR.Climbing.Career.Progression",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

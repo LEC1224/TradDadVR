@@ -2,7 +2,7 @@
 
 Trad Dad VR is a single-player traditional climbing game for **Steam Frame**. Wedge a hand into a crack, pull yourself up and use your free hand to place a nut or cam. Do you stop to clip the rope while your grip holds, or reach for a better handhold and risk a longer fall?
 
-The game’s **30 routes across seven crags** range from short practice cracks on Birch Slab to two 900 m climbs on Captain Rock. Play directly on the headset, stream from a Windows PC or try the desktop controls with a keyboard and mouse.
+The game’s **37 routes across eight crags** range from short practice cracks on Birch Slab through the red sandstone splitters of [Indian Creek](#indian-creek) to two 900 m climbs on Captain Rock. Play directly on the headset, stream from a Windows PC or try the desktop controls with a keyboard and mouse.
 
 [First climb](#first-climb) · [Routes](#choose-a-route-at-the-crag) · [Hand techniques](#climb) · [Gear](#place-protection) · [Build from source](#set-up-the-project) · [Steam Frame](#run-on-steam-frame-without-a-pc) · [Desktop controls](#desktop-testing)
 
@@ -22,7 +22,7 @@ Each hand tires separately. Shake one out while the other holds, or find a ledge
 
 ### Choose a save
 
-- **New sandbox** gives you all 30 routes, unlimited copies of 11 nut sizes and 12 cam sizes, an 80 m rope and 13 slots per hip.
+- **New sandbox** gives you all 37 routes, unlimited copies of 11 nut sizes and 12 cam sizes, an 80 m rope and 13 slots per hip.
 - **New career** starts you with nuts and a 20 m rope. Earn cash for better finishes, buy gear to unlock routes and spend XP on Strength, Boldness and Technique in the gym. See [Career](#career) for prices and rewards.
 
 Point either controller at a new game or a save. The laser dot marks your selection. Pull that controller’s trigger to select it. Use **Next** and **Previous** to browse. On desktop, use the arrow keys and **Enter**.
@@ -70,9 +70,9 @@ In Career, the guide checks the longest pitch against your rope length and count
 | All Groggyred routes | 0 | 20 m |
 | First Step, Switchback, Silver Birch, Double Take, Split Feather, Pinion and Needlepoint | 0 | 20 m |
 | Bell Mouth, Updraft and Black Wing | 1 | 20 m |
-| Sideways to Hell, Dinaret, Online, Canopy and Virtual Reality | 2 | 20 m |
-| Right Lite | 2 | 30 m |
-| Prize Master, I Tredje Hand, Odin Line, Trampolin and Alvedon | 2 | 40 m |
+| Sideways to Hell, Dinaret, Online, Canopy, Virtual Reality and Copper Wire | 2 | 20 m |
+| Right Lite, Dry Lightning, Thin Change, Sundial, Red Freight and Evening Star | 2 | 30 m |
+| Prize Master, I Tredje Hand, Odin Line, Trampolin, Alvedon and Cradle | 2 | 40 m |
 | Foxtrot Tutor and Tvåan | 2 | 60 m |
 | The Snout and Slow Rider | 4 | 60 m |
 
@@ -94,7 +94,7 @@ Strength and Boldness each cost **200, 350, 500, 650 and 800 XP** for levels 1 t
 
 Try straightening your arms or moving onto a better foothold. Hold still until you hear an exhale and the stamina bar turns green. As you climb farther above protection, settling takes longer and recovery slows. Severe fear blocks rest. Clip a solid piece or downclimb to regain composure.
 
-| Finish | Birch Slab and Groggyred | Raven's Edge | Lindhallen, Håller and Josemity Classics | Captain Rock |
+| Finish | Birch Slab and Groggyred | Raven's Edge | Lindhallen, Håller, Josemity Classics and Indian Creek | Captain Rock |
 | --- | ---: | ---: | ---: | ---: |
 | Gold check · Onsight (clean first attempt) | $60 | $100 | $200 | $480 |
 | Red check · Redpoint (clean retry) | $45 | $75 | $150 | $360 |
@@ -134,7 +134,7 @@ Press **B** on the right controller to bring the topo to you from anywhere at th
 
 Move your index fingertip over a route on the right page. The left page highlights the corresponding crack and shows its height. Squeeze the grip or trigger to start with your current rack. Select the **X** below the guide or press **Menu** to put it back. At the base you can also walk away, physically or with the left stick. On desktop use **G**, **Up/Down**, **Enter** and **Esc**.
 
-Look for the chalked name and grade beside each starting crack. **First Step**, **Switchback** and **Double Take** at Birch Slab and all five lines at Groggyred are marked as beginner climbs. Dinaret, Right Lite, Virtual Reality and both Captain Rock routes are marked as expert climbs.
+Look for the chalked name and grade beside each starting crack. **First Step**, **Switchback** and **Double Take** at Birch Slab and all five lines at Groggyred are marked as beginner climbs. Dinaret, Right Lite, Virtual Reality, Copper Wire, Cradle, Evening Star and both Captain Rock routes are marked as expert climbs.
 
 | Crag | Height in game | Routes in guide order |
 | --- | ---: | --- |
@@ -144,19 +144,40 @@ Look for the chalked name and grade beside each starting crack. **First Step**, 
 | Håller | 20–55 m | Dinaret, Right Lite, Trampolin, Odin Line, Online, Alvedon, Canopy |
 | Groggyred | 12–17 m | Pepparkaksbruset, Fina Ankungen, Farmor, Hänsel, Två små grisar |
 | Josemity Classics | 9 m rise, 15 m of climbing | Virtual Reality |
+| [Indian Creek](#indian-creek) | 18–54 m | Dry Lightning, Copper Wire, Thin Change, Sundial, Red Freight, Cradle, Evening Star |
 | Captain Rock | 900 m each | The Snout, Slow Rider |
 
-On the six smaller crags, the breaks in the red line divide the route into **sections** up to 5 m high. Catch a hold in each section, working upwards, then pull over the rim at the end of the line. Face holds within a metre of the crack count when your route is the nearest one. Under the roof on Virtual Reality, stay within 45 cm of the crack.
+On the seven smaller crags, the breaks in the red line divide the route into **sections** up to 5 m high. Catch a hold in each section, working upwards, then pull over the rim at the end of the line. Face holds within a metre of the crack count when your route is the nearest one. Under the roof on Virtual Reality, stay within 45 cm of the crack.
 
-Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. In **Sandbox** you can skip the guide and explore the six smaller crags without recording an ascent. Use the guide to select a line for your logbook.
+Pause to check your progress, find the direction back to your line or see how far to downclimb if you missed a section. In **Sandbox** you can skip the guide and explore the seven smaller crags without recording an ascent. Use the guide to select a line for your logbook.
 
 When you pull over the rim, the game scores **the route you selected**. Walking across the top won’t change the result. Clip the [summit anchor](#finish-a-climb) to return to the start.
 
 Lindhallen's stepped granite, wooded terrace and five lines draw on [TheTopo's Main Wall](https://thetopo.com/topos/hallinden-bohuslan/spots/sector-1-4275) and [Sverigeföraren's cliff guide](https://nicemd.github.io/Sverigeforaren/html/Hallinden.html). The grades at Lindhallen and Captain Rock reflect the original free climbs, including [the Yosemite routes](https://publications.americanalpineclub.org/articles/13201217429). The game gives these routes original names and adapts their cracks, holds and ledges for VR. Birch Slab and Raven's Edge are original crags with estimated game grades.
 
+### Indian Creek
+
+Open the rust-red **Indian Creek** book at the right end of the van shelf. Five single pitches sit between two taller sandstone towers. Select a route on the left page to go straight to the start, or choose **Visit crag** to walk in from the approach.
+
+At the crag, press **B** on the right controller and point at a route on the right page. On desktop, press **G** and browse with **Up/Down**. The map shows the narrowest and widest parts of the crack in millimetres. Long stretches take the same size, so rack several matching cams.
+
+| From left to right | Grade | Pitches | What to look for |
+| --- | --- | ---: | --- |
+| Dry Lightning | 5.11- | 22 + 26 m | On the west tower the crack widens from fingers to fists. Above the belay, start with finger locks again and switch to hands over the bulge. |
+| Copper Wire | 5.12- | 18 m | A narrow finger crack runs straight up a clean face that steepens near the rim. |
+| Thin Change | 5.11d | 24 m | Follow the crack right. After about 9 m the finger locks open into thin hand jams. |
+| Sundial | 5.10 | 30 m | Start in the shallow corner at the centre of the wall. The crack stays hand-sized through the steep bulge halfway up. |
+| Red Freight | 5.10 | 30 m | Step right past the low flake and follow wide hand jams through a short roof. |
+| Cradle | 5.11 | 33 m | Move from wide hands to fists over the low roof. Try thumb-fist stacks as the crack widens towards the top. |
+| Evening Star | 5.13- | 24 + 30 m | Look for two fixed draws on the first pitch of the east tower. Above the belay, switch from fingers to thin hands and back to fingers near the rim. |
+
+In Career, the starter rope and two cams unlock **Copper Wire**. Try the purple 28.6 mm cams in its finger crack. A 30 m rope opens both towers because you [clip both draws](#start-the-next-pitch) at the intermediate ledge and start a fresh pitch. The single pitch on **Cradle** needs a 40 m rope.
+
+See the [Indian Creek route notes](Docs/IndianCreek.md) for the real climbs behind each line and the changes made for VR.
+
 ### Josemity Classics
 
-Open the blue **Josemity Classics** book at the right end of the shelf and select **Virtual Reality** on the left page to go straight to the start. This 5.11d single pitch draws on [Separate Reality in Yosemite](https://www.mountainproject.com/route/105874590/separate-reality). The guide shows a side view so you can see where the climbing changes direction.
+Open the blue **Josemity Classics** book between Groggyred and Indian Creek and select **Virtual Reality** on the left page to go straight to the start. This 5.11d single pitch draws on [Separate Reality in Yosemite](https://www.mountainproject.com/route/105874590/separate-reality). The guide shows a side view so you can see where the climbing changes direction.
 
 ![Virtual Reality follows the corner under the split roof at Josemity Classics](Docs/Screenshots/virtual-reality.jpg)
 
@@ -292,7 +313,7 @@ The orange rope starts at a doubled figure eight on the front of your harness. C
 
 Bring the held rope to the gate or basket of the **lower carabiner**. A sharp double click and a stronger pulse confirm the rope is clipped. Release the grip before grabbing again. You can reach into an open crack to clip. If rock blocks the rope or the draw hangs beyond reach, reposition the piece.
 
-A **single fixed quickdraw** is ready to clip. Put the rope through its lower carabiner for a white flash and bomber protection. It uses no rack space and leaves your pitch and checkpoint unchanged. Look for these draws on Slow Rider, The Snout, Switchback, Updraft and Needlepoint. The guide and pause panel show bolt counts for Captain Rock pitches.
+A **single fixed quickdraw** is ready to clip. Put the rope through its lower carabiner for a white flash and bomber protection. It uses no rack space and leaves your pitch and checkpoint unchanged. Look for these draws on Slow Rider, The Snout, Switchback, Updraft, Needlepoint and the first pitch of Evening Star. The guide and pause panel show bolt counts for Captain Rock pitches.
 
 Green and white placements, fixed draws and belay anchors always hold. Red and yellow placements use the weakest part of the fit. In Sport Climber the chance of holding rises from 50% at the weakest red to 80% at the start of yellow, then to 100% at green. In Trad Dad the same points are 33%, 60% and 100%. All seated placements hold in Boulder Bro.
 
@@ -310,9 +331,9 @@ Once caught, **grip the rope and pull down**. Slide your hand up or regrip highe
 
 ## Start the next pitch
 
-Look for two quickdraws on the back wall of each belay ledge. Sideways to Hell has three ledges. Prize Master, I Tredje Hand, Odin Line and Canopy each have one. Both Captain Rock climbs have 19. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
+Look for two quickdraws on the back wall of each belay ledge. Sideways to Hell has three ledges. Prize Master, I Tredje Hand, Odin Line, Canopy, Dry Lightning and Evening Star each have one. Both Captain Rock climbs have 19. Pull up a loop of rope and clip either lower carabiner. Release your grip, take the rope again and clip the other one.
 
-The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. Your nuts and cams return to the harness. You can rest without clipping, but you need both clips for route credit on Prize Master, I Tredje Hand, Odin Line and Canopy and at every intermediate belay on Captain Rock. On Sideways to Hell the changeovers are optional.
+The first clip protects you and leaves your gear in place. The second connects both bolts to a sling and locking master carabiner. Your nuts and cams return to the harness. You can rest without clipping, but you need both clips for route credit on all two-pitch climbs and at every intermediate belay on Captain Rock. On Sideways to Hell the changeovers are optional.
 
 The rope already runs through the left quickdraw. If you fall before clipping another piece, you’ll swing out past the ledge and the belay will catch you. With only that draw clipped, you can fall about twice as far as you climbed above it, plus slack and stretch. Pull up on the rope or grab the rock to get back on route.
 
@@ -508,9 +529,11 @@ Use `-Render` to exercise the renderer offscreen. To check for leaks during repe
 
 Each cycle visits Climbing 101, Birch Slab, Raven's Edge, Lindhallen, the 850 m belay on Captain Rock and Birch Slab again, returning to the van between climbs. Odd cycles visit The Snout and even cycles visit Slow Rider. The test checks component counts after garbage collection and reports process memory and placement time. Compare several warm cycles. The editor and graphics driver can retain memory for reuse.
 
-Both screenshot commands print their output directory under `Saved/Automation`. The van test captures the cabin, save menu, training gym, gear catalog and fingertip book controls. The route test includes the guides, chalked starts, threaded rappel device, belays, summit and two views of the Great Roof.
+Both screenshot commands print their output directory under `Saved/Automation`. The van test captures the cabin, save menu, training gym, gear catalog and fingertip book controls. The route test includes the guides, chalked starts, threaded rappel device, belays, summit and two views of the Great Roof. At Indian Creek it captures all seven starts, both tower belays, Sundial’s bulge, Cradle’s wide crack and a fixed draw on Evening Star.
 
-`TradDadVR.Climbing.Protection.RouteRack` tests all 23 sizes on the smaller routes using the rack, normal fit grades and gravity. `TradDadVR.Endurance.ElCapitan` tests both full climbs and reports reachable face edges and protection gaps by 300 m thirds.
+`TradDadVR.Climbing.Protection.RouteRack` tests all 23 sizes on the smaller routes using the rack, normal fit grades and gravity. At Indian Creek it checks for a good or perfect placement on each of the nine pitches and a nut placement in the unnamed seam between Thin Change and Sundial. `TradDadVR.Climbing.Career.IndianCreek` checks the gear needed to unlock each route and the payouts across saves. `TradDadVR.Climbing.Career.RouteCapacity` checks that earlier careers and sandbox logbooks retain their progress.
+
+`TradDadVR.Endurance.ElCapitan` tests both full climbs and reports reachable face edges and protection gaps by 300 m thirds.
 
 Add `-ProfileMemory` for Unreal's low-level memory tracker. The runner prints the directory containing both allocation and platform CSV files. Compare samples from the same crag. Tracking itself uses memory and affects timings, so leave it off for speed comparisons.
 

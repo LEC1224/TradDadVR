@@ -157,7 +157,7 @@ bool FSummitClipTest::RunTest(const FString& Parameters)
 	const EClimbLevel Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
 	using L = EClimbLevel;
-	for (const L Level : {L::Hallinden, L::BirchSlab, L::BirchTutorial, L::RavensEdge, L::Haller, L::Greggered, L::Josemity, L::ElCapitan, L::Freerider})
+	for (const L Level : {L::Hallinden, L::BirchSlab, L::BirchTutorial, L::RavensEdge, L::Haller, L::Greggered, L::Josemity, L::ElCapitan, L::Freerider, L::IndianCreek})
 	{
 		Wall->SetClimbLevel(Level);
 		int32 J = 0;
@@ -196,8 +196,8 @@ bool FSummitClipTest::RunTest(const FString& Parameters)
 		for (const auto& Line : ClimbRoutes::For(Level))
 			if (Line.Level == Level) Check(Line.Point(Line.Height()).Y, Line.Name);
 		TestEqual(TEXT("Only this face's summit clips are available"), Wall->FinishClips().Num(), J);
-		if (IsElCap(Level) || Level == L::Josemity)
-			TestEqual(TEXT("Exposed granite finishes are bolted"), Trees, 0);
+		if (IsElCap(Level) || Level == L::Josemity || Level == L::IndianCreek)
+			TestEqual(TEXT("Exposed finishes are bolted"), Trees, 0);
 		else
 			TestTrue(TEXT("Wooded summits have both trees and bolted faces"), Trees > 0 && Trees < J);
 	}
@@ -231,7 +231,7 @@ bool FClimbBoltTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The rack lesson stays clear of fixed protection"), ClimbBolts::Survey(EClimbLevel::BirchTutorial).IsEmpty());
 	// Travel from the largest survey directly to a single bolt.
 	for (const EClimbLevel Level : {EClimbLevel::ElCapitan, EClimbLevel::Freerider,
-		EClimbLevel::BirchSlab, EClimbLevel::RavensEdge})
+		EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::IndianCreek})
 	{
 		Wall->SetClimbLevel(Level);
 		Rope.UseStations(Level);

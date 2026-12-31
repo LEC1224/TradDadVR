@@ -160,6 +160,7 @@ void AClimbingCrag::BuildStarts(UMaterialInterface* Material)
 	// into a single section which stays put across mat moves and wall LODs.
 	constexpr int32 Section = 3;
 	Crag::FSurface Stones;
+	if (ClimbLevel == EClimbLevel::IndianCreek) Stones.Tint = FLinearColor(1.95f, .73f, .43f);
 	// Both top ropes share a guide stand. Move it back from the crag to
 	// leave a clear walk from the first rappel to the next climb.
 	FTransform Guide = Protection::FGearMat::Approach;

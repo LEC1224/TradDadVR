@@ -7,6 +7,7 @@
 #include "ClimbRoutes.h"
 #include "Hallinden.h"
 #include "Josemity.h"
+#include "IndianCreek.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -359,10 +360,22 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 	const auto Original = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Original); };
 	int32 Ticks = 0;
-	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Haller, EClimbLevel::Greggered, EClimbLevel::Josemity})
+	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::RavensEdge, EClimbLevel::Haller, EClimbLevel::Greggered, EClimbLevel::Josemity, EClimbLevel::IndianCreek})
 	{
 		Wall->SetClimbLevel(Level);
 		const auto Lines = ClimbRoutes::For(Level);
+		if (Level == EClimbLevel::IndianCreek)
+		{
+			for (const auto& Line : Lines)
+			{
+				const auto Exit = Line.Point(Line.Height());
+				const auto Rim = Wall->RimAt(Exit.Y);
+				double Floor = 0.;
+				TestTrue(FString::Printf(TEXT("An open landing on %s at %.1f m"), Line.Name, Exit.Z / 100.),
+					Rim.Equals(Exit, .1) && Wall->WalkHeight(Exit + FVector(105., 0., 0.), true, Floor) &&
+					FMath::Abs(Floor - Exit.Z) < 20. && !Line.Crack().IsOpen(Exit.Z + 2.));
+			}
+		}
 		if (Level == EClimbLevel::Josemity)
 		{
 			// Looking into the roof there is a side wall a little over
@@ -459,6 +472,12 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 					TestTrue(TEXT("Stack through the wide crack on Online"), Run.Stacks >= 3);
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Minaret)
 					TestTrue(TEXT("Dinaret relies mostly on shallow crimps"), Run.Crimps * 2 > Run.Moves);
+				if (Level == EClimbLevel::IndianCreek)
+				{
+					TestTrue(FString::Printf(TEXT("%s climbs predominantly by jamming"), Run.Line.Name), Run.Jams * 2 > Run.Moves);
+					if (Run.Line.Seam == IndianCreek::Cradle)
+						TestTrue(TEXT("Cradle widens from fists to stacked jams"), Run.Fists >= 5 && Run.Stacks >= 5);
+				}
 				if (Run.Line.Partner != INDEX_NONE)
 				{
 					AddInfo(FString::Printf(TEXT("Tvåan used %d fist moves, %d second-crack jams and %d crux edges"),
@@ -477,7 +496,7 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 				Run.Tried, Run.Attached, M.Hands[0].GripStrength, M.Hands[1].GripStrength, .01 * Run.Attempt.NextHeight()));
 		}
 	}
-	return TestEqual(TEXT("All 28 local routes finish on their own rims"), Ticks, 28);
+	return TestEqual(TEXT("All 35 local routes finish on their own rims"), Ticks, 35);
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBirchLessonRouteTest, "TradDadVR.Climbing.Routes.BirchLesson",

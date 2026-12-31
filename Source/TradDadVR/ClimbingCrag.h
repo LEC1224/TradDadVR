@@ -241,6 +241,9 @@ private:
 	TObjectPtr<UMaterialInterface> ElCapGranite;
 
 	UPROPERTY()
+	TObjectPtr<UMaterialInterface> Wingate;
+
+	UPROPERTY()
 	TArray<TObjectPtr<UProceduralMeshComponent>> Tiles;
 
 	UPROPERTY()

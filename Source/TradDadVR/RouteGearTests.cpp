@@ -4,6 +4,7 @@
 #include "GearTestPlacement.h"
 #include "ClimbRope.h"
 #include "Haller.h"
+#include "IndianCreek.h"
 #include "Josemity.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -183,7 +184,7 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 	}
 	TArray<int32> Counts;
 	Counts.Init(0, Sizes.Num());
-	for (L Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller})
+	for (L Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller, L::IndianCreek})
 	for (const auto& Route : ClimbRoutes::For(Level))
 	{
 		// Check the line a climber actually selects, excluding the many
@@ -193,6 +194,8 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 		TArray<double> Last;
 		Last.Init(-100., Sizes.Num());
 		FString Found;
+		const double Changeover = Route.HasMiddleBelay() ? Route.MiddleHeight() : Crack.Height;
+		bool bFirst = false, bSecond = false;
 		double Below = Width(Crack, Crack.BaseZ + 85.);
 		for (double Z = Crack.BaseZ + 87.; Z < Crack.Height - 25.; Z += 2.)
 		{
@@ -204,7 +207,11 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 				if (Level == L::Hallinden && Route.Seam == 5 && Id == 20 && Here <= 10.5) continue;
 				// Stop after the first example for this size on each line
 				// unless a second distinct placement is still needed.
-				if (Last[Id] > 0. && (Level == L::Haller || Counts[Id] >= 2 || Z - Last[Id] < 60.)) continue;
+				if (Level == L::IndianCreek)
+				{
+					if (Last[Id] > 0. && (Z < Changeover || Last[Id] > Changeover)) continue;
+				}
+				else if (Last[Id] > 0. && (Level == L::Haller || Counts[Id] >= 2 || Z - Last[Id] < 60.)) continue;
 				const auto& Size = Sizes[Id];
 				bool bWide = false;
 				if (Size.bCam)
@@ -224,13 +231,18 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 				if (&Wall->CrackAt(P) != &Crack || !Route.OnLine(P) || !SeatFromRack(*Wall, Id, Insertion)) continue;
 				// Extra seats on the new crag must not hide a regression in
 				// catalogue coverage on the three established small crags.
-				if (Level != L::Haller) ++Counts[Id];
+				if (Level != L::Haller && Level != L::IndianCreek) ++Counts[Id];
+				bFirst |= P.Z < Changeover;
+				bSecond |= P.Z > Changeover;
 				Last[Id] = P.Z;
 				Found += FString::Printf(TEXT(" %d@%.2fm"), Id, (P.Z - Crack.BaseZ) / 100.);
 			}
 			Below = Here;
 		}
 		AddInfo(FString::Printf(TEXT("%s good or better by catalogue ID and height:%s"), Route.Name, *Found));
+		if (Level == L::IndianCreek)
+			TestTrue(FString::Printf(TEXT("An on-route seat from the rack on every pitch of %s"), Route.Name),
+				bFirst && (!Route.HasMiddleBelay() || bSecond));
 		if (Level == L::Haller)
 		{
 			TestTrue(FString::Printf(TEXT("An on-route placement is reachable on %s"), Route.Name),
@@ -264,6 +276,22 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 				TestTrue(FString::Printf(TEXT("Bell Mouth takes %.1f cm from the ground"), Sizes[Id].Width),
 					Last[Id] > 0. && Last[Id] < 165.);
 	}
+	// A small unnamed split between Thin Change and Sundial. Try several
+	// wires with a real release into the lower constriction, off either line.
+	Wall->SetClimbLevel(L::IndianCreek);
+	const auto& Spur = IndianCreek::Survey()[IndianCreek::SpurSeam];
+	bool bWire = false;
+	for (double Z = 147.; Z <= 158. && !bWire; ++Z)
+	for (int32 Id = 0; Id < NutCount && !bWire; ++Id)
+	{
+		FPiece Piece;
+		FTransform Insertion;
+		if (!Place(Spur, Sizes[Id], Z, false, Piece, &Insertion) || Piece.Fit.Grade() < EGrade::Good) continue;
+		const FVector P = Piece.Head.GetLocation();
+		bWire = &Wall->CrackAt(P) == &Spur && !ClimbRoutes::For(L::IndianCreek).ContainsByPredicate(
+			[&](const auto& Route) { return Route.OnLine(P); }) && SeatFromRack(*Wall, Id, Insertion);
+	}
+	TestTrue(TEXT("A wire seats in the unnamed sandstone spur"), bWire);
 	for (int32 I = 0; I < Sizes.Num(); ++I)
 		TestTrue(FString::Printf(TEXT("Multiple good seats for %.2f cm %s (ID %d, found %d)"), Sizes[I].Width,
 			Sizes[I].bCam ? TEXT("cam") : TEXT("nut"), I, Counts[I]), Counts[I] >= 2);

@@ -1,5 +1,6 @@
 #include "RouteBook.h"
 #include "Haller.h"
+#include "IndianCreekTopo.h"
 #include "Josemity.h"
 #include "Hallinden.h"
 
@@ -59,24 +60,32 @@ struct FPrint : FBookPrint
 		Text(51, 61, TEXT("Route guide"), 36, Gold, 422);
 		Box(51, 105, 422, 4, Paper);
 		Text(51, 165, ClimbRoutes::CragName(Spread.Level), 53, Paper, 422);
-		// Two granite ribs and a leader's rope stitched across the binding.
-		Box(51, 228, 422, 352, FCampMesh::Paint(0x83babb, 1.f));
-		++Layer;
-		Box(332, 257, 99, 99, Gold, true);
-		++Layer;
-		for (int32 X = 51; X < 473; X += 2)
+		if (Spread.Level == EClimbLevel::IndianCreek)
 		{
-			const float Variation = FMath::PerlinNoise1D(X * .046f);
-			const float Crest = 277.f + FMath::Abs(X - 251.f) * .45f + 36.f * Variation;
-			const float Rib = FMath::Clamp(396.f + (X - 240.f) * 2.8f - 18.f * Variation, Crest, 580.f);
-			if (Rib > Crest) Box(X, Crest, 2.3f, Rib - Crest + .2f, Paper);
-			if (Rib < 580.f) Box(X, Rib, 2.3f, 580.f - Rib, Ink);
+			using Panel = IndianCreek::FTopoPlate;
+			Panel{51, 228, 422, 352}.Draw(*this, Panel::EDetail::Cover);
 		}
-		++Layer;
-		Line({{355, 580}, {330, 535}, {340, 488}, {300, 455}, {296, 419},
-			{321, 395}, {298, 362}, {310, 335}, {276, 300}, {267, 266}}, Red, 11);
-		for (const FVector2f P : {FVector2f(340, 488), FVector2f(296, 419), FVector2f(310, 335), FVector2f(267, 266)})
-			Box(P.X - 10, P.Y - 10, 20, 20, Red, true);
+		else
+		{
+			// Two granite ribs and a leader's rope stitched across the binding.
+			Box(51, 228, 422, 352, FCampMesh::Paint(0x83babb, 1.f));
+			++Layer;
+			Box(332, 257, 99, 99, Gold, true);
+			++Layer;
+			for (int32 X = 51; X < 473; X += 2)
+			{
+				const float Variation = FMath::PerlinNoise1D(X * .046f);
+				const float Crest = 277.f + FMath::Abs(X - 251.f) * .45f + 36.f * Variation;
+				const float Rib = FMath::Clamp(396.f + (X - 240.f) * 2.8f - 18.f * Variation, Crest, 580.f);
+				if (Rib > Crest) Box(X, Crest, 2.3f, Rib - Crest + .2f, Paper);
+				if (Rib < 580.f) Box(X, Rib, 2.3f, 580.f - Rib, Ink);
+			}
+			++Layer;
+			Line({{355, 580}, {330, 535}, {340, 488}, {300, 455}, {296, 419},
+				{321, 395}, {298, 362}, {310, 335}, {276, 300}, {267, 266}}, Red, 11);
+			for (const FVector2f P : {FVector2f(340, 488), FVector2f(296, 419), FVector2f(310, 335), FVector2f(267, 266)})
+				Box(P.X - 10, P.Y - 10, 20, 20, Red, true);
+		}
 		const int32 Count = ClimbRoutes::For(Spread.Level).Num();
 		Text(51, 636, Count == 1 ? FString(TEXT("1 route")) : FString::Printf(TEXT("%d routes"), Count), 30, Paper, 187);
 		Text(473, 636, FString::Printf(TEXT("%d complete"), FMath::CountBits(Spread.Completed)), 24, Gold, 215, 1.f);
@@ -133,6 +142,9 @@ struct FPrint : FBookPrint
 				Detail = FString::Printf(TEXT("Pitch %d   /   %.0f m"), Row.Belay + 2, ElCap::Top(Row.Belay) / 100.f);
 			else if (IsElCap(Route.Level))
 				Detail = FString::Printf(TEXT("%s   •   %d pitches from base"), Route.Grade, ElCap::PitchCount);
+			else if (Route.Level == EClimbLevel::IndianCreek && Route.HasMiddleBelay())
+				Detail = FString::Printf(TEXT("%s   •   %.0f + %.0f m"), Route.Grade, Route.FirstPitch() / 100.,
+					(Route.Height() - Route.FirstPitch()) / 100.);
 			else Detail = Route.Description();
 			if (bLocked) Detail = Row.Lock;
 			const FLinearColor Gray(.14f,.14f,.14f);
@@ -202,35 +214,42 @@ struct FPrint : FBookPrint
 			}
 		}
 		const double Scale = 346. / FMath::Max(1., Max - Min);
-		auto Along = [&](double Y) { return 77.f + float(Scale * (Y - Min)); };
+		const bool bCreek = Route.Level == EClimbLevel::IndianCreek;
+		constexpr IndianCreek::FTopoPlate CreekPlate{24, 98, 452, 392};
+		auto Along = [&](double Y) { return bCreek ? CreekPlate.At(Y, 0).X : 77.f + float(Scale * (Y - Min)); };
 		// Look obliquely across the Main Wall, with the right-hand
 		// terrace above the meadow. Project the rock and lines together.
 		const bool bMainWall = Route.Level == EClimbLevel::Hallinden;
 		const bool bHaller = Route.Level == EClimbLevel::Haller;
 		auto Up = [&](double Y, double Z)
 		{
+			if (bCreek) return CreekPlate.At(Y, Z).Y;
 			const float Perspective = bMainWall ? .083f * (Along(Y) - 24.f) : 0.f;
 			return 490.f - Perspective - float(337. * Z / Height);
 		};
-		Box(24, 98, 452, 392, FCampMesh::Paint(0x91c8cf, 1.f));
-		++Layer;
-		Box(bMainWall ? 76 : 365, 120, 72, 72, Gold, true);
-		++Layer;
-		const auto Granite = FCampMesh::Paint(bHaller ? 0xc49983 : Route.Level == EClimbLevel::Greggered ? 0xb9b8b0 : 0xc3ac91, 1.f);
-		for (int32 X = 24; X < 476; X += 2)
+		if (bCreek) CreekPlate.Draw(*this, IndianCreek::FTopoPlate::EDetail::Rock);
+		else
 		{
-			const double Y = Min + (X - 77.) / Scale;
-			const float Top = FMath::Clamp(Up(Y, AClimbingCrag::Skyline(Y, Route.Level)), 99.f, 489.f);
-			const float Facet = FMath::PerlinNoise1D(.058f * X);
-			const float Grain = FMath::PerlinNoise1D(.223f * X);
-			const float Light = 1.f + .33f * Facet + .17f * Grain;
-			Box(X, Top, 2.3f, 490.f - Top, FLinearColor(Granite.R * Light, Granite.G * Light, Granite.B * Light));
-			if (bMainWall || bHaller)
+			Box(24, 98, 452, 392, FCampMesh::Paint(0x91c8cf, 1.f));
+			++Layer;
+			Box(bMainWall ? 76 : 365, 120, 72, 72, Gold, true);
+			++Layer;
+			const auto Granite = FCampMesh::Paint(bHaller ? 0xc49983 : Route.Level == EClimbLevel::Greggered ? 0xb9b8b0 : 0xc3ac91, 1.f);
+			for (int32 X = 24; X < 476; X += 2)
 			{
-				const double Foot = bHaller ? Haller::Foot(Y) : Hallinden::Foot(Y);
-				const float Toe = FMath::Clamp(Up(Y, Foot) + 6.f + 16.f * Facet + 9.f * Grain, Top, 490.f);
-				const auto Meadow = FCampMesh::Paint(0x779369, 1.f);
-				Box(X, Toe, 2.3f, 490.f - Toe, Meadow * (.95f + .27f * Facet + .17f * Grain));
+				const double Y = Min + (X - 77.) / Scale;
+				const float Top = FMath::Clamp(Up(Y, AClimbingCrag::Skyline(Y, Route.Level)), 99.f, 489.f);
+				const float Facet = FMath::PerlinNoise1D(.058f * X);
+				const float Grain = FMath::PerlinNoise1D(.223f * X);
+				const float Light = 1.f + .33f * Facet + .17f * Grain;
+				Box(X, Top, 2.3f, 490.f - Top, FLinearColor(Granite.R * Light, Granite.G * Light, Granite.B * Light));
+				if (bMainWall || bHaller)
+				{
+					const double Foot = bHaller ? Haller::Foot(Y) : Hallinden::Foot(Y);
+					const float Toe = FMath::Clamp(Up(Y, Foot) + 6.f + 16.f * Facet + 9.f * Grain, Top, 490.f);
+					const auto Meadow = FCampMesh::Paint(0x779369, 1.f);
+					Box(X, Toe, 2.3f, 490.f - Toe, Meadow * (.95f + .27f * Facet + .17f * Grain));
+				}
 			}
 		}
 		++Layer;
@@ -273,7 +292,18 @@ struct FPrint : FBookPrint
 			{
 				Box(Along(Y) - 12, H - 12, 24, 24, Paper, true);
 				Box(Along(Y) - 7, H - 7, 14, 14, Red, true);
-				Text(Along(Y) - 18, H, FString::Printf(TEXT("%.0f m"), Z / 100.), 21, Ink, 81, 1.f);
+				// Keep the tower labels outside the neighboring splitters.
+				if (bCreek)
+				{
+					const float X = Along(Y) < 250.f ? 49.f : 451.f;
+					Box(X - 25, H - 15, 50, 30, Paper);
+					Text(X, H, FString::Printf(TEXT("%.0fm"), Z / 100.), 17, Ink, 46, .5f);
+				}
+				else
+				{
+					const bool bRight = Along(Y) < 120.f;
+					Text(Along(Y) + (bRight ? 18 : -18), H, FString::Printf(TEXT("%.0f m"), Z / 100.), 21, Ink, 81, bRight ? 0.f : 1.f);
+				}
 			}
 			else Box(Along(Y) - 8.f, H - 2.f, 16.f, 4.f, Paper);
 		}
@@ -295,8 +325,26 @@ struct FPrint : FBookPrint
 		const FString Start = FMath::Abs(Offset) < .5 ? FString(TEXT("Centre start")) :
 			FString::Printf(TEXT("Start %.1f m %s of centre"), FMath::Abs(Offset), Offset < 0. ? TEXT("left") : TEXT("right"));
 		const int32 Draws = Route.FixedDraws();
-		Text(250, 585, Draws ? Start + FString::Printf(TEXT("   /   %d fixed draw%s"), Draws,
-			Draws > 1 ? TEXT("s") : TEXT("")) : Start, 25, Ink, 448, .5f);
+		const FString Rack = Draws ? Start + FString::Printf(TEXT("   /   %d fixed draw%s"), Draws,
+			Draws > 1 ? TEXT("s") : TEXT("")) : Start;
+		if (bCreek)
+		{
+			// The Wingate walls are parallel behind the lip. Use the same
+			// aperture survey as the placement solver when planning the rack.
+			double Narrow = UE_DOUBLE_BIG_NUMBER, Wide = 0.;
+			const auto& Crack = Route.Crack();
+			for (const auto& Station : Crack.Path)
+			{
+				const double Z = Crack.BaseZ + Station.Z;
+				const auto Banks = Crack.Section(Crack.MouthX(Z) + 5., Z);
+				Narrow = FMath::Min(Narrow, Banks.Y - Banks.X);
+				Wide = FMath::Max(Wide, Banks.Y - Banks.X);
+			}
+			Text(250, 567, Rack, 21, Ink, 448, .5f);
+			Text(250, 600, FString::Printf(TEXT("Crack width   %.0f–%.0f mm"), 10. * Narrow, 10. * Wide), 21, Green, 448, .5f);
+			return;
+		}
+		Text(250, 585, Rack, 25, Ink, 448, .5f);
 	}
 
 	void BigWall(const FRoute& Route, int32 Belay)

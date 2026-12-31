@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/WidgetComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
@@ -22,6 +23,11 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 		if (It) { Player = *It; break; }
 	}
 	if (!TestTrue(TEXT("Begin at the van"), Player && Player->Camp.Scene == EPlayScene::Cabin)) return false;
+	const auto* Atlas = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Materials/T_RouteChalk.T_RouteChalk"));
+	// NullRHI skips platform texture data. Check the imported image size,
+	// which also stays independent of streaming and device mip limits.
+	if (TestNotNull(TEXT("Load the route chalk atlas"), Atlas))
+		TestEqual(TEXT("Chalk atlas with four marks per row"), Atlas->GetImportedSize(), FIntPoint(2048, 2048));
 	auto& Camp = Player->Camp;
 	auto& Mat = Player->Gear.Mat;
 	auto& Guide = Player->Guide;
@@ -234,9 +240,9 @@ bool FRouteStartTest::RunTest(const FString& Parameters)
 			bool bGrade = false, bName = false;
 			for (const auto& Vertex : Chalk->ProcVertexBuffer)
 			{
-				const FVector2D Pixel = Vertex.UV0 * FVector2D(1024., 2048.);
+				const FVector2D Pixel = Vertex.UV0 * 2048.;
 				const int32 Row = FMath::FloorToInt(Pixel.Y / CellHeight);
-				if (2 * Row + FMath::FloorToInt(Pixel.X / 512.) != Line.Id) continue;
+				if (4 * Row + FMath::FloorToInt(Pixel.X / 512.) != Line.Id) continue;
 				Patch += Vertex.Position;
 				const double V = Pixel.Y / CellHeight - Row;
 				bGrade |= V > .75;

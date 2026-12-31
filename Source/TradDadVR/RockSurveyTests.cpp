@@ -27,12 +27,14 @@ bool FRockSurvey::RunTest(const FString&)
 	const auto Original = Cliff->GetClimbLevel();
 	ON_SCOPE_EXIT { Cliff->SetClimbLevel(Original); };
 	for (const auto Level : {EClimbLevel::Hallinden, EClimbLevel::BirchSlab, EClimbLevel::BirchTutorial,
-		EClimbLevel::RavensEdge, EClimbLevel::ElCapitan, EClimbLevel::Freerider})
+		EClimbLevel::RavensEdge, EClimbLevel::Haller, EClimbLevel::Greggered, EClimbLevel::Josemity,
+		EClimbLevel::ElCapitan, EClimbLevel::Freerider, EClimbLevel::IndianCreek})
 	{
 		Cliff->SetClimbLevel(Level);
 		bool Inside[Stride];
 		for (int32 I = 0; I < Stride; ++I)
-			Inside[I] = FMath::Abs(ColumnAt(I - HalfColumns, Level).Offset) < MouthColumn;
+			Inside[I] = FMath::Abs(Level == EClimbLevel::Josemity ?
+				I - HalfColumns : ColumnAt(I - HalfColumns, Level).Offset) < MouthColumn;
 		int32 Edges = 0, Folds = 0, Lips = 0;
 		int32 Slopers = 0, Crimps = 0, OnRoute = 0, BadChips = 0;
 		double Closest = UE_DOUBLE_BIG_NUMBER;
@@ -150,7 +152,10 @@ bool FRockSurvey::RunTest(const FString&)
 			AddInfo(FString::Printf(TEXT("Lindhallen open panel: %d/%d within 80 cm of a hold centre, max %.1f cm"), Near, Total, Worst));
 			TestTrue(TEXT("Dense enough for lateral recovery"), Near > .95 * Total && Worst < 160.);
 		}
-		TestTrue(TEXT("Both kinds of off-route holds"), Slopers > 10 && Crimps > 10);
+		if (Level == EClimbLevel::IndianCreek || Level == EClimbLevel::Josemity)
+			TestEqual(TEXT("Bare sandstone panels and the visor have no added recovery chips"), Slopers + Crimps, 0);
+		else
+			TestTrue(TEXT("Both kinds of off-route holds"), Slopers > 10 && Crimps > 10);
 		TestEqual(TEXT("No holds inside scored corridors"), OnRoute, 0);
 		TestEqual(TEXT("Chips fit their query range"), BadChips, 0);
 	}

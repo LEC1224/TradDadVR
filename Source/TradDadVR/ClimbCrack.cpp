@@ -7,12 +7,14 @@
 #include "Greggered.h"
 #include "Josemity.h"
 #include "GreggeredNuts.h"
+#include "IndianCreek.h"
 
 TConstArrayView<FClimbCrack> FClimbCrack::All(EClimbLevel Level)
 {
 	if (Level == EClimbLevel::Haller) return Haller::Survey();
 	if (Level == EClimbLevel::Josemity) return Josemity::Survey();
 	if (Level == EClimbLevel::Greggered) return Greggered::Survey();
+	if (Level == EClimbLevel::IndianCreek) return IndianCreek::Survey();
 	if (IsElCap(Level)) return ElCap::Survey(Level);
 
 	// Survey stations in cm give height, lateral offset and aperture just
@@ -431,7 +433,7 @@ float FClimbCrack::Exposure(double Z) const
 	if (IsCross()) return Z >= 0. && Z <= Height ? 1.f : 0.f;
 	// The horizontal part has its own slot frame. Never catch it as an upright jam.
 	if (Profile == EProfile::Visor && Z > Josemity::Heel && Z < Josemity::Lip) return 0.f;
-	if (bSurveyRelief && (Z < BaseZ || Z > Height)) return 0.f;
+	if ((bSurveyRelief || Profile == EProfile::Wingate) && (Z < BaseZ || Z > Height)) return 0.f;
 	Z -= BaseZ;
 	auto Taper = [Z](float Start, float Finish)
 	{
@@ -471,6 +473,7 @@ double FClimbCrack::DepthAt(double Z) const
 double FClimbCrack::MouthX(double Z) const
 {
 	if (Profile == EProfile::Yosemite) return ElCap::Read(*this, Z).Relief;
+	if (Profile == EProfile::Wingate) return X + Interpolate(Path, float(Z)).Relief;
 	if (IsCross()) return Interpolate(Path, float(Z)).Relief;
 	const double H = FMath::Clamp(Z, 0., double(Height));
 	if (bSurveyRelief)
@@ -554,6 +557,7 @@ FVector FClimbCrack::Point(double Z) const
 
 double FClimbCrack::CenterY(float H, float Offset) const
 {
+	if (Profile == EProfile::Wingate) return Y + Offset;
 	if (Profile == EProfile::Mixed)
 	{
 		const float Wiggle = 4.f * FMath::Sin(H / 89.f) + 2.3f * FMath::Sin(H / 36.f) + .6f * FMath::Sin(H / 15.f);
@@ -613,6 +617,13 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	const double Center = CenterY(float(Z) - BaseZ, S.Offset);
 	const float Exposed = Exposure(Z);
 	Z -= BaseZ;
+	if (Profile == EProfile::Wingate)
+	{
+		// Near-parallel banks and a narrow weathered bevel. Carry every
+		// change of aperture from the exposed lip right through the slot.
+		const float Half = .5f * Exposed * (S.Width + .65f * Bevel);
+		return {Center - Half, Center + Half};
+	}
 	if (Profile == EProfile::Visor || Profile == EProfile::Parallel)
 	{
 		const float Half = .5f * (S.Width + Bevel);

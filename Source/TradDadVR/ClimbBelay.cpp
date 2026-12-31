@@ -49,7 +49,8 @@ bool FBelayStation::Place(const AClimbingCrag& Wall, int32 Ledge)
 	};
 	static constexpr double RecessedSites[][2] = {{-21., 152.}, {28., 156.}};
 	static_assert(UE_ARRAY_COUNT(Sites) == UE_ARRAY_COUNT(ClimbLedges::MainWall));
-	const bool bRecessed = IsElCap(Wall.GetClimbLevel()) || Wall.GetClimbLevel() == EClimbLevel::Haller;
+	const bool bRecessed = IsElCap(Wall.GetClimbLevel()) || Wall.GetClimbLevel() == EClimbLevel::Haller ||
+		Wall.GetClimbLevel() == EClimbLevel::IndianCreek;
 	const FVector Base = Wall.StandingBase(Ledge);
 	FVector Survey[2];
 	for (int32 Side : {0, 1})

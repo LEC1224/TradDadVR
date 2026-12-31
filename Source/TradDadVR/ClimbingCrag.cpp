@@ -15,6 +15,7 @@
 #include "ElCapRoute.h"
 #include "Hallinden.h"
 #include "Greggered.h"
+#include "IndianCreek.h"
 #include "Josemity.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -96,6 +97,8 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 	const bool bMainWall = Level == EClimbLevel::Hallinden;
 	auto MakeColumn = [Level](const FClimbCrack& Joint, int32 Offset, float Y) -> FColumn
 	{
+		if (Level == EClimbLevel::IndianCreek)
+			return {&Joint, Offset, Y, Joint.X, Height, IndianCreek::Rim(Y)};
 		if (Level == EClimbLevel::Greggered)
 			return {&Joint, Offset, Y, Joint.X, Height, Greggered::Rim(Y)};
 		if (Level == EClimbLevel::Haller)
@@ -110,7 +113,8 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 	};
 	int32 Left = -HalfColumns;
 	const bool bHaller = Level == EClimbLevel::Haller;
-	float LeftY = bHaller ? Haller::WestEnd : bMainWall ? Hallinden::WestEnd : -ExtentY;
+	const float Edge = Level == EClimbLevel::IndianCreek ? IndianCreek::Wing : ExtentY;
+	float LeftY = bHaller ? Haller::WestEnd : bMainWall ? Hallinden::WestEnd : -Edge;
 	for (int32 I = 0; I <= Cracks.Num(); ++I)
 	{
 		const bool bEnd = I == Cracks.Num();
@@ -119,7 +123,7 @@ FColumn ColumnAt(int32 Column, EClimbLevel Level)
 		const float Fan = bCentral ? StartY : 22.f;
 		const float Extent = Fan + Pitch * (Radius - FirstColumn);
 		const int32 Right = bEnd ? HalfColumns : Layout[I] - Radius;
-		const float RightY = bEnd ? (bHaller ? Haller::EastEnd : bMainWall ? Hallinden::EastEnd : ExtentY) : Cracks[I].Y - Extent;
+		const float RightY = bEnd ? (bHaller ? Haller::EastEnd : bMainWall ? Hallinden::EastEnd : Edge) : Cracks[I].Y - Extent;
 		if (bEnd || Column < Right)
 		{
 			// Sample the twenty-centimetre strips at each lip densely.
@@ -341,6 +345,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	const bool bBoundary = Layer == 0 || Layer == Joints.Num() - 1;
 	if (Level == EClimbLevel::BirchSlab) return BirchSlab::Joint(Column, Z, Layer);
 	if (Level == EClimbLevel::Greggered) return Greggered::Joint(Column, Joints, Layer);
+	if (Level == EClimbLevel::IndianCreek) return IndianCreek::Joint(Column, Joints, Layer);
 	if (Level == EClimbLevel::Haller) return Haller::Joint(Column, Joints, Layer);
 	if (bBoundary) return {Z, 0, 0, 0};
 	float Exposed = FMath::SmoothStep(3.f, 17.f, FMath::Abs(Y - Column.Crack->Y));
@@ -757,6 +762,19 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		return;
 	}
 
+	if (Level == EClimbLevel::IndianCreek)
+	{
+		if (Step <= 3 && Distance < 142.f &&
+			((Lower.Z == IndianCreek::Belays[0] && &Crack == &IndianCreek::Survey()[IndianCreek::Lightning]) ||
+			(Lower.Z == IndianCreek::Belays[1] && &Crack == &IndianCreek::Survey()[IndianCreek::Star])))
+		{
+			constexpr float Rise[] = {0.f, .28f, 1.16f, 2.f};
+			Z = Lower.Z + Rise[Step];
+		}
+		IndianCreek::SetPoint(Mesh, Vertex, Column, Z, Projection, Recess);
+		return;
+	}
+
 	if (Level == EClimbLevel::Haller)
 	{
 		// Form the tread and the back of each recess on separate rows.
@@ -1017,7 +1035,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 
 bool IsLedge(EClimbLevel Level, float Z)
 {
-	if (Level == EClimbLevel::Haller) return false; // Both treads lie inside a band.
+	if (Level == EClimbLevel::Haller || Level == EClimbLevel::IndianCreek) return false; // Local treads inside a band.
 	if (Level == EClimbLevel::Hallinden) return MakeConstArrayView(ClimbLedges::Heights).Contains(Z);
 	return ClimbLedges::For(Level).Contains(Z);
 }
@@ -1195,11 +1213,12 @@ void Shelf(FSurface& Mesh, const FColumn* Columns, int32 Rows, float Z, EClimbLe
 			P.Z += 12.f * Noise(.022f * X, .032f * Y) * FMath::SmoothStep(150.f, 330.f, Along);
 			if (IsElCap(Level))
 				P.Z = FMath::Lerp(P.Z, double(Summit), FMath::SmoothStep(640.f, 735.f, X));
-			else P.Z = MeetRidge(P, Along, CragOf(Level));
+			else if (Level != EClimbLevel::IndianCreek) P.Z = MeetRidge(P, Along, CragOf(Level));
 		}
 
 		const float Mineral = FMath::SmoothStep(-.2f, .6f, Weather + .26f * Grain);
-		const FLinearColor Rock = Level == EClimbLevel::Hallinden ? Hallinden::Granite(Y, P.Z, Mineral)
+		const FLinearColor Rock = Level == EClimbLevel::IndianCreek ? IndianCreek::Sandstone(Y, P.Z)
+			: Level == EClimbLevel::Hallinden ? Hallinden::Granite(Y, P.Z, Mineral)
 			: FMath::Lerp(Granite, FLinearColor(.166f, .161f, .16f), Mineral);
 		const FLinearColor Oxide = FMath::Lerp(FLinearColor::White, FLinearColor(1.09f, .8f, .66f), Stain);
 		const float Light = (1.f + .31f * Weather + .2f * Grain) * (1.f - .43f * Cut + .1f * Plate);
@@ -1398,7 +1417,8 @@ FWallSides Wall(FSurface& Mesh, EClimbLevel Level, TConstArrayView<float> Joints
 			const float Y = float(Face.Y) + Side * 34.f * N * FMath::SmoothStep(0.f, 5.f, float(U))
 				* FMath::SmoothStep(0.f, 20.f, float(FMath::Min(V, Rows - V)));
 			const double CornerZ = Mesh.Section.ProcVertexBuffer[Rows * Stride + Edge].Position.Z;
-			Mesh.Point({X, Y, Face.Z + (TopZ - CornerZ) * V / Rows}, Granite * (.87f + .22f * N));
+			const auto Color = Level == EClimbLevel::IndianCreek ? IndianCreek::Sandstone(Y, Face.Z) : Granite;
+			Mesh.Point({X, Y, Face.Z + (TopZ - CornerZ) * V / Rows}, Color * (.87f + .22f * N));
 		}, Side < 0);
 	}
 	return Sides;
@@ -1465,7 +1485,8 @@ constexpr int32 DistantTopStart(int32 Rows)
 
 void DistantWall(FSurface& Far, const FProcMeshSection& Fine, int32 Rows, const FWallSides& Sides, EClimbLevel Level)
 {
-	const auto& Layout = Level == EClimbLevel::Haller ? HallerColumns : Level == EClimbLevel::Hallinden ? MainWallColumns : DistantColumns;
+	const auto& Layout = Level == EClimbLevel::Haller || Level == EClimbLevel::IndianCreek ? HallerColumns :
+		Level == EClimbLevel::Hallinden ? MainWallColumns : DistantColumns;
 	auto& Coarse = Far.Section;
 	Coarse.SectionLocalBox = Fine.SectionLocalBox;
 	const int32 FarRows = DistantRows(Rows);
@@ -1891,7 +1912,7 @@ void GroundCover(FSurface& Mesh, EClimbLevel Level, FCragWalk* WalkMap)
 {
 	if (Level != EClimbLevel::BirchTutorial) RackBoulder(Mesh);
 	Level = CragOf(Level);
-	if (Level == EClimbLevel::Haller || Level == EClimbLevel::Greggered) return;
+	if (Level == EClimbLevel::Haller || Level == EClimbLevel::Greggered || Level == EClimbLevel::IndianCreek) return;
 	const bool bHallinden = Level == EClimbLevel::Hallinden;
 	FRandomStream Random(271 + 103 * int32(Level));
 	for (int32 I = 0; I < 295; ++I)
@@ -1944,6 +1965,7 @@ AClimbingCrag::AClimbingCrag()
 {
 	HallindenGranite = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Hallinden")).Object;
 	ElCapGranite = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_ElCap")).Object;
+	Wingate = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Wingate")).Object;
 	Rock = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Rock"));
 	SetRootComponent(Rock);
 	Rock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -2020,11 +2042,13 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 	UMaterialInterface* Material = LocalGranite;
 	if (ClimbLevel == EClimbLevel::Hallinden || ClimbLevel == EClimbLevel::Haller) Material = HallindenGranite;
 	const bool bYosemite = IsElCap(ClimbLevel);
+	const bool bCreek = ClimbLevel == EClimbLevel::IndianCreek;
+	if (bCreek) Material = Wingate;
 	// The eastern buttress recedes well behind the back of the summit
 	// slab. Keep the whole 24 m of ground behind the base of The Snout.
 	WalkMap.Reach = ClimbLevel == EClimbLevel::Haller ? 8200. : FCragWalk::Radius;
 	WalkMap.MaxX = bYosemite ? 2400. : 800.;
-	SetAtmosphere(bYosemite || ClimbLevel == EClimbLevel::Josemity);
+	SetAtmosphere(bYosemite || bCreek || ClimbLevel == EClimbLevel::Josemity);
 	if (ClimbLevel == EClimbLevel::Josemity)
 	{
 		// One continuous folded surface from the stance to the cap.
@@ -2055,6 +2079,8 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 		Ends.Append({1750.f, ClimbLedges::Heights[1], 3490.f, 3850.f, ClimbLedges::Heights[2], 5250.f, Hallinden::HighPoint});
 	else if (ClimbLevel == EClimbLevel::Haller)
 		Ends.Append({1750.f, 2600.f, 3400.f, 4200.f, 4900.f, Haller::HighPoint});
+	else if (bCreek)
+		Ends = {1080.f, 2040.f, 3000.f, 3900.f, 4800.f, IndianCreek::HighPoint};
 	else if (ClimbLevel == EClimbLevel::RavensEdge)
 		Ends.Add(Height + 700.f);
 
@@ -2068,7 +2094,8 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 	}
 	for (int32 I = 0; I < Ends.Num(); ++I)
 	{
-		if (I > 0) UpperJoints(Joints, ClimbLevel, Ends[I - 1], Ends[I], Random);
+		if (bCreek) IndianCreek::Beds(Joints, I ? Ends[I - 1] : 0.f, Ends[I]);
+		else if (I > 0) UpperJoints(Joints, ClimbLevel, Ends[I - 1], Ends[I], Random);
 
 		FSurface Cliff, Distant;
 		if (CragOf(ClimbLevel) == EClimbLevel::BirchSlab) Cliff.Tint = FLinearColor(1.23f, 1.38f, 1.2f);
@@ -2088,7 +2115,7 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 			WalkMap.Index(Cliff.Section, FCragWalk::Summit, Start, Start + ShelfRows * (Stride - 1) * 6);
 		}
 		DistantWall(Distant, Cliff.Section, Band.Rows, Sides, ClimbLevel);
-		Scatter(Cliff, Band, ClimbLevel, Ends.Num() > 1 ? &Placed : nullptr);
+		if (!bCreek) Scatter(Cliff, Band, ClimbLevel, Ends.Num() > 1 ? &Placed : nullptr);
 		IndexSplits(Cliff.Section, Band, ClimbLevel);
 		// UE culls a whole primitive, not individual sections. Keep the
 		// approach on the root and give each upper band its own bounds.
@@ -2107,7 +2134,13 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 		if (I > 0) Band.Tile->RegisterComponent();
 	}
 
-	if (!bKeepLandscape)
+	if (bCreek && !bKeepLandscape)
+	{
+		const auto& Top = Bands.Last();
+		const auto* Back = Top.Surface().ProcVertexBuffer.GetData() + (Top.Rows + 1 + ShelfRows) * Stride;
+		IndianCreek::Canyon(Landscape, Foliage, Material, WalkMap, {Back, Stride});
+	}
+	else if (!bKeepLandscape)
 		BuildLandscape(Landscape, Foliage, Terrain, Material, CragOf(ClimbLevel), WalkMap, Bands);
 	BuildStarts(Material);
 	BuildChalk();
@@ -2132,6 +2165,11 @@ void AClimbingCrag::UpdateDetail(double EyeZ)
 
 FVector AClimbingCrag::StandingBase(int32 Index) const
 {
+	if (ClimbLevel == EClimbLevel::IndianCreek)
+	{
+		const auto& S = IndianCreek::Survey()[Index ? IndianCreek::Star : IndianCreek::Lightning];
+		return GetActorTransform().TransformPosition(S.Point(IndianCreek::Belays[Index]) + FVector(ClimbLedges::Inset, 0., 0.));
+	}
 	if (ClimbLevel == EClimbLevel::Haller)
 	{
 		const auto& Slot = Haller::Survey()[Index == ClimbLedges::CanapeStation ? Haller::Canape : Haller::Tor];
@@ -2166,6 +2204,7 @@ double AClimbingCrag::Skyline(double Y, EClimbLevel Level)
 {
 	if (Level == EClimbLevel::Josemity) return Josemity::Skyline(Y);
 	if (Level == EClimbLevel::Greggered) return Greggered::Rim(Y);
+	if (Level == EClimbLevel::IndianCreek) return IndianCreek::Rim(Y);
 	if (Level == EClimbLevel::Haller) return Haller::Rim(Y);
 	if (IsElCap(Level)) return ElCap::Height;
 	if (Level == EClimbLevel::Hallinden)
@@ -2217,7 +2256,7 @@ FVector AClimbingCrag::RimAt(double Y, int32 BandIndex) const
 // measure diagonally around an end so corners don't grant two allowances.
 double AClimbingCrag::LedgeOverhang(const FVector& Landing, const FVector& Position) const
 {
-	const bool bCorner = ClimbLevel == EClimbLevel::Haller ||
+	const bool bCorner = ClimbLevel == EClimbLevel::Haller || ClimbLevel == EClimbLevel::IndianCreek ||
 		(ClimbLevel == EClimbLevel::Hallinden && (Landing.Z == Hallinden::CornerShelf.Z || Landing.Z == Hallinden::PrismasterShelf.Z));
 	const int32 Index = Bands.IndexOfByPredicate([&](const FClimbBand& Band)
 	{
@@ -3143,7 +3182,8 @@ static bool TestDistantBand(FAutomationTestBase& Test, const FClimbBand& Band, E
 	{
 		if (I < Stride) return {I, 0};
 		if (I >= Top) return {I - Top, Rows};
-		const auto& Layout = Level == EClimbLevel::Haller ? HallerColumns : Level == EClimbLevel::Hallinden ? MainWallColumns : DistantColumns;
+		const auto& Layout = Level == EClimbLevel::Haller || Level == EClimbLevel::IndianCreek ? HallerColumns :
+			Level == EClimbLevel::Hallinden ? MainWallColumns : DistantColumns;
 		return {Layout.U[(I - Stride) % DistantColumns.Count], 1 + (I - Stride) / DistantColumns.Count};
 	};
 	int32 Area = 0;

@@ -429,7 +429,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 
 	// Every base should be walkable, on the correct side of the wall and
 	// aligned with the actual grip-height start rather than a slot's datum.
-	for (const auto Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller, L::Greggered, L::Josemity})
+	for (const auto Level : {L::Hallinden, L::BirchSlab, L::RavensEdge, L::Haller, L::Greggered, L::Josemity, L::IndianCreek})
 	{
 		Enter(Level);
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Level]()
@@ -874,6 +874,25 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		Detail(TEXT("PancakeFlake"), L::ElCapitan, 0, 73400., {-87., 53., -26.}, {-13., -74., 8.});
 		Detail(TEXT("ChangingCorners"), L::ElCapitan, 0, 77980., {-172., 7., -49.}, {0., 0., 115.});
 	}
+	Enter(L::IndianCreek);
+	// Photograph the centre chalk before the player racks up on Sundial.
+	Detail(TEXT("CreekSundial"), L::IndianCreek, 3, 0., {-130., -22., 160.}, {0., -9., 132.});
+	Open();
+	Shot(TEXT("GuideIndianCreek"));
+	Confirm(L::IndianCreek, 3);
+	Detail(TEXT("IndianCreek"), L::IndianCreek, 3, 0., {-6180., 440., 2150.}, {0., 0., 2530.});
+	Detail(TEXT("CreekLightning"), L::IndianCreek, 0, 0., {-170., 38., 155.}, {0., 0., 106.});
+	Detail(TEXT("CreekWire"), L::IndianCreek, 1, 0., {-125., -29., 139.}, {0., 0., 113.});
+	Detail(TEXT("CreekChange"), L::IndianCreek, 2, 0., {-196., 67., 165.}, {0., 0., 119.});
+	Detail(TEXT("CreekFreight"), L::IndianCreek, 4, 0., {-159., -62., 165.}, {0., 0., 143.});
+	Detail(TEXT("CreekCradle"), L::IndianCreek, 5, 0., {-144., 48., 164.}, {0., 0., 138.});
+	Detail(TEXT("CreekStar"), L::IndianCreek, 6, 0., {-186., -9., 159.}, {0., 0., 139.});
+	Detail(TEXT("LightningBelay"), L::IndianCreek, 0, 2200., {-168., -74., 126.}, {28., 0., 65.});
+	Detail(TEXT("StarBelay"), L::IndianCreek, 6, 2400., {-196., 94., 116.}, {28., 0., 65.});
+	Detail(TEXT("SundialBulge"), L::IndianCreek, 3, 1500., {-225., -115., -162.}, {0., 0., 151.});
+	Detail(TEXT("CradleStack"), L::IndianCreek, 5, 2350., {-80., 16., -32.}, {0., 0., 59.});
+	Detail(TEXT("StarBolt"), L::IndianCreek, 6, 884., {-122., 39., -58.}, {0., -14., 15.});
+	Detail(TEXT("CreekValley"), L::IndianCreek, 0, 3500., {-102., 0., 0.}, {-10600., 1430., -1150.});
 	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Saved, Nose, Free]()
 	{
 		TestTrue(TEXT("Independent belays survive starting over"), Player->Camp.ElCapBelay() == 3 && Player->FreeBelay == 14);

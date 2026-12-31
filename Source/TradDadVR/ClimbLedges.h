@@ -4,6 +4,7 @@
 #include "ElCap.h"
 #include "Hallinden.h"
 #include "Haller.h"
+#include "IndianCreek.h"
 
 // Lindhallen's three breaks in the central crack, in centimetres.
 namespace ClimbLedges
@@ -30,6 +31,7 @@ inline TConstArrayView<float> For(EClimbLevel Level)
 {
 	if (Level == EClimbLevel::Hallinden) return MainWall;
 	if (Level == EClimbLevel::Haller) return HallerWall;
+	if (Level == EClimbLevel::IndianCreek) return IndianCreek::Belays;
 	if (IsElCap(Level)) return ElCap::Belays;
 	return {};
 }

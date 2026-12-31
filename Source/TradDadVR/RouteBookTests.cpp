@@ -26,7 +26,7 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 		if (R.IsExpert()) ++Expert;
 	}
 	TestEqual(TEXT("Three Birch Slab and five Groggyred starter lines"), Beginner, 8);
-	TestEqual(TEXT("Both big walls, two hard Håller lines and Virtual Reality"), Expert, 5);
+	TestEqual(TEXT("Both big walls, two Håller lines, Virtual Reality and three Creek splitters"), Expert, 8);
 	TestTrue(TEXT("The notes around the single route are outside the selection area"),
 		FRouteBook::RowAt({200, 190}, 1, 0) == INDEX_NONE &&
 		FRouteBook::RowAt({200, 355}, 1, INDEX_NONE) == 0 &&
@@ -96,7 +96,20 @@ bool FRouteBookTest::RunTest(const FString& Parameters)
 			++Picked;
 		}
 	}
-	TestEqual(TEXT("All routes are reachable with the controllers"), Picked, 30);
+	TestEqual(TEXT("All routes are reachable with the controllers"), Picked, 37);
+
+	const auto Creek = ClimbRoutes::For(EClimbLevel::IndianCreek);
+	if (!TestEqual(TEXT("Two towers flank five single pitches"), Creek.Num(), 7)) return false;
+	Starter.Owned[Protection::NutCount] = 2;
+	Starter.Rope = 1;
+	Starter.Best[Creek[0].Id] = FCareer::EResult::Go;
+	Starter.Best[Creek[6].Id] = FCareer::EResult::Onsight;
+	Guide.Show(EClimbLevel::IndianCreek, 6, 0x41u, true, INDEX_NONE, INDEX_NONE, &Starter);
+	TestTrue(TEXT("The guide maps high save IDs to their own local rows and preserves the 33 m lock"),
+		Guide.Spread.Selection == 6 && Guide.Spread.Completed == 0x41u &&
+		Guide.Spread.Rows[0].Result == FCareer::EResult::Go &&
+		Guide.Spread.Rows[6].Result == FCareer::EResult::Onsight &&
+		Guide.Spread.Rows[6].Lock.IsEmpty() && !Guide.Spread.Rows[5].Lock.IsEmpty());
 
 	Guide.Show(EClimbLevel::BirchSlab, 2, 0, true);
 	Input[0] = {Cover - Motion.Origin, 0.f, true};

@@ -868,7 +868,8 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 
 	const EClimbLevel Level = Wall.GetClimbLevel();
 	const auto Ledges = ClimbLedges::For(Level);
-	double Limit = Level == EClimbLevel::Hallinden || Level == EClimbLevel::Haller || Level == EClimbLevel::Greggered || Level == EClimbLevel::Josemity ?
+	double Limit = Level == EClimbLevel::Hallinden || Level == EClimbLevel::Haller || Level == EClimbLevel::Greggered ||
+		Level == EClimbLevel::Josemity || Level == EClimbLevel::IndianCreek ?
 		Wall.RimAt(Origin.Y + Head.Y).Z :
 		FClimbCrack::Nearest(0., Level).Height;
 	for (const FClimbAnchor& Hand : Hands)

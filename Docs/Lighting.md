@@ -7,6 +7,7 @@ The game loads the baked assets in `Content/Materials`. Playing or packaging a c
 | Sky or cloud density | `BakeDaylight.py`, then `BuildDaylight.py` |
 | Granite grain or mineral masks | `BakeGranite.py`, then `BuildGranite.py` |
 | Captain Rock rock shader or hand shadow decoding | `BuildElCap.py` after the shared granite and ledge materials exist |
+| Indian Creek sandstone grain, bedding or hand shadow decoding | `BuildWingate.py` after `M_ElCap` exists |
 | Field layout, farm footprints or water ripples | `BakeValley.py`, then `BuildValley.py` |
 | Foliage cutouts | `BakeFoliage.py`, then `BuildFoliage.py`, then the approach shadows below |
 | Forest floor, static trees, boulders or cliff geometry | Rebuild the approach shadows below |
@@ -15,6 +16,8 @@ The game loads the baked assets in `Content/Materials`. Playing or packaging a c
 Use Python 3 with NumPy and Pillow for the `Bake` scripts. Run the `Build` scripts in Unreal's Python commandlet. They update existing material assets in place. The commandlet reads the generated images from `Saved`. The valley bake also writes `Source/TradDadVR/BohusSites.inl` so the buildings and driveways line up.
 
 Yosemite uses the same `T_Granite` texture with a separate `M_ElCap` material. If the palm coordinates change, keep `ShadePalms` and both granite shaders in sync. Captain Rock stores the 64 cm interval number in blue and the remaining centimetres in alpha so a hand at 900 m fits in the mobile parameters. A zero alpha hides that hand.
+
+[Indian Creek](IndianCreek.md) uses `M_Wingate`. Its shader samples the shared texture masks at a finer scale for sand grains and stretches the weathering field along the bedding planes. It uses the smaller crags’ palm encoding with the height of the last 8 cm boundary in blue and the remainder in alpha.
 
 ## Rebuild approach shadows
 
