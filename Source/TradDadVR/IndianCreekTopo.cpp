@@ -7,7 +7,7 @@
 
 namespace IndianCreek
 {
-constexpr float HalfSpan = 2300.f;
+constexpr float HalfSpan = 3570.f;
 
 FVector2f FTopoPlate::At(double Y, double Z) const
 {
@@ -18,11 +18,11 @@ void FTopoPlate::Draw(FBookPrint& Page, EDetail Detail) const
 {
 	auto Paint = [](uint32 RGB) { return FCampMesh::Paint(RGB, 1.f); };
 	const auto Sky = Paint(0x90c4cb), Light = Paint(0xffdd94), Ink = Paint(0x3f252b);
-	const auto Sand = Paint(0xe29054), Wall = Paint(0xcf603a), Shadow = Paint(0x903831);
-	const auto RimLight = Paint(0xffb069), Base = Paint(0xa14131);
+	const auto Sand = Paint(0xe9a46c), Wall = Paint(0xd47c4c), Shadow = Paint(0x924237);
+	const auto RimLight = Paint(0xffc48a), Base = Paint(0xa7533e);
 	FBookArt Art(Page);
 	Art.Shape(Sky, {{Left, Top}, {Left + Width, Top}, {Left + Width, Top + Height}, {Left, Top + Height}});
-	Art.Oval(Light, At(585, 4420), .13f * Height, .13f * Height);
+	Art.Oval(Light, At(1140, 4890), .103f * Height, .103f * Height);
 	// Distant mesas behind the gap between the towers.
 	Art.Shape(Paint(0xe8a46e), {At(-HalfSpan, 0), At(-HalfSpan, 3760), At(-990, 3630), At(-895, 3800),
 		At(-801, 4300), At(-380, 4250), At(-278, 3510), At(1181, 3960), At(HalfSpan, 3880), At(HalfSpan, 0)});
@@ -31,8 +31,9 @@ void FTopoPlate::Draw(FBookPrint& Page, EDetail Detail) const
 
 	// Cut each sandstone column off at the game's actual rim. Keep the
 	// caprock and streaks in one Slate mesh with the background.
-	constexpr float Cuts[] = {-2300,-2100,-1910,-1720,-1500,-1370,-1160,-890,-714,-421,-275,-116,
-		135,267,407,683,778,938,1135,1306,1390,1540,1700,1860,2066,2300};
+	constexpr float Cuts[] = {-HalfSpan,-3370,-3070,-2860,-2560,-2280,-2110,-1960,-1750,-1350,
+		-1160,-1010,-643,-534,-314,-170,211,389,610,939,1125,1275,1510,1870,2000,2120,2250,
+		2420,2790,3120,3310,HalfSpan};
 	for (int32 I = 1; I < UE_ARRAY_COUNT(Cuts); ++I)
 	{
 		const float A = Cuts[I - 1], B = Cuts[I];
@@ -59,8 +60,8 @@ void FTopoPlate::Draw(FBookPrint& Page, EDetail Detail) const
 				Art.Shape(RimLight, {P, Q, Q + Band, P + Band});
 		}
 	}
-	Art.Shape(Base, {At(-HalfSpan, 0), At(-HalfSpan, 610), At(-1680, 900), At(-906, 460),
-		At(130, 570), At(980, 380), At(1590, 690), At(HalfSpan, 775), At(HalfSpan, 0)});
+	Art.Shape(Base, {At(-HalfSpan, 0), At(-HalfSpan, 610), At(-2500, 900), At(-1260, 460),
+		At(130, 570), At(1280, 380), At(2250, 690), At(HalfSpan, 775), At(HalfSpan, 0)});
 	Art.Print();
 	if (Detail == EDetail::Rock) return;
 

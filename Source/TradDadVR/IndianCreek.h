@@ -12,7 +12,7 @@ namespace IndianCreek
 {
 inline constexpr int32 Lightning = 0, Wire = 1, Change = 2, SpurSeam = 3, Sundial = 4, Freight = 5, Cradle = 6, Star = 7;
 inline constexpr float Belays[] = {2200.f, 2400.f};
-inline constexpr float HighPoint = 5400.f, Wing = 3050.f;
+inline constexpr float HighPoint = 5400.f, Wing = 4680.f;
 
 TConstArrayView<FClimbCrack> Survey();
 float Rim(float Y);

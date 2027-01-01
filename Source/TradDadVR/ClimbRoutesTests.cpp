@@ -113,6 +113,19 @@ bool FClimbRoutesTest::RunTest(const FString& Parameters)
 		Tor.SectionCount() == 12 && Tor.SectionHeight(5) == Haller::TorBelay);
 	const auto Creek = For(EClimbLevel::IndianCreek);
 	if (!TestEqual(TEXT("Seven Indian Creek lines"), Creek.Num(), 7)) return false;
+	// Each tower has a low saddle separating it from the central
+	// buttress. Sample the full run between adjacent starts so moving a
+	// line does not leave a test checking an unrelated spot in space.
+	for (const int32 Tower : {0, 6})
+	{
+		const auto& Outer = Creek[Tower];
+		const auto& Inner = Creek[Tower == 0 ? 1 : 5];
+		float Low = IndianCreek::HighPoint;
+		for (int32 I = 1; I < 100; ++I)
+			Low = FMath::Min(Low, IndianCreek::Rim(FMath::Lerp(Outer.Point(0.).Y, Inner.Point(0.).Y, I / 100.)));
+		TestTrue(FString::Printf(TEXT("Low saddle beside %s"), Outer.Name),
+			Low < Outer.FirstPitch() && Low < Inner.Height());
+	}
 	TestTrue(TEXT("Dry Lightning and Evening Star have separate 22 and 24 m ledges"),
 		Creek[0].FirstPitch() == 2200. && Creek[6].FirstPitch() == 2400. &&
 		Creek[0].MiddleStation() != Creek[6].MiddleStation());
