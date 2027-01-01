@@ -16,6 +16,8 @@ param(
     [switch] $VanShots,
     [Parameter(ParameterSetName='Routes')]
     [switch] $RouteShots,
+    [Parameter(ParameterSetName='Routes')]
+    [switch] $HallerShots,
     [Parameter(ParameterSetName='Ascent', Mandatory)]
     [ValidateRange(30, 144)]
     [int] $ElCapReplayHz,
@@ -30,6 +32,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($HallerShots) { $RouteShots = $true }
 $root = $env:UE_5_9_ROOT
 if (!$root) { $root = Join-Path $env:ProgramFiles 'Epic Games\UE_5.9' }
 $editor = Join-Path $root 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
@@ -70,6 +73,7 @@ if ($Filter -in 'TradDadVR', 'TradDadVR.Climbing', 'TradDadVR.Climbing.Soundscap
 $commands = "Automation RunTests $Filter; Quit"
 if ($Render -or $VanShots -or $RouteShots) {
     $width, $height = 1152, 816
+    if ($HallerShots) { $width, $height = 1376, 925 }
     $options = @('-RenderOffscreen', '-windowed', "-ResX=$width", "-ResY=$height", '-NoScreenMessages')
     $commands = "t.MaxFPS 60, $commands"
 }
@@ -100,6 +104,7 @@ if ($ProfileMemory) {
 }
 if ($VanShots -or $RouteShots) {
     $options += if ($RouteShots) { '-RouteShots' } else { '-VanShots' }
+    if ($HallerShots) { $options += '-HallerShots' }
     $shots = Join-Path $run 'Saved\Screenshots\WindowsEditor'
     Write-Host "Menu captures in $shots"
 }

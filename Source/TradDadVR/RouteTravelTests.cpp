@@ -129,6 +129,58 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		// camera manager see the restored eyes before the next button.
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitForEngineFramesCommand(3));
 	};
+	auto ReviewHaller = [&]()
+	{
+		Detail(TEXT("Haller"), L::Haller, 3, 0., {-14100., -4790., 3250.}, {0., -480., 1580.});
+		Detail(TEXT("HallerValley"), L::Haller, 3, 0., {-610., 3750., 3650.}, {-9800., 13300., 45.});
+		Detail(TEXT("OdinRoof"), L::Haller, 3, 1500., {-325., -295., -169.}, {0., 4., 7.});
+		Detail(TEXT("OdinProw"), L::Haller, 3, 1910., {-1086., 437., -427.}, {0., 45., 23.});
+		Detail(TEXT("OdinExit"), L::Haller, 3, Haller::RoofLip, {-114., 106., 112.}, {0., 0., 21.});
+		Detail(TEXT("OnlinePods"), L::Haller, 4, 1690., {-563., -217., -245.}, {0., 0., 85.});
+		Detail(TEXT("OnlineOffwidth"), L::Haller, 4, 938., {-127., 53., -74.}, {0., 0., 52.});
+		Detail(TEXT("CanopySlab"), L::Haller, 6, 781., {-640., 151., -211.}, {0., -37., 47.});
+		Detail(TEXT("Alvedon"), L::Haller, 5, 2650., {-180., -85., -112.}, {0., 35., 270.});
+		Detail(TEXT("Dinaret"), L::Haller, 0, 0., {-395., 175., 147.}, {0., 0., 405.});
+		Detail(TEXT("DinaretCrack"), L::Haller, 0, 0., {-74., -10., 162.}, {0., -24., 136.});
+		Detail(TEXT("DinaretExposure"), L::Haller, 0, 225., {-46., 0., 0.}, {-17., 43., -145.});
+		Detail(TEXT("DinaretArete"), L::Haller, 0, 0., {-2410., 480., 765.}, {0., 97., 848.});
+		Detail(TEXT("DinaretTop"), L::Haller, 0, 2000., {148., -75., 162.}, {0., 8., -32.});
+		Detail(TEXT("HallerPanorama"), L::Haller, 3, 0., {-9200., -1080., 5960.}, {80., -707., 2590.});
+		Detail(TEXT("WestSlabs"), L::Haller, 1, 1500., {-3760., 410., 1100.}, {0., 755., 536.});
+		Detail(TEXT("OdinCorner"), L::Haller, 3, 3170., {-225., 19., -127.}, {0., -20., 60.});
+		Detail(TEXT("OdinJaw"), L::Haller, 3, 3210., {-51., -22., 46.}, {2., 2., -4.});
+		Detail(TEXT("AlvedonCorner"), L::Haller, 5, 550., {-315., -41., -76.}, {0., -21., 109.});
+		Detail(TEXT("AlvedonJaw"), L::Haller, 5, 565., {-48., 24., 39.}, {0., 0., -4.});
+		Detail(TEXT("OnlineFromBelow"), L::Haller, 4, 230., {-260., -59., -108.}, {0., -4., 351.});
+		Detail(TEXT("OnlineShift"), L::Haller, 4, 230., {-260., -51., -108.}, {0., 4., 351.});
+		Detail(TEXT("RightLite"), L::Haller, 1, 1280., {-473., 181., -258.}, {19., -69., 80.});
+		Detail(TEXT("Trampolin"), L::Haller, 2, 2200., {-724., -180., -316.}, {0., 74., 84.});
+		Detail(TEXT("EastWall"), L::Haller, 5, 1460., {-3650., 1380., 110.}, {0., 306., 406.});
+	};
+	auto Restore = [&]()
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Saved, Nose, Free]()
+		{
+			TestTrue(TEXT("Independent belays survive starting over"), Player->Camp.ElCapBelay() == 3 && Player->FreeBelay == 14);
+			UGameplayStatics::DeleteGameInSlot(Player->Logbook.Slot, 0);
+			Player->Logbook = Saved;
+			Player->Camp.SetElCapBelay(Nose);
+			Player->FreeBelay = Free;
+			Player->PendingScene = EPlayScene::Cabin;
+			Player->Camp.Destination = L::Hallinden;
+			Player->PlacePlayer(EClimbTransition::ReturnToBase);
+			Player->Wall->SetClimbLevel(L::Hallinden);
+		}, 0.f));
+	};
+	// For short iterations on the projected stone, visit just this
+	// destination. Normal travel still verifies the full guide sequence.
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("HallerShots")))
+	{
+		Enter(L::Haller);
+		ReviewHaller();
+		Restore();
+		return true;
+	}
 	if (bShots)
 	{
 		// Compare ground reserves at one start, with the camera fixed to
@@ -817,20 +869,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Press(Player->NavigateMenu, 1.f);
 	Shot(TEXT("GuideCanopy"));
 	Confirm(L::Haller, 6);
-	Detail(TEXT("Haller"), L::Haller, 3, 0., {-14100., -4790., 3250.}, {0., -480., 1580.});
-	Detail(TEXT("HallerValley"), L::Haller, 3, 0., {-610., 3750., 3650.}, {-9800., 13300., 45.});
-	Detail(TEXT("OdinRoof"), L::Haller, 3, 1500., {-325., -295., -169.}, {0., 4., 7.});
-	Detail(TEXT("OdinProw"), L::Haller, 3, 1910., {-1086., 437., -427.}, {0., 45., 23.});
-	Detail(TEXT("OdinExit"), L::Haller, 3, Haller::RoofLip, {-114., 106., 112.}, {0., 0., 21.});
-	Detail(TEXT("OnlinePods"), L::Haller, 4, 1690., {-563., -217., -245.}, {0., 0., 85.});
-	Detail(TEXT("OnlineOffwidth"), L::Haller, 4, 938., {-127., 53., -74.}, {0., 0., 52.});
-	Detail(TEXT("CanopySlab"), L::Haller, 6, 781., {-640., 151., -211.}, {0., -37., 47.});
-	Detail(TEXT("Alvedon"), L::Haller, 5, 2650., {-180., -85., -112.}, {0., 35., 270.});
-	Detail(TEXT("Dinaret"), L::Haller, 0, 0., {-395., 175., 147.}, {0., 0., 405.});
-	Detail(TEXT("DinaretCrack"), L::Haller, 0, 0., {-74., -10., 162.}, {0., -24., 136.});
-	Detail(TEXT("DinaretExposure"), L::Haller, 0, 225., {-46., 0., 0.}, {-17., 43., -145.});
-	Detail(TEXT("DinaretArete"), L::Haller, 0, 0., {-2410., 480., 765.}, {0., 97., 848.});
-	Detail(TEXT("DinaretTop"), L::Haller, 0, 2000., {148., -75., 162.}, {0., 8., -32.});
+	ReviewHaller();
 	Enter(L::ElCapitan);
 	Open();
 	Shot(TEXT("GuideSnout"));
@@ -915,18 +954,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("CradleStack"), L::IndianCreek, 5, 2350., {-80., 16., -32.}, {0., 0., 59.});
 	Detail(TEXT("StarBolt"), L::IndianCreek, 6, 884., {-122., 39., -58.}, {0., -14., 15.});
 	Detail(TEXT("CreekValley"), L::IndianCreek, 0, 3500., {-102., 0., 0.}, {-10600., 1430., -1150.});
-	ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Player, Saved, Nose, Free]()
-	{
-		TestTrue(TEXT("Independent belays survive starting over"), Player->Camp.ElCapBelay() == 3 && Player->FreeBelay == 14);
-		UGameplayStatics::DeleteGameInSlot(Player->Logbook.Slot, 0);
-		Player->Logbook = Saved;
-		Player->Camp.SetElCapBelay(Nose);
-		Player->FreeBelay = Free;
-		Player->PendingScene = EPlayScene::Cabin;
-		Player->Camp.Destination = L::Hallinden;
-		Player->PlacePlayer(EClimbTransition::ReturnToBase);
-		Player->Wall->SetClimbLevel(L::Hallinden);
-	}, 0.f));
+	Restore();
 	return true;
 }
 #endif
