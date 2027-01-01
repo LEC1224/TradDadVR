@@ -59,11 +59,16 @@ TConstArrayView<FClimbCrack> Survey()
 		{5110,-371,3.3f,-248}, {5410,-399,5,-214}, {5500,-400,4.6f,-214}
 	};
 	static constexpr F::FOpening RoofRuns[] = {{-30,2200},{2204,5500}};
+	// Online leans out continuously. The two broad mouths pinch in
+	// behind the lips, so the way through is a deeper thumb-fist stack.
 	static constexpr F::FStation Wide[] = {
-		{0,0,3.7f}, {183,0,4}, {394,-63,5,24}, {475,-56,6,73}, {598,-19,7.6f,48},
-		{785,58,9.3f,-37}, {871,64,10,-58}, {938,62,12.4f,-90}, {1040,68,9.6f,-123},
-		{1198,127,8.7f,-164}, {1344,137,9.9f,-221}, {1470,109,11.8f,-265},
-		{1625,81,8.3f,-307}, {1740,71,7.4f,-344}, {1900,69,6.2f,-350}, {2000,70,5,-350}
+		{0,0,8.8f,0}, {183,0,9.f,-19}, {332,-23,9.4f,-40,0,0,1.4f},
+		{481,-36,8.8f,-78,0,0,.7f}, {598,-19,9.1f,-94,0,0,1.6f},
+		{785,32,8.9f,-129,0,0,.5f}, {871,44,9.2f,-151,0,0,1.9f},
+		{938,45,9.5f,-170,0,0,3.2f}, {1040,54,9.1f,-194,0,0,1.2f},
+		{1198,91,8.8f,-217}, {1344,102,9.3f,-248,0,0,1.7f},
+		{1470,89,9.6f,-281,0,0,3.f}, {1625,67,9.1f,-312,0,0,.9f},
+		{1740,58,8.8f,-327}, {1900,66,9.3f,-344,0,0,1.3f}, {2000,70,8.9f,-350}
 	};
 	// Alvedon's opening slab, a long flake above a shelf, then the
 	// leftward sidestep round the overlap before the last rising diagonal.
@@ -90,7 +95,7 @@ TConstArrayView<FClimbCrack> Survey()
 		{-80,-3190,3500,P::Stepped,Spring,0,0,SpringRuns,{},true},
 		{-103,-1680,5200,P::Flare,Rib,0,0,RibRuns,{},true},
 		{0,0,HighPoint,P::Splitter,Roof,0,0,RoofRuns,{},true},
-		{72,1190,2000,P::Splitter,Wide,0,0,{},{},true},
+		{72,1190,2000,P::Offwidth,Wide,0,0,{},{},true},
 		{10,2190,4000,P::Stepped,Flake,0,0,FlakeRuns,{},true},
 		{140,4370,4000,P::Fingers,Couch,0,0,CouchRuns,{},true}
 	};
@@ -179,9 +184,6 @@ static TConstArrayView<Bohus::FBreak> Fractures(int32 Line)
 		{2947,189,.21f,2}, {3420,-147,.29f,2}, {4035,211,.13f,1}, {4711,172,-.21f,3},
 		{5087,-167,.2f,2}
 	};
-	static constexpr Bohus::FBreak Pods[] = {
-		{296,-178,.22f,1}, {574,215,-.16f,1}, {1182,-202,.28f,2}, {1718,173,.14f,1}
-	};
 	static constexpr Bohus::FBreak Flake[] = {
 		{191,110,.14f,2}, {664,-203,.19f,3}, {964,122,-.31f,1}, {1270,-164,-.16f,3},
 		{1704,182,.24f,2}, {2069,-151,.17f,3}, {2545,219,-.19f,1}, {2817,-138,.17f,2},
@@ -194,7 +196,6 @@ static TConstArrayView<Bohus::FBreak> Fractures(int32 Line)
 	{
 	case Trampoline: return Traverse;
 	case Tor: return Roof;
-	case Offline: return Pods;
 	case Mallorol: return Flake;
 	case Canape: return Upper;
 	default: return {};
@@ -232,11 +233,6 @@ static TConstArrayView<Bohus::FSlab> Blocks(int32 Line)
 		{3420,4349,3,335,-.12f,.29f,69}, {4016,4765,9,-363,.26f,-.19f,-74},
 		{4530,5203,7,315,.17f,.27f,83}, {4819,5374,8,-287,-.23f,.22f,49}
 	};
-	static constexpr Bohus::FSlab Pods[] = {
-		{117,591,26,310,.25f,-.23f,77}, {406,863,21,-375,-.2f,.25f,-82},
-		{718,1090,2,278,.17f,-.26f,76}, {987,1388,7,-348,.35f,.13f,62},
-		{1201,1626,25,281,-.27f,-.23f,-53}, {1350,1830,5,-352,.22f,.19f,83}
-	};
 	static constexpr Bohus::FSlab Flake[] = {
 		{80,573,14,-227,.18f,.26f,49}, {398,935,17,312,-.32f,.21f,-91},
 		{792,1470,10,-315,-.22f,-.3f,57}, {1322,1700,28,315,.14f,.27f,68},
@@ -256,7 +252,6 @@ static TConstArrayView<Bohus::FSlab> Blocks(int32 Line)
 	case Ratt: return Groove;
 	case Trampoline: return Spring;
 	case Tor: return Roof;
-	case Offline: return Pods;
 	case Mallorol: return Flake;
 	case Canape: return Couch;
 	default: return {};
@@ -322,7 +317,8 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 		H = FMath::Lerp(Bed, H, FMath::SmoothStep(142.f, 240.f, D));
 		if (Z == TorBelay && D < 142.f) return {Break, 4.f, 0, 0};
 	}
-	if (bBoundary) return {H, 0, 0, 0};
+	// The two unbroken faces of Online have no transverse bedding.
+	if (bBoundary || C.Crack == &Survey()[Offline]) return {H, 0, 0, 0};
 	if (C.Crack == &Survey()[Minaret] && D <= 160.f)
 		return FinJoint(Y - C.Crack->Y, H, Joints, Layer);
 
@@ -343,10 +339,6 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 	const float Panel = Break ? Span(H, Break - 10.f, Break + 175.f, 18.f) * (1.f - FMath::SmoothStep(85.f, 123.f, D)) : 0.f;
 	const float Local = H - C.Crack->BaseZ;
 	const bool bThin = C.Crack == &Survey()[Minaret] || C.Crack == &Survey()[Ratt];
-	// Blocks beside Online's two pods offer opposing edges where
-	// the opening gets too large even for stacked fists.
-	const float Pod = C.Crack == &Survey()[Offline] ? Span(H, 840.f, 1030.f, 55.f)
-		+ Span(H, 1310.f, 1610.f, 50.f) : 0.f;
 	// Move short edges from bank to bank with the grain. The sealed
 	// fin should have individual crimps rather than full-width steps.
 	const float Bias = Noise(.0037f * C.Crack->Y, Z * .031f);
@@ -358,7 +350,7 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 	// above the low crux before reaching the first sustained seam.
 	const float Overlap = C.Crack == &Survey()[Ratt] ? Span(H, 686.f, 724.f, 18.f) : 0.f;
 	const float Edge = (1.f - C.Crack->Exposure(H)) * Broken
-		+ (1.28f * Pod + 1.14f * Overlap) * (1.f - FMath::SmoothStep(37.f, 65.f, D));
+		+ 1.14f * Overlap * (1.f - FMath::SmoothStep(37.f, 65.f, D));
 	// Short edges on either bank of the sealed sections.
 	const float Cut = FMath::SmoothStep(.23f, .53f, Bank + .54f * Scatter + .26f * Bed);
 	const float Flake = FMath::SmoothStep(.39f, .6f, -Bank + .22f * Bed);
@@ -558,6 +550,14 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 	// The arête separates a broad sunlit slab from a much steeper
 	// return. Keep both planes tied to the surveyed lip at every height.
 	float Light = 1.f;
+	if (Line == Offline)
+	{
+		// Let one bank stand slightly proud of the other. Keep broad
+		// changes of plane and mineral streaks, with no incut edges.
+		const float Shoulder = FMath::SmoothStep(0.f, 135.f, D);
+		const float Plane = (Side < 0.f ? .11f : -.035f) * D + Shoulder * (9.f * Block + 3.f * Fracture);
+		Relief = FMath::Lerp(Plane, Relief, FMath::SmoothStep(135.f, 310.f, D));
+	}
 	if (&S == &Survey()[Minaret])
 	{
 		const float Crest = 1.f - FMath::SmoothStep(170.f, 460.f, D);

@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "CragWall.h"
 #include "ClimbBolts.h"
+#include "ClimbingHand.h"
 #include "Haller.h"
 #include "HallerLandscape.h"
 #include "ProtectionRack.h"
@@ -28,6 +29,43 @@ bool FHallerValleyTest::RunTest(const FString& Parameters)
 	const auto Previous = Wall->GetClimbLevel();
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Previous); };
 	Wall->SetClimbLevel(EClimbLevel::Haller);
+
+	// Check the actual contact triangles, including separate granite
+	// flakes. A successful jam-only ascent by itself won't catch a
+	// ladder of optional ledges on either side of the slot.
+	const auto& Wide = Haller::Survey()[Haller::Offline];
+	int32 Banks = 0, Shelves = 0;
+	const FBox Face = FBox::BuildAABB(Wide.Point(Wide.Height * .5), FVector(600., 350., Wide.Height * .5));
+	Wall->VisitStone(Face, [&](const FVector& A, const FVector& B, const FVector& C)
+	{
+		const FVector P = (A + B + C) / 3.;
+		if (P.Z < 20. || P.Z > Wide.Height - 10.) return;
+		const double Across = FMath::Abs(P.Y - Wide.Point(P.Z).Y);
+		if (Across < 9. || Across > 100.) return;
+		++Banks;
+		const FVector Normal = ((C - A) ^ (B - A)).GetSafeNormal();
+		Shelves += FMath::Abs(Normal.Z) > .7;
+	});
+	AddInfo(FString::Printf(TEXT("Online has %d shelf triangles on %d bank triangles"), Shelves, Banks));
+	TestTrue(TEXT("Online has no ledges or undercuts within reach of the crack"), Banks > 1000 && Shelves == 0);
+	for (double H = 50.; H <= Wide.Height; H += 50.)
+	{
+		const auto Gap = Wide.Section(Wide.MouthX(H) + 1.5, H);
+		if (Wide.MouthX(H) >= Wide.MouthX(H - 50.) || Gap.Y - Gap.X < 8.55)
+			return TestTrue(TEXT("Online overhangs and stays wider than a fist from the toe to the rim"), false);
+	}
+	for (double H : {938., 1470.})
+	for (bool Left : {false, true})
+	{
+		auto Jam = [&](double Inset)
+		{
+			FTransform Palm(FRotator(73., 0., 0.), Wide.Point(H) + FVector(Inset, 0., 0.));
+			FClimbContact Contact;
+			return FClimbingHand::MeasureJam(Palm, Left, EClimbGrip::Free, Contact, EClimbLevel::Haller);
+		};
+		TestTrue(TEXT("Only a deep stack catches inside Online's flares"),
+			Jam(3.) == EClimbGrip::Free && Jam(10.) == EClimbGrip::ThumbFistStack);
+	}
 
 	const auto& Nose = Haller::Survey()[Haller::Tor];
 	const double Run = Nose.MouthX(Haller::RoofHeel) - Nose.MouthX(Haller::RoofLip);

@@ -272,7 +272,8 @@ struct FRun
 				for (const FQuat& Axis : {FQuat::Identity, Tilt})
 				{
 					const FRotator Pose = bWide ? FRotator(73., 0., 0.) : FRotator(bThin ? 0. : 19., 0., Side * 90.);
-					if (Try(P + FVector(bThin ? -6. : 7., 0., 0.), Axis * Pose.Quaternion())) return true;
+					const double Depth = Seam.Profile == FClimbCrack::EProfile::Offwidth ? 10. : bThin ? -6. : 7.;
+					if (Try(P + FVector(Depth, 0., 0.), Axis * Pose.Quaternion())) return true;
 				}
 			}
 		}
@@ -469,7 +470,10 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Tor)
 					TestTrue(TEXT("Jam by hand through the underside of Odin Line"), Run.RoofJams == 5);
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Offline)
-					TestTrue(TEXT("Stack through the wide crack on Online"), Run.Stacks >= 3);
+				{
+					AddInfo(FString::Printf(TEXT("Online used %d stacked fists in %d moves before the rim"), Run.Stacks, Run.Moves - 1));
+					TestEqual(TEXT("Online climbs entirely on stacked fists until the mantle"), Run.Stacks, Run.Moves - 1);
+				}
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Minaret)
 					TestTrue(TEXT("Dinaret relies mostly on shallow crimps"), Run.Crimps * 2 > Run.Moves);
 				if (Level == EClimbLevel::IndianCreek)

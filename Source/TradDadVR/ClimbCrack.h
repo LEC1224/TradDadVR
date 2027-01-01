@@ -22,7 +22,7 @@ constexpr EClimbLevel CragOf(EClimbLevel Level)
 struct FClimbCrack
 {
 	static constexpr float Depth = 26.f;
-	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross, Practice, Yosemite, Greggered, Visor, Parallel, Wingate };
+	enum class EProfile { Splitter, Fingers, Mixed, Flare, Stepped, Branch, Slab, Arete, Cross, Practice, Yosemite, Greggered, Visor, Parallel, Wingate, Offwidth };
 
 	struct FStation
 	{
@@ -30,6 +30,8 @@ struct FClimbCrack
 		float Relief = 0.f;
 		// In a cross joint, Relief is the mouth X. The other end of the
 		// section is the measured back of the fold in the generated mesh.
+		// In an offwidth, Width is the inner gap and Widen is the
+		// extra opening at the lip, before the weathered bevel.
 		float Recess = 0.f, Rise = 0.f, Widen = 0.f;
 	};
 

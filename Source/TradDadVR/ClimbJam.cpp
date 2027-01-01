@@ -139,7 +139,11 @@ EClimbGrip FClimbingHand::MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip P
 	if (P.Z < (Crack.IsCross() ? 2. : 8.) || P.Z >= Crack.Height - 2. || !Crack.IsOpen(P.Z)) return EClimbGrip::Free;
 	const double MouthX = Crack.MouthX(P.Z);
 	if (P.X < MouthX - 13. || P.X > MouthX + Crack.DepthAt(P.Z)) return EClimbGrip::Free;
-	const FVector2D Section = Crack.Section(MouthX + 1.5, P.Z);
+	// A flared offwidth only takes a stack once the palm actually
+	// reaches the narrower banks. Never pull the hand in to find a fit.
+	const double BearingX = Crack.Profile == FClimbCrack::EProfile::Offwidth ?
+		FMath::Max(MouthX + 1.5, P.X) : MouthX + 1.5;
+	const FVector2D Section = Crack.Section(BearingX, P.Z);
 	const FVector Tangent = AlongGap(Crack, P.Z);
 	const FVector Transverse(0., Tangent.Z, -Tangent.Y);
 	const double Width = (Section.Y - Section.X) * Tangent.Z;

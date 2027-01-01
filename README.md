@@ -243,7 +243,7 @@ The seven lines follow [TheTopo’s route list](https://thetopo.com/topos/haller
 | Right Lite | 7c+ | 25 m | A steep face crux low down, then a broken corner that trends right. |
 | Trampolin | 6c+ | 35 m | Cross the bulge into a finger crack. Traverse right and come back left. |
 | Odin Line | 6c+ | 55 m | Jam upward and pull out under the nearly horizontal 1.28 m roof on pitch one. Change over at 22 m and follow the upper corner left. |
-| Online | 7a | 20 m | Climb past the shelf into a steep offwidth. Look for face holds around the widest pods. |
+| Online | 7a | 20 m | An overhanging offwidth from the ground to the rim. Use thumb-fist stacks. At the flares around 9 and 15 m, reach deeper into the crack to find the narrower section. |
 | Alvedon | 6a | 40 m | Start on the slab. Above the large shelf, follow the flake and skirt the overlap on its left. |
 | Canopy | 7a | 40 m | Clip the fixed draws on the first pitch, change over at 20 m and finish up the cracks. |
 
@@ -374,7 +374,7 @@ At Birch Slab, try the gap between the two tilted blocks left of Switchback. Jam
 - More fingers and deeper insertion give a better lock. On Sideways to Hell, try four fingers in the 2 cm sections near 1.15 and 7.65 m, or two in the 1.5 cm section near 4.4 m.
 - For a thumbs-up hand jam, face your right palm left or your left palm right. Reverse those directions for thumbs down. A hand fits from 3.4 cm and works best around 4.5 cm. Bury the base of your thumb when the rock allows. Squeeze to tuck your thumb toward your pinky and press your fingertips and knuckles against opposite faces.
 - From 6 cm, you can also turn your palm toward the rock for a thumbs-up fist or toward yourself for a thumbs-down fist. A fist fits best at 8 cm. In wider flares, the thumb moves outside the fist to span the gap. This thumb-fist stack works best around 9 cm and costs more effort.
-- Some splits take gear even when your hand cannot span them. Beyond 10.5 cm even a stacked fist is too narrow. Try the lip, the face beside it or a second crack.
+- Some splits take gear even when your hand cannot span them. Beyond 10.5 cm even a stacked fist is too narrow. On Online the crack narrows behind the lip. Elsewhere, try the lip, the face beside it or a second crack.
 - A jam holds only when the hand presses against both faces inside the crack. A well-seated hand jam rests the arm like a jug. Fists take more effort, and finger locks tire you like crimps.
 - In horizontal cracks, line your fingers up with the opening. The angle of the rock around the crack determines whether you need to lower your wrist. In wider sections you can wedge your whole hand. Curl over the bottom lip for a shallow crimp or a deeper jug, or turn your palm up to pull on the underside of the top lip.
 - Your free hand follows the controller all the way overhead. The grip on the rock determines how far you can pull yourself up. On a normal edge, pulling the controller more than 45 cm below your starting eye height gives no extra lift. Thumbs-down hand and fist jams stop at 36 cm and save stamina on a straight arm. Finger locks allow 52 cm either way up. Thumbs-up hand and fist jams and underclings allow 58 cm. Once the higher hand is secure, release the lower one to keep climbing.

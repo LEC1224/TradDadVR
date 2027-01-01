@@ -823,6 +823,7 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("OdinProw"), L::Haller, 3, 1910., {-1086., 437., -427.}, {0., 45., 23.});
 	Detail(TEXT("OdinExit"), L::Haller, 3, Haller::RoofLip, {-114., 106., 112.}, {0., 0., 21.});
 	Detail(TEXT("OnlinePods"), L::Haller, 4, 1690., {-563., -217., -245.}, {0., 0., 85.});
+	Detail(TEXT("OnlineOffwidth"), L::Haller, 4, 938., {-127., 53., -74.}, {0., 0., 52.});
 	Detail(TEXT("CanopySlab"), L::Haller, 6, 781., {-640., 151., -211.}, {0., -37., 47.});
 	Detail(TEXT("Alvedon"), L::Haller, 5, 2650., {-180., -85., -112.}, {0., 35., 270.});
 	Detail(TEXT("Dinaret"), L::Haller, 0, 0., {-395., 175., 147.}, {0., 0., 405.});
