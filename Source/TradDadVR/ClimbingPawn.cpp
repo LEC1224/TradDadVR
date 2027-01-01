@@ -431,14 +431,14 @@ void AClimbingPawn::MoveRig(const FClimbInput* Input)
 bool AClimbingPawn::SelectClimber(int32 Entry)
 {
 	if (!SaveProgress()) return false;
-	const bool bNew = Entry < 2;
-	const FClimberSave Selected = bNew ? FClimberSave::Create(Entry == 0) : Saves.Entries[Entry - 2].Game;
+	const bool bNew = Entry == 0;
+	const FClimberSave Selected = bNew ? FClimberSave::Create(Saves.Setup.bCareer) : Saves.Entries[Entry - 1].Game;
 	FCareer Next;
 	if (Selected.bCareer)
 	{
 		const bool bLoaded = Next.Load(Selected.CareerName());
 		if (!bLoaded && !bNew) return false;
-		if (bNew) Next.Difficulty = Saves.Setup.Rules;
+		if (bNew) Next.Difficulty = Saves.Setup.CareerRules();
 		// Old saves could have been last used in Sandbox.
 		Next.bActive = true;
 		Next.bDirty = !bLoaded;
@@ -446,9 +446,10 @@ bool AClimbingPawn::SelectClimber(int32 Entry)
 	}
 	else if (bNew)
 	{
-		// Register an empty sandbox by writing its own starting rack.
+		// Store the fixed settings and starting rack in one verified write.
 		FVanMenu NewCamp;
 		NewCamp.LoadClimber(Selected, Next);
+		NewCamp.Sandbox = Saves.Setup.SandboxRules();
 		if (!NewCamp.SaveStandard(NewCamp.Standard)) return false;
 	}
 	Camp.LoadClimber(Selected, Next);

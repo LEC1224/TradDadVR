@@ -138,6 +138,14 @@ void FSaveMenu::Discover(const TArray<FString>& Files)
 			Book.Slot = S.Name(TEXT("RouteTicks"));
 			Book.Load();
 			E.Climbs = Book.Count();
+			if (auto Settings = FSandboxSettings::ReadRack(S.RackName()))
+			{
+				E.Mode = Settings->Gear.Mode;
+				E.Strength = Settings->Strength;
+				E.Boldness = Settings->Boldness;
+				E.Technique = Settings->Technique;
+			}
+			else E.bClassic = true;
 		}
 	}
 	Entries.Sort([](const FEntry& A, const FEntry& B)
@@ -145,115 +153,198 @@ void FSaveMenu::Discover(const TArray<FString>& Files)
 		if (A.Game.Id == B.Game.Id) return A.Game.bCareer && !B.Game.bCareer;
 		return A.Game.Id > B.Game.Id;
 	});
-	Selection = Entries.IsEmpty() ? 0 : 2;
+	Selection = Entries.IsEmpty() ? 0 : 1;
 	if (Current)
 		for (int32 I = 0; I < Entries.Num(); ++I)
-			if (Entries[I].Game == *Current) Selection = I + 2;
-	First = FMath::Max(0, Selection - 1 - VisibleRows);
+			if (Entries[I].Game == *Current) Selection = I + 1;
+	First = FMath::Max(0, Selection - VisibleRows);
 }
 
-namespace CareerSetup
+namespace SaveSetup
 {
 using D = FClimbDifficulty;
+using S = FSandboxSettings;
+using EPage = FSaveSetup::EPage;
+enum EControl { Career, Sandbox, Easy, Medium, Hard, Custom, Back, Edit, Create };
+
+struct FButton
+{
+	int32 X, Y, W, H;
+	bool Contains(FVector2D P) const { return P.X >= X && P.X < X+W && P.Y >= Y && P.Y < Y+H; }
+};
+constexpr FButton Buttons[] = {
+	{248,98,484,84}, {748,98,484,84},
+	{248,202,234,112}, {498,202,234,112}, {748,202,234,112}, {998,202,234,112},
+	{48,774,272,80}, {444,774,340,80}, {816,774,416,80}
+};
+
 struct FSetting
 {
 	const TCHAR* Title;
-	bool D::*Toggle;
+	bool D::*Toggle = nullptr;
 	int32 D::*Value = nullptr;
 	int32 Low = 0, High = 0, Step = 1;
 	bool D::*Enabled = nullptr;
+	int32 S::*Level = nullptr;
 };
-constexpr FSetting Rows[] = {
+constexpr FSetting Economy[] = {
 	{TEXT("Gear prices"), nullptr, &D::Prices, 50,150,5},
 	{TEXT("XP per upgrade"), nullptr, &D::Training, 50,200,5},
 	{TEXT("Hospital fees"), &D::bHospital},
 	{TEXT("Fee per metre fallen"), nullptr, &D::FeePerMetre, 1,20,1,&D::bHospital},
 	{TEXT("Fatal falls delete this save"), &D::bFatal},
-	{TEXT("Fatal ground fall from"), nullptr, &D::FatalMetres, 1,50,1,&D::bFatal},
+	{TEXT("Fatal ground fall from"), nullptr, &D::FatalMetres, 1,50,1,&D::bFatal}
+};
+constexpr FSetting Skills[] = {
+	{TEXT("Strength"), nullptr, nullptr, 0, FCareer::MaxLevel, 1, nullptr, &S::Strength},
+	{TEXT("Boldness"), nullptr, nullptr, 0, FCareer::MaxLevel, 1, nullptr, &S::Boldness},
+	{TEXT("Technique"), nullptr, nullptr, 1, FCareer::MaxLevel, 1, nullptr, &S::Technique}
+};
+constexpr FSetting Gear[] = {
 	{TEXT("Dropped gear stays down"), &D::bDrop},
 	{TEXT("Weak gear can rip out"), &D::bRip},
-	{TEXT("Worst red hold chance"), nullptr, &D::Worst, 0,100,1,&D::bRip},
+	{TEXT("Weakest red hold chance"), nullptr, &D::Worst, 0,100,1,&D::bRip},
 	{TEXT("First yellow hold chance"), nullptr, &D::Yellow, 0,100,1,&D::bRip}
 };
-constexpr int32 Count = UE_ARRAY_COUNT(Rows);
 constexpr float Left = 506.f, Width = 536.f;
-constexpr int32 RowY(int32 Row) { return 94 + Row * 64; }
 
-int32 Target(FVector2D P, bool bCustom)
+struct FRows
 {
-	if (P.X < 48 || P.X >= 1232) return INDEX_NONE;
-	if (P.Y >= 782 && P.Y < 854)
-		return P.X < 350 ? (bCustom ? Count : 4) : bCustom && P.X >= 772 ? Count+1 : INDEX_NONE;
-	if (bCustom)
+	bool bCareer;
+	int32 FirstGear() const { return bCareer ? UE_ARRAY_COUNT(Economy) : UE_ARRAY_COUNT(Skills); }
+	int32 Count() const { return FirstGear() + UE_ARRAY_COUNT(Gear); }
+	const FSetting& operator[](int32 I) const
 	{
-		for (int32 I=0; I<Count; ++I)
-			if (P.Y >= RowY(I) && P.Y < RowY(I)+58) return I;
+		if (I >= FirstGear()) return Gear[I-FirstGear()];
+		return bCareer ? Economy[I] : Skills[I];
 	}
-	else for (int32 I=0; I<4; ++I)
-		if (P.Y >= 104 + 166*I && P.Y < 258 + 166*I) return I;
+	bool IsEnabled(int32 I, const D& Rules) const
+	{
+		const auto Flag = (*this)[I].Enabled;
+		return !Flag || Rules.*Flag;
+	}
+	FButton Bounds(int32 I) const
+	{
+		const int32 Step = bCareer ? 64 : 91;
+		return {48,94 + I*Step,1184,Step-6};
+	}
+};
+
+int32 Target(FVector2D P, const FSaveSetup& Setup)
+{
+	if (Setup.Page == EPage::Custom)
+	{
+		const FRows Rows{Setup.bCareer};
+		for (int32 I=0; I<Rows.Count(); ++I)
+			if (Rows.Bounds(I).Contains(P)) return I;
+		if (Buttons[Back].Contains(P)) return Rows.Count();
+		if (Buttons[Create].Contains(P)) return Rows.Count()+1;
+	}
+	else
+	{
+		for (int32 I=Career; I<=Create; ++I)
+			if ((I != Edit || Setup.Difficulty == D::EMode::Custom) && Buttons[I].Contains(P)) return I;
+	}
 	return INDEX_NONE;
 }
 }
 
-bool FCareerSetup::Update(float Across, float Vertical, bool bAccept, bool bCancel, const FVector2D* Point,
+bool FSaveSetup::Update(float Across, float Vertical, bool bAccept, bool bCancel, const FVector2D* Point,
 	bool bHeld, bool& Changed)
 {
-	using namespace CareerSetup;
-	const bool bCustom = Page == EPage::Custom;
-	const int32 Back = bCustom ? Count : 4;
+	using namespace SaveSetup;
 	const int32 Previous = Focus;
-	int32 Direction = 0;
+	int32 X = 0, Y = 0;
 	if (!bHeld) Drag = INDEX_NONE;
-	if (Point) Focus = Drag != INDEX_NONE ? Drag : Target(*Point,bCustom);
+	if (Point) Focus = Drag != INDEX_NONE ? Drag : Target(*Point,*this);
 	else if (FMath::Max(FMath::Abs(Across),FMath::Abs(Vertical)) < .3f) bCentered = true;
 	else if (bCentered && FMath::Max(FMath::Abs(Across),FMath::Abs(Vertical)) > .6f)
 	{
 		bCentered = false;
-		if (FMath::Abs(Vertical) >= FMath::Abs(Across))
-			Focus = FMath::Clamp(Focus + (Vertical > 0.f ? -1 : 1),0,Back + int32(bCustom));
-		else if (bCustom && Focus >= Back) Focus = Across > 0.f ? Back + 1 : Back;
-		else Direction = Across > 0.f ? 1 : -1;
+		if (FMath::Abs(Vertical) >= FMath::Abs(Across)) Y = Vertical > 0.f ? -1 : 1;
+		else X = Across > 0.f ? 1 : -1;
 	}
-	Changed |= Focus != Previous;
-	if (bCancel || (bAccept && Focus == Back))
+	Changed |= Focus != Previous || X || Y || bAccept || bCancel;
+	if (Page == EPage::Configure)
 	{
-		*this = {};
-		if (bCustom) { Page = EPage::Presets; Focus = 3; }
-		Changed = true;
+		const int32 Mode = bCareer ? Career : Sandbox;
+		const int32 Choice = Easy + int32(Difficulty);
+		const bool bCustom = Choice == Custom;
+		if (bCancel || (bAccept && Focus == Back))
+		{
+			*this = {};
+			return false;
+		}
+		if (Y < 0) Focus = Focus >= Back ? Choice : Mode;
+		if (Y > 0) Focus = Focus <= Sandbox ? Choice : Focus <= Custom ? (bCustom ? Edit : Create) : Focus;
+		if (X && Focus >= Back)
+		{
+			if (bCustom) Focus = FMath::Clamp(Focus + X, int32(Back), int32(Create));
+			else Focus = X > 0 ? Create : Back;
+		}
+		else if (X || bAccept)
+		{
+			if (Focus == INDEX_NONE) return false;
+			if (Focus <= Sandbox)
+			{
+				if (X) Focus = X > 0 ? Sandbox : Career;
+				bCareer = Focus == Career;
+				if (bAccept && !Point) Focus = Choice;
+			}
+			else if (Focus <= Custom)
+			{
+				Focus = FMath::Clamp(Focus + X, int32(Easy), int32(Custom));
+				Difficulty = EMode(Focus - Easy);
+				if (bAccept && !Point) Focus = Focus == Custom ? Edit : Create;
+			}
+			else if (Focus == Edit && bCustom)
+			{
+				Page = EPage::Custom;
+				Focus = 0;
+				bCentered = false;
+			}
+			else if (Focus == Create) return true;
+		}
 		return false;
 	}
-	if (Focus == INDEX_NONE) return false;
-	if (bAccept && !bCustom)
+
+	const FRows Rows{bCareer};
+	auto& Rules = bCareer ? CustomCareer : CustomSandbox.Gear;
+	const int32 Reset = Rows.Count(), Done = Reset + 1;
+	if (Y)
 	{
-		Rules = D::Preset(D::EMode(Focus));
-		if (Rules.Mode != D::EMode::Custom) return true;
-		Page = EPage::Custom;
-		Focus = 0;
+		do { Focus = FMath::Clamp(Focus + Y, 0, Done); }
+		while (Focus > 0 && Focus < Reset && !Rows.IsEnabled(Focus, Rules));
+	}
+	if (X && Focus >= Reset) Focus = X > 0 ? Done : Reset;
+	if (bCancel || (bAccept && Focus == Done))
+	{
+		Page = EPage::Configure;
+		Focus = Edit;
+		Drag = INDEX_NONE;
 		bCentered = false;
-		Changed = true;
 		return false;
 	}
-	if (!bCustom) return false;
-	if (Focus >= Count) return bAccept && Focus == Count + 1;
+	if (bAccept && Focus == Reset)
+	{
+		if (bCareer) CustomCareer = D::Preset(EMode::Custom);
+		else CustomSandbox = S::Preset(EMode::Custom);
+	}
+	if (Focus < 0 || Focus >= Reset || !Rows.IsEnabled(Focus, Rules)) return false;
 	const auto& Row = Rows[Focus];
-	if (Row.Enabled && !(Rules.*Row.Enabled)) return false;
 	if (Row.Toggle)
 	{
-		if (bAccept || Direction)
-		{
-			bool& Flag = Rules.*Row.Toggle;
-			Flag = Direction ? Direction > 0 : !Flag;
-			Changed = true;
-		}
+		bool& Flag = Rules.*Row.Toggle;
+		if (bAccept || X) Flag = X ? X > 0 : !Flag;
 	}
 	else
 	{
-		int32& Value = Rules.*Row.Value;
+		int32& Value = Row.Level ? CustomSandbox.*Row.Level : Rules.*Row.Value;
 		const int32 Before = Value;
 		if (Point && bAccept && Point->X >= Left-30. && Point->X <= Left+Width+30.) Drag = Focus;
 		if (Point && Drag == Focus && Point->X >= 0.)
 			Value = Row.Low + Row.Step * FMath::RoundToInt((Point->X-Left)/Width * (Row.High-Row.Low)/Row.Step);
-		else Value += Row.Step * Direction;
+		else Value += Row.Step * X;
 		Value = FMath::Clamp(Value,Row.Low,Row.High);
 		if (Row.Value == &D::Worst) Value = FMath::Min(Value, Rules.Yellow);
 		if (Row.Value == &D::Yellow) Value = FMath::Max(Value, Rules.Worst);
@@ -265,14 +356,14 @@ bool FCareerSetup::Update(float Across, float Vertical, bool bAccept, bool bCanc
 int32 FSaveMenu::PointAt(FVector2D P) const
 {
 	if (P.X<48 || P.X>=1232) return INDEX_NONE;
-	if (P.Y>=108 && P.Y<188) return P.X<628 ? 0 : P.X>=652 ? 1 : INDEX_NONE;
+	if (P.Y>=108 && P.Y<188) return 0;
 	if (P.Y>=260 && P.Y<790)
 	{
 		const int32 Row = int32((P.Y-260)/106);
 		if (P.Y<355+Row*106 && Entries.IsValidIndex(First+Row))
 		{
 			if (P.X >= TrashX) return Trash(First+Row);
-			if (P.X < TrashX-12) return First+Row+2;
+			if (P.X < TrashX-12) return First+Row+1;
 		}
 	}
 	if (P.Y>=795 && P.Y<862)
@@ -306,7 +397,7 @@ void FSaveMenu::DeleteConfirmed()
 	}
 	Entries.RemoveAt(Index);
 	First = FMath::Min(First,FMath::Max(0,Entries.Num()-VisibleRows));
-	Selection = Entries.IsEmpty() ? 0 : FMath::Min(Index,Entries.Num()-1)+2;
+	Selection = FMath::Min(Index+1,Entries.Num());
 }
 
 bool FSaveMenu::Update(float Across, float Vertical, bool bSelect, bool bBack, const FVector2D* Point, bool bDelete, bool bHeld)
@@ -315,7 +406,7 @@ bool FSaveMenu::Update(float Across, float Vertical, bool bSelect, bool bBack, c
 	const bool bCancel = bBack && !bClosing;
 	bSelected = bSelect;
 	bClosing = bBack;
-	if (Setup.Page != FCareerSetup::EPage::Saves)
+	if (Setup.Page != FSaveSetup::EPage::Saves)
 	{
 		const bool bStart = Setup.Update(Across, Vertical, bAccept, bCancel, Point, bHeld, bChanged);
 		bCentered = false;
@@ -323,9 +414,9 @@ bool FSaveMenu::Update(float Across, float Vertical, bool bSelect, bool bBack, c
 	}
 	auto Choose = [&]()
 	{
-		if (Selection != 0) return Selection == 1 || !Entries[Selection-2].bUnreadable;
+		if (Selection != 0) return Entries.IsValidIndex(Selection-1) && !Entries[Selection-1].bUnreadable;
 		Setup = {};
-		Setup.Page = FCareerSetup::EPage::Presets;
+		Setup.Page = FSaveSetup::EPage::Configure;
 		Error.Reset();
 		bChanged = true;
 		return false;
@@ -340,7 +431,7 @@ bool FSaveMenu::Update(float Across, float Vertical, bool bSelect, bool bBack, c
 		return false;
 	}
 	if (bCancel && Current) bOpen = false;
-	else if (bDelete && !Point && Entries.IsValidIndex(Selection-2)) AskDelete(Selection-2);
+	else if (bDelete && !Point && Entries.IsValidIndex(Selection-1)) AskDelete(Selection-1);
 	else if (Point)
 	{
 		const int32 Target = PointAt(*Point);
@@ -363,18 +454,9 @@ bool FSaveMenu::Update(float Across, float Vertical, bool bSelect, bool bBack, c
 	}
 	else if (bCentered && FMath::Max(FMath::Abs(Across), FMath::Abs(Vertical)) > .6f)
 	{
-		if (FMath::Abs(Across) > FMath::Abs(Vertical))
-			Selection = LastCreate = Across > 0.f ? 1 : 0;
-		else if (Selection < 2)
-		{
-			if (!Entries.IsEmpty()) Selection = Vertical < 0.f ? 2 : Entries.Num() + 1;
-		}
-		else
-		{
-			Selection += Vertical > 0.f ? -1 : 1;
-			if (Selection < 2 || Selection > Entries.Num() + 1) Selection = LastCreate;
-		}
-		First = FMath::Clamp(First, FMath::Max(0, Selection - 1 - VisibleRows), FMath::Max(0, Selection - 2));
+		if (FMath::Abs(Across) > FMath::Abs(Vertical)) Selection = 0;
+		else Selection = (Selection + (Vertical > 0.f ? Entries.Num() : 1)) % (Entries.Num()+1);
+		First = FMath::Clamp(First, FMath::Max(0, Selection - VisibleRows), FMath::Max(0, Selection - 1));
 		Error.Reset();
 		bChanged = true;
 		bCentered = false;
@@ -460,109 +542,151 @@ public:
 				FSlateLayoutTransform(FVector2f(X,Y))), &Round, ESlateDrawEffect::None, Color);
 		};
 		const auto Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-		auto Label = [&](float X, float Y, FString String, int32 Size, FLinearColor Color, float Max = 560.f, bool bRight = false)
+		auto Label = [&](float X, float Y, FString String, int32 Size, FLinearColor Color,
+			float Max = 560.f, bool bRight = false, bool bCenter = false)
 		{
 			auto Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), Size);
 			while (Size > 15 && Measure->Measure(String, Font).X > Max) Font.Size = --Size;
 			const FVector2f Extent = Measure->Measure(String, Font);
 			FSlateDrawElement::MakeText(Out, Layer++, Geo.ToPaintGeometry(Extent,
-				FSlateLayoutTransform(FVector2f(X - (bRight ? Extent.X : 0.f), Y - Extent.Y*.5f))),
+				FSlateLayoutTransform(FVector2f(X - (bRight ? Extent.X : bCenter ? Extent.X*.5f : 0.f), Y - Extent.Y*.5f))),
 				String, Font, ESlateDrawEffect::None, Color);
 		};
 		Box(0,0,1280,878,Ink);
-		if (State.Setup.Page != FCareerSetup::EPage::Saves)
+		if (State.Setup.Page != FSaveSetup::EPage::Saves)
 		{
-			using namespace CareerSetup;
-			const auto Red = FColor::FromHex(TEXT("FF8880"));
+			using namespace SaveSetup;
+			const FLinearColor Red = FColor::FromHex(TEXT("FF8880"));
 			const auto& Setup = State.Setup;
-			const bool bCustom = Setup.Page == FCareerSetup::EPage::Custom;
-			const int32 Back = bCustom ? Count : 4;
-			Label(48,48,bCustom ? TEXT("Custom career") : TEXT("New career"),36,White);
-			Label(1232,49,bCustom ? TEXT("Green, white and fixed draws always hold") :
-				TEXT("Choose a difficulty for this save"),22,Mist,720,true);
-			if (!bCustom)
+			const bool bCareer = Setup.bCareer;
+			const FLinearColor Accent = bCareer ? Amber : Teal;
+			const bool bCustom = Setup.Difficulty == D::EMode::Custom;
+			auto Button = [&](const FButton& B, int32 Id, const TCHAR* Text, bool bActive,
+				const TCHAR* Subtitle = nullptr, FLinearColor SubColor = FLinearColor::White)
 			{
-				const TCHAR* Title[] = {TEXT("Easy"), TEXT("Medium"), TEXT("Hard"), TEXT("Choose your own rules")};
-				const TCHAR* Economy[] = {TEXT("Gear 80%    Training 75%"), TEXT("Gear 100%    Training 100%"),
-					TEXT("Gear 110%    Training 125%"), TEXT("Prices, XP, falls and gear")};
-				const TCHAR* Fall[] = {TEXT("Survive any ground fall without a hospital fee."),
-					TEXT("Ground falls cost $4 per metre, up to your cash balance."),
-					TEXT("A ground fall of 15 m or more permanently deletes this save."),
-					TEXT("Set hospital fees and choose whether a fall can end your career.")};
-				const TCHAR* Gear[] = {TEXT("All seated gear holds. Dropped pieces return to your harness."),
-					TEXT("Dropped gear returns. Weak pieces have a 50–100% chance to hold."),
-					TEXT("Shorter falls cost $4/m. Drops stay down. Weak pieces hold 33–100% of the time."),
-					TEXT("Adjust drop recovery and how likely weak placements are to hold.")};
+				const bool bHere = Setup.Focus == Id;
+				if (bHere) Box(B.X-4,B.Y-4,B.W+8,B.H+8,White);
+				Box(B.X,B.Y,B.W,B.H,bActive ? Accent : bHere ? FLinearColor(FColor::FromHex(TEXT("386368"))) : Card);
+				const float Middle = B.X + B.W*.5f;
+				Label(Middle,B.Y + B.H*.5f - (Subtitle ? 17 : 0),Text,Subtitle ? 24 : 27,
+					bActive ? Ink : White,B.W-24,false,true);
+				if (Subtitle) Label(Middle,B.Y+81,Subtitle,20,bActive ? Ink : SubColor,B.W-24,false,true);
+			};
+			if (Setup.Page == FSaveSetup::EPage::Configure)
+			{
+				Label(48,49,TEXT("New save"),36,White);
+				Label(1232,50,TEXT("Mode and difficulty stay with this save"),22,Mist,760,true);
+				Label(48,140,TEXT("Mode"),24,Mist);
+				Button(Buttons[Career], Career, TEXT("Career"), bCareer);
+				Button(Buttons[Sandbox], Sandbox, TEXT("Sandbox"), !bCareer);
+				Label(48,258,TEXT("Difficulty"),24,Mist);
+				const TCHAR* Titles[] = {TEXT("Easy"),TEXT("Medium"),TEXT("Hard"),TEXT("Your rules")};
+				const FLinearColor Colors[] = {Teal,Amber,Red,Mist};
 				for (int32 I=0; I<4; ++I)
+					Button(Buttons[Easy+I], Easy+I, D::Name(D::EMode(I)), int32(Setup.Difficulty)==I, Titles[I], Colors[I]);
+
+				// Derive the preview from the same values SelectClimber saves.
+				const auto Fixed = Setup.SandboxRules();
+				const auto R = bCareer ? Setup.CareerRules() : Fixed.Gear;
+				Box(48,337,1184,374,FColor::FromHex(TEXT("1B3337")));
+				auto Line = [&](int32 I, const TCHAR* Title, const FString& Value, bool bWarn = false)
 				{
-					const float Y = 104 + I*166;
-					const bool bHere = Setup.Focus == I;
-					const FLinearColor Accent = I == 0 ? Teal : I == 2 ? FLinearColor(Red) : Amber;
-					Box(48,Y,1184,154,bHere ? Accent : Card);
-					Label(72,Y+32,D::Name(D::EMode(I)),29,bHere ? Ink : Accent,324);
-					Label(72,Y+76,Title[I],22,bHere ? Ink : White,324);
-					Label(72,Y+117,Economy[I],19,bHere ? Ink : Mist,324);
-					Label(418,Y+53,Fall[I],23,bHere ? Ink : I == 2 ? FLinearColor(Red) : White,787);
-					Label(418,Y+104,Gear[I],21,bHere ? Ink : Mist,787);
+					const int32 Y = 373 + I*60;
+					Label(72,Y,Title,21,Accent,219);
+					Label(309,Y,Value,23,bWarn ? Red : White,896);
+				};
+				Line(0,TEXT("Equipment"),bCareer ? TEXT("20 m rope, one set of nuts and 5 spaces per hip") :
+					TEXT("80 m rope, unlimited gear and 13 spaces per hip"));
+				if (bCareer)
+				{
+					Line(1,TEXT("Progress"),TEXT("Earn cash for finishes and spend climbing XP on skills."));
+					Line(2,TEXT("Costs"),FString::Printf(TEXT("Gear prices  %d%%      XP per upgrade  %d%%"),R.Prices,R.Training));
 				}
+				else
+				{
+					Line(1,TEXT("Access"),TEXT("All routes open. Your logbook and belay progress are saved."));
+					Line(2,TEXT("Fixed skills"),FString::Printf(TEXT("Strength  %d      Boldness  %d      Technique  %d"),
+						Fixed.Strength,Fixed.Boldness,Fixed.Technique));
+				}
+				Line(3,TEXT("Dropped gear"),R.bDrop ? TEXT("Lost until you finish, reach the ground or restart.") :
+					TEXT("Returns to your harness."));
+				Line(4,TEXT("Gear reliability"),R.bRip ? FString::Printf(TEXT("Weakest red  %d%%     First yellow  %d%%     Green or better  100%%"),
+					R.Worst,R.Yellow) : FString(TEXT("All seated pieces hold.")));
+				FString Fall = TEXT("You survive and can retry without a penalty.");
+				if (R.bFatal)
+				{
+					Fall = FString::Printf(TEXT("%d m or more permanently deletes this save."),R.FatalMetres);
+					if (R.bHospital) Fall += FString::Printf(TEXT(" Shorter falls cost $%d/m."),R.FeePerMetre);
+				}
+				else if (R.bHospital) Fall = FString::Printf(TEXT("Hospital fee of $%d per metre, up to your cash balance."),R.FeePerMetre);
+				Line(5,TEXT("Ground falls"),Fall,R.bFatal);
+				Button(Buttons[Back],Back,TEXT("Back"),false);
+				if (bCustom) Button(Buttons[Edit],Edit,TEXT("Edit rules"),false);
+				Button(Buttons[Create],Create,TEXT("Create save"),true);
+				if (!Controls.bVR && State.Error.IsEmpty())
+					Label(48,742,TEXT("Up / Down to move     Left / Right to choose     Enter to select"),20,Mist,1184);
 			}
 			else
 			{
-				const auto& R = Setup.Rules;
-				for (int32 I=0; I<Count; ++I)
+				const FRows Rows{bCareer};
+				const auto& R = bCareer ? Setup.CustomCareer : Setup.CustomSandbox.Gear;
+				Label(48,48,bCareer ? TEXT("Custom career") : TEXT("Custom sandbox"),36,White);
+				Label(1232,49,bCareer ? TEXT("Green, white and fixed draws always hold") :
+					TEXT("Skill levels stay fixed after creation"),22,Mist,680,true);
+				for (int32 I=0; I<Rows.Count(); ++I)
 				{
 					const auto& Row = Rows[I];
-					const bool bEnabled = !Row.Enabled || R.*Row.Enabled;
+					const bool bEnabled = Rows.IsEnabled(I,R);
 					const bool bHere = Setup.Focus == I;
-					const float Y = RowY(I);
+					const auto B = Rows.Bounds(I);
+					const int32 Y = B.Y + B.H/2;
 					const FLinearColor Color = !bEnabled ? Mist * .46f : bHere ? Ink : White;
-					Box(48,Y,1184,58,bHere ? Teal : Card);
-					Label(70,Y+29,Row.Title,23,Color,416);
+					Box(B.X,B.Y,B.W,B.H,bHere && bEnabled ? Teal : Card);
+					Label(70,Y,Row.Title,23,Color,416);
 					if (Row.Toggle)
 					{
 						const bool bOn = R.*Row.Toggle;
-						Box(1056,Y+7,152,44,bOn ? (Row.Toggle == &D::bFatal ? FLinearColor(Red) : Teal) : Ink);
-						Label(1159,Y+29,bOn ? TEXT("On") : TEXT("Off"),21,bOn ? Ink : White,122,true);
-						Box(bOn ? 1171 : 1067,Y+14,26,30,bOn ? Ink : Mist);
+						Box(1056,Y-22,152,44,bOn ? (Row.Toggle == &D::bFatal ? Red : Teal) : Ink);
+						Label(1159,Y,bOn ? TEXT("On") : TEXT("Off"),21,bOn ? Ink : White,122,true);
+						Box(bOn ? 1171 : 1067,Y-15,26,30,bOn ? Ink : Mist);
 						continue;
 					}
-					const int32 Value = R.*Row.Value;
+					const int32 Value = Row.Level ? Setup.CustomSandbox.*Row.Level : R.*Row.Value;
 					const float Length = Width * (Value - Row.Low) / (Row.High - Row.Low);
-					Box(Left,Y+24,Width,10,Ink);
-					if (Length > 0) Box(Left,Y+24,Length,10,bHere ? White : Teal);
-					Box(Left+Length-11,Y+10,22,38,bHere ? Ink : Color);
+					Box(Left,Y-5,Width,10,Ink);
+					if (Length > 0) Box(Left,Y-5,Length,10,bHere && bEnabled ? White : bEnabled ? Teal : Color);
+					if (Row.Level)
+						for (int32 Tick=Row.Low; Tick<=Row.High; ++Tick)
+							Box(Left+Width*(Tick-Row.Low)/(Row.High-Row.Low)-2,Y-10,4,20,Color);
+					Box(Left+Length-11,Y-19,22,38,bHere && bEnabled ? Ink : Color);
 					const FString Number = FString::FromInt(Value);
-					const FString Amount = Row.Value == &D::FeePerMetre ? FString(TEXT("$")) + Number :
+					const FString Amount = Row.Level ? Number + FString::Printf(TEXT(" / %d"),Row.High) :
+						Row.Value == &D::FeePerMetre ? FString(TEXT("$")) + Number :
 						Number + (Row.Value == &D::FatalMetres ? TEXT(" m") : TEXT("%"));
-					Label(1202,Y+29,Amount,23,Color,133,true);
+					Label(1202,Y,Amount,23,Color,133,true);
 				}
-				Box(772,782,460,72,Setup.Focus == Back+1 ? Amber : Card);
-				Label(875,818,TEXT("Start career"),27,Setup.Focus == Back+1 ? Ink : White);
-				Label(48,754,Controls.bVR ? TEXT("Pull the trigger to toggle or drag a slider") :
-					TEXT("Up / Down to select     Left / Right to adjust     Enter to toggle or start"),19,Mist,1184);
+				Button(Buttons[Back],Rows.Count(),TEXT("Reset rules"),false);
+				Button(Buttons[Create],Rows.Count()+1,TEXT("Done"),true);
+				if (State.Error.IsEmpty()) Label(48,749,Controls.bVR ? TEXT("Pull the trigger to toggle or drag a slider") :
+					TEXT("Up / Down to move     Left / Right to adjust     Enter to select"),19,Mist,1184);
 			}
-			Box(48,782,302,72,Setup.Focus == Back ? White : Card);
-			Label(142,818,TEXT("Back"),26,Setup.Focus == Back ? Ink : White);
-			if (!State.Error.IsEmpty()) Label(368,818,State.Error,19,Amber,390);
+			if (!State.Error.IsEmpty()) Label(48,747,State.Error,20,Amber,1184);
 			return Layer;
 		}
 
 		Label(48,57,TEXT("Trad Dad VR"),42,White);
 		Label(1232,60,TEXT("Select a save"),29,Mist,400,true);
-		for (int32 I : {0, 1})
-		{
-			const int32 X = 48 + I*604;
-			const bool bHere = State.Selection == I;
-			Box(X,108,580,80,bHere ? I ? Teal : Amber : Card);
-			Label(X+26,148,I ? TEXT("+   New sandbox") : TEXT("+   New career"),29,bHere ? Ink : White);
-		}
+		const bool bNew = State.Selection == 0;
+		Box(48,108,1184,80,bNew ? Amber : Card);
+		Label(640,148,TEXT("+   New save"),29,bNew ? Ink : White,800,false,true);
 		if (State.Entries.IsEmpty())
 		{
 			Label(48,301,TEXT("Career"),32,Amber);
 			Label(48,363,TEXT("Start with nuts, a 20 m rope and five pieces per side."),27,White,1160);
 			Label(48,411,TEXT("Earn money for climbs and spend XP at the fingerboard."),27,Mist,1160);
-			Label(48,558,TEXT("Sandbox"),32,Teal);
-			Label(48,620,TEXT("Climb any route with unlimited gear and an 80 m rope."),27,White,1160);
+			Label(48,538,TEXT("Sandbox"),32,Teal);
+			Label(48,600,TEXT("Climb any route with unlimited gear and an 80 m rope."),27,White,1160);
+			Label(48,648,TEXT("Set your skill levels at the start. They stay fixed."),27,Mist,1160);
 		}
 		else
 		{
@@ -575,7 +699,7 @@ public:
 			const int32 I = State.First + Row;
 			const auto& E = State.Entries[I];
 			const float Y = 260 + Row * 106;
-			const bool bHere = State.Selection == I+2;
+			const bool bHere = State.Selection == I+1;
 			const auto Accent = E.Game.bCareer ? Amber : Teal;
 			const auto Text = bHere ? Ink : White;
 			const auto Detail = bHere ? Ink : Mist;
@@ -598,23 +722,26 @@ public:
 			Stroke({{29,31},{32,70},{35,74},{61,74},{64,70},{67,31}});
 			Stroke({{41,41},{42,63}},4.5f);
 			Stroke({{55,41},{54,63}},4.5f);
-			Label(70,Y+28,E.Game.bCareer ? FClimbDifficulty::Name(E.Mode) : TEXT("Sandbox"),25,bHere ? Ink : Accent,250);
-			if (State.Current && *State.Current == E.Game) Label(330,Y+28,TEXT("In use"),19,Detail,105);
+			const FString Mode = E.Game.bCareer ? TEXT("Career") : TEXT("Sandbox");
+			const TCHAR* Difficulty = E.bClassic ? TEXT("Classic") : FClimbDifficulty::Name(E.Mode);
+			Label(70,Y+28,Mode + TEXT("   /   ") + Difficulty,23,bHere ? Ink : Accent,366);
 			Label(70,Y+69,E.Game.Label(),19,Detail,348);
 			if (E.bUnreadable)
 			{
 				Label(460,Y+48,TEXT("Save unavailable"),25,Text);
 				continue;
 			}
-			Label(458,Y+48,FString::Printf(TEXT("%d climb%s"), E.Climbs, E.Climbs == 1 ? TEXT("") : TEXT("s")),26,Text,145);
+			const bool bCurrent = State.Current && *State.Current == E.Game;
+			Label(455,Y+(bCurrent ? 28 : 48),FString::Printf(TEXT("%d climb%s"), E.Climbs, E.Climbs == 1 ? TEXT("") : TEXT("s")),25,Text,145);
+			if (bCurrent) Label(455,Y+68,TEXT("In use"),19,Detail,145);
 			if (E.Game.bCareer)
 			{
 				Label(620,Y+28,FString::Printf(TEXT("%d XP earned"), E.Earned),24,Text,385);
-				Label(620,Y+68,FString::Printf(TEXT("Strength %d   Boldness %d   Technique %d"),
-					E.Strength,E.Boldness,E.Technique),20,Detail,366);
 				Label(1102,Y+48,FString::Printf(TEXT("$%d"), E.Cash),25,Text,106,true);
 			}
-			else Label(620,Y+48,TEXT("80 m rope   /   Unlimited gear"),24,Detail,477);
+			else Label(620,Y+(E.bClassic ? 48 : 28),TEXT("80 m rope   /   Unlimited gear"),23,Text,477);
+			if (!E.bClassic) Label(620,Y+68,FString::Printf(TEXT("Strength %d   Boldness %d   Technique %d"),
+				E.Strength,E.Boldness,E.Technique),20,Detail,E.Game.bCareer ? 366 : 477);
 		}
 		FString Hint = Controls.bVR ? TEXT("Pull the trigger to select") : TEXT("Arrow keys to move     Enter to select");
 		if (!Controls.bVR && !State.Entries.IsEmpty()) Hint += TEXT("     Del to delete");

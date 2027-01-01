@@ -279,6 +279,78 @@ bool FSandboxSettingsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSandboxCreationTest, "TradDadVR.Climbing.Sandbox.Creation",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FSandboxCreationTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	auto* Player = World->SpawnActor<AClimbingPawn>();
+	if (!TestNotNull(TEXT("Test climber"), Player)) return false;
+	TArray<FClimberSave> Created;
+	ON_SCOPE_EXIT
+	{
+		Player->Destroy();
+		for (const auto& Game : Created) Game.DeleteFiles();
+	};
+	auto& Menu = Player->Saves;
+	auto& Camp = Player->Camp;
+	Menu.Discover({});
+	auto Click = [&](FVector2D P)
+	{
+		Menu.Update(0,0,false,false,&P);
+		return Menu.Update(0,0,true,false,&P);
+	};
+	auto Create = [&]()
+	{
+		if (!Click({975,812}) || Menu.Selection != 0 || !Player->SelectClimber(0) || !Menu.Current) return false;
+		Created.Add(*Menu.Current);
+		return true;
+	};
+	Click({200,148});
+	Click({1010,140});
+	Click({1110,250});
+	Click({600,816});
+	Click({1042,130});
+	Click({506,228});
+	Click({506,319});
+	Click({1090,410});
+	Click({506,591});
+	TestFalse(TEXT("Done only previews"), Click({975,812}));
+	const auto Fixed = Menu.Setup.SandboxRules();
+	TestTrue(TEXT("Custom skills and gear are editable"), Fixed.Strength == 5 && Fixed.Boldness == 0 &&
+		Fixed.Technique == 1 && Fixed.Gear.bDrop && Fixed.Gear.Worst == 0 && !Menu.Current);
+	Click({460,140});
+	Click({600,816});
+	Click({506,120});
+	Click({975,812});
+	TestTrue(TEXT("Separate career settings"), Menu.Setup.CareerRules().Prices == 50 && !Menu.Setup.CareerRules().bDrop);
+	Click({1010,140});
+	if (!TestTrue(TEXT("Create selected Sandbox"), Create())) return false;
+	TestTrue(TEXT("Saved what was previewed"), !Camp.Career.bActive && Camp.Sandbox && *Camp.Sandbox == Fixed);
+	Camp.Destination = EClimbLevel::Hallinden;
+	Camp.Enter(EPlayScene::Crag, Player->Motion, Player->Gear);
+	Player->Motion.FallStartZ = Player->Motion.Origin.Z + 2500.;
+	Player->GroundFall();
+	TestTrue(TEXT("No hospital or death in Sandbox"), Player->Injury.IsEmpty() && Menu.Current &&
+		Player->Gear.Rules == Fixed.Gear && Player->Motion.GripDuration == FCareer::GripDuration(5));
+	Menu.Discover({});
+	Click({200,148});
+	if (!TestTrue(TEXT("Create career on the same panel"), Create())) return false;
+	TestTrue(TEXT("Fresh career uses default difficulty and progression"), !Camp.Sandbox && Camp.Career.bActive &&
+		Camp.Career.Strength == 0 && Camp.Career.Difficulty == FClimbDifficulty{});
+	Menu.Discover({Created[0].RackName(), Created[1].CareerName()+TEXT("A"), Created[1].CareerName()+TEXT("B")});
+	const int32 I = Menu.Entries.IndexOfByPredicate([&](const auto& E) { return E.Game == Created[0]; });
+	if (!TestTrue(TEXT("Both saved games listed"), Menu.Entries.Num() == 2 && I != INDEX_NONE)) return false;
+	const auto& Entry = Menu.Entries[I];
+	TestTrue(TEXT("List reflects actual custom skills"), !Entry.bClassic && Entry.Mode == Fixed.Gear.Mode &&
+		Entry.Strength == 5 && Entry.Boldness == 0 && Entry.Technique == 1);
+	TestTrue(TEXT("Reload Sandbox after changing mode"), Player->SelectClimber(I+1) && !Camp.Career.bActive &&
+		Camp.Sandbox && *Camp.Sandbox == Fixed);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGroundFallTest, "TradDadVR.Climbing.Career.GroundFall",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -3307,19 +3379,53 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 		Shot(TEXT("SaveMenu"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
-			Pawn->Saves.Setup.Page = FCareerSetup::EPage::Presets;
+			Pawn->Saves.Setup.Page = FSaveSetup::EPage::Configure;
 			Pawn->Saves.bChanged = true;
 		}, 0.f));
 		Shot(TEXT("CareerDifficulty"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
 			auto& Setup = Pawn->Saves.Setup;
-			Setup.Page = FCareerSetup::EPage::Custom;
-			Setup.Rules = FClimbDifficulty::Preset(FClimbDifficulty::EMode::Custom);
-			Setup.Rules.bFatal = true;
+			Setup.Page = FSaveSetup::EPage::Custom;
+			Setup.Difficulty = FClimbDifficulty::EMode::Custom;
+			Setup.CustomCareer.bFatal = true;
 			Pawn->Saves.bChanged = true;
 		}, 0.f));
 		Shot(TEXT("CustomDifficulty"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			auto& Setup = Pawn->Saves.Setup;
+			Setup.Page = FSaveSetup::EPage::Configure;
+			Setup.Difficulty = FClimbDifficulty::EMode::TradDad;
+			Setup.Focus = 4;
+			Pawn->Saves.bChanged = true;
+		}, 0.f));
+		Shot(TEXT("HardCareer"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->Saves.Setup.bCareer = false;
+			Pawn->Saves.bChanged = true;
+		}, 0.f));
+		Shot(TEXT("SandboxDifficulty"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			auto& Setup = Pawn->Saves.Setup;
+			Setup.Page = FSaveSetup::EPage::Custom;
+			Setup.Difficulty = FClimbDifficulty::EMode::Custom;
+			Setup.Focus = 1;
+			Setup.CustomSandbox.Strength = 5;
+			Setup.CustomSandbox.Boldness = 2;
+			Setup.CustomSandbox.Gear.bDrop = true;
+			Pawn->Saves.bChanged = true;
+		}, 0.f));
+		Shot(TEXT("SandboxCustom"));
+		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
+		{
+			Pawn->Saves.Setup.Page = FSaveSetup::EPage::Configure;
+			Pawn->Saves.Setup.Focus = 7;
+			Pawn->Saves.bChanged = true;
+		}, 0.f));
+		Shot(TEXT("SandboxPreview"));
 		ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([Pawn]()
 		{
 			// A full, scrolled page without touching any player files.
@@ -3331,13 +3437,14 @@ bool FClimbMenuTest::RunTest(const FString& Parameters)
 				auto& Row = Menu.Entries.AddDefaulted_GetRef();
 				Row.Game = FClimberSave::Create(I%3!=0);
 				Row.Mode = FClimbDifficulty::EMode(I%4);
+				Row.bClassic = I == 6;
 				Row.Climbs = I*2;
 				Row.Earned = 415*I;
 				Row.Strength = I%6;
 				Row.Boldness = I/2;
 				Row.Cash = I*130;
 			}
-			Menu.Selection = 8;
+			Menu.Selection = 7;
 			Menu.First = 2;
 			Menu.bChanged = true;
 		}, 0.f));

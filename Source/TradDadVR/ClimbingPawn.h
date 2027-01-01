@@ -159,6 +159,7 @@ private:
 	void GroundFall();
 	friend class FGroundFallTest;
 	friend class FSandboxSettingsTest;
+	friend class FSandboxCreationTest;
 	void LoadBelays();
 	ClimbRoutes::FLogbook Logbook;
 	TOptional<int32> PendingRoute;

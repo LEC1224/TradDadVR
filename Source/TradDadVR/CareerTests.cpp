@@ -131,21 +131,48 @@ bool FCareerDifficultyTest::RunTest(const FString& Parameters)
 		Menu.Update(0,0,false,false,&P);
 		return Menu.Update(0,0,true,false,&P);
 	};
-	TestFalse(TEXT("New career opens picker"),Click({200,148}));
-	TestFalse(TEXT("Custom opens rule editor"),Click({300,661}));
+	TestFalse(TEXT("New save opens picker"),Click({200,148}));
+	TestFalse(TEXT("Custom previews before writing"),Click({1100,250}));
+	TestFalse(TEXT("Edit rules opens the editor"),Click({600,816}));
 	Click({1100,379});
 	Click({1100,507});
 	Click({506,121});
 	FVector2D Drag(1042,121);
 	Menu.Update(0,0,false,false,&Drag,false,true);
 	Click({1042,635});
-	TestEqual(TEXT("Drag to maximum price"),Menu.Setup.Rules.Prices,150);
-	TestTrue(TEXT("Fatal falls and drops toggled independently"),Menu.Setup.Rules.bDrop && Menu.Setup.Rules.bFatal);
-	TestEqual(TEXT("Red chance cannot exceed yellow"),Menu.Setup.Rules.Worst,80);
-	TestTrue(TEXT("Explicit start only"),Click({960,820}) && Menu.Setup.Rules.Mode == M::Custom);
+	TestEqual(TEXT("Drag to maximum price"),Menu.Setup.CareerRules().Prices,150);
+	TestTrue(TEXT("Fatal falls and drops toggled independently"),Menu.Setup.CustomCareer.bDrop && Menu.Setup.CustomCareer.bFatal);
+	TestEqual(TEXT("Red chance cannot exceed yellow"),Menu.Setup.CustomCareer.Worst,80);
+	TestFalse(TEXT("Done returns to the preview"),Click({960,820}));
+	TestTrue(TEXT("Explicit start only"),Click({960,820}) && Menu.Setup.Difficulty == M::Custom && Menu.Setup.bCareer);
+	FSaveMenu Desktop;
+	Desktop.Discover({});
+	auto Key = [&](float X, float Y, bool bAccept = false)
+	{
+		Desktop.Update(0,0,false,false);
+		return Desktop.Update(X,Y,bAccept,false);
+	};
+	Key(0,0,true);
+	Key(1,0);
+	Key(0,-1);
+	Key(-1,0);
+	Key(0,-1);
+	TestTrue(TEXT("Desktop can choose and start Boulder Bro Sandbox"), Key(0,0,true) &&
+		!Desktop.Setup.bCareer && Desktop.Setup.Difficulty == M::BoulderBro);
+	Key(0,1);
+	for (int32 I=0; I<3; ++I) Key(1,0);
+	Key(0,-1);
+	Key(0,0,true);
+	for (int32 I=0; I<4; ++I) Key(0,-1);
+	Key(-1,0);
+	Key(0,-1);
+	TestTrue(TEXT("Skip both hold chance sliders when gear cannot rip"), !Desktop.Setup.SandboxRules().Gear.bRip &&
+		Desktop.Setup.Focus == 7 && Desktop.Setup.Page == FSaveSetup::EPage::Custom);
+	Key(0,1);
+	TestEqual(TEXT("Up returns to gear failure switch"),Desktop.Setup.Focus,4);
 	for (auto Mode : {M::BoulderBro,M::SportClimber,M::TradDad,M::Custom})
 	{
-		const auto Rules = Mode == M::Custom ? Menu.Setup.Rules : D::Preset(Mode);
+		const auto Rules = Mode == M::Custom ? Menu.Setup.CareerRules() : D::Preset(Mode);
 		C.Difficulty = Rules;
 		C.bDirty = true;
 		TestTrue(TEXT("Mode and settings survive both slot copies"),C.Save() && C.Load(File) && C.Difficulty == Rules);
@@ -473,7 +500,7 @@ bool FDeleteSaveTest::RunTest(const FString& Parameters)
 	{
 		TestFalse(TEXT("Delete cannot start a game"),Menu.Update(0,0,bClick,false,&P));
 	};
-	TestTrue(TEXT("Separate load and delete with a gap"),Menu.PointAt({1080,307})==7 &&
+	TestTrue(TEXT("Separate load and delete with a gap"),Menu.PointAt({1080,307})==6 &&
 		Menu.PointAt({1130,307})==INDEX_NONE && Menu.PointAt(Bin)==FSaveMenu::Trash(5));
 	Point(Bin,false);
 	Point(Bin,true);
@@ -558,13 +585,14 @@ bool FSaveSelectorTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Each sandbox restores its own rack and best gear"),
 				Reload.Standard[0].Size==Original && Reload.Standard.LoopLimit==13 && Reload.Career.Length()==80);
 		}
-		TestTrue(TEXT("Selection remains visible"), Menu.Selection == I + 2 && I >= Menu.First && I < Menu.First + Menu.VisibleRows);
+		TestTrue(TEXT("Selection remains visible"), Menu.Selection == I + 1 && I >= Menu.First && I < Menu.First + Menu.VisibleRows);
 		Menu.Update(0,0,false,false);
 		Menu.Update(0,-1,false,false);
 	}
 	Menu.Update(0,0,false,false);
 	Menu.Update(1,0,false,false);
-	TestTrue(TEXT("New sandbox"), Menu.Selection == 1 && Menu.Update(0,0,true,false));
+	TestTrue(TEXT("One creation panel"), Menu.Selection == 0 && !Menu.Update(0,0,true,false) &&
+		Menu.Setup.Page == FSaveSetup::EPage::Configure);
 	for (auto& S : Saves)
 		if (S.bCareer) UGameplayStatics::DeleteGameInSlot(S.CareerName() + TEXT("A"), 0);
 		else UGameplayStatics::DeleteGameInSlot(S.RackName(), 0);

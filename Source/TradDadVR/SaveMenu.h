@@ -35,12 +35,25 @@ private:
 	bool bDown = true, bCentered = false;
 };
 
-struct FCareerSetup
+struct FSaveSetup
 {
-	enum class EPage { Saves, Presets, Custom };
+	enum class EPage { Saves, Configure, Custom };
 	EPage Page = EPage::Saves;
-	FClimbDifficulty Rules;
-	int32 Focus = 1, Drag = INDEX_NONE;
+	bool bCareer = true;
+	using EMode = FClimbDifficulty::EMode;
+	EMode Difficulty = EMode::SportClimber;
+	// Keep the two drafts independent while comparing modes and presets.
+	FClimbDifficulty CustomCareer = FClimbDifficulty::Preset(EMode::Custom);
+	FSandboxSettings CustomSandbox = FSandboxSettings::Preset(EMode::Custom);
+	FClimbDifficulty CareerRules() const
+	{
+		return Difficulty == EMode::Custom ? CustomCareer : FClimbDifficulty::Preset(Difficulty);
+	}
+	FSandboxSettings SandboxRules() const
+	{
+		return Difficulty == EMode::Custom ? CustomSandbox : FSandboxSettings::Preset(Difficulty);
+	}
+	int32 Focus = 0, Drag = INDEX_NONE;
 	bool bCentered = false;
 	bool Update(float Across, float Vertical, bool bAccept, bool bCancel, const FVector2D* Point,
 		bool bHeld, bool& Changed);
@@ -55,17 +68,18 @@ struct FSaveMenu
 	static constexpr int32 TrashX = 1136;
 	int32 PointAt(FVector2D Pixel) const;
 	FConfirmDialog Confirm;
-	FCareerSetup Setup;
+	FSaveSetup Setup;
 	struct FEntry
 	{
 		FClimberSave Game;
 		FClimbDifficulty::EMode Mode = FClimbDifficulty::EMode::SportClimber;
 		int32 Climbs = 0, Earned = 0, Strength = 0, Boldness = 0, Technique = 1, Cash = 0;
 		bool bUnreadable = false;
+		bool bClassic = false;
 	};
 	TArray<FEntry> Entries;
 	TOptional<FClimberSave> Current;
-	// The first two controls create games. Remaining controls load existing games.
+	// Zero opens New save. Existing saves are one-based.
 	int32 Selection = 0, First = 0;
 	bool bOpen = false, bChanged = false;
 	FString Error;
@@ -79,7 +93,6 @@ struct FSaveMenu
 
 private:
 	bool bSelected = true, bClosing = true, bCentered = false;
-	int32 LastCreate = 0;
 	FClimberSave PendingDelete;
 	void AskDelete(int32 Index);
 	void DeleteConfirmed();

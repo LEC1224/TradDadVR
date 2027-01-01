@@ -28,9 +28,9 @@ As you ease the trigger, the first lobes to touch can push the axle sideways unt
 
 ## Game tuning
 
-Each factor ranges from zero to one. The weakest factor determines the flash. White starts at 0.85, green at 0.58, yellow at 0.30 and red covers the rest, including unsupported attempts. A piece can stay in a poor placement. Unsupported pieces fall out. They return to the harness unless dropped gear stays down in this career, in which case they return on completion, on rappelling to the ground or at the next attempt.
+Each factor ranges from zero to one. The weakest factor determines the flash. White starts at 0.85, green at 0.58, yellow at 0.30 and red covers the rest, including unsupported attempts. A piece can stay in a poor placement. Unsupported pieces fall out. They return to the harness unless dropped gear stays down in this save, in which case they return on completion, on rappelling to the ground or at the next attempt.
 
-Career holding odds use that same continuous score. In Sport Climber the chances are 50% at 0, 80% at 0.30 and 100% at 0.58. In Trad Dad they are 33%, 60% and 100%. The game interpolates between each pair. Custom sets both lower values. Boulder Bro, Sandbox and the tutorial keep every seated placement secure. Green and white gear and fixed draws always hold.
+Holding odds in both Career and Sandbox use that same continuous score. In Sport Climber the chances are 50% at 0, 80% at 0.30 and 100% at 0.58. In Trad Dad they are 33%, 60% and 100%. The game interpolates between each pair. Custom sets both lower values. Boulder Bro in either mode, Classic Sandbox and the tutorial keep every seated placement secure. Green and white gear and fixed draws always hold.
 
 A fall or a weighted rappel follows the strand from the harness and tests the first seated clip once at first positive tension. A failure frees the gear without damaging it, adds the intervening length to the live lead and continues the drop. Each backup is checked only if it takes the load. A later fall after unloading the rope gets a new roll.
 

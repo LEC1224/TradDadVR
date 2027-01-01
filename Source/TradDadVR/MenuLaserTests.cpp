@@ -126,14 +126,21 @@ bool FMenuLaserTest::RunTest(const FString& Parameters)
 		return Menu.Update(1.f,-1.f,bClick,false,&P);
 	};
 	AimAt({200,148},false);
-	TestTrue(TEXT("New career asks for rules before saving"), !AimAt({200,148},true) &&
-		Menu.Setup.Page == FCareerSetup::EPage::Presets && Menu.Selection == 0);
-	AimAt({200,340},false);
-	TestTrue(TEXT("Select Sport Climber"), AimAt({200,340},true) &&
-		Menu.Setup.Rules.Mode == FClimbDifficulty::EMode::SportClimber);
+	TestTrue(TEXT("New save asks for rules before saving"), !AimAt({200,148},true) &&
+		Menu.Setup.Page == FSaveSetup::EPage::Configure && Menu.Selection == 0);
+	TestFalse(TEXT("A held trigger cannot create a save"),AimAt({1000,812},true));
+	AimAt({824,256},false);
+	TestTrue(TEXT("Preview Trad Dad"), !AimAt({824,256},true) && Menu.Setup.CareerRules().bFatal);
+	AimAt({1000,140},false);
+	TestTrue(TEXT("Change to Sandbox and retain difficulty"), !AimAt({1000,140},true) &&
+		!Menu.Setup.bCareer && Menu.Setup.SandboxRules().Gear.bDrop && !Menu.Setup.SandboxRules().Gear.bFatal);
+	AimAt({610,258},false);
+	TestTrue(TEXT("Preview Sport Climber"), !AimAt({610,258},true) &&
+		Menu.Setup.Difficulty == FClimbDifficulty::EMode::SportClimber);
+	AimAt({970,812},false);
+	TestTrue(TEXT("Create sandbox"),AimAt({970,812},true) && Menu.Selection==0 && !Menu.Setup.bCareer);
 	Menu.Discover({});
-	AimAt({970,148},false);
-	TestTrue(TEXT("Create sandbox"),AimAt({970,148},true) && Menu.Selection==1);
+	AimAt({970,198},false);
 	Menu.Entries.SetNum(11);
 	for (int32 I=0; I<2; ++I)
 	{
@@ -142,7 +149,7 @@ bool FMenuLaserTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("Every game is reachable"), Menu.First,10);
 	AimAt({460,306},false);
-	TestTrue(TEXT("Last game on incomplete page"),AimAt({460,306},true) && Menu.Selection==12);
+	TestTrue(TEXT("Last game on incomplete page"),AimAt({460,306},true) && Menu.Selection==11);
 	AimAt({460,410},false);
 	TestFalse(TEXT("No phantom game on partial page"),AimAt({460,410},true));
 	AimAt({90,820},false);

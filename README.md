@@ -12,7 +12,7 @@ The game’s **37 routes across eight crags** range from short practice cracks o
 
 ## First climb
 
-Choose **New sandbox** or **New career**, then open [Climbing 101](#climbing-101) beside the mug in the camper van. Blue hands show you how to carry gear, protect the climb and pull over the rim. For your first recorded ascent, return to the van, take the **Birch Slab** book from the shelf and choose **First Step** in the guide at the cliff.
+Select **New save**, choose a mode and difficulty, then select **Create save**. Open [Climbing 101](#climbing-101) beside the mug in the camper van. Blue hands show you how to carry gear, protect the climb and pull over the rim. For your first recorded ascent, return to the van, take the **Birch Slab** book from the shelf and choose **First Step** in the guide at the cliff.
 
 | The camper van | Lindhallen’s Main Wall |
 | --- | --- |
@@ -22,14 +22,18 @@ Each hand tires separately. Shake one out while the other holds, or find a ledge
 
 ### Choose a save
 
-- **New sandbox** gives you all 37 routes, unlimited copies of 11 nut sizes and 12 cam sizes, an 80 m rope and 13 slots per hip.
-- **New career** starts you with nuts and a 20 m rope. Earn cash for better finishes, buy gear to unlock routes and spend XP on Strength, Boldness and Technique in the gym. See [Career](#career) for prices and rewards.
+- **Sandbox** gives you all 37 routes, unlimited copies of 11 nut sizes and 12 cam sizes, an 80 m rope and 13 slots per hip. Your skill levels stay fixed. Ground falls end the attempt without a fee or save loss.
+- **Career** starts you with nuts and a 20 m rope. Earn cash for better finishes, buy gear to unlock routes and spend XP on Strength, Boldness and Technique in the gym. See [Career](#career) for prices and rewards.
 
-Point either controller at a new game or a save. The laser dot marks your selection. Pull that controller’s trigger to select it. Use **Next** and **Previous** to browse. On desktop, use the arrow keys and **Enter**.
+The **New save** panel previews your equipment, skills or training costs, dropped gear, protection and ground falls. Select **Custom** and **Edit rules** to make changes. Choose **Done** to review them and **Create save** to start. You can compare modes and difficulties until you create the save.
+
+Sandbox uses the same dropped gear and protection rules as the [Career difficulty table](#career). **Boulder Bro** sets Strength, Boldness and Technique to level 5, **Sport Climber** to 3 and **Trad Dad** to 1. In **Custom**, set Strength and Boldness from 0 to 5 and Technique from 1 to 5 independently. Older Sandbox saves are labelled **Classic** and keep their original practice rules.
+
+Point either controller at a button or a save. The laser dot marks your selection. Pull that controller’s trigger to select it. Use **Next** and **Previous** to browse. On desktop, use the arrow keys and **Enter**.
 
 To delete a save, select its red bin or highlight it and press **Delete** on desktop. Check the game and date, then choose **Delete** or **Cancel**. Deleting the current save leaves you on the list to choose another game.
 
-Each save keeps its own rack, route history and belays. The list shows creation time and completed climbs, plus lifetime XP, all three skill levels and cash for each career. Progress from before the save menu was introduced appears as **Original save**. To switch saves, close any open book in the van and press **Menu** on the right Frame controller (**M** or **Esc** on desktop).
+Each save keeps its own rack, route history and belays. The list shows difficulty, creation time, completed climbs and skill levels. Careers also show lifetime XP and cash. Progress from before the save menu was introduced appears as **Original save**. To switch saves, close any open book in the van and press **Menu** on the right Frame controller (**M** or **Esc** on desktop).
 
 ## In the van
 
@@ -48,7 +52,7 @@ Reach for a book until its cover has a yellow outline. Squeeze the **grip or tri
 
 ## Career
 
-Select **New career** and choose the rules for that save. Existing careers use **Sport Climber**. The prices and XP costs below are for that difficulty. Payouts and XP earned are the same in every mode.
+Choose **Career** on the **New save** panel. Careers from before difficulties were introduced use **Sport Climber**. The prices and XP costs below are for that difficulty. Rewards are the same across all career difficulties.
 
 | Difficulty | Shop prices | Training XP | Ground falls | Dropped gear | Chance of holding at worst red / first yellow |
 |---|---:|---:|---|---|---|
@@ -57,7 +61,7 @@ Select **New career** and choose the rules for that save. Existing careers use *
 | Trad Dad · Hard | 110% | 125% | $4 per metre below 15 m. A fall of 15 m or more to the ground permanently deletes this career. | Stays down | 33% / 60% |
 | Custom | 50–150% | 50–200% | Optional fee and permanent death with adjustable thresholds | Your choice | Adjustable |
 
-In **Custom**, pull the trigger to change a switch or drag a slider. On desktop use Up and Down to choose a setting, Left and Right to adjust it and Enter to toggle or start. Settings stay with the save. Sandbox and Climbing 101 keep their practice rules.
+In **Edit rules**, pull the trigger to change a switch or drag a slider. On desktop use Up and Down to choose a setting, Left and Right to adjust it and Enter to toggle or confirm. Climbing 101 always uses practice rules.
 
 Hospital fees are rounded to the nearest dollar, with a $1 minimum if you have cash. You never owe more than you have. Only an uncontrolled fall to the ground counts. A catch, a ledge landing or a controlled rappel costs nothing.
 
@@ -247,7 +251,7 @@ The seven lines follow [TheTopo’s route list](https://thetopo.com/topos/haller
 
 The central crack, **Sideways to Hell**, has standing ledges at **10, 25 and 45 m**. Grip the lip and pull it below chest height. You’ll rise and move forward onto the ledge, just as you do at the summit. Release both grips and rest while your stamina recovers.
 
-To rest between belays, keep a hand on the wall and settle into a stance your [Technique](#career) allows. In Sandbox you can balance on a shelf or opposing edges, or use two solid handholds with a high step or two smaller edges. Keep your grip for balance.
+To rest between belays, keep a hand on the wall and settle into a stance your [Technique](#career) allows. In Classic Sandbox you can balance on a shelf or opposing edges, or use two solid handholds with a high step or two smaller edges. Keep your grip for balance.
 
 While standing on a belay ledge, you can lean your head up to **40 cm past the edge** to look down. Starting 20 cm inside the edge, the ground appears to recede and the scenery loses colour. Lean back to reverse the effect. Beyond the 40 cm limit, lean back or catch a hold within 0.32 seconds to avoid falling.
 
@@ -380,8 +384,8 @@ At Birch Slab, try the gap between the two tilted blocks left of Switchback. Jam
 - The five marks on each cuff show **grip strength** for that hand. A crimp tires the hand quickly. Share your weight or switch to a jug for relief. At two marks, that controller gives a single double pulse. At the last red mark it vibrates continuously until you release or slip. After a slip, release the grip and let the hand recover before squeezing again.
 - **Shake out the pump** to recover five times faster. Release the tired hand, lower it beside your hip and shake the controller back and forth in small strokes. A light tick confirms the boost and a longer one signals full grip. You can keep climbing with the other hand.
 - The blue bar above the marks shows **stamina** for the whole climb. It turns orange at 20%. Extend your arms, move smoothly and seek good holds. Hanging close to your chest, pulling explosively and climbing overhangs drain the bar faster. A slab costs less than a vertical wall. Low stamina shortens your grip time, even on good holds. Let go with both hands at the base or on a standing ledge to refill it. See [how stamina works](Docs/Stamina.md).
-- **Fear** darkens your peripheral vision and makes you spend stamina faster. Clip the rope through a solid placement before climbing too far above it. On long runouts your vision narrows further, breathing gets louder and your grip can fail in Career even when you move quickly. A nearby, well-seated backup along the rope also helps.
-- In Career, every metre you pull through panic costs extra grip and stamina. Downclimbing avoids that extra cost. Reaching level 5 in **both Strength and Boldness** reduces the grip penalty on extreme runouts. You still feel the fear and can exhaust both hands.
+- **Fear** darkens your peripheral vision and makes you spend stamina faster. Clip the rope through a solid placement before climbing too far above it. On long runouts your vision narrows further, breathing gets louder and your grip can fail even when you move quickly. A nearby, well-seated backup along the rope also helps.
+- In Career and Sandbox saves with fixed skills, every metre you pull through panic costs extra grip and stamina. Downclimbing avoids that extra cost. Reaching level 5 in **both Strength and Boldness** reduces the grip penalty on extreme runouts. You still feel the fear and can exhaust both hands.
 - Heavy breathing follows hard pulls, fatigue and fear. A worried groan means the climber is tense. Sudden panting can also warn that a hand is about to slip. Check the grip marks to see which hand needs a rest.
 
 | Above the belay | Farther up without another clip |
