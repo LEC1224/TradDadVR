@@ -293,9 +293,9 @@ void FClimbMotion::UpdateFear(const FClimbRope* Rope, const FVector& Head, float
 		Target = FMath::SmoothStep(35.f, 395.f, Height);
 		// Even a bold climber still feels exposed on a long pitch. Keep
 		// the ordinary fear curve separate from the onset of panic.
-		const float Scale = bCareerExposure ? FMath::Lerp(1.f, Boldness, .75f) : Boldness;
-		const float Start = bCareerExposure ? 310.f : 450.f;
-		const float Span = bCareerExposure ? 340.f : 400.f;
+		const float Scale = bUseSkills ? FMath::Lerp(1.f, Boldness, .75f) : Boldness;
+		const float Start = bUseSkills ? 310.f : 450.f;
+		const float Span = bUseSkills ? 340.f : 400.f;
 		PanicTarget = FMath::SmoothStep(Start, Start + Span, float(Origin.Z - GroundZ) / Scale);
 		if (Rope && Rope->AnchorClip != INDEX_NONE)
 		{
@@ -361,7 +361,7 @@ void FClimbMotion::CheckRest(const AClimbingCrag& Wall, const FVector& Head, flo
 	// Looking sideways or leaning in to inspect gear is not a pull.
 	const bool bMoved = FMath::Abs(Feet.Z - RestFeet.Z) > 8. ||
 		FVector::DistSquared2D(Feet, RestFeet) > FMath::Square(16.);
-	const float Pressure = bCareerExposure ? FMath::Max(Fear, PanicTarget) : 0.f;
+	const float Pressure = bUseSkills ? FMath::Max(Fear, PanicTarget) : 0.f;
 	if (!Stance.bTracked || HasFooting() || Pressure >= .95f || (StillTime > 0.f && bMoved))
 	{
 		StillTime = 0.f;
@@ -373,14 +373,14 @@ void FClimbMotion::CheckRest(const AClimbingCrag& Wall, const FVector& Head, flo
 		RestFeet = Feet;
 		bMissedStep = false;
 	}
-	const bool bBraced = Stance.Count == 2 && (bCareerExposure || Stance.bGood);
-	const float Delay = bCareerExposure ? 1.35f - .12f * Technique + 2.4f * FMath::Square(Pressure) :
+	const bool bBraced = Stance.Count == 2 && (bUseSkills || Stance.bGood);
+	const float Delay = bUseSkills ? 1.35f - .12f * Technique + 2.4f * FMath::Square(Pressure) :
 		(bBraced ? .75f : 1.05f);
 	StillTime += Dt;
 	if (StillTime >= Delay || (Rest == EClimbRest::Brace && !bBraced))
 	{
-		const auto Step = Wall.FootSupport(Feet, bCareerExposure || bBraced);
-		const auto Support = bCareerExposure ? Stance.Balance(Step, Technique, Pressure, RestRate) : Step;
+		const auto Step = Wall.FootSupport(Feet, bUseSkills || bBraced);
+		const auto Support = bUseSkills ? Stance.Balance(Step, Technique, Pressure, RestRate) : Step;
 		// Ignore one missed sample at a lip, never movement or a lost hand.
 		if (Support != EClimbRest::None || bMissedStep || (Rest == EClimbRest::Brace && !bBraced))
 			Rest = Support;
@@ -429,11 +429,11 @@ void FClimbMotion::UpdateEffort(const AClimbingCrag& Wall, const FClimbInput (&I
 	// Charge the actual rise against the current runout, even on a pull
 	// faster than the mask and breathing can react. Clipping or descending
 	// stops that charge immediately. Neither hand swaps nor rests erase it.
-	const float ExposedRise = bCareerExposure ? FMath::Square(PanicTarget) * FMath::Max(0.f, Rise) : 0.f;
+	const float ExposedRise = bUseSkills ? FMath::Square(PanicTarget) * FMath::Max(0.f, Rise) : 0.f;
 	if (bSupported && Load > 0.f)
 	{
 		float Rate = bOnLedge || Rest == EClimbRest::Shelf ? 6.f : Rest == EClimbRest::Corner ? 5.f : 4.f;
-		if (bCareerExposure && !bOnLedge)
+		if (bUseSkills && !bOnLedge)
 			Rate = RestRate * (.55f + .11f * Technique) * (1.f - .75f * FMath::Square(Fear));
 		Stamina = FMath::Min(MaxStamina, Stamina + Rate * Dt);
 	}
@@ -446,10 +446,10 @@ void FClimbMotion::UpdateEffort(const AClimbingCrag& Wall, const FClimbInput (&I
 		const float Effort = Load * (bSharing ? .4f : 1.f) + Burst;
 		Exertion = FMath::Min(1.f, Effort / 2.8f);
 		const float Tension = FMath::Lerp(.62f, 2.1f, Fear * Fear) + 1.8f * Stress;
-		const float Tired = bCareerExposure ? 1.f / GripDuration : 1.f;
+		const float Tired = bUseSkills ? 1.f / GripDuration : 1.f;
 		const float Drain = (Effort * Tension + 3.f * Stress) * Dt;
 		Stamina = FMath::Max(0.f, Stamina - Drain - Tired * (.085f * ExposedRise +
-			(bCareerExposure ? .012f * FMath::Max(0.f, Rise) : 0.f)));
+			(bUseSkills ? .012f * FMath::Max(0.f, Rise) : 0.f)));
 	}
 	else if (HasFooting())
 	{
@@ -457,7 +457,7 @@ void FClimbMotion::UpdateEffort(const AClimbingCrag& Wall, const FClimbInput (&I
 	}
 	// Both skills at the cap let the climber work through panic. Vision,
 	// breathing and stamina costs still apply, and a long pause is costly.
-	const float GripStress = bCareerExposure ? Stress * (bRunoutMastery ? .36f : 1.f) : 0.f;
+	const float GripStress = bUseSkills ? Stress * (bRunoutMastery ? .36f : 1.f) : 0.f;
 	const float PullCost = (bRunoutMastery ? .00105f : .0054f) * ExposedRise;
 	for (FClimbAnchor& Hand : Hands)
 		Hand.UpdateGrip(bSharing, StaminaFraction(), Dt, bSupported, GripDuration, GripStress, PullCost);
@@ -469,14 +469,14 @@ void FClimbMotion::Place(bool bSummit)
 	const float Capacity = MaxStamina;
 	const float Duration = GripDuration;
 	const float Courage = Boldness;
-	const bool bCareer = bCareerExposure;
+	const bool bSkills = bUseSkills;
 	const bool bMastery = bRunoutMastery;
 	const int32 Skill = Technique;
 	*this = FClimbMotion();
 	SetMaxStamina(Capacity);
 	SetBoldness(Courage);
 	GripDuration = Duration;
-	bCareerExposure = bCareer;
+	bUseSkills = bSkills;
 	bRunoutMastery = bMastery;
 	Technique = Skill;
 	bOnTop = bSummit;

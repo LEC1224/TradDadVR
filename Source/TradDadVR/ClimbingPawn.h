@@ -158,6 +158,7 @@ private:
 	FString Injury;
 	void GroundFall();
 	friend class FGroundFallTest;
+	friend class FSandboxSettingsTest;
 	void LoadBelays();
 	ClimbRoutes::FLogbook Logbook;
 	TOptional<int32> PendingRoute;

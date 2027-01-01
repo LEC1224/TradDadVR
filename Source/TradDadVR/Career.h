@@ -47,3 +47,36 @@ private:
 	TArray<int32> LegacyOwned;
 	void Serialize(FArchive& Ar);
 };
+
+// Sandbox has a fixed climber and no economy. Only the protection settings
+// and skill levels are stored alongside the standard rack.
+struct FSandboxSettings
+{
+	FClimbDifficulty Gear;
+	int32 Strength = 3, Boldness = 3, Technique = 3;
+
+	static FSandboxSettings Preset(FClimbDifficulty::EMode Mode)
+	{
+		using M = FClimbDifficulty::EMode;
+		FSandboxSettings S;
+		S.Gear = FClimbDifficulty::Preset(Mode);
+		S.Gear.bFatal = S.Gear.bHospital = false;
+		S.Gear.Prices = S.Gear.Training = 100;
+		S.Strength = S.Boldness = S.Technique = Mode == M::BoulderBro ? FCareer::MaxLevel : Mode == M::TradDad ? 1 : 3;
+		return S;
+	}
+
+	bool operator==(const FSandboxSettings&) const = default;
+	bool Valid() const
+	{
+		using M = FClimbDifficulty::EMode;
+		if (Gear.Mode > M::Custom) return false;
+		if (Gear.Mode != M::Custom) return *this == Preset(Gear.Mode);
+		return !Gear.bFatal && !Gear.bHospital && Gear.Valid() &&
+			FMath::IsWithinInclusive(Strength, 0, FCareer::MaxLevel) &&
+			FMath::IsWithinInclusive(Boldness, 0, FCareer::MaxLevel) &&
+			FMath::IsWithinInclusive(Technique, 1, FCareer::MaxLevel);
+	}
+
+	static TOptional<FSandboxSettings> ReadRack(const FString& Slot);
+};

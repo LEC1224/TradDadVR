@@ -85,7 +85,7 @@ struct FClimbMotion
 	void SetMaxStamina(float Points);
 	float Fear = 0.f;
 	float Panic = 0.f;
-	bool bCareerExposure = false;
+	bool bUseSkills = false;
 	bool bRunoutMastery = false;
 	int32 Technique = 1;
 	float Exertion = 0.f;

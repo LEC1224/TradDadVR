@@ -135,6 +135,7 @@ struct FVanMenu
 	FTopoBook Guide, Catalog;
 	FClimbingTips Tips;
 	FCareer Career;
+	TOptional<FSandboxSettings> Sandbox; // Unset for original practice saves and careers.
 	inline static const FVector Store{-58., -61., 92.58};
 	int32 Page = 0, Focus = INDEX_NONE;
 	TWeakObjectPtr<UTexture2D> GearPrints;

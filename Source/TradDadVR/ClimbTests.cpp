@@ -208,6 +208,77 @@ bool FFullCrimpTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSandboxSettingsTest, "TradDadVR.Climbing.Sandbox.Settings",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FSandboxSettingsTest::RunTest(const FString& Parameters)
+{
+	using M = FClimbDifficulty::EMode;
+	const FClimberSave Game = FClimberSave::Create(false);
+	UWorld* World = ClimbTestWorld();
+	if (!TestNotNull(TEXT("Run in game world"), World)) return false;
+	auto* Player = World->SpawnActor<AClimbingPawn>();
+	if (!TestNotNull(TEXT("Test climber"), Player)) return false;
+	ON_SCOPE_EXIT { Player->Destroy(); Game.DeleteFiles(); };
+	auto& Camp = Player->Camp;
+	auto& Motion = Player->Motion;
+	auto& Rack = Player->Gear;
+	Camp.LoadClimber(Game, FCareer{});
+	Camp.Destination = EClimbLevel::Hallinden;
+	auto Climb = [&]() { Camp.Enter(EPlayScene::Crag, Motion, Rack); };
+	for (auto Mode : {M::BoulderBro, M::SportClimber, M::TradDad, M::Custom})
+	{
+		auto S = FSandboxSettings::Preset(Mode);
+		if (Mode == M::Custom)
+		{
+			S.Strength = 0;
+			S.Boldness = 5;
+			S.Technique = 4;
+			S.Gear.Worst = 7;
+			S.Gear.Yellow = 82;
+			S.Gear.bDrop = true;
+		}
+		Camp.Sandbox = S;
+		TestTrue(TEXT("Save the fixed skills on an empty rack"), Camp.SaveStandard({}));
+		Camp.LoadClimber(Game, FCareer{});
+		Climb();
+		TestTrue(TEXT("The selected game applies its fixed settings to the climber and rack"),
+			Camp.Sandbox && *Camp.Sandbox == S && Rack.Rules == S.Gear && Motion.bUseSkills &&
+			Motion.Technique == S.Technique && Motion.GripDuration == FCareer::GripDuration(S.Strength) &&
+			Motion.bRunoutMastery == (Mode == M::BoulderBro));
+		TestTrue(TEXT("Every sandbox keeps full equipment, no training or career penalties"),
+			!Camp.Career.bActive && !Camp.Career.Train(FCareer::ESkill::Strength) && Rack.Mat.Owned.IsEmpty() &&
+			Rack.Loadout.LoopLimit == 13 && Camp.Career.Length() == 80 && !Rack.Rules.bHospital && !Rack.Rules.bFatal);
+	}
+	const auto Custom = *Camp.Sandbox;
+	Camp.Destination = EClimbLevel::BirchTutorial;
+	Climb();
+	TestTrue(TEXT("Tutorial keeps practice rules"), !Motion.bUseSkills && !Rack.Rules.bDrop && !Rack.Rules.bRip);
+	Camp.Destination = EClimbLevel::Hallinden;
+	Climb();
+	TestTrue(TEXT("Tutorial cannot change the saved settings"), Motion.bUseSkills && Rack.Rules == Custom.Gear);
+	TestTrue(TEXT("A rack change retains the rules"), Camp.SaveStandard(Protection::FLoadout::Starter()));
+	Camp.LoadClimber(Game, FCareer{});
+	TestTrue(TEXT("New rack and same rules"), Camp.Standard.Count(0) > 0 && Camp.Sandbox && *Camp.Sandbox == Custom);
+	// The fifth write was to the primary. Damage its settings under the old checksum.
+	TArray<uint8> Bytes;
+	if (!TestTrue(TEXT("Read temporary rack"), UGameplayStatics::LoadDataFromSlot(Bytes, Game.RackName(), 0) &&
+		Bytes.Num() > 5)) return false;
+	Bytes[Bytes.Num()-5] ^= 1;
+	TestTrue(TEXT("Damage latest rack"), UGameplayStatics::SaveDataToSlot(Bytes, Game.RackName(), 0));
+	Camp.LoadClimber(Game, FCareer{});
+	TestTrue(TEXT("Older copy recovers both settings and rack"), Camp.Standard.Count(0) == 0 &&
+		Camp.Sandbox && *Camp.Sandbox == Custom && FSandboxSettings::ReadRack(Game.RackName()) == Camp.Sandbox);
+	const FClimberSave Legacy = FClimberSave::Create(false);
+	ON_SCOPE_EXIT { Legacy.DeleteFiles(); };
+	TestTrue(TEXT("Seed original sandbox"), UGameplayStatics::SaveDataToSlot({1, 8, 1}, Legacy.RackName(), 0));
+	Camp.LoadClimber(Legacy, FCareer{});
+	Climb();
+	TestTrue(TEXT("Original sandbox keeps its rack and original practice rules"), !Camp.Sandbox &&
+		!Motion.bUseSkills && !Rack.Rules.bDrop && !Rack.Rules.bRip && Camp.Standard[0].Size == 8);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGroundFallTest, "TradDadVR.Climbing.Career.GroundFall",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 
@@ -245,7 +316,7 @@ bool FGroundFallTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Drop starts after the release grace period"), M.FallStartZ, 1050.);
 	Player->Camp.Destination = EClimbLevel::BirchTutorial;
 	Player->Camp.Enter(EPlayScene::Crag, M, Player->Gear);
-	TestTrue(TEXT("Tutorial keeps practice protection"), !M.bCareerExposure && !Player->Gear.Rules.bRip);
+	TestTrue(TEXT("Tutorial keeps practice protection"), !M.bUseSkills && !Player->Gear.Rules.bRip);
 	Player->GroundFall();
 	TestEqual(TEXT("Tutorial has no fees"), Active.Cash, 150);
 	Player->Camp.Destination = EClimbLevel::Hallinden;
@@ -253,7 +324,7 @@ bool FGroundFallTest::RunTest(const FString& Parameters)
 	{
 		Active.Difficulty = D::Preset(Mode);
 		Player->Camp.Enter(EPlayScene::Crag, M, Player->Gear);
-		TestTrue(TEXT("The rack receives the selected career rules"), M.bCareerExposure &&
+		TestTrue(TEXT("The rack receives the selected career rules"), M.bUseSkills &&
 			Player->Gear.Rules == Active.Difficulty);
 	};
 	EnterCrag(D::EMode::BoulderBro);
@@ -882,7 +953,7 @@ bool FClimbTechniqueTest::RunTest(const FString& Parameters)
 		float OtherQuality = -1.f, double Reach = 52.)
 	{
 		FClimbMotion M;
-		M.bCareerExposure = true;
+		M.bUseSkills = true;
 		M.Technique = Skill;
 		M.SetBoldness(Courage);
 		M.Place(false);
@@ -1000,7 +1071,7 @@ bool FClimbFootTest::RunTest(const FString& Parameters)
 				for (float Terrain : {.68f, 1.f, 1.65f})
 				{
 					FClimbMotion Balance;
-					Balance.bCareerExposure = true;
+					Balance.bUseSkills = true;
 					Balance.Technique = Skill;
 					Balance.Origin = Feet;
 					FClimbRope Rope;

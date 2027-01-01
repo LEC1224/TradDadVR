@@ -26,8 +26,11 @@ struct FRackSave
 	// then a little-endian CRC32 covering the header and all pairs.
 	static constexpr int32 Header = 6;
 	static constexpr int32 Checksum = 4;
-	static constexpr uint8 Version = 2;
+	static constexpr uint8 RackVersion = 2, SandboxVersion = 3;
+	// v3 appends the mode, three levels and four gear settings before the CRC.
+	static constexpr int32 SettingsSize = 8;
 	Protection::FLoadout Kit;
+	TOptional<FSandboxSettings> Sandbox;
 	FString NextSlot;
 	uint32 Sequence = 0;
 	bool bLoaded = false;
@@ -54,14 +57,32 @@ struct FRackSave
 
 		int32 Start = 1, End = Data.Num();
 		uint32 Serial = 0;
-		if (Data[0] == Version)
+		TOptional<FSandboxSettings> Settings;
+		if (Data[0] == RackVersion || Data[0] == SandboxVersion)
 		{
 			Start = Header;
 			End -= Checksum;
-			if (End < Start || End - Start != 2 * Data[1]) return;
+			const int32 Extra = Data[0] == SandboxVersion ? SettingsSize : 0;
+			if (End < Start + Extra || End - Start != 2 * Data[1] + Extra) return;
 			const uint32 Stored = FPlatformMemory::ReadUnaligned<uint32>(&Data[End]);
 			if (INTEL_ORDER32(Stored) != FCrc::MemCrc32(Data.GetData(), End)) return;
 			Serial = INTEL_ORDER32(FPlatformMemory::ReadUnaligned<uint32>(&Data[2]));
+			if (Extra)
+			{
+				End -= Extra;
+				const uint8* P = Data.GetData() + End;
+				if (P[4] > 1 || P[5] > 1) return;
+				auto S = FSandboxSettings::Preset(FClimbDifficulty::EMode(P[0]));
+				S.Strength = P[1];
+				S.Boldness = P[2];
+				S.Technique = P[3];
+				S.Gear.bDrop = P[4] != 0;
+				S.Gear.bRip = P[5] != 0;
+				S.Gear.Worst = P[6];
+				S.Gear.Yellow = P[7];
+				if (!S.Valid()) return;
+				Settings = S;
+			}
 		}
 		else if (Data[0] != 1) return; // v1 only stored the version and pairs
 
@@ -72,18 +93,19 @@ struct FRackSave
 		for (int32 J = Start; J < End; J += 2)
 			if (Candidate.Add(Data[J], Data[J + 1]) == INDEX_NONE) return;
 		Kit = Candidate;
+		Sandbox = Settings;
 		Sequence = Serial;
 		NextSlot = Alternate;
 		bLoaded = true;
 	}
 
-	bool Write(const Protection::FLoadout& Rack) const
+	bool Write(const Protection::FLoadout& Rack, const TOptional<FSandboxSettings>& Settings = {}) const
 	{
-		if (bReadError) return false;
+		if (bReadError || (Settings && !Settings->Valid())) return false;
 		TArray<uint8> Data;
-		Data.Reserve(Header + 2 * Protection::FLoadout::Capacity + Checksum);
+		Data.Reserve(Header + 2 * Protection::FLoadout::Capacity + SettingsSize + Checksum);
 		Data.AddZeroed(Header);
-		Data[0] = Version;
+		Data[0] = Settings ? SandboxVersion : RackVersion;
 		FPlatformMemory::WriteUnaligned(&Data[2], INTEL_ORDER32(Sequence + 1u));
 		for (int32 J = 0; J < Protection::FLoadout::Capacity; ++J)
 		{
@@ -91,6 +113,14 @@ struct FRackSave
 			++Data[1];
 			Data.Add(uint8(Rack[J].Size));
 			Data.Add(uint8(Rack[J].Side));
+		}
+		if (Settings)
+		{
+			const auto& S = *Settings;
+			const uint8 Bytes[] = {uint8(S.Gear.Mode), uint8(S.Strength), uint8(S.Boldness), uint8(S.Technique),
+				uint8(S.Gear.bDrop), uint8(S.Gear.bRip), uint8(S.Gear.Worst), uint8(S.Gear.Yellow)};
+			static_assert(UE_ARRAY_COUNT(Bytes) == SettingsSize);
+			Data.Append(Bytes, SettingsSize);
 		}
 		const uint32 Crc = FCrc::MemCrc32(Data.GetData(), Data.Num());
 		const int32 End = Data.AddUninitialized(Checksum);
@@ -100,6 +130,11 @@ struct FRackSave
 			UGameplayStatics::LoadDataFromSlot(Written, NextSlot, 0) && Written == Data;
 	}
 };
+}
+
+TOptional<FSandboxSettings> FSandboxSettings::ReadRack(const FString& Slot)
+{
+	return FRackSave(Slot).Sandbox;
 }
 
 void FVanMenu::SetElCapBelay(int32 Belay)
@@ -129,6 +164,7 @@ void FVanMenu::LoadClimber(FClimberSave Selected, const FCareer& Data)
 void FVanMenu::LoadStandard()
 {
 	const FRackSave Saved(SaveSlot);
+	Sandbox.Reset();
 	if (!Saved.bLoaded) return;
 	if (Career.bActive)
 	{
@@ -137,12 +173,13 @@ void FVanMenu::LoadStandard()
 			if (Saved.Kit[I].Size != INDEX_NONE && --Remaining[Saved.Kit[I].Size] < 0) return;
 		for (int32 Side : {0,1}) if (Saved.Kit.Count(Side) > Career.Limit()) return;
 	}
+	else Sandbox = Saved.Sandbox;
 	Standard = Saved.Kit;
 }
 
 bool FVanMenu::SaveStandard(const Protection::FLoadout& Kit)
 {
-	bSaveFailed = !FRackSave(SaveSlot).Write(Kit);
+	bSaveFailed = !FRackSave(SaveSlot).Write(Kit, Sandbox);
 	if (!bSaveFailed) Standard = Kit;
 	return !bSaveFailed;
 }
@@ -209,18 +246,24 @@ void FVanMenu::Enter(EPlayScene Next, FClimbMotion& Motion, Protection::FRack& G
 	SlidingDoor.Highlight(FLinearColor::Transparent);
 	Gear.Loadout = Standard;
 	const bool bLimited = Career.bActive && (bVan || Destination != EClimbLevel::BirchTutorial);
-	Gear.Rules = bLimited && Scene == EPlayScene::Crag ? Career.Difficulty :
+	const bool bClimb = Scene == EPlayScene::Crag && Destination != EClimbLevel::BirchTutorial;
+	const bool bFixed = bClimb && !Career.bActive && Sandbox.IsSet();
+	Gear.Rules = bFixed ? Sandbox->Gear : bClimb && Career.bActive ? Career.Difficulty :
 		FClimbDifficulty::Preset(FClimbDifficulty::EMode::BoulderBro);
 	Gear.Mat.Owned = bLimited ? Career.Owned : TArray<int32>();
 	Gear.Mat.Available = Gear.Mat.Owned;
 	if (bLimited)
 		for (int32 J = 0; J < Protection::FLoadout::Capacity; ++J)
 			if (Standard[J].Size != INDEX_NONE) --Gear.Mat.Available[Standard[J].Size];
-	Motion.bCareerExposure = bLimited;
-	Motion.Technique = bLimited ? Career.Technique : 1;
-	Motion.bRunoutMastery = bLimited && Career.Strength == FCareer::MaxLevel && Career.Boldness == FCareer::MaxLevel;
-	Motion.GripDuration = bLimited ? FCareer::GripDuration(Career.Strength) : 1.f;
-	Motion.SetBoldness(bLimited ? FCareer::FearTolerance(Career.Boldness) : 1.f);
+	// Stamina, fear and rest positions use the same skills in either mode.
+	// The tutorial and legacy Sandbox keep the original practice mechanics.
+	const int32 Strength = bFixed ? Sandbox->Strength : bLimited ? Career.Strength : 0;
+	const int32 Boldness = bFixed ? Sandbox->Boldness : bLimited ? Career.Boldness : 0;
+	Motion.bUseSkills = bLimited || bFixed;
+	Motion.Technique = bFixed ? Sandbox->Technique : bLimited ? Career.Technique : 1;
+	Motion.bRunoutMastery = Strength == FCareer::MaxLevel && Boldness == FCareer::MaxLevel;
+	Motion.GripDuration = FCareer::GripDuration(Strength);
+	Motion.SetBoldness(FCareer::FearTolerance(Boldness));
 	if (Gear.Belt.Mesh.IsValid()) Gear.Belt.Mesh->SetVisibility(!bInside && !bGym);
 	for (auto& Model : Gear.Models) Model.Mesh->SetVisibility(false);
 	if (bInside || bGym) Gear.Mat.Hide();

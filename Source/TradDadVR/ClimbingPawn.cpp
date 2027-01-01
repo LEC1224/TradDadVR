@@ -1034,7 +1034,7 @@ bool AClimbingPawn::HandleGuide(APlayerController& PC, const FClimbInput (&Input
 void AClimbingPawn::GroundFall()
 {
 	auto& Career = Camp.Career;
-	if (!Motion.bCareerExposure || !Career.bActive) return;
+	if (!Motion.bUseSkills || !Career.bActive) return;
 	const double Drop = FMath::Max(0., Motion.FallStartZ - Motion.Origin.Z);
 	if (Career.Difficulty.Fatal(Drop))
 	{

@@ -429,7 +429,7 @@ bool FRunoutTest::RunTest(const FString& Parameters)
 	{
 		FRopeRig Rig(*Wall);
 		auto& M = Rig.Motion;
-		M.bCareerExposure = true;
+		M.bUseSkills = true;
 		M.GripDuration = 1.f + .14f * Strength;
 		M.SetBoldness(1.f + .2f * Boldness);
 		M.bRunoutMastery = Strength == 5 && Boldness == 5;
@@ -577,7 +577,7 @@ bool FClimbFearTest::RunTest(const FString& Parameters)
 	// Use a clean stance between Lindhallen's first two ledges. Hold one
 	// ordinary edge at the same height with gear, without it and after training.
 	Motion.SetBoldness(1.f);
-	Motion.bCareerExposure = true;
+	Motion.bUseSkills = true;
 	Rope.Reset(false);
 	Hang(1450.);
 	Wait(90, 2);
@@ -608,7 +608,7 @@ bool FClimbFearTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Even maximum boldness cannot switch off deep exposure"), Motion.Panic > .95f);
 	Motion.Place(false);
 	TestTrue(TEXT("Respawn preserves training and clears panic"),
-		Motion.Panic == 0.f && Motion.GripDuration == 1.7f && Motion.bCareerExposure);
+		Motion.Panic == 0.f && Motion.GripDuration == 1.7f && Motion.bUseSkills);
 	return true;
 }
 
