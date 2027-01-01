@@ -3,6 +3,7 @@
 
 #include "ClimbCrack.h"
 #include "BirchSlab.h"
+#include "BohusFractures.h"
 #include "SwedishGranite.h"
 #include "StoneFoot.h"
 #include "RockGaps.h"
@@ -70,9 +71,26 @@ FVector SlabAt(float Y, EClimbLevel Level)
 	};
 	if (Y < Cracks[0].Y)
 	{
+		// The tilted buttress beside the first route splits away across
+		// a deep notch. Its far side runs back down to the valley.
+		if (Level == EClimbLevel::BirchSlab || Level == EClimbLevel::RavensEdge)
+		{
+			const FVector Plinth = bSlab ? FVector(19, -1290, 266) : FVector(74, -1420, 295);
+			const FVector Outcrop = bSlab ? FVector(-144, -1099, 541) : FVector(25, -1245, 725);
+			if (Y < Plinth.Y) return SpanTo(Plinth);
+			Left = Plinth;
+			if (Y < Outcrop.Y) return SpanTo(Outcrop);
+			Left = Outcrop;
+		}
 		const FVector Shoulder = bSlab ? FVector(-94, -911, 482) : FVector(161, -1080, 488);
 		if (Y < Shoulder.Y) return SpanTo(Shoulder);
 		Left = Shoulder;
+		if (Level == EClimbLevel::BirchSlab || Level == EClimbLevel::RavensEdge)
+		{
+			const FVector Corner = bSlab ? FVector(-12, -824, 385) : FVector(-71, -876, 886);
+			if (Y < Corner.Y) return SpanTo(Corner);
+			Left = Corner;
+		}
 	}
 	for (const FClimbCrack& Joint : Cracks)
 	{
@@ -82,6 +100,15 @@ FVector SlabAt(float Y, EClimbLevel Level)
 		if (Y <= Joint.Y - Flat) return SpanTo({Joint.X, Joint.Y - Flat, Top});
 		if (Y <= Joint.Y + Flat) return {Joint.X, Y, Top};
 		Left = {Joint.X, Joint.Y + Flat, Top};
+	}
+	if (Level == EClimbLevel::BirchSlab || Level == EClimbLevel::RavensEdge)
+	{
+		const FVector Nose = bSlab ? FVector(-84, 776, 539) : FVector(31, 662, 697);
+		const FVector Heel = bSlab ? FVector(-48, 857, 371) : FVector(-86, 729, 906);
+		if (Y < Nose.Y) return SpanTo(Nose);
+		Left = Nose;
+		if (Y < Heel.Y) return SpanTo(Heel);
+		Left = Heel;
 	}
 	const FVector Shoulder = bSlab ? FVector(163, 1064, 346) : FVector(-157, 855, 795);
 	if (Y < Shoulder.Y) return SpanTo(Shoulder);
@@ -297,6 +324,13 @@ void TransferEdges(FJoint& Joint, const FColumn& Column, float Z, float Exposed,
 		Joint.Split *= Break;
 		Joint.Roof *= .14f + .86f * Break;
 	}
+	// Reserve the inner bank for small chips. Smooth granite separates
+	// the cross breaks on the wider slabs, where the survey columns
+	// spread to several times their spacing along the main seam.
+	const float Slab = FMath::SmoothStep(23.f, 63.f, FMath::Abs(Across));
+	Joint.Shelf *= 1.f - .92f * Slab;
+	Joint.Roof *= 1.f - .93f * Slab;
+	Joint.Split *= 1.f - Slab;
 	if (FMath::Abs(Across) > 68.f) return;
 	const bool bBridge = Slot.Exposure(H) < .99f || !Slot.IsOpen(H - 58.f) || !Slot.IsOpen(H + 58.f);
 	const FVector2D Opening = Slot.Section(Slot.MouthX(H) + 1.5, H);
@@ -338,6 +372,32 @@ void TransferEdges(FJoint& Joint, const FColumn& Column, float Z, float Exposed,
 	Joint.Split *= 1.f - Cover;
 }
 
+// At the ends of the seams on Raven's Edge, an overlapping plate
+// covers the back of the old split. Its edges weather out farther on
+// one bank than on the other. The central prow stays continuous.
+static void RavenOverlap(FJoint& Joint, const FColumn& Column, float Bed)
+{
+	const auto& Seam = *Column.Crack;
+	if (Seam.Profile == FClimbCrack::EProfile::Branch || Seam.Openings.Num() < 2) return;
+	const float Across = Column.Y - Seam.Y;
+	if (FMath::Abs(Across) > 85.f) return;
+	const float Z = Bed < Height ? Bed * Column.Top / Height : Column.Top + Bed - Height;
+	for (int32 I = 1; I < Seam.Openings.Num(); ++I)
+	{
+		const float Base = Seam.Openings[I - 1].Finish;
+		const float Extent = Span(Z, Base, Seam.Openings[I].Start, 45.f);
+		if (!Extent) continue;
+		const float Grain = Noise(.023f * Across, .015f * Bed);
+		const float Slant = Noise(.009f * Seam.Y, .027f * Bed);
+		const float Bank = Across * FMath::Sign(Slant);
+		const float Cover = Extent * Span(Bank, -30.f + 10.f * Grain, 57.f + 12.f * Grain, 16.f) *
+			FMath::SmoothStep(4.f, 15.f, FMath::Abs(Across));
+		const float Thickness = Seam.Profile == FClimbCrack::EProfile::Fingers ? 4.7f : 7.3f;
+		Joint.Shelf = FMath::Max(Joint.Shelf, Cover * (Thickness + 2.4f * Grain));
+		Joint.Roof *= 1.f - Cover;
+	}
+}
+
 FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArrayView<float> Joints)
 {
 	const float Y = Column.Y;
@@ -372,6 +432,7 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 				Joint.Split *= .35f * Patch;
 			}
 			TransferEdges(Joint, Column, Z, Exposed, Layer);
+			Hallinden::CrossJoints(Joint, *Column.Crack, Y, Z, Z - Joints[Layer-1], Joints[Layer+1] - Z);
 			// Ease the whole joint out behind the anchor. Cutting the
 			// shelf depth alone would leave overlapping rows in the panel.
 			if (Stance && Z > Stance->Bed)
@@ -411,6 +472,20 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 			const float Reach = Span((Layer & 1) ? Local : -Local, 14, 46, 17);
 			Joint.Shelf = FMath::Max(Joint.Shelf, Reach * Exposed * (6.f + Bank));
 		}
+		if (Level == EClimbLevel::RavensEdge)
+		{
+			// Cut across the entire sheet at the top and bottom of the
+			// capstones. The nearest grid row continues into the next bank.
+			struct FJointEnd { float Root; Bohus::FBreak Cut; };
+			static constexpr FJointEnd Cuts[] = {
+				{-668,{1101,-188,.08f,2.1f}}, {-318,{1231,-95,-.14f,3.8f}},
+				{0,{1394,228,-.10f,1.9f}}, {154,{1492,-156,.02f,1.2f}}, {502,{1577,112,.07f,2.7f}}
+			};
+			for (const auto& End : Cuts)
+				Bohus::CrossCut(Joint, MakeConstArrayView(&End.Cut, 1), Y - End.Root, Z, Z,
+					Z - Joints[Layer-1], Joints[Layer+1] - Z, 1.f);
+			RavenOverlap(Joint, Column, Z);
+		}
 		return Joint;
 	}
 
@@ -441,13 +516,23 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 		if (Z == 162) Shelf = FMath::Max(Shelf, (8.5f + 2.8f * Fresh) * Span(Y, -304, -276, 16));
 		if (Z == 200) Shelf = FMath::Max(Shelf, (8.f + 2.f * Weather) * Span(Y, -358, -332, 22));
 		if (Z == 200 || Z == 516) Roof = Span(Y, -83, 72, 32);
-		if (Z == 357 || Z == 707) Split = Span(Y, -224, 46, 26);
+		if (Z == 357) Split = Span(Y, -224, 46, 26);
+		if (Z == 707) Split = Span(Y, -266, 121, 31);
 		if (Z == 456 || Z == 861) Shelf = FMath::Max(Shelf, 6.f * Span(Y, -41, 186, 36));
 		if (Z == 584 || Z == 931) Roof = Span(Y, 119, 314, 42);
-		if (Z == 299) Split = Span(Y, 147, 259, 17);
-		if (Z == 411) Split = Span(Y, -494, -301, 28);
-		if (Z == 658) Split = Span(Y, -397, -269, 19);
-		if (Z == 795) Split = Span(Y, 185, 322, 20);
+		if (Z == 234) Split = Span(Y, -793, -483, 23);
+		if (Z == 299) Split = Span(Y, 147, 394, 17);
+		if (Z == 411) Split = Span(Y, -517, -301, 28);
+		if (Z == 435) Split = Span(Y, -750, -518, 23);
+		if (Z == 480) Split = Span(Y, 321, 513, 25);
+		if (Z == 552) Split = Span(Y, -387, -164, 23);
+		if (Z == 658) Split = Span(Y, -641, -269, 19);
+		if (Z == 795) Split = Span(Y, 144, 322, 20);
+		if (Z == 827) Split = Span(Y, -812, -643, 35);
+		// Needlepoint's transverse crack pinches out at the blank
+		// right bank. Leave space below the bolt for a hanging draw.
+		if (Z == 892) Split = FMath::Max(Span(Y, 392, 478, 19), Span(Y, 591, 743, 31));
+		if (Z == 931) Split = Span(Y, -366, -161, 17);
 		if (Z == 480 || Z == 736)
 			Shelf = FMath::Max(Shelf, (4.7f + 2.4f * Fresh) * Span(Y, 417, 541, 24));
 	}
@@ -498,11 +583,18 @@ FJoint JointAt(const FColumn& Column, int32 Layer, EClimbLevel Level, TConstArra
 	const float Start = Z == 136 ? Span(Y, -39, -23, 18) : Z == 162 ? Span(Y, 22, 43, 16) : 0.f;
 	Shelf = FMath::Lerp(Shelf, 6.05f, Start);
 	// Some plates open into deeper hand-sized pods along the same joint.
-	const float Widen = Split * (Z == 200 ? Span(Y, -84, -56, 14) : Span(Y, -72, -36, 16));
+	float Widen = Split * (Z == 200 ? Span(Y, -84, -56, 14) : Span(Y, -72, -36, 16));
+	if (Level == EClimbLevel::RavensEdge)
+		Widen = FMath::Max(Widen, Split * FMath::SmoothStep(-.2f, .43f, Weather + .46f * Fresh));
 	Shelf = FMath::Max(Shelf, Split * (11.f + 4.f * Weather) + Widen * 6.f);
 	FJoint Joint{FMath::Lerp(H, Z, Start), Exposed * Shelf * (1.f - Roof),
 		Exposed * Roof * (8.5f + 2.f * Weather), Split * Exposed, Widen * 2.28f};
-	if (Level == EClimbLevel::Hallinden) TransferEdges(Joint, Column, Z, Exposed, Layer);
+	if (Level == EClimbLevel::RavensEdge) RavenOverlap(Joint, Column, Z);
+	if (Level == EClimbLevel::Hallinden)
+	{
+		TransferEdges(Joint, Column, Z, Exposed, Layer);
+		Hallinden::CrossJoints(Joint, *Column.Crack, Y, Z, Z - Joints[Layer-1], Joints[Layer+1] - Z);
+	}
 	return Joint;
 }
 
@@ -605,6 +697,57 @@ void FractureRock(float Y, float Z, float Weather, float& Relief, float& Shade)
 		Relief += Cut * (Crease * (.42f * Size + 2.1f) - Plate * F.Throw);
 		Shade *= 1.f - Cut * (.71f * Crease + .079f * Plate);
 	}
+}
+
+// On Raven's Edge the projecting cheek of one block is often the
+// return into the next corner. Lay out the planes in sheet coordinates
+// so the two sides follow the same lateral drift as the jam slot.
+static void RavenPlates(float Y, float Z, float Weather, float& Relief, float& Shade, FLinearColor& Tint)
+{
+	// West buttress, the flake between Split Feather and Updraft and
+	// the pair of corner blocks above Updraft's first draw.
+	static constexpr Bohus::FSlab West[] = {
+		{38,236,16,-202,.28f,.22f,46}, {184,451,4,211,-.17f,-.04f,48},
+		{254,436,8,-168,-.36f,.25f,-36}, {404,671,29,206,.22f,.13f,-42},
+		{436,834,1,-182,.12f,-.17f,51}, {665,875,-6,247,-.22f,-.23f,55},
+		{1045,1319,3,-197,-.03f,.25f,-37}, {1092,1459,11,245,.25f,-.07f,64},
+		{1362,1630,5,-228,-.21f,-.36f,49}
+	};
+	static constexpr Bohus::FSlab Corner[] = {
+		{292,408,9,-143,.08f,-.32f,26}, {314,529,7,152,-.17f,.22f,-31},
+		{407,664,2,-118,-.18f,-.06f,38}, {572,712,23,155,.12f,-.21f,33},
+		{726,935,1,122,.14f,-.19f,-36}, {931,1298,0,131,-.07f,.13f,41},
+		{873,1248,12,-187,.18f,-.27f,49}, {1263,1569,3,-141,-.09f,.14f,-41}
+	};
+	// Broad hanging prow with an inclined seam along its heel. The
+	// opposing side of the recess is the narrow stack under Pinion.
+	static constexpr Bohus::FSlab Prow[] = {
+		{214,352,3,-179,.24f,.06f,33}, {300,513,10,153,-.18f,.18f,46},
+		{361,673,-10,-166,.03f,.16f,51}, {526,867,9,142,.17f,-.27f,-33},
+		{739,1167,21,-185,-.19f,.14f,-39}, {943,1408,7,175,-.06f,-.10f,55},
+		{1213,1512,-11,-222,-.21f,.14f,47}, {1432,1625,5,159,.14f,-.12f,34}
+	};
+	static constexpr Bohus::FSlab Wedges[] = {
+		{64,321,4,161,-.15f,-.24f,35}, {301,574,4,178,.21f,.21f,51},
+		{582,801,9,197,-.18f,-.03f,47}, {811,937,32,175,.32f,-.07f,-25},
+		{948,1348,4,183,.12f,-.18f,39}, {1378,1543,-3,247,-.18f,.24f,57}
+	};
+	static constexpr Bohus::FSlab Needle[] = {
+		{83,494,1,197,.21f,-.13f,-43}, {214,449,7,-158,-.23f,.16f,29},
+		{498,722,-7,-142,.13f,.24f,-28}, {486,769,11,257,-.13f,.26f,68},
+		{949,1233,13,306,.21f,-.21f,-60}, {1034,1267,37,-153,.25f,-.15f,35},
+		{1286,1606,-8,201,-.16f,-.09f,57}
+	};
+	// A smooth stretch of water-worn granite between successive splits
+	// makes the lower lip and the shadowed back of each break legible.
+	Relief *= .35f;
+	if (Y < -348.f) Bohus::Outcrops(West, Y + 668.f, Z, Weather, Relief, Shade);
+	if (Y > -580.f && Y < -90.f) Bohus::Outcrops(Corner, Y + 318.f, Z, Weather, Relief, Shade);
+	if (Y > -285.f && Y < 257.f) Bohus::Outcrops(Prow, Y, Z, Weather, Relief, Shade);
+	if (Y > 66.f && Y < 460.f) Bohus::Outcrops(Wedges, Y - 154.f, Z, Weather, Relief, Shade);
+	if (Y > 267.f) Bohus::Outcrops(Needle, Y - 502.f, Z, Weather, Relief, Shade);
+	const float Damp = FMath::SmoothStep(-8.f, 35.f, Relief + 11.f * Weather);
+	Tint *= FMath::Lerp(FLinearColor(1.33f, 1.06f, .89f), FLinearColor(.74f, .77f, .79f), Damp);
 }
 
 // The central tower changes character above each rest.
@@ -842,12 +985,29 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		return;
 	}
 
-	const FVector2D Shift = Shear(BaseY, WorldZ, Level);
+	FVector2D Shift = Shear(BaseY, WorldZ, Level);
+	if (bHallinden && BaseY > Hallinden::Flake && BaseY < Hallinden::Prismaster &&
+		Z > Hallinden::HighPoint - 420.f)
+	{
+		// Near the top, two traces over eleven metres apart at the toe
+		// converge to less than a metre. Follow the common exit station
+		// across the cap. A deep notch in the skyline must not advance
+		// one column several hundred cm farther along the oblique seam.
+		const float Exit = Hallinden::HighPoint;
+		const float ExitBlend = FMath::SmoothStep(Exit - 420.f, Exit, Z);
+		const float Station = WorldZ + (5500.f - Column.Rim) * ExitBlend;
+		Shift.Y = Shear(BaseY, Station, Level).Y;
+	}
 	Level = CragOf(Level);
 	float Y = BaseY + float(Shift.Y);
 	if (Index < FirstColumn)
 	{
-		const FVector2D Edges = Crack.Section(Crack.MouthX(WorldZ), WorldZ);
+		// On the rising side of a surveyed exit the first granite
+		// column can already be above the end of the opening. Carry
+		// the last mouth width across the bevel so that column stays
+		// outside the lip without extending the slot into the summit.
+		const float BankZ = !bHallinden && Crack.bSurveyRelief ? FMath::Min(WorldZ, Crack.Height) : WorldZ;
+		const FVector2D Edges = Crack.Section(Crack.MouthX(BankZ), BankZ);
 		Y += Side * .5f * float(Edges.Y - Edges.X) * (FirstColumn - Index) / (FirstColumn - MouthColumn);
 	}
 
@@ -861,7 +1021,9 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const float Block = Noise(Y * .0049f, Z * .0041f + 2.7f * int32(Level));
 	const float Grain = Noise(Y * .092f, Z * .105f);
 	const float Weather = Noise(Y * .019f, Z * .015f + 8.3f * int32(Level));
-	const float Rough = (1.f - .91f * Slab) * (1.14f * Grain + 4.1f * Weather) + 12.8f * Block;
+	const float Texture = bHallinden && Crack.bSurveyRelief ?
+		1.f - .78f * FMath::SmoothStep(13.f, 47.f, Distance) : 1.f;
+	const float Rough = Texture * (1.f - .91f * Slab) * (1.14f * Grain + 4.1f * Weather) + 12.8f * Block;
 	float Abrasion = 0.f;
 	float Shade = 1.f;
 	const bool bBirch = Level == EClimbLevel::BirchSlab;
@@ -878,6 +1040,8 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		Shade *= 1.f - .56f * Root;
 	}
 	FLinearColor Tint = FLinearColor::White;
+	const bool bRaven = Level == EClimbLevel::RavensEdge;
+	if (bRaven) RavenPlates(BaseY, Z, Weather, Abrasion, Shade, Tint);
 	const float RibY = bHallinden ? Y - Hallinden::HighwayShift(WorldZ) : Y;
 	if (bHallinden && Z > Height && FMath::Abs(RibY) < 182.f)
 	{
@@ -891,7 +1055,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	}
 	if (bHallinden)
 	{
-		Abrasion *= 1.f - Slab;
+		Abrasion *= Texture * (1.f - Slab);
 		Hallinden::Plates(RibY, WorldZ, Weather, Abrasion, Shade);
 		Hallinden::CornerBlocks(Crack, BaseY, WorldZ - Crack.BaseZ, Weather, Abrasion, Shade, Tint);
 		// The traversing edge left of the central rib cuts into a block
@@ -905,7 +1069,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	const float Blocks = 12.f * Span(BlockEdge, -504, -429, 9) * Span(Z + .21f * (BaseY + 460.f), 219, 352, 8)
 		+ 9.f * Span(BaseY + .21f * (Z - 590.f) - 4.f * Weather, -140, -77, 7) * Span(Z - .11f * BaseY, 554, 647, 6)
 		+ 14.f * Span(BaseY - .15f * (Z - 560.f) + 4.f * Weather, 366, 461, 8) * Span(Z + .29f * (BaseY - 356.f), 539, 622, 9);
-	const float Relief = (Rough + (1.f - .6f * Wing) * Abrasion - (bBirch ? 0.f : Blocks)) * (1.f - .98f * Core)
+	const float Relief = ((bRaven ? .57f : 1.f) * Rough + (1.f - .6f * Wing) * Abrasion - (bBirch || bRaven ? 0.f : Blocks)) * (1.f - .98f * Core)
 		- 5.4f * Flake + (28.f + 24.f * Block) * Round
 		+ Wing * ((bHallinden ? 19.f : 73.f) * Block + 12.f * Weather - 117.f * FMath::Square(1.f - FMath::Min(1.f, Z / Height)));
 	float Landing = Span(BaseY, -26, 26, 63) * FMath::SmoothStep(Summit - 125.f, Summit, Z);
@@ -951,7 +1115,16 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 		const float Worn = FMath::SmoothStep(675.f, 2190.f, WorldZ);
 		Plane = FMath::Lerp(Plane, float(FMath::Lerp(A.X, B.X, T)), Worn);
 	}
-	float X = Plane + (Free * Relief + (1.f - Slab) * Flaking * (bHallinden && Crack.bSurveyRelief ? .52f : 1.f)) * (1.f - Landing) - Projection;
+	float X = Plane + (Free * Relief + Texture * (1.f - Slab) * Flaking * (bHallinden && Crack.bSurveyRelief ? .52f : 1.f)) * (1.f - Landing) - Projection;
+	if (Level == EClimbLevel::RavensEdge && Crack.Y == 502.f)
+	{
+		// Needlepoint's first hanger sits on the square end of the
+		// right bank. The face under that end recedes behind the draw.
+		const float Bank = Span(BaseY - Crack.Y, 12.f, 42.f, 11.f) * Span(WorldZ, 749.f, 809.f, 31.f);
+		const float End = float(Crack.MouthX(WorldZ)) - 6.f - .19f * (WorldZ - 790.f) + .55f * Block;
+		X = FMath::Lerp(X, End, Bank);
+		Recess *= 1.f - Bank;
+	}
 	// A smooth diagonal break cuts through the plate at the foot of
 	// Sideways to Hell. Keep the two staggered lips and the unbroken
 	// return into the neck, where the crack pinches shut at the front.
@@ -1024,7 +1197,7 @@ void WallPoint(const FSurface& Mesh, FProcMeshVertex& Vertex, const FColumn& Col
 	// larger wet streaks continuous onto the coarser shoulders.
 	const float SideBlend = bHallinden ? 1.f - FMath::SmoothStep(370.f, 870.f, Hallinden::Margin(BaseY)) : 0.f;
 	Shade = FMath::Lerp(Shade, .89f, FMath::Max(.85f * SideBlend, .86f * Slab));
-	const float Contrast = bHallinden ? .69f - .51f * FMath::Max(SideBlend, Slab) : 1.f;
+	const float Contrast = bHallinden ? Texture * (.69f - .51f * FMath::Max(SideBlend, Slab)) : 1.f;
 	const float Light = 1.f + Contrast * (.24f * Weather + .19f * Grain - .34f * Streak - .20f * Block);
 	const float Ground = .44f + .56f * FMath::SmoothStep(0.f, 33.f, WorldZ);
 	Mesh.SetPoint(Vertex, {X, Y, WorldZ}, Stone * Tint * Light * Shade * Ground * (1.f - Recess));
@@ -3489,7 +3662,8 @@ bool FClimbSloperTest::RunTest(const FString& Parameters)
 				if (!bSummit && (!Band.LipStride || FMath::Abs(U - HalfColumns) > CentreRadius)) continue;
 				const FVector A = RimPoint(V, Rows * Stride, U - 1, Level);
 				const FVector B = RimPoint(V, Rows * Stride, U, Level);
-				if (!TestTrue(FString::Printf(TEXT("The rim never folds across a crack at column %d"), U),
+				if (!TestTrue(FString::Printf(TEXT("Ordered rim on wall %d, band %d, column %d (%s to %s)"),
+					int32(Level), Part, U, *A.ToString(), *B.ToString()),
 					B.Y > A.Y || B.Equals(A, .001)))
 					return false;
 			}

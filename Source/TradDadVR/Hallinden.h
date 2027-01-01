@@ -6,7 +6,7 @@ struct FProcMeshSection;
 struct FClimbCrack;
 struct FClimbBand;
 struct FCragWalk;
-namespace Crag { struct FSurface; }
+namespace Crag { struct FSurface; struct FJoint; }
 
 // Local coordinates in cm. +Y follows Stora väggen to climber's right.
 namespace Hallinden
@@ -64,6 +64,7 @@ float Shoulder(float Y, float Z);
 void Fault(float Spacing, float Z, float& X, float& Y, float& Light);
 FLinearColor Granite(float Y, float Z, float Mineral);
 void Plates(float Y, float Z, float Weather, float& Relief, float& Shade);
+void CrossJoints(Crag::FJoint& Joint, const FClimbCrack& Seam, float Y, float Z, float Below, float Above);
 void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 	float& Relief, float& Shade, FLinearColor& Tint);
 float Meadow(float X, float Y);

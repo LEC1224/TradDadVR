@@ -11,6 +11,54 @@
 #include "Misc/ScopeExit.h"
 #include "VanMenu.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbFaultTest, "TradDadVR.Climbing.Routes.SwedishFaults",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbFaultTest::RunTest(const FString& Parameters)
+{
+	using L = EClimbLevel;
+	// A trace on the topo continues around a block. Where the banks
+	// meet there must be neither a phantom opening nor a scoring gap.
+	for (const L Level : {L::BirchSlab, L::RavensEdge, L::Greggered, L::Haller, L::Hallinden})
+	{
+		for (const auto& Line : ClimbRoutes::For(Level))
+		{
+			const auto& Seam = Line.Crack();
+			double Left = Line.Point(0.).Y, Right = Left;
+			int32 Closed = 0, Breaks = 0;
+			bool bClear = true, bFollow = true;
+			for (double H = 5.; H < Line.Height(); H += 1.)
+			{
+				const FVector Site = Line.Point(H);
+				Left = FMath::Min(Left, Site.Y);
+				Right = FMath::Max(Right, Site.Y);
+				bFollow &= Line.OnLine(Site);
+				if (Seam.IsOpen(Site.Z))
+				{
+					if (Closed >= 32) ++Breaks;
+					Closed = 0;
+					continue;
+				}
+				++Closed;
+				const auto Gap = Seam.Section(Site.X + 12., Site.Z);
+				bClear &= FMath::Abs(Gap.Y - Gap.X) < .01 && Seam.DepthAt(Site.Z) == 0.;
+			}
+			AddInfo(FString::Printf(TEXT("%s spans %.0f cm across the wall, %d closed stretches"), Line.Name,
+				Right - Left, Breaks));
+			TestTrue(FString::Printf(TEXT("Continuous scoring on %s"), Line.Name), bFollow);
+			TestTrue(FString::Printf(TEXT("Closed stone prevents insertion on %s"), Line.Name), bClear);
+			if (Level == L::Greggered)
+				TestTrue(FString::Printf(TEXT("Offset nut seams on %s"), Line.Name), Breaks >= 2 && Right - Left > 100.);
+			if (Level == L::BirchSlab || Level == L::RavensEdge)
+			{
+				TestTrue(FString::Printf(TEXT("Follow the bend on %s"), Line.Name), Right - Left > 65.);
+				if (Line.Seam == 4) TestEqual(TEXT("Keep the full central jam sequence"), Breaks, 0);
+			}
+		}
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRoutesTest, "TradDadVR.Climbing.Routes.Lines",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

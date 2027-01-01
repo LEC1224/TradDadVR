@@ -1,6 +1,7 @@
 #include "Haller.h"
 
 #include "CragWall.h"
+#include "BohusFractures.h"
 #include "Algo/BinarySearch.h"
 
 namespace Haller
@@ -16,7 +17,7 @@ TConstArrayView<FClimbCrack> Survey()
 	using F = FClimbCrack;
 	using P = F::EProfile;
 	// Step right off the shelf, follow the leaning edge and turn back
-	// left onto the rounded block above the last break.
+	// left onto the broken crown above the last break.
 	static constexpr F::FStation Fin[] = {
 		{0,0,1}, {150,0,1}, {219,34,1,-18}, {390,76,1,-42}, {510,93,1,-67}, {765,157,1,-102},
 		{936,180,1.9f,-132}, {995,191,2.4f,-139}, {1180,235,1.1f,-178},
@@ -26,15 +27,15 @@ TConstArrayView<FClimbCrack> Survey()
 	static constexpr F::FOpening FinRuns[] = {{900,1020},{1300,1490},{1780,1940}};
 	static constexpr F::FStation Groove[] = {
 		{0,0,2}, {160,0,2.1f}, {300,-12,1.4f,-36}, {505,15,1,-102}, {640,77,1,-126},
-		{880,91,2.4f,-156}, {1020,102,3,-178}, {1210,129,1.6f,-196},
-		{1470,107,2.1f,-242}, {1580,149,2.3f,-253}, {1710,226,2,-308},
+		{880,71,2.4f,-156}, {1020,121,3,-178}, {1210,193,1.6f,-208},
+		{1470,124,2.1f,-269}, {1580,149,2.3f,-270}, {1710,226,2,-308},
 		{1980,253,2.8f,-334}, {2160,266,3.8f,-341}, {2420,302,2,-319}, {2500,300,3,-318}
 	};
 	static constexpr F::FOpening GrooveRuns[] = {{72,247},{820,1090},{1320,1570},{1825,2240},{2310,2500}};
 	static constexpr F::FStation Spring[] = {
-		{0,0,3}, {175,0,2.8f}, {530,70,3.4f,71}, {710,112,4,125}, {795,120,4.7f,196},
-		{981,101,2.1f,178}, {1200,123,2.4f,92}, {1320,124,3.1f,45}, {1466,118,2.6f,17},
-		{1714,61,2.2f,-28}, {1880,81,3.6f,-79}, {2180,85,2.1f,-91},
+		{0,0,3}, {175,0,2.8f}, {376,-23,3.2f,58}, {530,56,3.4f,88}, {710,112,4,125}, {795,120,4.7f,196},
+		{981,99,2.1f,178}, {1200,164,2.4f,92}, {1320,180,3.1f,45}, {1466,146,2.6f,17},
+		{1714,46,2.2f,-62}, {1880,18,3.6f,-109}, {2180,85,2.1f,-91},
 		{2365,216,2.6f,-96}, {2490,303,3.7f,-118}, {2750,259,3.2f,-174},
 		{2920,192,2.8f,-203}, {3150,96,4,-189}, {3400,36,3.4f,-151}, {3500,30,3,-151}
 	};
@@ -48,20 +49,20 @@ TConstArrayView<FClimbCrack> Survey()
 	// the lip and up to a recessed stance. The top corner breaks left.
 	static constexpr F::FStation Roof[] = {
 		{0,0,4}, {173,0,4}, {399,-15,3.1f,-23}, {558,-8,2.7f,-39}, {650,14,4.4f,-81},
-		{800,17,3.8f,-85}, {1040,52,5,-126}, {1270,62,3.4f,-138}, {1400,65,4.9f,-153},
+		{800,72,3.8f,-110}, {989,99,4.8f,-144}, {1140,48,4.3f,-124}, {1270,38,3.4f,-138}, {1400,65,4.9f,-153},
 		{1460,61,5.1f,-171}, {RoofHeel,63,5.1f,-175}, {1500,64,5.2f,-239}, {RoofLip,65,4.8f,-303},
 		{1580,71,5.3f,-313}, {1695,62,4.3f,-333}, {1855,34,2.9f,-339}, {2090,31,4.4f,-356},
 		{2200,30,4,-353}, {2202,30,4,-257}, {2370,30,4,-257}, {2520,23,3.2f,-238},
-		{2700,-12,5.4f,-238}, {3020,-74,3.5f,-221}, {3230,-91,3.9f,-214},
-		{3510,-97,5,-233}, {3660,-145,4.2f,-225}, {3850,-162,4.6f,-229}, {3990,-183,3.6f,-254},
+		{2700,-12,5.4f,-238}, {3020,-118,3.5f,-268}, {3230,-168,3.9f,-279},
+		{3510,-97,5,-233}, {3660,-103,4.2f,-225}, {3850,-165,4.6f,-229}, {3990,-216,3.6f,-254},
 		{4260,-269,5.8f,-253}, {4620,-309,4.3f,-241}, {4800,-293,3.6f,-262},
 		{5110,-371,3.3f,-248}, {5410,-399,5,-214}, {5500,-400,4.6f,-214}
 	};
 	static constexpr F::FOpening RoofRuns[] = {{-30,2200},{2204,5500}};
 	static constexpr F::FStation Wide[] = {
-		{0,0,3.7f}, {183,0,4}, {394,-21,5,24}, {475,-8,6,73}, {598,36,7.6f,48},
-		{785,56,9.3f,-37}, {871,50,10,-58}, {938,58,12.4f,-90}, {1040,62,9.6f,-123},
-		{1198,94,8.7f,-164}, {1344,83,9.9f,-221}, {1470,93,11.8f,-265},
+		{0,0,3.7f}, {183,0,4}, {394,-63,5,24}, {475,-56,6,73}, {598,-19,7.6f,48},
+		{785,58,9.3f,-37}, {871,64,10,-58}, {938,62,12.4f,-90}, {1040,68,9.6f,-123},
+		{1198,127,8.7f,-164}, {1344,137,9.9f,-221}, {1470,109,11.8f,-265},
 		{1625,81,8.3f,-307}, {1740,71,7.4f,-344}, {1900,69,6.2f,-350}, {2000,70,5,-350}
 	};
 	// Alvedon's opening slab, a long flake above a shelf, then the
@@ -69,17 +70,17 @@ TConstArrayView<FClimbCrack> Survey()
 	static constexpr F::FStation Flake[] = {
 		{0,0,3.5f}, {175,0,3.6f}, {440,-64,2.4f,70}, {670,-70,3.7f,101}, {865,-43,5.2f,144},
 		{1110,-93,4.6f,169}, {1350,-131,3.3f,207}, {1460,-112,5,221}, {1550,-84,4.8f,320},
-		{1814,-55,3.6f,314}, {1970,-27,4.7f,330}, {2090,-32,5,311}, {2400,97,4,312},
-		{2570,102,4.5f,288}, {2780,154,3.3f,298}, {2880,141,3.8f,291}, {2998,56,4.1f,256},
+		{1814,-107,3.6f,339}, {1970,-61,4.7f,330}, {2090,-49,5,311}, {2400,97,4,287},
+		{2570,153,4.5f,243}, {2780,184,3.3f,238}, {2880,139,3.8f,229}, {2998,56,4.1f,213},
 		{3070,53,4.9f,194}, {3166,94,3.4f,201}, {3338,162,4,188}, {3570,302,3,226},
 		{3700,342,3.8f,218}, {3870,446,4.8f,254}, {3970,488,3.8f,271}, {4000,490,4,271}
 	};
 	static constexpr F::FOpening FlakeRuns[] = {{-40,763},{880,1410},{1580,2610},{2710,4000}};
 	static constexpr F::FStation Couch[] = {
 		{0,0,2}, {156,0,1.8f}, {350,18,2,17}, {515,10,1.8f,21}, {874,73,1.6f,51},
-		{1095,108,2.4f,44}, {1280,106,2.3f,28}, {1500,184,2.7f,1}, {1780,200,3.5f,-12},
+		{1095,121,2.4f,64}, {1280,141,2.3f,61}, {1500,198,2.7f,22}, {1780,222,3.5f,-12},
 		{1950,191,4.2f,4}, {2000,190,4.2f,4}, {2002,190,3,110}, {2170,190,3,110},
-		{2400,107,4.8f,106}, {2690,79,3.4f,121}, {2940,131,3.9f,143}, {3100,109,4.6f,117},
+		{2400,107,4.8f,106}, {2690,6,3.4f,72}, {2940,44,3.9f,109}, {3100,107,4.6f,117},
 		{3300,147,3.5f,107}, {3610,218,3,121}, {3875,230,4.4f,155}, {4000,235,4.6f,156}
 	};
 	static constexpr F::FOpening CouchRuns[] = {{65,242},{992,1190},{1430,2000},{2004,4000}};
@@ -141,12 +142,12 @@ float Rim(float Y)
 {
 	struct FPoint { float X, Y; };
 	static constexpr FPoint Profile[] = {
-		{WestEnd,980}, {-7080,1880}, {-6560,2120}, {-6270,3170}, {-6010,3200}, {-5460,3200},
-		{-5220,2710}, {-5040,3160}, {-4890,2500}, {-4260,2500}, {-4090,3880}, {-3700,3760},
-		{-3520,3500}, {-2830,3500}, {-2580,4760}, {-2130,4890}, {-1840,5200}, {-1380,5200},
-		{-1110,4940}, {-655,5500}, {278,5500}, {570,5080}, {801,4960},
-		{995,2000}, {1380,2000}, {1640,4350}, {1890,4000}, {2860,4000},
-		{3230,4230}, {3580,4170}, {4140,4000}, {4780,4000}, {5110,3400}, {5350,3060}, {EastEnd,2120}
+		{WestEnd,980}, {-7120,1520}, {-6610,1840}, {-6360,2910}, {-6200,2930}, {-6010,3200}, {-5610,3200},
+		{-5380,2830}, {-5230,2050}, {-5080,2060}, {-4890,2500}, {-4260,2500}, {-4060,3620}, {-3700,3450},
+		{-3520,3500}, {-2990,3500}, {-2700,2950}, {-2480,4660}, {-2130,4720}, {-1840,5200}, {-1380,5200},
+		{-1150,4970}, {-920,4380}, {-760,4400}, {-562,5500}, {278,5500}, {570,5070}, {801,4980},
+		{995,2000}, {1380,2000}, {1640,3580}, {1890,4000}, {2530,4000}, {2840,4340},
+		{3180,4410}, {3410,3820}, {3670,3490}, {4140,4000}, {4680,4000}, {5020,3270}, {5350,3160}, {EastEnd,2120}
 	};
 	for (int32 I = 1; I < UE_ARRAY_COUNT(Profile); ++I)
 	{
@@ -162,6 +163,104 @@ static float Stance(const FClimbCrack& S)
 	if (&S == &Survey()[Tor]) return TorBelay;
 	if (&S == &Survey()[Canape]) return CanapeBelay;
 	return 0.f;
+}
+
+static TConstArrayView<Bohus::FBreak> Fractures(int32 Line)
+{
+	// Heights in the individual pitches, including both tiers above
+	// their starts. Keep the two western runouts free of casual slots.
+	static constexpr Bohus::FBreak Traverse[] = {
+		{364,159,.14f,3}, {519,-211,-.13f,2}, {1153,-186,.18f,2}, {1394,222,-.21f,3},
+		{2011,-136,.24f,1}, {2510,139,-.16f,1}, {2860,-159,.18f,2}, {3167,192,-.18f,2}
+	};
+	static constexpr Bohus::FBreak Roof[] = {
+		{324,181,-.15f,3}, {548,-207,.23f,1}, {862,112,.18f,2}, {1125,-199,-.21f,3},
+		{1280,165,.26f,2}, {1625,-187,.18f,3}, {1880,153,-.17f,1}, {2600,-141,-.26f,2},
+		{2947,189,.21f,2}, {3420,-147,.29f,2}, {4035,211,.13f,1}, {4711,172,-.21f,3},
+		{5087,-167,.2f,2}
+	};
+	static constexpr Bohus::FBreak Pods[] = {
+		{296,-178,.22f,1}, {574,215,-.16f,1}, {1182,-202,.28f,2}, {1718,173,.14f,1}
+	};
+	static constexpr Bohus::FBreak Flake[] = {
+		{191,110,.14f,2}, {664,-203,.19f,3}, {964,122,-.31f,1}, {1270,-164,-.16f,3},
+		{1704,182,.24f,2}, {2069,-151,.17f,3}, {2545,219,-.19f,1}, {2817,-138,.17f,2},
+		{3045,189,-.16f,2}, {3392,-167,.17f,1}, {3741,214,-.18f,3}
+	};
+	static constexpr Bohus::FBreak Upper[] = {
+		{2316,143,.18f,2}, {2750,-164,-.14f,1}, {3169,204,.16f,3}, {3582,-137,-.21f,1}
+	};
+	switch (Line)
+	{
+	case Trampoline: return Traverse;
+	case Tor: return Roof;
+	case Offline: return Pods;
+	case Mallorol: return Flake;
+	case Canape: return Upper;
+	default: return {};
+	}
+}
+
+// Different strikes on the two sides of the nose. Most outcrops
+// overlap only at a pointed toe or at the head of a broken return.
+static TConstArrayView<Bohus::FSlab> Blocks(int32 Line)
+{
+	static constexpr Bohus::FSlab Fin[] = {
+		{1132,1754,28,-329,.25f,-.29f,75}, {1510,2000,53,362,-.12f,.29f,-106},
+		{1820,2400,39,-234,-.14f,-.34f,-45}, {2090,2660,31,309,.21f,.31f,83},
+		{2280,2956,40,-366,.25f,-.19f,86}, {2809,3190,45,282,-.31f,-.24f,-62}
+	};
+	static constexpr Bohus::FSlab Groove[] = {
+		{114,574,8,309,-.19f,-.26f,65}, {424,821,13,-234,.32f,-.4f,56},
+		{587,1220,21,254,.18f,.31f,-89}, {951,1698,6,-338,.2f,-.14f,76},
+		{1224,1883,13,312,-.19f,.32f,59}, {1760,2420,24,-321,-.26f,.18f,-57},
+		{1965,2310,17,245,.33f,.24f,63}
+	};
+	static constexpr Bohus::FSlab Spring[] = {
+		{153,737,14,-279,.21f,-.26f,78}, {499,964,17,326,-.19f,.31f,-82},
+		{870,1364,26,-234,-.19f,.36f,-54}, {1310,1844,3,378,-.29f,.19f,99},
+		{1472,1992,4,-361,.24f,-.21f,72}, {1820,2410,29,387,.14f,.38f,-87},
+		{2160,2860,16,-238,-.25f,.31f,59}, {2561,3184,8,312,.31f,-.31f,89},
+		{2954,3350,12,-319,.21f,.24f,-66}
+	};
+	static constexpr Bohus::FSlab Roof[] = {
+		{120,618,5,-310,.17f,-.29f,53}, {372,884,9,382,.24f,.27f,72},
+		{671,1350,21,-363,-.19f,.14f,-81}, {874,1500,8,318,-.21f,-.19f,81},
+		{1477,1940,9,-394,.19f,.24f,86}, {1490,1721,33,331,.34f,.29f,-64},
+		{1734,2093,18,376,-.21f,-.24f,69}, {2394,3055,18,-302,.14f,-.16f,71},
+		{2649,3402,33,393,.19f,-.25f,-67}, {3020,3654,19,-354,-.22f,-.37f,105},
+		{3420,4349,3,335,-.12f,.29f,69}, {4016,4765,9,-363,.26f,-.19f,-74},
+		{4530,5203,7,315,.17f,.27f,83}, {4819,5374,8,-287,-.23f,.22f,49}
+	};
+	static constexpr Bohus::FSlab Pods[] = {
+		{117,591,26,310,.25f,-.23f,77}, {406,863,21,-375,-.2f,.25f,-82},
+		{718,1090,2,278,.17f,-.26f,76}, {987,1388,7,-348,.35f,.13f,62},
+		{1201,1626,25,281,-.27f,-.23f,-53}, {1350,1830,5,-352,.22f,.19f,83}
+	};
+	static constexpr Bohus::FSlab Flake[] = {
+		{80,573,14,-227,.18f,.26f,49}, {398,935,17,312,-.32f,.21f,-91},
+		{792,1470,10,-315,-.22f,-.3f,57}, {1322,1700,28,315,.14f,.27f,68},
+		{1624,2429,2,357,-.12f,.19f,102}, {2046,2860,11,-271,.23f,-.34f,-62},
+		{2240,3014,1,397,.17f,-.15f,118}, {2823,3289,4,-329,.24f,.28f,77},
+		{3020,3710,8,308,-.17f,.29f,-63}, {3460,3835,13,-282,.17f,-.26f,70}
+	};
+	static constexpr Bohus::FSlab Couch[] = {
+		{122,918,58,287,.11f,.2f,38}, {526,1318,56,-360,-.19f,.29f,-49},
+		{1166,1752,31,329,-.23f,-.18f,52}, {1590,1911,16,-323,.25f,-.27f,69},
+		{2210,2922,17,349,.19f,-.23f,101}, {2515,3194,9,-303,.23f,.37f,70},
+		{2962,3600,12,329,-.19f,.25f,-93}, {3352,3950,8,-301,.29f,-.22f,84}
+	};
+	switch (Line)
+	{
+	case Minaret: return Fin;
+	case Ratt: return Groove;
+	case Trampoline: return Spring;
+	case Tor: return Roof;
+	case Offline: return Pods;
+	case Mallorol: return Flake;
+	case Canape: return Couch;
+	default: return {};
+	}
 }
 
 // On this short buttress each bed on the shared wall grid is only
@@ -281,9 +380,16 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 	const float Shift = (4.f * Bank + 16.f * Grain + 11.f * Bed + Tilt * Outward) * Skew + 2.2f * Scatter;
 	const float Room = .33f * Skew * FMath::Min(Z - Joints[Layer-1], Joints[Layer+1] - Z);
 	const float Dip = FMath::Lerp(Shift, FMath::Clamp(Shift, -Room, Room), FMath::SmoothStep(126.f, 235.f, D));
-	return {H + Dip * Amount,
-		Lip * Amount + Split * (7.f + 5.f * Fork), Flake * Amount * 6.f * Warp, Split,
+	// Leave areas of unbroken stone between the crossing joints. A
+	// 10 cm chip must not stretch into a ledge over the whole buttress.
+	const float Fine = 1.f - FMath::SmoothStep(33.f, 96.f, D);
+	Crag::FJoint Shape{H + Dip * Amount,
+		Fine * (Lip * Amount + Split * (7.f + 5.f * Fork)), Fine * Flake * Amount * 6.f * Warp, Fine * Split,
 		2.f * FMath::Max(0.f, Scatter) + Fork * (1.8f + Bank)};
+	const int32 Line = int32(C.Crack - Survey().GetData());
+	Bohus::CrossCut(Shape, Fractures(Line), Y - C.Crack->Y, Local, H, Z - Joints[Layer-1],
+		Joints[Layer+1] - Z, Skew);
+	return Shape;
 }
 
 FLinearColor Granite(float Y, float Z)
@@ -314,6 +420,42 @@ static FVector BankAt(const FClimbCrack& S, float Z, float Y)
 			FMath::SmoothStep(95.f, 164.f, FMath::Abs(Y - S.Y)) * (1.f - FMath::SmoothStep(Break, Break + 620.f, Z));
 	}
 	return P;
+}
+
+// On Tor Line a dark wedge drops below the pale, square right bank.
+// The point of the wedge projects farther than either outer shoulder.
+// Keep the mitred entrance and both bearing surfaces of the jam intact.
+static void RoofBanks(float Across, float Z, float Weather, FVector& P, float& Relief, FLinearColor& Rock)
+{
+	const float D = FMath::Abs(Across);
+	const float Wing = Span(D, 27.f, 106.f, 20.f);
+	const float Outer = FMath::SmoothStep(RoofHeel, RoofLip, Z);
+	const float Lip = Span(Z, RoofHeel, RoofLip + 88.f, 43.f);
+	const float Cover = Wing * Lip;
+	const float Rise = Z - RoofLip;
+	const float Fresh = FMath::SmoothStep(0.f, 9.f, D) * Span(D, 0.f, 97.f, 40.f) * Lip;
+	if (Across < 0.f)
+	{
+		const float Ridge = FMath::Max(0.f, 23.f - .36f * FMath::Abs(D - 22.f + .18f * Rise));
+		const float Beak = FMath::Max(0.f, Ridge - .23f * FMath::Abs(Rise));
+		Relief = FMath::Lerp(Relief, .15f * D - Beak * Outer + 2.7f * Weather, Cover);
+		P.Z -= Cover * Beak * (.18f + .31f * Outer);
+		const float Damp = Noise(.053f * D, .071f * Rise) + .34f * Noise(.14f * D, .19f * Rise);
+		const float Patch = FMath::SmoothStep(.11f, .43f, Damp) * Span(D + .24f * Rise, 8.f, 63.f, 15.f);
+		const FLinearColor Cheek = FMath::Lerp(FLinearColor(.108f, .088f, .081f),
+			FLinearColor(.274f, .316f, .266f), .89f * Patch * Outer);
+		Rock = FMath::Lerp(Rock, Cheek, Fresh * .89f);
+	}
+	else
+	{
+		const float Fracture = Rise + .47f * D - 37.f + 2.9f * Weather;
+		const float Line = (1.f - FMath::SmoothStep(.3f, 4.f, FMath::Abs(Fracture))) *
+			FMath::SmoothStep(27.f, 52.f, D);
+		const float Corner = FMath::Max(0.f, D - 78.f - .24f * Rise);
+		Relief = FMath::Lerp(Relief, 2.f + .38f * Corner + 2.6f * Line + 1.1f * Weather, Cover);
+		P.Z += Cover * (.072f * D - 4.3f + .9f * Weather);
+		Rock = FMath::Lerp(Rock, FLinearColor(.308f, .259f, .216f), Fresh * .77f) * (1.f - .63f * Line * Cover);
+	}
 }
 
 void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::FColumn& C,
@@ -354,7 +496,8 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 	FVector P = BankAt(S, Z, C.Y);
 	P.Y += C.Y - S.Y;
 	const auto Lines = Survey();
-	const int32 Next = int32(&S - Lines.GetData()) + (C.Offset < 0 ? -1 : 1);
+	const int32 Line = int32(&S - Lines.GetData());
+	const int32 Next = Line + (C.Offset < 0 ? -1 : 1);
 	if (D > 92.f && Lines.IsValidIndex(Next))
 	{
 		const auto& Other = Lines[Next];
@@ -397,18 +540,20 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 	const float Ridge = FMath::Min(1.f, FMath::Max(0.f, 1.f - FMath::Abs(J - 153.f) / 154.f));
 	const float Slab = FMath::Clamp(.013f * B, 0.f, 1.f) * FMath::Clamp(1.f - B / 282.f, 0.f, 1.f);
 	const float Free = FMath::SmoothStep(12.f, 102.f, D);
-	float Relief = (128.f * Flute + 88.f * Block - 54.f + 174.f * Split - 153.f * Ridge
-		- 53.f * Slab + 30.f * Cleavage) * Turn
-		+ (15.f * Fracture + 17.f * Scar + 36.f * Fold + 5.f * Cross) * Free;
+	// Fragment the interlocking blocks at the boundaries of each
+	// buttress. The surfaces between them are flat enough to smear on.
+	const float Broken = .21f + .79f * Far;
+	float Relief = Broken * ((96.f * Flute + 58.f * Block - 38.f + 135.f * Split - 121.f * Ridge
+		- 43.f * Slab + 23.f * Cleavage) * Turn
+		+ (9.f * Fracture + 12.f * Scar + 23.f * Fold + 3.f * Cross) * Free);
 	// Carve the main pillars as several planar flanks falling away
 	// either side of the nose, with deep shade in the gullies.
 	const float Gully = Span(C.Y + .08f * Z, -1160.f, -946.f, 293.f)
 		+ Span(C.Y - .09f * Z, 378.f, 560.f, 197.f);
-	Relief += Turn * (346.f * Gully - 177.f * Span(C.Y + .13f * Z, -2260.f, -1940.f, 295.f));
-	// The west fin rolls away on the left. A second nose projects beside
-	// Odin Line's lip, and a long flake stands proud of Alvedon's sunny slab.
-	Relief += 198.f * Span(C.Y, -6460.f, -6030.f, 215.f) - 137.f * Span(Dip, 690.f, 920.f, 190.f) * Turn;
-	Relief -= 103.f * Span(C.Y, 2270.f, 2460.f, 75.f) * Span(Z, 1750.f, 3010.f, 220.f) * Turn;
+	Relief += Turn * (372.f * Gully - 214.f * Span(C.Y + .13f * Z, -2260.f, -1940.f, 295.f));
+	// Throw the central nose out between the two gullies. A long
+	// chipped shoulder runs down to the toe of the west buttress.
+	Relief += 198.f * Span(C.Y, -6460.f, -6030.f, 215.f) - 151.f * Span(Dip, 690.f, 920.f, 190.f) * Turn;
 	Relief += 255.f * Far * FMath::SmoothStep(4200.f, 6300.f, FMath::Abs(C.Y));
 	// The arête separates a broad sunlit slab from a much steeper
 	// return. Keep both planes tied to the surveyed lip at every height.
@@ -419,7 +564,12 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 		const float Crown = FMath::SmoothStep(3060.f, 3200.f, Z);
 		const float Flank = Side > 0.f ? 2.28f - .98f * Crown : .16f;
 		const float Bevel = FMath::SmoothStep(0.f, 12.f, D);
+		// The slabs recede beyond the hand-width crest. Keep the thin
+		// rim itself unchanged so the starting horizontal, small edges
+		// and isolated placements remain on the same line.
+		const float Shoulder = FMath::Clamp(D - 39.f, 0.f, 33.f) * FMath::SmoothStep(1350.f, 1500.f, Z);
 		const float Plane = Flank * (FMath::Min(237.f, D) - .8f * FMath::Min(18.f, D))
+			+ Shoulder * (Side > 0.f ? .72f : .32f)
 			+ FMath::SmoothStep(8.f, 190.f, D) * (32.f * Block + 12.f * Fracture + 7.f * Cross);
 		Relief = FMath::Lerp(Relief, Plane, Crest);
 		Light += Crest * Bevel * (Side > 0.f ? -.39f : .17f);
@@ -431,11 +581,28 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 		Relief += Crown * Notch * 32.f;
 		Light *= 1.f - .39f * Crown * Notch;
 	}
+	if (D < 490.f)
+	{
+		// Follow the plane of the underside through the heel and lip.
+		// Set the main block back beside the crack, then let its wings
+		// step forward at different heights on either side of the roof.
+		const float Ceiling = Line == Tor ? Span(Z, RoofHeel, RoofLip, 77.f) : 0.f;
+		const float Clear = Line == Minaret ? FMath::SmoothStep(89.f, 159.f, D) :
+			FMath::SmoothStep(9.f + 43.f * Ceiling, 48.f + 56.f * Ceiling, D);
+		const float Weight = Clear * (1.f - FMath::SmoothStep(362.f, 490.f, D));
+		float Local = 0.f, Shade = 1.f;
+		Bohus::Outcrops(Blocks(Line), C.Y - S.Y, Z, Cross, Local, Shade);
+		Relief += Weight * Local;
+		Light *= FMath::Lerp(1.f, Shade, Weight);
+	}
+	FLinearColor Rock = Haller::Granite(P.Y,Z);
+	if (Line == Tor && D < 140.f && Z > RoofHeel - 43.f && Z < RoofLip + 131.f)
+		RoofBanks(C.Y - S.Y, Z, Cross, P, Relief, Rock);
 	P.X += (Relief - Projection) * (1.f - Panel);
 	const float Shadow = FMath::Min(.88f, Turn * (.58f * Gully + .72f * Split + .12f * Cleavage)
-		+ Free * (.68f * Fold + .72f * Scar));
+		+ Free * Broken * (.68f * Fold + .72f * Scar));
 	const float Shade = (1.f - .33f * Recess) * (1.f - Shadow + .11f * Block + .14f * Ridge);
-	Mesh.SetPoint(Vertex, P, Haller::Granite(P.Y,Z) * (Shade * Light));
+	Mesh.SetPoint(Vertex, P, Rock * (Shade * Light));
 	Vertex.Color.A = FMath::RoundToInt(255.f * (1.f - FMath::SmoothStep(44.f, 128.f, D)));
 }
 

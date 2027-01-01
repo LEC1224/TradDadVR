@@ -4,6 +4,7 @@
 #include "ClimbForest.h"
 #include "ClimbingCrag.h"
 #include "CragWall.h"
+#include "BohusFractures.h"
 
 namespace Hallinden
 {
@@ -44,14 +45,14 @@ FSection SectionAt(float Y)
 	struct FStation { float Y, X, FirstBreak, Rim; };
 	constexpr FStation Front[] = {
 		{WestEnd,350,792,4420}, {-5360,101,811,4670}, {-5160,-35,862,5040},
-		{-4920,-181,918,5300}, {-4670,-173,963,5490}, {-4560,-129,988,5500},
+		{-4920,-304,918,5130}, {-4670,-253,963,5490}, {-4560,-129,988,5500},
 		{Tango,-121,988,5500}, {-4450,-114,988,5500}, {-4200,-53,949,5530},
 		{-4010,-36,931,5480}, {-3900,-72,913,5480}, {-3740,-129,940,5500},
 		{Flake,-66,961,5500}, {-3450,-55,962,5500}, {-3200,-141,951,5520},
-		{-2990,-164,966,5550}, {-2750,-125,985,5520}, {-2590,-48,997,5500},
+		{-2990,-216,966,5690}, {-2750,-125,985,5280}, {-2590,-48,997,5500},
 		{-2475,10,1000,5500}, {Prismaster,12,1000,5500}, {-2405,6,1000,5500},
-		{-2190,-23,983,5510}, {-1940,-18,976,5550}, {-1770,-145,951,5550},
-		{-1510,-201,927,5510}, {-1360,-95,915,5490}, {-1150,-46,932,5560},
+		{-2190,42,983,5770}, {-1940,101,976,5850}, {-1770,-145,951,5850},
+		{-1510,-312,927,5790}, {-1360,-95,915,5490}, {-1150,-46,932,5560},
 		{-908,-110,957,5500}, {-789,-141,938,5475}, {-715,-132,939,5500},
 		{-619,-106,949,5500}, {-540,-81,957,5500}, {-455,-65,967,5520},
 		{-363,-20,980,5500}, {-293,13,982,5500}, {-258,24,982,5500},
@@ -63,9 +64,9 @@ FSection SectionAt(float Y)
 		{812,-125,1008,5525}, {911,-84,1006,5500}, {1060,-174,1000,5500},
 		{1150,-136,1000,5500}, {1210,-98,1000,5500}, {Ettan,-97,1000,5500},
 		{Twin,-99,1000,5500}, {1345,-97,1000,5500}, {1560,-133,982,5500},
-		{1750,-105,981,5540}, {2020,-61,968,5540}, {2250,-136,962,5510},
-		{2520,-192,955,5520}, {2710,-213,973,5560}, {2950,-78,993,5600},
-		{3280,-109,1000,5540}, {3510,-211,998,5540}, {3680,-78,962,5530},
+		{1750,-218,981,5760}, {2020,53,968,5490}, {2250,-136,962,5640},
+		{2520,-272,955,5630}, {2710,-324,973,5700}, {2950,-78,993,5290},
+		{3280,-109,1000,5390}, {3510,-244,998,5730}, {3680,-78,962,5720},
 		{3860,-42,947,5500}, {4190,-153,953,5530}, {4420,-226,951,5500},
 		{4620,-248,979,5500}, {4820,-181,1000,5500}, {4888,-130,1000,5500},
 		{Corner,-128,1000,5500}, {4952,-131,1000,5500}, {5050,-196,987,5520},
@@ -86,6 +87,43 @@ FSection SectionAt(float Y)
 float Shoulder(float Y, float Z)
 {
 	return 32.f + .038f * Z + 18.f * Noise(.0029f * Y, .0013f * Z);
+}
+
+// Measured in height along the unrolled wall grid. Paired cuts share
+// a layer at the corner but one bank breaks at a different angle.
+void CrossJoints(Crag::FJoint& Joint, const FClimbCrack& Seam, float Y, float Z, float Below, float Above)
+{
+	using Bohus::FBreak;
+	static constexpr FBreak West[] = {
+		{271,-132,.17f,1}, {759,218,-.11f,3}, {1190,-149,-.25f,2}, {1608,105,.21f,1},
+		{2330,153,-.36f,3}, {3080,-166,.13f,2}, {4020,222,-.08f,2}, {5270,-118,.22f,1}
+	};
+	static constexpr FBreak Prize[] = {
+		{376,-114,.23f,1}, {705,162,-.16f,2}, {705,-70,.42f,1}, {1051,-96,.15f,3},
+		{1430,184,-.14f,3}, {2375,124,.24f,1}, {3040,-177,-.16f,1}, {3560,174,.19f,3},
+		{3690,-99,-.21f,2}, {3920,201,-.16f,1}, {4645,-164,.27f,2}, {4980,173,.14f,1}
+	};
+	static constexpr FBreak Left[] = {
+		{347,-159,.15f,1}, {698,-118,-.27f,3}, {1170,-126,.34f,1}, {1960,-175,-.18f,2},
+		{2270,-195,-.14f,3}, {2650,-136,.27f,2}, {4210,-171,-.08f,1}, {5180,-117,.16f,3}
+	};
+	static constexpr FBreak Right[] = {
+		{590,162,-.21f,2}, {1450,189,.32f,2}, {1840,156,.22f,2}, {2430,170,.11f,1},
+		{2780,111,-.29f,2}, {4100,107,.26f,2}, {4790,164,-.15f,1}, {5640,119,-.24f,2}
+	};
+	static constexpr FBreak East[] = {
+		{300,-185,.13f,2}, {615,147,.2f,3}, {1390,-124,-.18f,1}, {1676,210,-.12f,2},
+		{2590,211,.13f,1}, {3080,-123,-.27f,1}, {4050,227,.19f,3}, {4570,-166,.16f,2},
+		{5040,182,-.22f,2}, {5450,175,.22f,2}
+	};
+	TConstArrayView<FBreak> Cuts;
+	if (Seam.Y == Tango) Cuts = West;
+	else if (Seam.Y == Prismaster) Cuts = Prize;
+	else if (Seam.Y == Ettan) Cuts = Left;
+	else if (Seam.Y == Twin) Cuts = Right;
+	else if (Seam.Y == Corner) Cuts = East;
+	else return;
+	Bohus::CrossCut(Joint, Cuts, Y - Seam.Y, Z, Z, Below, Above, 1.f);
 }
 
 // Model the walls that meet the slots in the same grid as the hand
@@ -111,10 +149,32 @@ void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 		Relief -= Raised;
 		Shade *= 1.f - .17f * FMath::SmoothStep(.2f, 4.f, Raised) * (1.f - FMath::SmoothStep(3.f, 10.f, Raised));
 	};
-	if (Seam.Y == Prismaster)
+	if (Seam.Y == Tango)
 	{
-		// A shallow right-facing book dissolves into the slab within
-		// a forearm's reach. Keep the final roof on the right.
+		// The first step sits under a projecting right bank. Above the
+		// toe the stair turns twice across the front of a wedge.
+		static constexpr Bohus::FSlab Steps[] = {
+			{124,833,8,257,.15f,-.21f,49}, {516,1640,22,-342,-.11f,.29f,74},
+			{951,2015,27,269,-.06f,.22f,-49}, {1660,2431,5,338,.13f,-.33f,66},
+			{2340,3140,22,-265,-.19f,.32f,51}, {3110,4090,12,341,.14f,-.45f,65},
+			{3810,4610,33,-283,.12f,.33f,-43}, {4340,5290,11,-311,-.2f,.21f,84}
+		};
+		Bohus::Outcrops(Steps, D, Z, Weather, Relief, Shade);
+	}
+	else if (Seam.Y == Prismaster)
+	{
+		// A recessed book beside the leftward rising slab. The toe and
+		// head of the thin detached flake lie on different cross joints.
+		// The gap to the adjacent seam narrows sharply near the rim.
+		static constexpr Bohus::FSlab Books[] = {
+			{195,671,5,-260,.13f,.26f,43}, {451,1210,3,308,-.15f,.23f,76},
+			{821,1395,2,-263,-.17f,-.37f,65}, {1344,1740,17,197,.21f,.31f,-37},
+			{2335,2910,25,-243,.2f,-.23f,42}, {2562,3470,8,327,-.11f,.29f,58},
+			{2998,3530,18,-116,.051f,.19f,-25}, {3170,3401,3,-74,-.08f,-.29f,21},
+			{3431,3790,5,-114,.11f,.17f,31}, {3520,4036,17,268,.27f,-.26f,53},
+			{3960,4640,41,315,-.18f,.18f,-48}, {4460,5130,8,328,.11f,-.31f,69}
+		};
+		Bohus::Outcrops(Books, D, Z, Weather, Relief, Shade);
 		const float Side = FMath::SmoothStep(-5.f, 15.f, Across);
 		const float Depth = FMath::Min(49.f, FMath::Abs(D)) * Span(D, -52, 48, 108);
 		const float CornerWall = Span(Z, 388, 4920, 265);
@@ -134,6 +194,15 @@ void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 		// A string of discrete chockstones divides the two openings.
 		// The alternating recessed courses expose their top edges.
 		const float Stone = Span(Y, Ettan + 7, Twin - 7, 6);
+		static constexpr Bohus::FSlab Banks[] = {
+			{163,661,23,-289,-.11f,.32f,49}, {523,1306,21,276,.18f,-.15f,64},
+			{790,1540,3,-320,-.2f,.21f,-51}, {1405,2056,12,-294,.17f,-.22f,69},
+			{1720,2168,17,329,.28f,.29f,66}, {2055,2379,3,-260,-.14f,-.36f,50},
+			{2320,2930,16,243,-.17f,.29f,-36}, {3480,4188,9,-299,-.12f,.34f,79},
+			{3788,4760,22,295,.14f,-.19f,53}, {4544,5359,22,-327,.22f,-.12f,-39}
+		};
+		if (Y < Ettan || Y > Twin)
+			Bohus::Outcrops(Banks, D, Z, Weather, Relief, Shade);
 		const float Bed = Z + .31f * (Y - Ettan) + Weather * 3.f;
 		const float End = Span(Bed, 345, 680, 10) + Span(Bed, 1100, 1340, 9)
 			+ Span(Bed, 1705, 1940, 12) + Span(Bed, 2160, 2350, 10)
@@ -141,16 +210,33 @@ void CornerBlocks(const FClimbCrack& Seam, float Y, float Z, float Weather,
 			+ Span(Bed, 4430, 4620, 8) + Span(Bed, 4930, 5120, 14);
 		const float Crux = Span(Z, CruxBottom, CruxTop, 60.f);
 		const float Return = Span(Y, Twin + 28, Twin + 149, 51);
-		Relief = FMath::Lerp(Relief, -8.f - 15.f * End + Weather * 4.f, Stone);
+		// The block appears pinched between two openings. Its brow
+		// turns from one edge to the other, exposing a dark recess
+		// below the next stone rather than a continuous central rib.
+		const float Axis = Y - Ettan - 32.f + 14.f * Crag::Noise(.007f * Z, 2.8f);
+		const float Brow = FMath::Max(0.f, 19.f - FMath::Abs(Axis) * .78f);
+		const float Cap = Span(Bed, 2162.f, 2251.f, 10.f) + Span(Bed, 4444.f, 4590.f, 13.f);
+		const float Recess = Span(Bed, 2257.f, 2277.f, 8.f) + Span(Bed, 4596.f, 4610.f, 9.f);
+		Relief = FMath::Lerp(Relief, 5.f - (9.f + Brow) * End + Weather * 2.f
+			- Cap * (9.f + .34f * Axis) + 10.f * Recess, Stone);
 		Relief -= 18.f * Return * Span(Dip, 1340, 2460, 62);
 		if (Seam.Y == Ettan) Plate(-D, 1840.f, 2260.f, -.18f, 137.f);
 		else Plate(D, 2016.f, 2455.f, .16f, 116.f);
 		Relief *= 1.f - .86f * Crux * Cover;
 		Shade *= 1.f - .22f * Stone * (1.f - End);
-		Tint = FMath::Lerp(Tint, FLinearColor(1.2f, 1.04f, .79f), Stone * End);
+		Shade *= 1.f - .58f * Recess * Stone;
+		Tint = FMath::Lerp(Tint, FLinearColor(1.08f, .97f, .91f), Stone * End);
 	}
 	else if (Seam.Y == Corner)
 	{
+		static constexpr Bohus::FSlab Steps[] = {
+			{88,282,3,-233,.28f,-.17f,46}, {220,667,6,287,-.24f,.27f,63},
+			{672,1520,23,242,.12f,-.14f,53}, {1100,1810,16,-320,-.21f,.28f,-44},
+			{2190,3541,13,-329,.081f,-.21f,86}, {2460,3083,18,266,-.19f,.22f,51},
+			{3100,4150,26,307,.17f,.21f,-63}, {3850,4475,3,-281,.19f,-.32f,65},
+			{4410,5040,12,343,-.18f,.24f,83}, {5070,5410,7,-242,-.21f,.34f,38}
+		};
+		Bohus::Outcrops(Steps, D, Z, Weather, Relief, Shade);
 		// A chockstone, the broad break at twenty metres, then a darker
 		// groove interrupted by tawny, staggered blocks near the rim.
 		const float Stop = Span(Dip, 228, 312, 10) * Span(Across, -45, 54, 17);
@@ -223,9 +309,14 @@ FLinearColor Granite(float Y, float Z, float Mineral)
 		+ Span(Bed, 5030, 5075, 65);
 	const float Roof = Span(Bed, 3890, 3990, 41) * Span(Y, -330, 895, 380);
 	const float Oxide = FMath::SmoothStep(-.2f, .37f, Vein + .25f - .51f * Mineral);
-	const FLinearColor Rock = FMath::Lerp(FLinearColor(.212f, .206f, .213f),
-		FLinearColor(.275f, .223f, .227f), Oxide);
-	return Rock * (1.f + .29f * Pale - .24f * Wet - .28f * Streak) * (1.f - .58f * Roof);
+	const FLinearColor Rock = FMath::Lerp(FLinearColor(.154f, .149f, .145f),
+		FLinearColor(.308f, .226f, .173f), Oxide);
+	// Light, grey-green colonies follow the damp courses, leaving
+	// fresh fractures and sunlit granite nearly bare.
+	const float Colony = FMath::SmoothStep(.33f, .58f, Noise(Y * .022f, Dip * .025f)
+		+ .23f * Vein + .31f * Wet);
+	const auto Weathered = Rock * (1.f + .41f * Pale - .22f * Wet - .32f * Streak);
+	return FMath::Lerp(Weathered, FLinearColor(.302f, .309f, .244f), .59f * Colony) * (1.f - .58f * Roof);
 }
 
 // Shallow sheeting joints dip rightwards across the taller, near
@@ -246,6 +337,23 @@ void Plates(float Y, float Z, float Weather, float& Relief, float& Shade)
 	Relief += Side * Face * (58.f * Recess - 61.f * Right - 27.f * West
 		- 29.f * Block - 44.f * Roof - 24.f * Cap);
 	Shade *= 1.f - Face * (.33f * Recess + .21f * Block + .24f * Roof);
+	if (FMath::Abs(Y) < 805.f && Z > 1020.f)
+	{
+		// Sideways to Hell. A steep right bank turns away above the
+		// first belay, reappears as the nose of the roof and breaks
+		// into a thin leaning blade above the third ledge.
+		static constexpr Bohus::FSlab Buttress[] = {
+			{1190,1770,61,456,-.13f,.29f,81}, {1480,2130,150,-631,.22f,-.2f,152},
+			{1660,2280,114,487,.28f,-.37f,-73}, {2610,3320,51,490,.16f,.31f,-105},
+			{3090,3770,107,-393,-.16f,-.33f,72}, {3450,4212,93,605,-.19f,-.21f,185},
+			{3660,4120,102,-433,.26f,.21f,106}, {4620,5560,97,545,-.104f,.19f,121},
+			{4870,5680,117,-519,.19f,-.23f,-81}, {5190,5826,61,-312,-.11f,.29f,74}
+		};
+		float Local = 0.f, Light = 1.f;
+		Bohus::Outcrops(Buttress, Y, Z, Weather, Local, Light);
+		Relief += Side * Local;
+		Shade *= FMath::Lerp(1.f, Light, Side);
+	}
 }
 
 // The open pasture runs down the approach. Its irregular margins

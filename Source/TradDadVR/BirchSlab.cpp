@@ -1,5 +1,6 @@
 #include "BirchSlab.h"
 #include "BirchLesson.h"
+#include "BohusFractures.h"
 
 namespace BirchSlab
 {
@@ -51,26 +52,29 @@ FJoint Joint(const FColumn& Column, float Z, int32 Layer)
 	// Each open break is one folded surface, including its buried back.
 	switch (int32(Z))
 	{
-	case 162: Break(-702, -678, 8, 0); break;
-	case 200: Break(-351, -319, 5, 0); Break(-191, -103, 9, 1.9f); break;
+	case 162: Break(-780, -650, 14, 3.2f); break;
+	case 200: Break(-351, -319, 5, 0); Break(-191, -103, 9, 1.9f); Break(223, 383, 16, 3.3f); break;
 	case 234: Break(349, 473, 11, 2.7f); break;
-	case 265: Break(-771, -632, 8, 0); Break(21, 64, 8, 0); break;
+	case 265: Break(-771, -632, 10, 0); Break(21, 64, 8, 0); break;
 	case 299: Break(-109, 13, 14, 3.1f); break;
 	case 320: Break(-637, -532, 7, 0); Break(248, 283, 4, 0); break;
-	case 357: Break(371, 575, 17, 4.7f); break;
-	case 411: Break(-24, 136, 18, 4.5f); Break(-733, -533, 12, 2.1f); break;
+	case 357: Break(366, 674, 19, 4.7f); break;
+	case 382: Break(-652, -486, 12, 2.9f); break;
+	case 411: Break(-24, 136, 18, 4.5f); Break(-762, -647, 16, 2.1f); break;
 	case 435: Break(109, 209, 7, 0); break;
-	case 480: Break(-622, -459, 8, 0); Break(529, 576, 7, 0); break;
-	case 516: Break(-184, -41, 12, 2.3f); break;
-	case 552: Break(-732, -642, 6, 0); Break(209, 393, 15, 3.9f); break;
-	case 611: Break(9, 117, 6, 0); break;
+	case 480: Break(-622, -459, 15, 3.7f); Break(529, 576, 7, 0); Break(191, 283, 7, 0); break;
+	case 516: Break(-184, -41, 12, 2.3f); Break(155, 229, 9, 0); break;
+	case 552: Break(-732, -642, 6, 0); Break(209, 439, 19, 5.2f); break;
+	case 584: Break(565, 744, 18, 2.8f); Break(166, 272, 7, 0); break;
+	case 611: Break(9, 117, 6, 0); Break(-719, -651, 9, 0); Break(237, 335, 6, 0); break;
 	case 635: Break(-639, -583, 7, 0); break;
-	case 681: Break(-513, -260, 14, 3.2f); break;
+	case 658: Break(84, 259, 14, 3.3f); Break(-686, -621, 8, 0); break;
+	case 681: Break(-637, -260, 19, 3.2f); break;
 	case 707: Break(-786, -641, 9, 0); break;
-	case 736: Break(371, 635, 15, 2.4f); break;
-	case 770: Break(-97, 60, 10, 2.4f); break;
-	case 795: Break(-647, -501, 6, 0); break;
-	case 827: Break(171, 321, 10, 0); break;
+	case 736: Break(371, 635, 18, 3.9f); Break(-638, -527, 6, 0); break;
+	case 770: Break(-177, 64, 15, 2.4f); break;
+	case 795: Break(-700, -465, 11, 0); break;
+	case 827: Break(171, 413, 14, 2.1f); Break(-411, -262, 12, 2.8f); break;
 	case 892: Break(-713, -613, 6, 0); break;
 	}
 	using P = FClimbCrack::EProfile;
@@ -178,9 +182,44 @@ void Section(const FColumn& Column, const FJoint& Lower, const FJoint& Upper,
 	}
 }
 
-// Two intersecting sets of joints divide the slab into tilted, irregular
-// blocks. The exposed face recedes towards the tail of each block. Its
-// narrow shadow follows the fracture instead of the horizontal mesh rows.
+// The broad faces have a different dip to the small plates spalling off
+// their edges. Measure along the unrolled sheet so the upright joints
+// shear the whole bank and its return together.
+static void Buttresses(float Y, float Z, float Wear, float& Relief, float& Shade)
+{
+	// First Step. The top block rests on a much narrower tilted foot.
+	// The dark groove is on the outside of its right-hand fracture.
+	static constexpr Bohus::FSlab West[] = {
+		{39,260,5,-168,.13f,.19f,34}, {126,361,6,166,-.05f,-.21f,52},
+		{218,381,159,265,.24f,.06f,-32}, {369,498,-9,-152,-.33f,.38f,43},
+		{355,526,51,195,-.11f,-.14f,27}
+	};
+	// A smooth plane behind the bolt meets a low, broken lip. Above
+	// the bolt the slab runs back into a pair of opposed corners.
+	static constexpr Bohus::FSlab Ramp[] = {
+		{41,129,11,153,.37f,.12f,31}, {257,401,12,-137,-.28f,-.11f,-29},
+		{408,521,7,-178,.20f,.1f,47}, {403,576,16,134,-.16f,-.21f,37},
+		{501,649,126,287,.11f,.22f,-35}
+	};
+	// The big wedge is bounded by the two branches of Double Take.
+	// Its back is split off under a second, overhanging corner.
+	static constexpr Bohus::FSlab East[] = {
+		{57,173,10,170,.20f,-.12f,35}, {184,402,-2,179,.11f,-.24f,49},
+		{277,458,22,-136,-.24f,.11f,-26}, {422,561,-13,-166,.03f,-.18f,38},
+		{388,541,23,163,-.32f,.11f,-28}, {529,648,-14,214,.23f,.08f,44}
+	};
+	static constexpr Bohus::FSlab Mouth[] = {
+		{42,218,14,194,-.19f,.15f,47}, {218,403,4,-154,-.11f,-.22f,42},
+		{262,448,18,187,.36f,-.09f,-39}, {446,548,11,-170,.23f,.31f,31},
+		{405,554,-6,162,-.06f,.34f,43}
+	};
+	if (Y < -360.f) Bohus::Outcrops(West, Y + 640.f, Z * .54f, Wear, Relief, Shade);
+	if (Y < 70.f) Bohus::Outcrops(Ramp, Y + 285.f, Z * .64f, Wear, Relief, Shade);
+	if (Y > 0.f) Bohus::Outcrops(East, Y - 228.f, Z * .67f, Wear, Relief, Shade);
+	if (Y > 300.f) Bohus::Outcrops(Mouth, Y - 570.f, Z * .59f, Wear, Relief, Shade);
+}
+
+// Small scales tend to survive along the ends of the longer joints.
 void Weather(const FColumn& Column, float Z, float Y, float Wear, float& Relief, float& Shade)
 {
 	struct FBlock
@@ -188,17 +227,18 @@ void Weather(const FColumn& Column, float Z, float Y, float Wear, float& Relief,
 		float Y, Z, HalfWidth, HalfHeight, Lean, Dip, Throw;
 	};
 	constexpr FBlock Blocks[] = {
-		{-765, 262, 94, 148, -.17f, .52f, 19}, {-710, 685, 78, 162, .32f, -.34f, 22},
-		{-551, 370, 63, 97, .26f, -.52f, 16}, {-536, 554, 72, 133, -.23f, -.39f, 21},
+		{-735, 302, 54, 74, -.17f, .52f, 9}, {-677, 672, 57, 91, .32f, -.34f, 11},
+		{-543, 401, 49, 74, .26f, -.52f, 9},
 		{-414, 208, 68, 154, .45f, .32f, 12}, {-410, 809, 93, 125, .35f, .53f, 17},
 		{-216, 724, 51, 125, -.41f, .38f, 11}, {-98, 406, 70, 114, -.23f, -.37f, 18},
 		{-62, 654, 47, 135, .23f, .45f, 10}, {85, 303, 79, 111, .36f, -.39f, 12},
-		{134, 662, 76, 158, -.24f, .51f, 21}, {332, 439, 79, 135, -.32f, .63f, 24},
-		{341, 786, 68, 101, .51f, .33f, 14}, {468, 239, 74, 108, .36f, -.63f, 16},
-		{503, 548, 66, 182, .19f, -.45f, 20}, {666, 529, 84, 216, -.39f, .52f, 28}
+		{134, 662, 76, 158, -.24f, .51f, 13}, {362, 483, 55, 75, -.32f, .63f, 12},
+		{341, 786, 48, 101, .51f, .33f, 14}, {468, 239, 74, 108, .36f, -.63f, 16},
+		{512, 534, 48, 93, .19f, -.45f, 12}, {666, 529, 54, 153, -.39f, .52f, 17}
 	};
 	const float U = Column.Y;
 	if (FMath::Abs(U) > 875.f) return;
+	Buttresses(U, Z, Wear, Relief, Shade);
 	for (const auto& Block : Blocks)
 	{
 		const float V = Z - Block.Z, D = U - Block.Y;

@@ -233,6 +233,19 @@ void Outcrops(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level)
 		// edge of the next plate. Keep a narrow opening at the overlap.
 		Pair(Mesh, Band, {288., 119.}, .18f, 43.f, 14.f, 3.12f, true);
 	}
+	if (bGothenburg)
+	{
+		// The upright nut seams step sideways where they run under a
+		// slab. Continue those scars out across the panel with separate
+		// pieces. Their interior planes can be reached from the side.
+		Pair(Mesh, Band, {-1034., 362.}, .23f, 49.f, 22.f, 3.67f, true);
+		Pair(Mesh, Band, {-481., 672.}, -.35f, 54.f, 27.f, 4.15f, true);
+		Pair(Mesh, Band, {-148., 375.}, .22f, 62.f, 25.f, 2.92f, false);
+		Pair(Mesh, Band, {116., 643.}, .32f, 66.f, 28.f, 4.52f, true);
+		Pair(Mesh, Band, {21., 1012.}, -.48f, 45.f, 17.f, 2.43f, true);
+		Pair(Mesh, Band, {497., 546.}, -.24f, 48.f, 24.f, 3.92f, false);
+		Pair(Mesh, Band, {1136., 719.}, .15f, 69.f, 29.f, 4.28f, true);
+	}
 	for (const auto& Line : ClimbRoutes::For(Level))
 	{
 		if (Line.Level != Level) continue;
@@ -269,14 +282,20 @@ void Outcrops(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level)
 			const float Y = Seam.Point(Z).Y + Side * Offset;
 			if (bBirch && ((FMath::Abs(Y + 417.f) < 93.f && Z < 277.) ||
 				(FMath::Abs(Y - 144.f) < 50.f && Z < 256.))) continue;
-			auto NearLip = [&](double At)
+			auto NearLip = [&](double At, float Radius)
 			{
 				for (const auto& Slot : FClimbCrack::All(Level))
-					if (Slot.IsOpen(At) && FMath::Abs(Slot.Point(At).Y - Y) < Half + 15.) return true;
+					if (Slot.IsOpen(At) && FMath::Abs(Slot.Point(At).Y - Y) < Radius + 15.) return true;
 				return false;
 			};
-			if (NearLip(Z) || NearLip(Z + .45 * Tail) || NearLip(Z - Tail)) continue;
-			Spall(Mesh, Band, FVector2D(Y,Z), Half, Tail, Stand, Angle, Rake, Cut);
+			if (!NearLip(Z, Half) && !NearLip(Z + .45 * Tail, Half) && !NearLip(Z - Tail, Half)
+				&& Spall(Mesh, Band, FVector2D(Y,Z), Half, Tail, Stand, Angle, Rake, Cut)) continue;
+			// A broad plate won't span a steep corner. Try the shorter
+			// remnant of its leading edge, keeping all the open banks clear.
+			if (Level != L::BirchSlab && !bGothenburg) continue;
+			const float Tip = FMath::Clamp(.57f * Half, 10.f, 16.f);
+			if (NearLip(Z, Tip) || NearLip(Z + Tip, Tip) || NearLip(Z - Tip, Tip)) continue;
+			Spall(Mesh, Band, FVector2D(Y,Z), Tip, .78f * Tip, FMath::Min(Stand, .51f * Tip), Angle, Rake, Cut);
 		}
 	}
 }
