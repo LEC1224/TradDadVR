@@ -62,7 +62,7 @@ struct FSandboxSettings
 		S.Gear = FClimbDifficulty::Preset(Mode);
 		S.Gear.bFatal = S.Gear.bHospital = false;
 		S.Gear.Prices = S.Gear.Training = 100;
-		S.Strength = S.Boldness = S.Technique = Mode == M::BoulderBro ? FCareer::MaxLevel : Mode == M::TradDad ? 1 : 3;
+		S.Strength = S.Boldness = S.Technique = Mode == M::BoulderBro ? 5 : Mode == M::SportClimber ? 4 : 3;
 		return S;
 	}
 
@@ -71,7 +71,14 @@ struct FSandboxSettings
 	{
 		using M = FClimbDifficulty::EMode;
 		if (Gear.Mode > M::Custom) return false;
-		if (Gear.Mode != M::Custom) return *this == Preset(Gear.Mode);
+		if (Gear.Mode != M::Custom)
+		{
+			auto Expected = Preset(Gear.Mode);
+			// Earlier Sandbox saves keep their original fixed levels across rack changes.
+			if (Gear.Mode == M::SportClimber && Strength == 3) Expected.Strength = Expected.Boldness = Expected.Technique = 3;
+			if (Gear.Mode == M::TradDad && Strength == 1) Expected.Strength = Expected.Boldness = Expected.Technique = 1;
+			return *this == Expected;
+		}
 		return !Gear.bFatal && !Gear.bHospital && Gear.Valid() &&
 			FMath::IsWithinInclusive(Strength, 0, FCareer::MaxLevel) &&
 			FMath::IsWithinInclusive(Boldness, 0, FCareer::MaxLevel) &&

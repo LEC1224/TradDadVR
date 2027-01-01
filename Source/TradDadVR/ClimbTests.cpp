@@ -229,6 +229,8 @@ bool FSandboxSettingsTest::RunTest(const FString& Parameters)
 	for (auto Mode : {M::BoulderBro, M::SportClimber, M::TradDad, M::Custom})
 	{
 		auto S = FSandboxSettings::Preset(Mode);
+		const int32 Level = Mode == M::BoulderBro ? 5 : Mode == M::SportClimber ? 4 : 3;
+		TestTrue(TEXT("Sandbox presets set all three skills"), S.Strength == Level && S.Boldness == Level && S.Technique == Level);
 		if (Mode == M::Custom)
 		{
 			S.Strength = 0;
@@ -269,6 +271,19 @@ bool FSandboxSettingsTest::RunTest(const FString& Parameters)
 	Camp.LoadClimber(Game, FCareer{});
 	TestTrue(TEXT("Older copy recovers both settings and rack"), Camp.Standard.Count(0) == 0 &&
 		Camp.Sandbox && *Camp.Sandbox == Custom && FSandboxSettings::ReadRack(Game.RackName()) == Camp.Sandbox);
+	for (auto Mode : {M::SportClimber, M::TradDad})
+	{
+		auto Old = FSandboxSettings::Preset(Mode);
+		Old.Strength = Old.Boldness = Old.Technique = Mode == M::SportClimber ? 3 : 1;
+		Camp.Sandbox = Old;
+		TestTrue(TEXT("Original preset survives a rack change"), Camp.SaveStandard(Protection::FLoadout::Starter()));
+		Camp.LoadClimber(Game, FCareer{});
+		Climb();
+		TestTrue(TEXT("Earlier Sandbox retains its skills and gear rules"), Camp.Sandbox && *Camp.Sandbox == Old &&
+			Motion.Technique == Old.Technique && Rack.Rules == Old.Gear);
+		++Old.Boldness;
+		TestFalse(TEXT("Mixed levels still require Custom"), Old.Valid());
+	}
 	const FClimberSave Legacy = FClimberSave::Create(false);
 	ON_SCOPE_EXIT { Legacy.DeleteFiles(); };
 	TestTrue(TEXT("Seed original sandbox"), UGameplayStatics::SaveDataToSlot({1, 8, 1}, Legacy.RackName(), 0));

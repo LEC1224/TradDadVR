@@ -27,7 +27,7 @@ Each hand tires separately. Shake one out while the other holds, or find a ledge
 
 The **New save** panel previews your equipment, skills or training costs, dropped gear, protection and ground falls. Select **Custom** and **Edit rules** to make changes. Choose **Done** to review them and **Create save** to start. You can compare modes and difficulties until you create the save.
 
-Sandbox uses the same dropped gear and protection rules as the [Career difficulty table](#career). **Boulder Bro** sets Strength, Boldness and Technique to level 5, **Sport Climber** to 3 and **Trad Dad** to 1. In **Custom**, set Strength and Boldness from 0 to 5 and Technique from 1 to 5 independently. Older Sandbox saves are labelled **Classic** and keep their original practice rules.
+Sandbox uses the same dropped gear and protection rules as the [Career difficulty table](#career). **Boulder Bro** sets Strength, Boldness and Technique to level 5, **Sport Climber** to 4 and **Trad Dad** to 3. Existing saves keep their original levels. In **Custom**, set Strength and Boldness from 0 to 5 and Technique from 1 to 5 independently. Sandbox saves created before difficulties were introduced are labelled **Classic** and keep their original practice rules.
 
 Point either controller at a button or a save. The laser dot marks your selection. Pull that controller’s trigger to select it. Use **Next** and **Previous** to browse. On desktop, use the arrow keys and **Enter**.
 
