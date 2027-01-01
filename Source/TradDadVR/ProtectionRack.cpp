@@ -81,7 +81,7 @@ void FPiece::Release(const FSize& Size, const FClimbCrack& Crack, bool bDropOnMi
 	const FVector P = Crack.Frame().InverseTransformPosition(Head.GetLocation());
 	const double D = Crack.Inset(P);
 	if (D <= 0. || D > Crack.DepthAt(P.Z) || P.Z <= 0. || P.Z >= Crack.Height ||
-		!Crack.IsOpen(P.Z) || FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 10.)
+		!Crack.IsOpen(P.Z) || FMath::Abs(Crack.OffsetFromSlot(P)) > 10.)
 	{
 		if (bDropOnMiss) KnockLoose();
 		else *this = {};

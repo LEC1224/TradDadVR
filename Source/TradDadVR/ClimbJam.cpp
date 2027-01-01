@@ -41,7 +41,8 @@ FTransform GuideFingers(const FClimbCrack& Crack, const FTransform& Palm, const 
 	// A steep approach can straighten slightly as the pads enter the slot.
 	Angle.Pitch += FMath::Clamp(FMath::Clamp(Angle.Pitch, -36., 36.) - Angle.Pitch, -12., 12.);
 	const FVector Aim = Wrist + Angle.Vector() * ToDigits;
-	const FVector2D Edges = Crack.Section(Crack.MouthX(Aim.Z) + 1.5, Aim.Z);
+	const double Bearing = Crack.CornerSlope(Aim.Z) != 0. ? Aim.X : Crack.MouthX(Aim.Z) + 1.5;
+	const FVector2D Edges = Crack.Section(Bearing, Aim.Z);
 	const double Offset = .5 * (Edges.X + Edges.Y) - Aim.Y;
 	if (FMath::Abs(Offset) > .35)
 	{
@@ -66,7 +67,7 @@ bool InsertFinger(const FClimbCrack& Crack, const FTransform& Palm, int32 I, boo
 	const FVector Base = Palm.TransformPosition(FClimbingHand::FingerBase(I, bLeft));
 	const FVector Finger = Palm.GetUnitAxis(EAxis::X);
 	Tip = Base + Finger * FClimbingHand::FingerLength(I);
-	if (Finger.X < .65 || Crack.Inset(Tip) < .25 || !Crack.IsOpen(Tip.Z)) return false;
+	if ((Finger | Crack.InsertionAxis(Tip.Z)) < .65 || Crack.Inset(Tip) < .25 || !Crack.IsOpen(Tip.Z)) return false;
 	if (Crack.IsCross())
 		Tip.X = FMath::Min(Tip.X, Crack.MouthX(Tip.Z) + Crack.DepthAt(Tip.Z) - .55);
 	// Let each finger steer a little as it enters the seam. Bound the
@@ -145,13 +146,16 @@ EClimbGrip FClimbingHand::MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip P
 		FMath::Max(MouthX + 1.5, P.X) : MouthX + 1.5;
 	const FVector2D Section = Crack.Section(BearingX, P.Z);
 	const FVector Tangent = AlongGap(Crack, P.Z);
-	const FVector Transverse(0., Tangent.Z, -Tangent.Y);
-	const double Width = (Section.Y - Section.X) * Tangent.Z;
+	const FVector Into = Crack.InsertionAxis(P.Z);
+	const FVector Transverse = Tangent ^ Into;
+	const double Width = (Section.Y - Section.X) * Transverse.Y;
 	const double Side = bLeft ? -1. : 1.;
 	const FVector Facing = -Palm.GetUnitAxis(EAxis::Z);
 	const FVector Forward = Palm.GetUnitAxis(EAxis::X);
 	const double Across = Side * (Facing | Transverse);
-	const double Offset = (P.Y - .5 * (Section.X + Section.Y)) * Tangent.Z;
+	// Compare the palm and the throat in the same perpendicular plane.
+	// In a corner the palm can be well to one side of the visible crack.
+	const double Offset = (P.Y - .5 * (Section.X + Section.Y)) * Transverse.Y + (P.X - BearingX) * Transverse.X;
 	if (FMath::Abs(Offset) > .5 * Width + (Width < FClimbContact::HandWidthCm ? 2. : .6)) return EClimbGrip::Free;
 
 	// Width gates the technique, never a target position. Approaching a thin
@@ -164,21 +168,21 @@ EClimbGrip FClimbingHand::MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip P
 		// Read the real thumb axis before any assistance. Palm facing alone
 		// becomes ambiguous when approaching the crack uphill and sideways.
 		const double ThumbZ = -Side * (Palm.GetUnitAxis(EAxis::Y) | Tangent);
-		if (Forward.X < .55 || FMath::Abs(ThumbZ) < .64 * FVector::VectorPlaneProject(Forward, Tangent).Size()) return EClimbGrip::Free;
+		if ((Forward | Into) < .55 || FMath::Abs(ThumbZ) < .64 * FVector::VectorPlaneProject(Forward, Tangent).Size()) return EClimbGrip::Free;
 		const FTransform Entry = GuideFingers(Crack, Palm, Tangent);
 		if (!Crack.IsOpen(Entry.GetLocation().Z)) return EClimbGrip::Free;
 		for (int32 I = 0; I < 4; ++I)
 		{
 			FVector Pad;
-			if (!InsertFinger(Crack, Entry, I, bLeft, Tangent.Z, Pad)) continue;
+			if (!InsertFinger(Crack, Entry, I, bLeft, Transverse.Y, Pad)) continue;
 			Hit.Pads[I] = Pad;
-			Hit.FingerDepth[I] = float(Crack.Inset(Pad));
+			Hit.FingerDepth[I] = float(Crack.Inset(Pad) / Into.X);
 			Hit.Point += Pad;
 			++Hit.FingerCount;
 		}
 		if (Hit.FingerCount < 2) return EClimbGrip::Free;
 		Hit.Point /= Hit.FingerCount;
-		Hit.DepthCm = float(Crack.Inset(Hit.Point));
+		Hit.DepthCm = float(Crack.Inset(Hit.Point) / Into.X);
 		Hit.bThumbDown = ThumbZ < 0.;
 		Hit.WristAxis = Forward;
 		Palm.SetRotation(Entry.GetRotation());
@@ -187,7 +191,8 @@ EClimbGrip FClimbingHand::MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip P
 	}
 	else
 	{
-		const double Difference = FMath::Abs(Facing.X) - FMath::Abs(Across);
+		const double EndOn = Facing | Into;
+		const double Difference = FMath::Abs(EndOn) - FMath::Abs(Across);
 		const bool bEndOn = FMath::Abs(Difference) < .09 && IsJam(Previous)
 			? IsFist(Previous) : Difference >= 0.;
 		const bool bFist = bEndOn && Width >= FClimbContact::FistWidthCm;
@@ -197,33 +202,33 @@ EClimbGrip FClimbingHand::MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip P
 		// A narrower mouth still needs actual opposition inside the slot.
 		if (Width > (bFist ? 10.5 : 8.5)) return EClimbGrip::Free;
 		Grip = bFist ? (Width >= 8.55 ? EClimbGrip::ThumbFistStack : EClimbGrip::FistJam) : EClimbGrip::HandJam;
-		Hit.bThumbDown = bEndOn ? Facing.X < 0. : Across > 0.;
+		Hit.bThumbDown = bEndOn ? EndOn < 0. : Across > 0.;
 		// Stop at the back wall. Never move a shallow placement farther in.
 		const double Extent = bFist ? 5. : 12. * FMath::Max(0., Forward.X);
 		const double EndZ = P.Z + (bFist ? 5. : 12.) * Forward.Z;
 		const double Back = FMath::Min(MouthX + Crack.DepthAt(P.Z), Crack.MouthX(EndZ) + Crack.DepthAt(EndZ));
-		P.X = FMath::Min(P.X, Back - 1. - Extent);
+		P += Into * (FMath::Min(0., Back - 1. - Extent - P.X) / Into.X);
 		const FTransform Frame(Palm.GetRotation(), P);
 		const FVector Heel = Frame.TransformPosition(FVector(-2.2, -2.1 * Side, -1.));
-		Hit.ThenarDepth = Heel.Z >= 0. && Heel.Z < Crack.Height && Crack.IsOpen(Heel.Z) ? float(Crack.Inset(Heel)) : -2.f;
+		Hit.ThenarDepth = Heel.Z >= 0. && Heel.Z < Crack.Height && Crack.IsOpen(Heel.Z) ? float(Crack.Inset(Heel) / Into.X) : -2.f;
 		double Pressure = 0.;
 		for (int32 I = 0; I < 4; ++I)
 		{
 			const FVector Knuckle = Frame.TransformPosition(FingerBase(I, bLeft));
 			// With the palm facing the player, the knuckle enters first.
 			// Turn it out and the curled first joint leads instead.
-			const FVector Bearing = bFist ? (Facing.X > 0. ? Knuckle + Facing * 2.4 : Knuckle)
+			const FVector Bearing = bFist ? (EndOn > 0. ? Knuckle + Facing * 2.4 : Knuckle)
 				: Knuckle + Forward * 1.5;
 			const double Depth = Crack.Inset(Bearing);
 			if (Depth <= 0. || Depth > Crack.DepthAt(Bearing.Z)) continue;
-			const double Margin = Tangent.Z * Clearance(Crack, Bearing);
+			const double Margin = Transverse.Y * Clearance(Crack, Bearing);
 			if (Margin < -.6) continue;
 			Hit.Point += Bearing;
-			Hit.FingerDepth[I] = float(Depth);
+			Hit.FingerDepth[I] = float(Depth / Into.X);
 			Pressure += FMath::Clamp(Margin + .6, 0., 1.);
 			++Hit.FingerCount;
 		}
-		if (Tangent.Z * Clearance(Crack, P) < .15 || FMath::Square(Across) + FMath::Square(Facing.X) < .08)
+		if (Transverse.Y * Clearance(Crack, P) < .15 || FMath::Square(Across) + FMath::Square(EndOn) < .08)
 			return EClimbGrip::Free;
 		if (Hit.FingerCount < 2)
 		{
@@ -234,9 +239,9 @@ EClimbGrip FClimbingHand::MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip P
 			return Grip;
 		}
 		Hit.Point /= Hit.FingerCount;
-		Hit.DepthCm = float(Crack.Inset(Hit.Point));
+		Hit.DepthCm = float(Crack.Inset(Hit.Point) / Into.X);
 		const double Centre = FMath::Clamp(1. - FMath::Square(Offset / (.55 * Width)), 0., 1.);
-		const double Alignment = bFist ? FMath::Abs(Facing.X) : FMath::Abs(Across);
+		const double Alignment = bFist ? FMath::Abs(EndOn) : FMath::Abs(Across);
 		Hit.Quality = JamQuality(Grip, Hit) * float(Centre * (.3 + .7 * Alignment) * (.45 + .55 * Pressure / 4.));
 	}
 	if (Grip == EClimbGrip::FingerJam)
@@ -244,7 +249,7 @@ EClimbGrip FClimbingHand::MeasureSlot(FTransform& Palm, bool bLeft, EClimbGrip P
 		// A narrowing just below the fingers provides a little extra purchase.
 		const double BelowZ = Hit.Point.Z - 6.;
 		const FVector2D Below = Crack.Section(Crack.MouthX(BelowZ) + 1.5, BelowZ);
-		const float Neck = FMath::Clamp(float(Width - (Below.Y - Below.X) * Tangent.Z) / .3f, 0.f, 1.f);
+		const float Neck = FMath::Clamp(float(Width - (Below.Y - Below.X) * Tangent.Z * Crack.InsertionAxis(BelowZ).X) / .3f, 0.f, 1.f);
 		Hit.NeckSupport = Crack.LoadsOverLip() ? 1.f : .9f + .1f * Neck;
 		Hit.Quality = JamQuality(Grip, Hit);
 	}

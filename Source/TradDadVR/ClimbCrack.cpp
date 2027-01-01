@@ -462,7 +462,11 @@ const FClimbCrack& FClimbCrack::NearestAt(const FVector& P, EClimbLevel Level)
 	for (const FClimbCrack& Crack : All(Level))
 	{
 		if (!Crack.IsOpen(P.Z)) continue;
-		const double Distance = FMath::Abs(P.Y - Crack.Point(P.Z).Y);
+		// Follow an oblique entry through the rock. An approach from far
+		// out on the ground still selects the nearest visible mouth.
+		const FVector Mouth = Crack.Point(P.Z);
+		const double Shift = Crack.CornerSlope(P.Z) * FMath::Clamp(P.X - Mouth.X, 0., double(Depth));
+		const double Distance = FMath::Abs(P.Y - Mouth.Y - Shift);
 		if (Distance < Closest)
 		{
 			Best = &Crack;
@@ -582,6 +586,11 @@ double FClimbCrack::MouthX(double Z) const
 		return Base + .027 * Lower - 12. * Exposure(H);
 	default: return X;
 	}
+}
+
+float FClimbCrack::PathOffset(float Z) const
+{
+	return Interpolate(Path, Z - BaseZ).Offset;
 }
 
 FVector FClimbCrack::Point(double Z) const
@@ -715,5 +724,13 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 	const float Pocket = Neck == 0.f ? 0.f : Neck * Exposed * (1.f - Lip)
 		* FMath::SmoothStep(4.f, 10.f, Recess) * (1.f - FMath::SmoothStep(10.f, Depth, Recess))
 		* FMath::SmoothStep(-.14f, .43f, FMath::PerlinNoise1D(float(Z) * .026f + Y));
-	return {Center - Half - (Y < 0.f ? Pocket : 0.f), Center + Half + (Y > 0.f ? Pocket : 0.f)};
+	const double Left = Half + (Y < 0.f ? double(Pocket) : 0.);
+	const double Right = Half + (Y > 0.f ? double(Pocket) : 0.);
+	const double Slope = CornerSlope(Z + BaseZ);
+	if (Slope == 0.) return {Center - Left, Center + Right};
+	const double Middle = Center + Slope * Recess;
+	// Width in the survey is measured square to the two banks. A cut at
+	// constant X spans a longer distance across a slanting joint.
+	const double Scale = FMath::Sqrt(1. + Slope * Slope);
+	return {Middle - Scale * Left, Middle + Scale * Right};
 }

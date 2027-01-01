@@ -151,26 +151,29 @@ bool FClimbRope::Accessible(const Protection::FQuickdraw& Draw, const AClimbingC
 		// The hanging carabiner can land in a different joint from the head.
 		const FClimbCrack& Crack = Wall.CrackAt(Point);
 		const FVector P = Crack.Frame().InverseTransformPosition(Point);
-		if (!Crack.IsCross() && FMath::Abs(P.Y - Crack.Point(P.Z).Y) > 10.)
+		if (!Crack.IsCross() && FMath::Abs(Crack.OffsetFromSlot(P)) > 10.)
 		{
 			if (P.X <= Wall.FaceDepth(Point) + .75) return true;
 			continue;
 		}
 		const double Inset = Crack.Inset(P);
 		if (Inset <= .75) return true;
-		if (Inset > Crack.DepthAt(P.Z) || Inset > 14.) continue;
+		const FVector Into = Crack.InsertionAxis(P.Z);
+		if (Inset > Crack.DepthAt(P.Z) || Inset > 14. * Into.X) continue;
 		// Fingers can reach behind the lip. Require a clear channel to the
 		// opening, with more reach when the hand itself can enter.
 		double Left = -UE_DOUBLE_BIG_NUMBER, Right = UE_DOUBLE_BIG_NUMBER;
 		for (double D = Inset; ; D = FMath::Max(0., D - .75))
 		{
 			const FVector2D Gap = Crack.Section(Crack.MouthX(P.Z) + D, P.Z);
-			Left = FMath::Max(Left, Gap.X);
-			Right = FMath::Min(Right, Gap.Y);
+			// Compare every section on the same axis through the biner.
+			const double Shift = (Inset - D) * Into.Y / Into.X;
+			Left = FMath::Max(Left, Gap.X + Shift);
+			Right = FMath::Min(Right, Gap.Y + Shift);
 			if (D == 0.) break;
 		}
-		const double Reach = 9. + 5. * FMath::SmoothStep(3., 6., Right - Left);
-		if (Inset <= Reach && P.Y >= Left + .52 && P.Y <= Right - .52) return true;
+		const double Reach = 9. + 5. * FMath::SmoothStep(3., 6., (Right - Left) * Into.X);
+		if (Inset <= Reach * Into.X && P.Y >= Left + .52 / Into.X && P.Y <= Right - .52 / Into.X) return true;
 	}
 	return false;
 }

@@ -465,7 +465,8 @@ FClimbDigit Curl(const FDigit& Finger, FVector Angles, double Splay)
 double FaceDistance(const FHandPlacement& Placement, const FVector& P, bool bDorsal)
 {
 	const FVector2D Edges = Placement.Crack.Section(P.X, P.Z);
-	const double Y = Placement.Frame.GetUnitAxis(EAxis::Z).Y * (bDorsal ? 1. : -1.);
+	const FVector Back = Placement.Frame.GetUnitAxis(EAxis::Z);
+	const double Y = (Back.Y - Back.X * Placement.Crack.CornerSlope(P.Z)) * (bDorsal ? 1. : -1.);
 	return (Y > 0. ? Edges.Y - P.Y : P.Y - Edges.X) / FMath::Max(.5, FMath::Abs(Y));
 }
 
@@ -712,11 +713,13 @@ bool FClimbingHand::HasOpposition(const FTransform& WorldPalm, bool bLeft, EClim
 	if (bFinger && Hit.FingerLock < .95f) return false;
 	const FTransform Palm = Hit.Cross ? WorldPalm.GetRelativeTransform(Hit.Cross->Frame()) : WorldPalm;
 	const FVector Back = Palm.GetUnitAxis(EAxis::Z);
-	if (Grip == EClimbGrip::HandJam && FMath::Abs(Back.Y) < .65) return false;
 	const FHandPlacement Placement(Palm, Level, Hit.Cross);
 	const FClimbCrack& Crack = Placement.Crack;
 	const double Z = Palm.GetLocation().Z;
 	if (Z < 0. || Z >= Crack.Height || !Crack.IsOpen(Z)) return false;
+	const FVector Across = FVector::UpVector ^ Crack.InsertionAxis(Z);
+	const double BackSide = Back | Across;
+	if (Grip == EClimbGrip::HandJam && FMath::Abs(BackSide) < .65) return false;
 
 	// Sample alternate vertices on the very same loaded digit rings as the
 	// renderer, before any skin is projected back out of solid stone.
@@ -744,11 +747,11 @@ bool FClimbingHand::HasOpposition(const FTransform& WorldPalm, bool bLeft, EClim
 			if (Edges.Y - Edges.X <= 2. * SkinClearance) continue;
 			const double Y = CompressedY(P.Y, Edges, bFinger ? .12 * Hit.FingerLock : .22);
 			const int32 Side = Y >= Edges.Y ? 1 : 0;
-			const double Pressure = Side ? Y - Edges.Y : Edges.X - Y;
+			const double Pressure = Across.Y * (Side ? Y - Edges.Y : Edges.X - Y);
 			if (Pressure < 0. || Pressure > 1.) continue;
 			if (Grip == EClimbGrip::HandJam)
 			{
-				const bool bKnuckleSide = Side == int32(Back.Y > 0.);
+				const bool bKnuckleSide = Side == int32(BackSide > 0.);
 				if (bKnuckleSide ? (I == 4 || Local.X > 5.5) : (I != 4 && Local.X < 7.)) continue;
 			}
 			++Count[Side];
@@ -760,7 +763,7 @@ bool FClimbingHand::HasOpposition(const FTransform& WorldPalm, bool bLeft, EClim
 	if (IsFist(Grip))
 	{
 		// The outer fingers (or the extended thumb) must bear across the slot.
-		const int32 Pinky = int32(Palm.GetUnitAxis(EAxis::Y).Y * (bLeft ? -1. : 1.) > 0.);
+		const int32 Pinky = int32((Palm.GetUnitAxis(EAxis::Y) | Across) * (bLeft ? -1. : 1.) > 0.);
 		const uint32 Opposite = Grip == EClimbGrip::ThumbFistStack ? 1u << 4 : 1u;
 		return (Touch[Pinky] & (1u << 3)) && (Touch[1 - Pinky] & Opposite);
 	}

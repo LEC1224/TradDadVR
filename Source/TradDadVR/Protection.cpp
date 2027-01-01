@@ -178,7 +178,8 @@ FClearance Plate(const FClimbCrack& Crack, const FSize& Size,
 		if (bRejectEarly && !B.Fits()) return B;
 	}
 	// Penalise plates resting on a single corner.
-	const bool bRight = Head.GetUnitAxis(EAxis::Y).Y * Size.Side(I) > 0.;
+	const FVector Transverse = FVector::UpVector ^ Crack.InsertionAxis(Head.GetLocation().Z);
+	const bool bRight = (Head.GetUnitAxis(EAxis::Y) | Transverse) * Size.Side(I) > 0.;
 	A.FarEdge = bRight ? FMath::Max(A.Right, B.Right) : -FMath::Min(A.Left, B.Left);
 	A.Intersect(B);
 	return A;
@@ -257,18 +258,21 @@ void EvaluateNut(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const F
 	Fit.Contact = FMath::Clamp(FMath::Min(Coverage[0], Coverage[1]) / 5., 0., 1.);
 	// Either taper may carry the load. Do not award the same area to a
 	// placement resting diagonally on the narrow chamfers between them.
-	const FVector Across = Head.InverseTransformVectorNoScale(FVector::RightVector);
+	const FVector Into = Crack.InsertionAxis(Head.GetLocation().Z);
+	const FVector Across = Head.InverseTransformVectorNoScale(FVector::UpVector ^ Into);
 	Fit.Contact *= FMath::SmoothStep(.73, .94, FMath::Max(FMath::Abs(Across.X), FMath::Abs(Across.Y)));
 	// A fully inserted small nut needs less rock in front of its
 	// outer face than a wide cam does. Still require clearing the lip.
-	Fit.Depth = DepthScore(Here.Depth, Crack.Inset(Head.GetLocation()), FMath::Clamp(Size.Width, 1.5, 3.));
+	Fit.Depth = DepthScore(Here.Depth / Into.X, Crack.Inset(Head.GetLocation()) / Into.X, FMath::Clamp(Size.Width, 1.5, 3.));
 }
 
 void EvaluateCam(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const FTransform& Head, double Trigger)
 {
 	const FVector Across = Head.GetUnitAxis(EAxis::Y);
+	const FVector Into = Crack.InsertionAxis(Head.GetLocation().Z);
 	double Least = 1., Most = 0., Depth = 1.e6, Coverage = 1.;
-	bool bAll = FMath::Abs(Across.Y) > .52;
+	const double Projection = Across | (FVector::UpVector ^ Into);
+	bool bAll = FMath::Abs(Projection) > .52;
 	for (int32 I = 0; I < 4; ++I)
 	{
 		// Each independent spring opens only as far as the wire or the
@@ -296,12 +300,12 @@ void EvaluateCam(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const F
 		Least = FMath::Min(Least, Hi);
 		Most = FMath::Max(Most, Hi);
 		Depth = FMath::Min(Depth, Room.Depth);
-		const bool bRight = Across.Y * Size.Side(I) > 0.;
+		const bool bRight = Projection * Size.Side(I) > 0.;
 		const double Gap = bRight ? Room.Right : -Room.Left;
 		Fit.bTouching |= Room.bBlocked || Gap < .015;
 		bAll &= Gap < .012 && Hi > Trigger + .002;
 
-		Coverage = FMath::Min(Coverage, 1. - FMath::SmoothStep(.025, .24, Room.FarEdge));
+		Coverage = FMath::Min(Coverage, 1. - FMath::SmoothStep(.025, .24, Room.FarEdge * Into.X));
 	}
 	Fit.bSeated = bAll;
 	// Tipped out leaves no expansion reserve. A very tightly closed
@@ -309,13 +313,13 @@ void EvaluateCam(FFit& Fit, const FClimbCrack& Crack, const FSize& Size, const F
 	Fit.Size = FMath::Min(FMath::SmoothStep(.06, .53, Least),
 		1. - .52 * FMath::SmoothStep(.87, 1., Most));
 	Fit.Contact = FMath::Min(Coverage, 1. - FMath::SmoothStep(.10, .64, Most - Least));
-	Fit.Depth = DepthScore(Depth, Crack.Inset(Head.GetLocation()));
+	Fit.Depth = DepthScore(Depth / Into.X, Crack.Inset(Head.GetLocation()) / Into.X);
 }
 }
 
 bool NearOpening(const FClimbCrack& Crack, const FVector& P)
 {
-	return Crack.IsOpen(P.Z) && FMath::Abs(P.Y - Crack.Point(P.Z).Y) <= 12.;
+	return Crack.IsOpen(P.Z) && FMath::Abs(Crack.OffsetFromSlot(P)) <= 12.;
 }
 
 FFit Evaluate(const FClimbCrack& Crack, const FSize& Size, const FTransform& WorldHead, double Trigger)
@@ -347,7 +351,7 @@ void OpenCam(const FClimbCrack& Crack, const FSize& Size, FTransform& WorldHead,
 	const FTransform Head = WorldHead.GetRelativeTransform(Frame);
 	const FVector Center = Head.GetLocation();
 	if (!Size.bCam || To >= From || Crack.Inset(Center) <= 0. || !NearOpening(Crack, Center) ||
-		FMath::Abs(Head.GetUnitAxis(EAxis::Y).Y) <= .52) return;
+		FMath::Abs(Head.GetUnitAxis(EAxis::Y) | (FVector::UpVector ^ Crack.InsertionAxis(Center.Z))) <= .52) return;
 
 	// Expand the opposing springs together until the second wall starts
 	// resisting. Only a lobe bearing on rock can displace the axle. Once
@@ -457,9 +461,10 @@ bool MoveHeld(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTra
 	// A full-size head may start inside the face when lifted off the hip.
 	// An adjacent horizontal lip can also overhang the last valid pose.
 	// In either case sweep in from air, keeping the height and angle.
+	const FVector Retreat(1., Crack.CornerSlope(Local.GetLocation().Z), 0.);
 	const double BackOff = Inset + Size.Width + 2.;
 	if (BackOff > 0. && (bFromRack || !Clearance(Crack, Size, Local, Fit).Fits()))
-		Local.AddToTranslation(FVector(-BackOff, 0., 0.));
+		Local.AddToTranslation(-BackOff * Retreat);
 
 	bool bClear = SlideLocal(Crack, Size, Fit, Local, Aim);
 	if (!bClear && Size.bCam && Aim.GetLocation().X < Local.GetLocation().X - .001)
@@ -468,7 +473,7 @@ bool MoveHeld(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTra
 		// Slide outward at the last legal angle, then finish the turn once
 		// there is room. Both legs still sweep all four plates against rock.
 		FTransform Out = Local;
-		Out.AddToTranslation(FVector(Aim.GetLocation().X - Local.GetLocation().X, 0., 0.));
+		Out.AddToTranslation((Aim.GetLocation().X - Local.GetLocation().X) * Retreat);
 		if (SlideLocal(Crack, Size, Fit, Local, Out))
 			bClear = SlideLocal(Crack, Size, Fit, Local, Aim);
 	}
@@ -481,7 +486,7 @@ bool MoveHeld(const FClimbCrack& Crack, const FSize& Size, const FFit& Fit, FTra
 		// corner or lobe meets the rock first, so recompute the stand-off.
 		const double Push = Clearance(Crack, Size, Aim, Fit).Deepest;
 		Local = Aim;
-		Local.AddToTranslation(FVector(-FMath::Max(0., Push + .001), 0., 0.));
+		Local.AddToTranslation(-FMath::Max(0., Push + .001) * FVector(1., Crack.CornerSlope(Aim.GetLocation().Z), 0.));
 		// Try the remaining inward stroke now. Sweep the entire throat so
 		// a fast slide can't skip a narrow lip and lodge behind it.
 		bClear = SlideLocal(Crack, Size, Fit, Local, Aim);

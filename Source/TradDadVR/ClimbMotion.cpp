@@ -91,12 +91,16 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	const FVector Entry = Frame.InverseTransformPosition(FingerEntry.GetLocation());
 	if (!Crack.IsOpen(Entry.Z)) return false;
 	const FVector Travel = Frame.InverseTransformVectorNoScale(Palm + Sample.GripOffset - EntryGrip);
+	const FVector Into = Crack.InsertionAxis(Entry.Z);
+	const FVector Across = FVector::UpVector ^ Into;
+	const double Feed = Travel | Into;
+	const double Drift = Travel | Across;
 	const double PalmDepth = Crack.Inset(Frame.InverseTransformPosition(Palm));
 	if (Turn < 6. || Turn > 115. || PalmDepth < -13. || PalmDepth > Crack.DepthAt(Entry.Z) ||
-		FMath::Abs(Travel.Y) > 4. || FMath::Abs(Travel.Z) > 11.) return false;
+		FMath::Abs(Drift) > 4. || FMath::Abs(Travel.Z) > 11.) return false;
 	// A little roll while feeding the fingers must not pin the first few
 	// millimetres of insertion. Keep measuring until the pads start to bite.
-	if (Travel.X > .08 && (Turn < 16. || EntryPads.DepthCm < 1.5f)) return false;
+	if (Feed > .08 && (Turn < 16. || EntryPads.DepthCm < 1.5f)) return false;
 
 	// The virtual palm sweeps a circle around the controller while twisting.
 	// Measure the drop from the handle so this arc neither helps nor fights
@@ -122,13 +126,12 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 	// before lowering the wrist. The inserted fingers resist further roll.
 	const double Set = Contact.bTwistOnly ? 0. : Contact.FingerLock;
 	const double Angle = FMath::DegreesToRadians(19. * Set);
-	const FQuat Pivot(-FVector::RightVector, Angle);
+	const FQuat Pivot(-Across, Angle);
 	const FQuat TwistPose(FVector::ForwardVector, FMath::DegreesToRadians(14. * Twist * FMath::Sign(Roll)));
 	const FQuat Rotation = Pivot * EntryRotation * TwistPose;
 	const FVector Lever = EntryRotation.GetAxisX() * 4.;
 	FVector P = Entry + Lever - Pivot.RotateVector(Lever);
-	P.X += FMath::Min(0., Travel.X + .35);
-	P.Y += .18 * Travel.Y;
+	P += Into * FMath::Min(0., Feed + .35) + Across * (.18 * Drift);
 	P.Z += FMath::Clamp(Travel.Z * .18, -1., 1.);
 	if (!Crack.IsOpen(P.Z)) return false;
 	const FVector Web = 4.7 * Rotation.GetAxisX();
@@ -152,7 +155,7 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 		}
 		const FVector2D Slot = Crack.Section(Pad.X, Pad.Z);
 		const bool bRight = (Pad.Z > Mid) == bUpperRight;
-		const double Edge = bRight ? Slot.Y - .46 : Slot.X + .46;
+		const double Edge = bRight ? Slot.Y - .46 / Into.X : Slot.X + .46 / Into.X;
 		const double Arc = FMath::Min(2., Depth * .4) * Twist;
 		Pad.Y += FMath::Clamp(Edge - Pad.Y, -Arc, Arc);
 		const FVector Base = LocalPalm.TransformPosition(FClimbingHand::FingerBase(I, bLeft));
@@ -165,13 +168,13 @@ bool FClimbAnchor::UpdateFingerLock(const FClimbInput& Sample, const FVector& Pa
 			Depth = 0.f;
 			continue;
 		}
-		Depth = float(Inset);
+		Depth = float(Inset / Into.X);
 		Sum += Pad;
 		++Contact.FingerCount;
 	}
 	if (Contact.FingerCount < 2) return false;
 	Contact.Point = Sum / Contact.FingerCount;
-	Contact.DepthCm = float(Crack.Inset(Contact.Point));
+	Contact.DepthCm = float(Crack.Inset(Contact.Point) / Into.X);
 	Contact.Quality = FClimbingHand::JamQuality(EClimbGrip::FingerJam, Contact);
 	PalmWorld = LocalPalm * Frame;
 	if (Crack.IsCross()) Contact.TransformJam(Frame);
@@ -1063,8 +1066,12 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 					Hand.Contact = Edge;
 				}
 			}
-			if (!Cross && IsJam(Hand.Preview) && Hand.Contact.Quality == 0.f &&
-				FMath::Abs(Sample.Rotation.GetAxisX().Y) > .55) Hand.Preview = EClimbGrip::Free;
+			if (!Cross && IsJam(Hand.Preview) && Hand.Contact.Quality == 0.f)
+			{
+				const FVector Into = FClimbCrack::NearestAt(Palm, Level).InsertionAxis(Palm.Z);
+				if (FMath::Abs(Sample.Rotation.GetAxisX() | (FVector::UpVector ^ Into)) > .55)
+					Hand.Preview = EClimbGrip::Free;
+			}
 			if (Hand.Preview == EClimbGrip::FingerJam)
 			{
 				// Accumulate small per-frame turns against the initial roll.

@@ -228,7 +228,8 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 				FTransform Insertion;
 				if (!Place(Crack, Size, Z, bWide, Piece, &Insertion) || Piece.Fit.Grade() < EGrade::Good) continue;
 				const auto P = Piece.Head.GetLocation();
-				if (&Wall->CrackAt(P) != &Crack || !Route.OnLine(P) || !SeatFromRack(*Wall, Id, Insertion)) continue;
+				if (&Wall->CrackAt(P) != &Crack || !Route.OnLine(P) ||
+					!SeatFromRack(*Wall, Id, Insertion, Crack.InsertionAxis(Insertion.GetLocation().Z))) continue;
 				// Extra seats on the new crag must not hide a regression in
 				// catalogue coverage on the three established small crags.
 				if (Level != L::Haller && Level != L::IndianCreek) ++Counts[Id];

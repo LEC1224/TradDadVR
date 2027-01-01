@@ -63,6 +63,13 @@ struct FClimbCrack
 	// Minimum distance between smooth banks through the full depth
 	// of a vertical slot. Zero leaves the surveyed surface alone.
 	float ClearSpan = 0.f;
+	// A corner continues one of its faces into the wall. Slope is the
+	// change in Y per cm of inset in X. Start and End are above the toe.
+	struct FCorner
+	{
+		float Start, End, Slope;
+	};
+	TConstArrayView<FCorner> Corners = {};
 
 	static TConstArrayView<FClimbCrack> All(EClimbLevel Level = EClimbLevel::Hallinden);
 	static const FClimbCrack& Nearest(double WorldY, EClimbLevel Level = EClimbLevel::Hallinden);
@@ -86,8 +93,34 @@ struct FClimbCrack
 	bool IsOpen(double Z) const { return Exposure(Z) > 0.f; }
 	float Exposure(double Z) const;
 	double MouthX(double Z) const;
+	double CornerSlope(double Z) const
+	{
+		if (Corners.IsEmpty()) return 0.;
+		const double H = Z - BaseZ;
+		for (const FCorner& Corner : Corners)
+		{
+			const double Run = FMath::Min(H - Corner.Start, Corner.End - H);
+			if (Run > 0.) return Corner.Slope * FMath::SmoothStep(0., 100., Run);
+		}
+		return 0.;
+	}
+	// Section samples at constant X. Project its width onto the normal
+	// by multiplying by the X component of the unit insertion axis.
+	FVector InsertionAxis(double Z) const
+	{
+		const double Slope = CornerSlope(Z);
+		return Slope == 0. ? FVector::ForwardVector : FVector(1., Slope, 0.).GetSafeNormal();
+	}
+	double OffsetFromSlot(const FVector& P) const
+	{
+		const FVector Mouth = Point(P.Z);
+		const FVector Axis = InsertionAxis(P.Z);
+		return (P.Y - Mouth.Y) * Axis.X - (P.X - Mouth.X) * Axis.Y;
+	}
 	double Inset(const FVector& P) const { return P.X - MouthX(P.Z); }
 	FVector Point(double Z) const;
+	// Lateral movement between survey stations, before lip-scale detail.
+	float PathOffset(float Z) const;
 	FVector2D Section(double WorldX, double Z) const;
 
 private:

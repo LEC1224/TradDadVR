@@ -19,7 +19,9 @@ inline double Width(const FClimbCrack& Crack, double Z)
 {
 	const FVector Rise = Bearing(Crack, Z);
 	const FVector2D Edges = Crack.Section(Crack.MouthX(Z) + Depth, Z);
-	return (Edges.Y - Edges.X) * Rise.Z / FVector2D(Rise.Y, Rise.Z).Size();
+	const FVector Into = Crack.InsertionAxis(Z);
+	const double Drift = Rise | (FVector::UpVector ^ Into);
+	return (Edges.Y - Edges.X) * Into.X * Rise.Z / FVector2D(Drift, Rise.Z).Size();
 }
 
 // Start outside the lip. Sweep the entire retracted head or nut through
@@ -36,12 +38,13 @@ inline bool Place(const FClimbCrack& Crack, const FSize& Size, double Z, bool bW
 	P.X += Inset;
 	const FVector2D Gap = Crack.Section(P.X, Entry);
 	P.Y = .5 * (Gap.X + Gap.Y);
-	const FQuat Along = FRotationMatrix::MakeFromXZ(FVector::ForwardVector, Bearing(Crack, Z)).ToQuat();
+	const FVector Into = Crack.InsertionAxis(Entry);
+	const FQuat Along = FRotationMatrix::MakeFromXZ(Into, Bearing(Crack, Z)).ToQuat();
 	FQuat Rotation = Along * FRotator(Size.bCam ? -22. : -15., 0., 0.).Quaternion();
 	if (bWide) Rotation *= FQuat(FVector::UpVector, UE_DOUBLE_HALF_PI);
 	if (Insertion) *Insertion = FTransform(Rotation, P);
 	Piece.Location = ELocation::InHand;
-	Piece.Head = FTransform(Rotation, P - FVector(Inset + Size.Width + 2.5, 0., 0.));
+	Piece.Head = FTransform(Rotation, P - Into * ((Inset + Size.Width + 2.5) / Into.X));
 	if (Size.bCam)
 		for (double& Pull : Piece.Fit.Pull) Pull = 1.;
 	if (!MoveHeld(Crack, Size, Piece.Fit, Piece.Head, FTransform(Rotation, P), false)) return false;

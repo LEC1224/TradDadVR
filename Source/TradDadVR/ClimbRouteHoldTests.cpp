@@ -266,14 +266,16 @@ struct FRun
 				if (Z > Top - 9. || !Seam.IsOpen(Z)) continue;
 				const FVector P = Seam.Point(Z);
 				const auto Edges = Seam.Section(P.X + 1.5, Z);
-				const bool bThin = Edges.Y - Edges.X < FClimbContact::HandWidthCm;
-				const bool bWide = Edges.Y - Edges.X >= FClimbContact::FistWidthCm;
-				const FQuat Tilt = FRotationMatrix::MakeFromXZ(FVector::ForwardVector, Seam.Point(Z + 4.) - Seam.Point(Z - 4.)).ToQuat();
-				for (const FQuat& Axis : {FQuat::Identity, Tilt})
+				const FVector Into = Seam.InsertionAxis(Z);
+				const double Width = (Edges.Y - Edges.X) * Into.X;
+				const bool bThin = Width < FClimbContact::HandWidthCm;
+				const bool bWide = Width >= FClimbContact::FistWidthCm;
+				const FQuat Tilt = FRotationMatrix::MakeFromXZ(Into, Seam.Point(Z + 4.) - Seam.Point(Z - 4.)).ToQuat();
+				for (const FQuat& Axis : {Into.ToOrientationQuat(), Tilt})
 				{
 					const FRotator Pose = bWide ? FRotator(73., 0., 0.) : FRotator(bThin ? 0. : 19., 0., Side * 90.);
 					const double Depth = Seam.Profile == FClimbCrack::EProfile::Offwidth ? 10. : bThin ? -6. : 7.;
-					if (Try(P + FVector(Depth, 0., 0.), Axis * Pose.Quaternion())) return true;
+					if (Try(P + Depth * Into, Axis * Pose.Quaternion())) return true;
 				}
 			}
 		}

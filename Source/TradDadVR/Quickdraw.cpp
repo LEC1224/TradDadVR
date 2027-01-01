@@ -18,7 +18,8 @@ FVector CableEye(const AClimbingCrag& Wall, const FTransform& Head, const FClimb
 	const FVector CableStart = Head.GetLocation();
 	const FVector Free = Head.TransformVectorNoScale(FQuickdraw::Eye);
 	const FTransform Frame = Crack.Frame();
-	const FVector Out = -Frame.GetUnitAxis(EAxis::X) * FQuickdraw::Eye.Size();
+	const FVector Into = Crack.InsertionAxis(Frame.InverseTransformPosition(CableStart).Z);
+	const FVector Out = -Frame.TransformVectorNoScale(Into) * FQuickdraw::Eye.Size();
 	auto Clear = [&](const FVector& Cable)
 	{
 		if (!ClearsRock(Wall, CableStart + Cable, 1.25, 2)) return false;
