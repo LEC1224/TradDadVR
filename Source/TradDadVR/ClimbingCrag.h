@@ -238,6 +238,9 @@ private:
 	TObjectPtr<UMaterialInterface> HallindenGranite;
 
 	UPROPERTY()
+	TObjectPtr<UMaterialInterface> HallerGranite;
+
+	UPROPERTY()
 	TObjectPtr<UMaterialInterface> ElCapGranite;
 
 	UPROPERTY()

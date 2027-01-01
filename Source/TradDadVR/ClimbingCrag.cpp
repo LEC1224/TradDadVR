@@ -2137,6 +2137,7 @@ void AClimbingCrag::SetAtmosphere(bool bYosemite)
 AClimbingCrag::AClimbingCrag()
 {
 	HallindenGranite = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Hallinden")).Object;
+	HallerGranite = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Haller")).Object;
 	ElCapGranite = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_ElCap")).Object;
 	Wingate = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Materials/M_Wingate")).Object;
 	Rock = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Rock"));
@@ -2213,7 +2214,8 @@ void AClimbingCrag::BuildLevel(bool bKeepLandscape)
 	RemoveTiles(Tiles);
 	RemoveTiles(PitchFaces);
 	UMaterialInterface* Material = LocalGranite;
-	if (ClimbLevel == EClimbLevel::Hallinden || ClimbLevel == EClimbLevel::Haller) Material = HallindenGranite;
+	if (ClimbLevel == EClimbLevel::Hallinden) Material = HallindenGranite;
+	if (ClimbLevel == EClimbLevel::Haller) Material = HallerGranite;
 	const bool bYosemite = IsElCap(ClimbLevel);
 	const bool bCreek = ClimbLevel == EClimbLevel::IndianCreek;
 	if (bCreek) Material = Wingate;
