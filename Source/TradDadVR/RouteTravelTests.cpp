@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "ElCapRoute.h"
+#include "Haller.h"
 #include "Josemity.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
@@ -401,6 +402,8 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("FromITredjeHand"), L::Hallinden, 4, 3220., {-54., 0., 0.}, {-130., -391., -106.});
 	Detail(TEXT("ITredjeHandStart"), L::Hallinden, 4, 253., {-92., 66., -35.}, {0., 4., 7.});
 	Detail(TEXT("ITredjeHandLip"), L::Hallinden, 4, 260., {-42., 67., 23.}, {0., 4., -12.});
+	Detail(TEXT("CornerRamp"), L::Hallinden, 4, 3000., {-703., 243., -290.}, {0., 0., 135.});
+	Detail(TEXT("TvaanBlocksHigh"), L::Hallinden, 3, 2720., {-442., 69., -264.}, {0., 55., 34.});
 	Detail(TEXT("LindhallenOffRoute"), L::Hallinden, 4, 3370., {-224., -461., -18.}, {0., -474., 46.});
 	Detail(TEXT("LindhallenReach"), L::Hallinden, 4, 3370., {-64., -461., 74.}, {0., -461., 74.});
 	Detail(TEXT("LindhallenSloper"), L::Hallinden, 4, 3370., {-66., -591., 33.}, {0., -591., 33.});
@@ -495,6 +498,8 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("BirchWest"), L::BirchSlab, 1, 292., {-346., -201., -135.}, {0., -89., 10.});
 	Detail(TEXT("BirchSilver"), L::BirchSlab, 2, 258., {-194., -85., -56.}, {0., 0., 25.});
 	Detail(TEXT("BirchEast"), L::BirchSlab, 3, 335., {-346., 42., -74.}, {0., 135., 0.});
+	Detail(TEXT("FirstStepPods"), L::BirchSlab, 0, 320., {-265., -98., -68.}, {0., -30., 31.});
+	Detail(TEXT("BellMouthBrow"), L::BirchSlab, 4, 366., {-268., 141., -81.}, {0., -35., 28.});
 	Detail(TEXT("BirchPair"), L::BirchSlab, 1, 184., {-140., -114., 11.}, {-30., -129., 3.});
 	Detail(TEXT("BirchPocket"), L::BirchSlab, 2, 212., {-53., 109., 4.}, {29., 139., 0.});
 	Detail(TEXT("BirchPlates"), L::BirchSlab, 3, 438., {-128., 108., 23.}, {0., 49., 0.});
@@ -719,6 +724,9 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.44f));
 	Enter(L::RavensEdge);
 	Detail(TEXT("RavenFace"), L::RavensEdge, 2, 836., {-1320., -86., -428.}, {0., 0., 35.});
+	Detail(TEXT("SplitFeather"), L::RavensEdge, 0, 1010., {-362., -88., -177.}, {0., 72., 40.});
+	Detail(TEXT("PinionWedges"), L::RavensEdge, 3, 640., {-328., 141., -122.}, {0., 33., 40.});
+	Detail(TEXT("NeedlepointFace"), L::RavensEdge, 4, 955., {-414., 154., -184.}, {0., 0., 57.});
 	Detail(TEXT("Pinion"), L::RavensEdge, 3, 613., {-329., -146., -73.}, {0., -25., 33.});
 	Detail(TEXT("BlackWing"), L::RavensEdge, 2, 711., {-171., 115., -121.}, {0., 0., 41.});
 	Detail(TEXT("RavenSummit"), L::RavensEdge, 2, 2000., {-308., 230., 242.}, {202., -123., 34.});
@@ -791,6 +799,10 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("GroggyredNuts"), L::Greggered, 0, 347., {-65., 27., -20.}, {0., 0., 2.});
 	Detail(TEXT("GothenburgKnobs"), L::Greggered, 1, 502., {-119., -82., 51.}, {0., -49., 10.});
 	Detail(TEXT("ThreeBreaks"), L::Greggered, 4, 773., {-639., -357., -93.}, {0., 0., 15.});
+	Detail(TEXT("HyllanWest"), L::Greggered, 0, 602., {-571., -183., -206.}, {0., 143., 53.});
+	Detail(TEXT("DuckRib"), L::Greggered, 1, 684., {-429., 98., -166.}, {0., -6., 57.});
+	Detail(TEXT("FarmorSlab"), L::Greggered, 2, 781., {-601., -240., -170.}, {0., 21., 48.});
+	Detail(TEXT("HansCorner"), L::Greggered, 3, 697., {-501., 182., -214.}, {0., -24., 41.});
 	Enter(L::Haller);
 	Detail(TEXT("OdinSummit"), L::Haller, 3, 5500., {-189., 195., 182.}, {211., 0., 83.});
 	Open();
@@ -808,6 +820,10 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Detail(TEXT("Haller"), L::Haller, 3, 0., {-14100., -4790., 3250.}, {0., -480., 1580.});
 	Detail(TEXT("HallerValley"), L::Haller, 3, 0., {-610., 3750., 3650.}, {-9800., 13300., 45.});
 	Detail(TEXT("OdinRoof"), L::Haller, 3, 1500., {-325., -295., -169.}, {0., 4., 7.});
+	Detail(TEXT("OdinProw"), L::Haller, 3, 1910., {-1086., 437., -427.}, {0., 45., 23.});
+	Detail(TEXT("OdinExit"), L::Haller, 3, Haller::RoofLip, {-114., 106., 112.}, {0., 0., 21.});
+	Detail(TEXT("OnlinePods"), L::Haller, 4, 1690., {-563., -217., -245.}, {0., 0., 85.});
+	Detail(TEXT("CanopySlab"), L::Haller, 6, 781., {-640., 151., -211.}, {0., -37., 47.});
 	Detail(TEXT("Alvedon"), L::Haller, 5, 2650., {-180., -85., -112.}, {0., 35., 270.});
 	Detail(TEXT("Dinaret"), L::Haller, 0, 0., {-395., 175., 147.}, {0., 0., 405.});
 	Detail(TEXT("DinaretCrack"), L::Haller, 0, 0., {-74., -10., 162.}, {0., -24., 136.});
@@ -881,6 +897,11 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 	Shot(TEXT("GuideIndianCreek"));
 	Confirm(L::IndianCreek, 3);
 	Detail(TEXT("IndianCreek"), L::IndianCreek, 3, 0., {-6180., 440., 2150.}, {0., 0., 2530.});
+	Detail(TEXT("CreekButtress"), L::IndianCreek, 3, 1400., {-3070., -3170., -990.}, {0., 461., 26.});
+	Detail(TEXT("WestFin"), L::IndianCreek, 0, 2800., {-2250., -1140., -1350.}, {0., 340., 135.});
+	Detail(TEXT("EastProw"), L::IndianCreek, 6, 3020., {-2630., 1470., -970.}, {0., -282., 215.});
+	Detail(TEXT("RedFreightRoof"), L::IndianCreek, 4, 1920., {-338., -160., -194.}, {0., 0., 56.});
+	Detail(TEXT("HighWire"), L::IndianCreek, 1, 934., {-326., -139., -196.}, {0., 0., 172.});
 	Detail(TEXT("CreekLightning"), L::IndianCreek, 0, 0., {-170., 38., 155.}, {0., 0., 106.});
 	Detail(TEXT("CreekWire"), L::IndianCreek, 1, 0., {-125., -29., 139.}, {0., 0., 113.});
 	Detail(TEXT("CreekChange"), L::IndianCreek, 2, 0., {-196., 67., 165.}, {0., 0., 119.});
