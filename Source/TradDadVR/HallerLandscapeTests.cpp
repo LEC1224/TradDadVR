@@ -30,10 +30,44 @@ bool FHallerValleyTest::RunTest(const FString& Parameters)
 	ON_SCOPE_EXIT { Wall->SetClimbLevel(Previous); };
 	Wall->SetClimbLevel(EClimbLevel::Haller);
 
+	// A nearly vertical skyline step used to stretch a single mesh
+	// strip down the whole gully between Odin Line and Online. Check
+	// the base grid from which the two wall resolutions are built.
+	float Worst = 0.f;
+	for (int32 I = -Crag::HalfColumns; I < Crag::HalfColumns; ++I)
+	{
+		const auto A = Crag::ColumnAt(I, EClimbLevel::Haller);
+		const auto B = Crag::ColumnAt(I + 1, EClimbLevel::Haller);
+		const float Run = B.Y - A.Y;
+		if (Run > 0.f) Worst = FMath::Max(Worst, FMath::Abs(B.Rim - A.Rim) / Run);
+	}
+	AddInfo(FString::Printf(TEXT("Steepest Håller rim strip %.2f:1"), Worst));
+	TestTrue(TEXT("No cliff-height step in a narrow strip of granite"), Worst < 5.f);
+
 	// Check the actual contact triangles, including separate granite
 	// flakes. A successful jam-only ascent by itself won't catch a
 	// ladder of optional ledges on either side of the slot.
 	const auto& Wide = Haller::Survey()[Haller::Offline];
+	// The first 183 cm of the offwidth has straight strike. Chips in
+	// the mouth should not corrugate the bank a metre away from it.
+	const Crag::FSurface Mesh;
+	bool bLeftBank = false, bRightBank = false;
+	for (int32 I = Crag::HallerSeams[Haller::Offline] - 25; I <= Crag::HallerSeams[Haller::Offline] + 25; ++I)
+	{
+		const auto Column = Crag::ColumnAt(I, EClimbLevel::Haller);
+		const float D = FMath::Abs(Column.Y - Wide.Y);
+		if (D < 54.f || D > 130.f) continue;
+		for (float H = 20.f; H < 165.f; H += 5.f)
+		{
+			FProcMeshVertex V;
+			Haller::SetPoint(Mesh, V, Column, H, 0.f, 0.f);
+			if (FMath::Abs(V.Position.Y - Column.Y) > .05)
+				return TestTrue(TEXT("The chipped edge stops at the intact bank"), false);
+		}
+		if (Column.Y < Wide.Y) bLeftBank = true;
+		else bRightBank = true;
+	}
+	TestTrue(TEXT("Sampled both sides of the lower bank"), bLeftBank && bRightBank);
 	int32 Banks = 0, Shelves = 0;
 	const FBox Face = FBox::BuildAABB(Wide.Point(Wide.Height * .5), FVector(600., 350., Wide.Height * .5));
 	Wall->VisitStone(Face, [&](const FVector& A, const FVector& B, const FVector& C)

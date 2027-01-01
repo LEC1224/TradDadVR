@@ -17,5 +17,6 @@ FLinearColor Pasture(float X, float Y, float Grove, FLinearColor Cover);
 FVector Buttress(float Y, float Front, float Crest, float T, float Depth, float& Shade, float& Moss);
 void BackLedge(Crag::FSurface& Hills, const FClimbBand& Summit);
 void Talus(Crag::FSurface& Hills);
+void PlantLedges(FProcMeshSection& Woods, Crag::FSurface& Hills, int32 Width, int32 FaceRows);
 void Farmyard(Crag::FSurface& Terrain, FProcMeshSection& Woods, FCragWalk& Walk);
 }

@@ -355,18 +355,21 @@ TConstArrayView<FProfile> Profile(EClimbLevel Level)
 		{1740,540,252}, {2210,60,412}, {2600,-155,645}, {3070,130,705},
 		{3660,520,960}, {4240,510,805}, {5080,920,513}, {6380,2380,-690}
 	};
-	// West of Dinaret a deep notch opens to the camping farm. The
-	// columns rise behind Right Lite and Online, then the rim descends
-	// in broken steps to the separate, lower wall beyond Alvedon.
+	// Häller's upper edge stays high across the western tiers. The
+	// lower route finishes are shelves in front of this second wall.
 	static constexpr FProfile HallerWall[] = {
 		{-16300,3500,-700}, {-14700,1620,1320}, {-12700,1350,2660}, {-11050,2360,3010},
-		{-9860,2740,1880}, {-9260,2270,930}, {-8700,603,1070}, {-8130,840,1850},
-		{-7660,1150,2650}, {-7130,960,3350}, {-6690,1220,3900}, {-5950,970,4270},
-		{-5340,1070,4470}, {-4950,1270,4880}, {-4520,1120,5020}, {-3870,1090,5220},
-		{-3200,1260,5110}, {-2570,1020,5350}, {-2010,1110,5470}, {-1070,1230,5410},
-		{-490,1050,5480}, {85,920,5450}, {640,1090,5470}, {1460,1280,5170},
-		{2040,1230,4620}, {2740,970,4390}, {3360,1000,3980}, {4340,1260,3710},
-		{5020,1240,3350}, {5900,1010,2910}, {6780,126,2620}, {7320,350,2360},
+		{-9860,2740,1880}, {-9260,2120,930}, {-8810,641,1330}, {-8460,212,1820},
+		{-7990,970,2050}, {-7450,1050,2730}, {-7190,990,2840}, {-6980,1220,3590},
+		{-6740,1100,3800}, {-6510,930,4710}, {-6270,1020,4880}, {-5760,940,5040},
+		{-5530,1220,4810}, {-5420,1070,5030}, {-5160,1020,5100}, {-4670,965,5020},
+		{-4290,1210,4870}, {-3800,1100,4920}, {-3630,1320,5090}, {-3400,955,5380},
+		{-2830,930,5440}, {-2460,1090,5320}, {-2210,1390,4980}, {-2040,1240,5270},
+		{-1610,960,5460}, {-970,1010,5550}, {-790,1270,5400}, {-310,1010,5500},
+		{310,960,5420}, {890,1180,5400}, {1430,1050,5240}, {1820,950,5170},
+		{2240,995,4740}, {2690,1090,4610}, {3030,970,4390}, {3420,1120,3980},
+		{4240,930,3750}, {4940,1210,3560}, {5420,1020,3250}, {5960,650,2790},
+		{6430,235,2640}, {6860,560,2500}, {7320,120,2360},
 		{8160,591,1830}, {9480,2180,1610}, {10900,2650,1420}, {13400,4120,-690}
 	};
 	if (Level == EClimbLevel::Haller) return HallerWall;
@@ -649,8 +652,6 @@ void Foothills(FSurface& Mesh, FProcMeshSection& Woods, EClimbLevel Level, FCrag
 	else if (Level == EClimbLevel::Haller)
 	{
 		Haller::Valley::Talus(Mesh);
-		Knoll(Mesh, Level, {-565,-9520}, {1090, 1150}, 1310, .51f, 42, 18);
-		Knoll(Mesh, Level, {-760,8540}, {1480,1920}, 1370, -.36f, 48, 23);
 	}
 	else
 	{
@@ -867,16 +868,7 @@ void Woodland(FProcMeshSection& NearTrees, FProcMeshSection& Woods,
 	const int32 HillStride = Hill.Columns() + 1;
 	if (bHaller)
 	{
-		// Dark stands gather in the saddle above the camping farm and on the
-		// two lower shoulders. Leave the bare central towers exposed.
-		FRandomStream Pines(714);
-		for (int32 Col = 15; Col < HillStride - 15; Col += Pines.RandRange(3, 7))
-		{
-			const int32 Row = Hill.FaceRows() + Pines.RandRange(1, 6);
-			const FVector P = Outcrop[Row * HillStride + Col].Position;
-			if (P.Z < 120. || (P.Y > -4200. && P.Y < 4360.)) continue;
-			HorizonTree(Woods, Pines, P, Pines.FRandRange(430.f, 870.f), false);
-		}
+		Haller::Valley::PlantLedges(Woods, Hills, HillStride, Hill.FaceRows());
 	}
 	for (int32 Row : {0, 1, 4, 8, 13, 19})
 	{
