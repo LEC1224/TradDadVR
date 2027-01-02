@@ -93,4 +93,5 @@ private:
 	bool bPlaced = false;
 	bool bTouching = false;
 	bool bLoaded = false;
+	bool bMatching = false;
 };

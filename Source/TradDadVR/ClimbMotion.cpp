@@ -7,6 +7,12 @@
 
 namespace
 {
+bool UsesEdgePads(EClimbGrip Grip)
+{
+	return Grip == EClimbGrip::Ledge || Grip == EClimbGrip::Undercling ||
+		Grip == EClimbGrip::Sidepull || Grip == EClimbGrip::Gaston;
+}
+
 // Measure a body-length section once at the catch. A shelf's upward normal
 // says little about the wall below it. Inside a jam use the mouth, not the
 // opposing walls or the back of the slot. +X recedes away from the player.
@@ -1010,6 +1016,9 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			Hand.Contact = {};
 			continue;
 		}
+		const FClimbAnchor& Other = Hands[1 - I];
+		const FPlantedEdge OtherEdge{Other.PalmWorld, Other.Contact};
+		const FPlantedEdge* Occupied = UsesEdgePads(Other.Grip) ? &OtherEdge : nullptr;
 		// Moving to a different slot starts a fresh insertion and twist.
 		FCrossStorage JointOwner;
 		const FClimbCrack* Cross = Wall.CrossCrack(Palm, &JointOwner);
@@ -1058,7 +1067,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 			{
 				FTransform Reach(Sample.Rotation, Palm);
 				FClimbContact Edge;
-				const EClimbGrip Side = Wall.SeatFaceGrip(Reach, I == 0, Edge);
+				const EClimbGrip Side = Wall.SeatFaceGrip(Reach, I == 0, Edge, Occupied);
 				if (Side == EClimbGrip::Ledge || Side == EClimbGrip::Undercling)
 				{
 					Hand.Preview = Side;
@@ -1116,7 +1125,7 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 					Constrained.X = FMath::Min(Palm.X, Surface.Point.X - 1.5);
 					Hand.PalmWorld.SetLocation(Constrained);
 				}
-				Hand.Preview = Wall.SeatFaceGrip(Hand.PalmWorld, I == 0, Hand.Contact);
+				Hand.Preview = Wall.SeatFaceGrip(Hand.PalmWorld, I == 0, Hand.Contact, Occupied);
 				const bool bApproaching = bMouth && Palm.X < Surface.Point.X - 8. && Sample.Rotation.GetAxisX().X > .6 &&
 					FMath::Abs(Sample.Rotation.GetAxisZ().Y) > .6;
 				if (Hand.Preview == EClimbGrip::Free && (bRock || bMouth) && !bApproaching && Palm.X > Surface.Point.X - 14.)
@@ -1155,8 +1164,9 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		if (Hand.Preview == EClimbGrip::Free || !Hand.bSqueezing || Hand.bNeedsRelease ||
 			Hand.GripStrength < .18f || Hand.Contact.Quality <= 0.f) continue;
 		if (Hand.Preview == EClimbGrip::Sloper && !StartedSqueeze[I]) continue;
-		const FClimbAnchor& Other = Hands[1 - I];
-		if (Other.IsHolding() && FVector::DistSquared(Hand.Contact.Point, Other.Contact.Point) < 12. * 12.) continue;
+		// Jams and slopers need room for opposing pressure or a whole palm.
+		if (Other.IsHolding() && (!Occupied || !UsesEdgePads(Hand.Preview)) &&
+			FVector::DistSquared(Hand.Contact.Point, Other.Contact.Point) < FMath::Square(12.)) continue;
 
 		// Keep the measured placement as the fingers tighten under load.
 		Hand.Contact.bLoaded = true;
@@ -1168,6 +1178,10 @@ EClimbTransition FClimbMotion::Step(const AClimbingCrag& Wall, const FClimbInput
 		Hand.BeginPull(Origin.Z, Sample.Palm.Z - Head.Z);
 	}
 
+	// Give both hands room at the lip without changing either loaded grip.
+	const bool bMatching = UsesEdgePads(Hands[0].Grip) && UsesEdgePads(Hands[1].Grip) &&
+		FVector::DistSquared(Hands[0].PalmWorld.GetLocation(), Hands[1].PalmWorld.GetLocation()) < FMath::Square(13.);
+	for (auto& Hand : Hands) Hand.Contact.bMatching = bMatching;
 	UpdateFear(Rope, Head, Dt);
 	// Count a completed press even if paying for that last stroke empties
 	// the fingers. A hand that slipped on an earlier frame cannot press.

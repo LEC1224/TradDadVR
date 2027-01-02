@@ -24,6 +24,7 @@ struct FClimbContact
 	bool bThumbDown = false;
 	bool bLoaded = false;
 	bool bFullCrimp = false;
+	bool bMatching = false;
 	bool bFingerPocket = false;
 	bool bOffRoute = false;
 	bool bTwistOnly = false;
@@ -37,6 +38,8 @@ struct FClimbContact
 	int32 FingerCount = 0;
 	float FingerDepth[4] = {};
 	FVector Pads[4] = {};
+	// On an edge, the exposed lip can differ in slope and depth at each finger.
+	FVector3f PadToLip[4] = {};
 	FVector Normal = FVector::ZeroVector;
 	FVector Tangent = FVector::ZeroVector;
 	FVector WristAxis = FVector::ZeroVector;
@@ -60,6 +63,12 @@ struct FClimbContact
 	}
 
 	float SloperQuality(const FQuat& Orientation) const;
+};
+
+struct FPlantedEdge
+{
+	const FTransform& Palm;
+	const FClimbContact& Contact;
 };
 
 // Bounds of one vertical strip of quads, subdivided at potential joint heights.
@@ -161,7 +170,8 @@ public:
 	TConstArrayView<FRouteStart> RouteStarts() const { return Starts; }
 	EClimbLevel GetClimbLevel() const { return ClimbLevel; }
 	EClimbGrip FindFaceGrip(const FTransform& Palm, bool bLeft, FClimbContact& Out) const;
-	EClimbGrip SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const;
+	EClimbGrip SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out,
+		const FPlantedEdge* Occupied = nullptr) const;
 	bool FindSloper(const FVector& Palm, FClimbContact& Out, bool bTrace = false) const;
 	EClimbRest FootSupport(const FVector& Feet, bool bBraced = false) const;
 	FVector RimAt(double Y) const;
@@ -197,7 +207,8 @@ private:
 	TArray<FSphere> SummitTrees;
 	void VisitStone(const FBox& Box, TFunctionRef<void(const FVector&, const FVector&, const FVector&)> Triangle) const;
 	FVector RimAt(double Y, int32 BandIndex) const;
-	EClimbGrip ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper) const;
+	EClimbGrip ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper,
+		const FPlantedEdge* Occupied = nullptr) const;
 	bool FindPalmSupport(const FTransform& Palm, FClimbContact& Out) const;
 	TArray<FClimbBand> Bands;
 	mutable TArray<FRockFrontTile> RockTiles;

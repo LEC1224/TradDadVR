@@ -550,6 +550,8 @@ FClimbDigit PoseDigit(int32 I, bool bLeft, const FHandPlacement& Placement, cons
 		// back up behind the contact. Keep each phalanx its full length.
 		return Curl(Finger, FVector(4., 7., 8.) - FVector(Hit.KnuckleLiftDegrees), Finger.Spread);
 	}
+	// Keep unused fingers above the lip, clear of the other hand's pads.
+	if (Hit.bMatching) return Curl(Finger, {-28., -6., 18.}, 0.);
 	return Curl(Finger, Finger.RestAngles, Finger.Spread);
 }
 
@@ -557,7 +559,7 @@ const FVector ThumbBase(-3.3, -2.18, -.56);
 
 // Work in the unmirrored hand. Turn around the outside of the index
 // before closing across it so the thumb never sweeps through the finger.
-FClimbDigit CrimpThumb(const FClimbDigit& Index, double Wrap)
+FClimbDigit CrimpThumb(const FClimbDigit& Index, double Wrap, bool bMatching)
 {
 	const FVector Along = Index.First.GetSafeNormal();
 	const FVector Across = FVector::RightVector;
@@ -567,15 +569,18 @@ FClimbDigit CrimpThumb(const FClimbDigit& Index, double Wrap)
 	const FVector Out = FMath::Sin(Angle) * Above - FMath::Cos(Angle) * Across;
 	const FVector Over = FMath::Cos(Angle) * Above + FMath::Sin(Angle) * Across;
 	const FVector Centre = Fingers[0].Base + Index.First * FMath::Lerp(.15, .64, T);
-	const FVector Pad = Centre + Out * FMath::Lerp(2.35, 1.68, T);
+	// Rest beneath the palm on a close match. Clear the side of the
+	// index before wrapping into a full crimp.
+	const double Tuck = bMatching ? 1. - FMath::SmoothStep(0., .45, Wrap) : 0.;
+	const FVector Pad = FMath::Lerp(Centre + Out * FMath::Lerp(2.35, 1.68, T), FVector(4., -1.35, -2.05), Tuck);
 	// Solve back from the pad. Keep both phalanges at their physical
 	// lengths as the base of the thumb pivots up out of the palm.
-	const FVector Axis = (Along + Over * (1.25 * T) - Out * .32).GetSafeNormal();
+	const FVector Axis = FMath::Lerp(Along + Over * (1.25 * T) - Out * .32, FVector(.58, .81, 0.), Tuck).GetSafeNormal();
 	const FVector Tip = Pad + Axis * (2.8 * (1. - FClimbingHand::PadFraction));
 	const FVector Second = Tip - Axis * 2.8;
-	const FVector Guide = FMath::Lerp(ThumbBase, Second, .55) - Across * 1.35;
+	const FVector Guide = FMath::Lerp(ThumbBase, Second, .55) - Across * FMath::Lerp(1.35, .22, Tuck);
 	const FVector First = Second + (Guide - Second).GetSafeNormal() * 3.15;
-	return {First, Second, Tip, Out};
+	return {First, Second, Tip, FMath::Lerp(Out, -FVector::UpVector, Tuck).GetSafeNormal()};
 }
 
 FClimbDigit PoseThumb(EClimbGrip Grip, const FClimbContact& Hit)
@@ -666,8 +671,8 @@ void Shape(FHandSurface& Surface, bool bLeft, const FHandPlacement& Placement, c
 			D.Back, F.Radius * (bFist ? 1.14f : 1.f), false);
 	}
 	FClimbDigit& Thumb = Digits[4];
-	const bool bCrimp = Hit.bLoaded && Hit.IsCrimp(Grip);
-	const FClimbDigit Goal = bCrimp ? CrimpThumb(Digits[0], ThumbWrap) : PoseThumb(Grip, Hit);
+	const bool bCrimp = Hit.bLoaded && (Hit.IsCrimp(Grip) || Hit.bMatching);
+	const FClimbDigit Goal = bCrimp ? CrimpThumb(Digits[0], ThumbWrap, Hit.bMatching) : PoseThumb(Grip, Hit);
 	if (Blend >= 1.) Thumb = Goal;
 	else
 	{
@@ -856,7 +861,7 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 
 	const int32 Bars = FMath::CeilToInt(GripStrength * 5.f);
 	const int32 Percent = FMath::RoundToInt(Stamina * 100.f);
-	const bool bChanged = Grip != ActiveGrip || Contact.bLoaded != bLoaded;
+	const bool bChanged = Grip != ActiveGrip || Contact.bLoaded != bLoaded || Contact.bMatching != bMatching;
 	if (bChanged) BlendTime = Contact.bLoaded ? .045f : .065f;
 	if (Level != ActiveLevel) bPlaced = false;
 	if (!bPlaced) BlendTime = 0.f;
@@ -910,6 +915,7 @@ bool FClimbingHand::Update(const FTransform& PalmWorld, const FClimbContact& Con
 		ActiveGrip = Grip;
 		ActiveLevel = Level;
 		bLoaded = Contact.bLoaded;
+		bMatching = Contact.bMatching;
 		LastPose = PalmWorld;
 		LastWristAxis = Contact.WristAxis;
 		LastFingerLock = Contact.FingerLock;

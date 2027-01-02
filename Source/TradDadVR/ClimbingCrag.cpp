@@ -1804,6 +1804,24 @@ void VisitFace(const TArray<FClimbBand>& Bands, const FBox& Search,
 	}
 }
 
+bool PalmsOverlap(const FTransform& A, const FTransform& B)
+{
+	// Rounded cross sections through the heel, palm and knuckles of
+	// the hand mesh. Staggering or turning a wrist changes the fit.
+	struct FSection { double X, HalfSpan, Radius; };
+	static constexpr FSection Sections[] = {{-2.7, 1.7, 1.6}, {.5, 2.4, 1.4}, {3.7, 2.8, 1.}};
+	for (const auto& Left : Sections)
+	for (const auto& Right : Sections)
+	{
+		FVector P, Q;
+		FMath::SegmentDistToSegmentSafe(
+			A.TransformPosition({Left.X, -Left.HalfSpan, 0.}), A.TransformPosition({Left.X, Left.HalfSpan, 0.}),
+			B.TransformPosition({Right.X, -Right.HalfSpan, 0.}), B.TransformPosition({Right.X, Right.HalfSpan, 0.}), P, Q);
+		if (FVector::DistSquared(P, Q) < FMath::Square(Left.Radius + Right.Radius)) return true;
+	}
+	return false;
+}
+
 // Intersect the actual rock triangles with the flexion plane of each digit.
 // The resulting segment is a continuous interval of possible pad centres.
 // Clip that interval to the finger's reach without moving the tracked hand.
@@ -1902,6 +1920,7 @@ struct FFaceProbe
 		if (Purchase <= FMath::Max(.65f, Hit.FingerDepth[I])) return;
 		Hit.FingerDepth[I] = Purchase;
 		Hit.Pads[I] = Touch + Pad * N;
+		Hit.PadToLip[I] = FVector3f(Lip - Touch);
 		Normals[I] = N;
 	}
 
@@ -2000,14 +2019,38 @@ struct FFaceProbe
 		}
 	}
 
-	EClimbGrip Finish(const FTransform& Frame, bool bLeft, FClimbContact& Out) const
+	// Each pad occupies the strip from the lip to its seat. Reaching
+	// farther back in the same strip still puts one finger through another.
+	static bool OccupiedPad(const FClimbContact& Other, int32 I, const FVector& Seat, const FVector& Lip)
+	{
+		for (int32 J = 0; J < 4; ++J)
+		{
+			if (Other.FingerDepth[J] <= 0.f) continue;
+			const FVector End = Other.Pads[J];
+			const FVector Start = End + FVector(Other.PadToLip[J]);
+			FVector A, B;
+			FMath::SegmentDistToSegmentSafe(Lip, Seat, Start, End, A, B);
+			if (FVector::DistSquared(A, B) < FMath::Square(FClimbingHand::PadRadius(I) + FClimbingHand::PadRadius(J)))
+				return true;
+		}
+		return false;
+	}
+
+	EClimbGrip Finish(const FTransform& Frame, bool bLeft, FClimbContact& Out, const FPlantedEdge* Occupied = nullptr) const
 	{
 		// Check the actual curl before accepting a triangle intersection.
 		// A tip grazed against the rim, or a nail facing into the surface,
 		// cannot support a pull. Use the same joint solve as the visible hand.
 		FVector Average = FVector::ZeroVector;
+		bool Available[4] = {};
 		for (int32 I = 0; I < 4; ++I)
-			if (Hit.FingerDepth[I] > 0.f) Average += Normals[I];
+		{
+			if (Hit.FingerDepth[I] <= 0.f) continue;
+			if (Occupied && OccupiedPad(Occupied->Contact, I, Frame.TransformPosition(Hit.Pads[I]),
+				Frame.TransformPosition(Hit.Pads[I] + FVector(Hit.PadToLip[I])))) continue;
+			Available[I] = true;
+			Average += Normals[I];
+		}
 		const FVector Tangent = FVector::VectorPlaneProject(FVector::ForwardVector, Average.GetSafeNormal()).GetSafeNormal();
 		auto Local = [&](const FVector& V)
 		{
@@ -2016,7 +2059,7 @@ struct FFaceProbe
 		Out = {};
 		for (int32 I = 0; I < 4; ++I)
 		{
-			if (Hit.FingerDepth[I] <= 0.f) continue;
+			if (!Available[I]) continue;
 			const FVector Goal = Local(Hit.Pads[I] - Base[I]);
 			const FClimbDigit D = FClimbingHand::CurlToPad(I, Goal, Local(Tangent));
 			const FVector Centre = FMath::Lerp(D.Second, D.Tip, FClimbingHand::PadFraction);
@@ -2024,6 +2067,7 @@ struct FFaceProbe
 			if (!Centre.Equals(Goal, .01) || Thickness < Pad) continue;
 			Out.FingerDepth[I] = Hit.FingerDepth[I];
 			Out.Pads[I] = Frame.TransformPosition(Hit.Pads[I]);
+			Out.PadToLip[I] = FVector3f(Frame.TransformVector(FVector(Hit.PadToLip[I])));
 			Out.Point += Hit.Pads[I] - Pad * Normals[I];
 			Out.Normal += Normals[I];
 			Out.DepthCm += Hit.FingerDepth[I];
@@ -2868,10 +2912,13 @@ EClimbGrip AClimbingCrag::FindFaceGrip(const FTransform& Palm, bool bLeft, FClim
 	return ProbeFace(Palm, bLeft, Out, true);
 }
 
-EClimbGrip AClimbingCrag::ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper) const
+EClimbGrip AClimbingCrag::ProbeFace(const FTransform& Palm, bool bLeft, FClimbContact& Out, bool bAllowSloper,
+	const FPlantedEdge* Occupied) const
 {
 	using namespace Crag;
 	Out = {};
+	// Discard blocked wrist poses before scoring the remaining candidates.
+	if (Occupied && PalmsOverlap(Palm, Occupied->Palm)) return EClimbGrip::Free;
 	const FTransform Frame = GetActorTransform();
 	const FTransform Local = Palm.GetRelativeTransform(Frame);
 	const FVector P = Local.GetLocation();
@@ -2890,7 +2937,7 @@ EClimbGrip AClimbingCrag::ProbeFace(const FTransform& Palm, bool bLeft, FClimbCo
 		Edge.Wall = Probe.Wall;
 		Edge.Fragment(Triangles);
 		FClimbContact Pads;
-		const EClimbGrip Shape = Edge.Finish(Frame, bLeft, Pads);
+		const EClimbGrip Shape = Edge.Finish(Frame, bLeft, Pads, Occupied);
 		if (Shape == EClimbGrip::Free) return;
 		Pads.bOffRoute = bRecovery;
 		if (bRecovery) Pads.Quality = FMath::Min(.44f, Pads.Quality);
@@ -2954,7 +3001,7 @@ EClimbGrip AClimbingCrag::ProbeFace(const FTransform& Palm, bool bLeft, FClimbCo
 		}
 	});
 	EClimbGrip Grip = OnStone;
-	if (OnStone == EClimbGrip::Free) Grip = Probe.Finish(Frame, bLeft, Out);
+	if (OnStone == EClimbGrip::Free) Grip = Probe.Finish(Frame, bLeft, Out, Occupied);
 	else Out = Projecting;
 	if (Grip != EClimbGrip::Free)
 	{
@@ -3047,7 +3094,8 @@ float FClimbContact::SloperQuality(const FQuat& Orientation) const
 // Try a small amount of wrist flexion, keeping the wrist and the chosen
 // side of the edge fixed. Every candidate must pass the same rock and
 // finger-length tests as the player's original pose.
-EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out) const
+EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbContact& Out,
+	const FPlantedEdge* Occupied) const
 {
 	// Skip all five wrist poses in open air. Include the extra travel of
 	// the assisted wrist on top of the original finger search radius.
@@ -3066,7 +3114,10 @@ EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbConta
 		Out = {};
 		return EClimbGrip::Free;
 	}
-	EClimbGrip Best = FindFaceGrip(Palm, bLeft, Out);
+	// Beyond both hands' combined reach even the assisted poses are clear.
+	if (Occupied && FVector::DistSquared(Palm.GetLocation(), Occupied->Palm.GetLocation()) > FMath::Square(30.))
+		Occupied = nullptr;
+	EClimbGrip Best = ProbeFace(Palm, bLeft, Out, true, Occupied);
 	const FTransform Raw = Palm;
 	// Once the pads have entered an enclosed pocket, pitching the wrist
 	// onto a wider ledge would drive the fingers through its ceiling.
@@ -3084,7 +3135,7 @@ EClimbGrip AClimbingCrag::SeatFaceGrip(FTransform& Palm, bool bLeft, FClimbConta
 		FClimbContact Test;
 		// Assistance can curl fingers onto an edge, but only the tracked
 		// palm can bear down on a sloper. Skip the unused palm traces.
-		const EClimbGrip Grip = ProbeFace(Candidate, bLeft, Test, false);
+		const EClimbGrip Grip = ProbeFace(Candidate, bLeft, Test, false, Occupied);
 		if (Grip == EClimbGrip::Free || Test.FingerCount < 2) continue;
 		// Reject another shelf, a different flake, or a palm inside stone.
 		if (bOnEdge && FMath::Abs((Test.Point - Original) | Bearing) > 3.) continue;

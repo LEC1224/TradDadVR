@@ -219,6 +219,19 @@ bool FClimbHandMeshUpdateTest::RunTest(const FString& Parameters)
 		Edge.bFullCrimp = false;
 		Hand.Update(Palm, Edge, EClimbGrip::Ledge, .2f);
 		TestTrue(TEXT("Half crimp returns to the original pose"), ThumbPad().Equals(Open, .001));
+		Edge.bMatching = true;
+		TestTrue(TEXT("A neighbouring hand makes room for both thumbs"), Hand.Update(Palm, Edge, EClimbGrip::Ledge, .2f));
+		const FVector Tucked = ThumbPad();
+		TestTrue(TEXT("The resting thumb fits under the palm"), FMath::Abs(Tucked.Y) < 3. && Tucked.Z < -1.);
+		Edge.bFullCrimp = true;
+		Hand.Update(Palm, Edge, EClimbGrip::Ledge, .2f);
+		TestTrue(TEXT("A match still allows a full crimp"), ThumbPad().Equals(Wrapped, .001));
+		Edge.bFullCrimp = false;
+		Hand.Update(Palm, Edge, EClimbGrip::Ledge, .2f);
+		TestTrue(TEXT("The thumb returns under the palm while matched"), ThumbPad().Equals(Tucked, .001));
+		Edge.bMatching = false;
+		Hand.Update(Palm, Edge, EClimbGrip::Ledge, .2f);
+		TestTrue(TEXT("Moving the other hand away frees the thumb"), ThumbPad().Equals(Open, .001));
 	}
 	return true;
 }
