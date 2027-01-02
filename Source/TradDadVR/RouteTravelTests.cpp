@@ -153,6 +153,10 @@ bool FRouteTravelTest::RunTest(const FString& Parameters)
 		Detail(TEXT("AlvedonJaw"), L::Haller, 5, 565., {-48., 24., 39.}, {0., 0., -4.});
 		Detail(TEXT("OnlineFromBelow"), L::Haller, 4, 230., {-260., -59., -108.}, {0., -4., 351.});
 		Detail(TEXT("OnlineShift"), L::Haller, 4, 230., {-260., -51., -108.}, {0., 4., 351.});
+		Detail(TEXT("OnlineProfile"), L::Haller, 4, 1000., {-2040., 95., 711.}, {0., -33., -56.});
+		Detail(TEXT("OnlineEdge"), L::Haller, 4, Haller::OnlineEdge, {-555., 237., 315.}, {0., -119., 72.});
+		Detail(TEXT("OnlineFold"), L::Haller, 4, Haller::OnlineFold, {-711., -137., -158.}, {0., 104., 71.});
+		Detail(TEXT("OnlineBend"), L::Haller, 4, 1490., {-286., -94., -103.}, {0., -4., 42.});
 		Detail(TEXT("RightLite"), L::Haller, 1, 1280., {-473., 181., -258.}, {19., -69., 80.});
 		Detail(TEXT("Trampolin"), L::Haller, 2, 2200., {-724., -180., -316.}, {0., 74., 84.});
 		Detail(TEXT("EastWall"), L::Haller, 5, 1460., {-3650., 1380., 110.}, {0., 306., 406.});

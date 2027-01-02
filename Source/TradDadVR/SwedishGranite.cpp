@@ -249,7 +249,8 @@ void Outcrops(FSurface& Mesh, FClimbBand& Band, EClimbLevel Level)
 	for (const auto& Line : ClimbRoutes::For(Level))
 	{
 		if (Line.Level != Level) continue;
-		// Online's overhanging banks are unbroken on both sides.
+		// Online builds the lower flakes in its folded sheet. Keep
+		// scattered knobs off the slab and the upper offwidth.
 		if (Level == L::Haller && Line.Seam == Haller::Offline) continue;
 		const auto& Seam = Line.Crack();
 		// Group weathering in staggered runs. Seed each line locally,

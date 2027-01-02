@@ -22,6 +22,15 @@ double Clearance(const FClimbCrack& Crack, const FVector& P)
 // Take the direction over the width of the inserted knuckles.
 FVector AlongGap(const FClimbCrack& Crack, double Z)
 {
+	if (Crack.Profile == FClimbCrack::EProfile::Offwidth)
+	{
+		// At a diagonal step the gap across a horizontal slice can be
+		// much greater than a fist. Measure normal to the surveyed run
+		// across the hand. The individual pads still test the rough mesh.
+		const float A = FMath::Max(Crack.BaseZ, float(Z) - 5.f);
+		const float B = FMath::Min(Crack.Height, float(Z) + 5.f);
+		return FVector(0., Crack.PathOffset(B) - Crack.PathOffset(A), B - A).GetSafeNormal();
+	}
 	if (!Crack.IsCross() || (Crack.SlotFrame && !Crack.SlotFrame->GetRotation().IsIdentity()))
 		return FVector::UpVector;
 	const double A = FMath::Max(0., Z - 3.);

@@ -48,7 +48,7 @@ bool FHallerValleyTest::RunTest(const FString& Parameters)
 	// flakes. A successful jam-only ascent by itself won't catch a
 	// ladder of optional ledges on either side of the slot.
 	const auto& Wide = Haller::Survey()[Haller::Offline];
-	// The first 183 cm of the offwidth has straight strike. Chips in
+	// The first 152 cm of the toe block has straight strike. Chips in
 	// the mouth should not corrugate the bank a metre away from it.
 	const Crag::FSurface Mesh;
 	bool bLeftBank = false, bRightBank = false;
@@ -57,7 +57,7 @@ bool FHallerValleyTest::RunTest(const FString& Parameters)
 		const auto Column = Crag::ColumnAt(I, EClimbLevel::Haller);
 		const float D = FMath::Abs(Column.Y - Wide.Y);
 		if (D < 54.f || D > 130.f) continue;
-		for (float H = 20.f; H < 165.f; H += 5.f)
+		for (float H = 20.f; H < 151.f; H += 5.f)
 		{
 			FProcMeshVertex V;
 			Haller::SetPoint(Mesh, V, Column, H, 0.f, 0.f);
@@ -73,22 +73,36 @@ bool FHallerValleyTest::RunTest(const FString& Parameters)
 	Wall->VisitStone(Face, [&](const FVector& A, const FVector& B, const FVector& C)
 	{
 		const FVector P = (A + B + C) / 3.;
-		if (P.Z < 20. || P.Z > Wide.Height - 10.) return;
+		if (P.Z < Haller::OnlineFold + 35. || P.Z > Wide.Height - 10.) return;
 		const double Across = FMath::Abs(P.Y - Wide.Point(P.Z).Y);
 		if (Across < 9. || Across > 100.) return;
 		++Banks;
 		const FVector Normal = ((C - A) ^ (B - A)).GetSafeNormal();
 		Shelves += FMath::Abs(Normal.Z) > .7;
 	});
-	AddInfo(FString::Printf(TEXT("Online has %d shelf triangles on %d bank triangles"), Shelves, Banks));
-	TestTrue(TEXT("Online has no ledges or undercuts within reach of the crack"), Banks > 1000 && Shelves == 0);
-	for (double H = 50.; H <= Wide.Height; H += 50.)
+	AddInfo(FString::Printf(TEXT("Online has %d shelf triangles on %d upper bank triangles"), Shelves, Banks));
+	TestTrue(TEXT("No ledges alongside the steep offwidth"), Banks > 1000 && Shelves == 0);
+	constexpr float Arris = Haller::OnlineEdge, Fold = Haller::OnlineFold;
+	auto Slope = [&](double A, double B) { return (Wide.MouthX(B) - Wide.MouthX(A)) / (B - A); };
+	TestTrue(TEXT("Vertical toe, sharp outside edge, leftward slab, sharp inside corner, overhang"),
+		FMath::Abs(Slope(0., Arris)) < .05 && FMath::Abs(Slope(Arris - 20., Arris)) < .05 &&
+		Slope(Arris, Arris + 20.) > .4 && Slope(Fold - 20., Fold) > .4 && Slope(Fold, Fold + 20.) < -.4 &&
+		Wide.Point(Arris).Y - Wide.Point(Fold).Y > 240. && Wide.Point(1541.).Y - Wide.Point(1440.).Y > 80.);
+	TestTrue(TEXT("Three separate cracks below the outside edge"),
+		Wide.IsOpen(150.) && !Wide.IsOpen(290.) && Wide.IsOpen(412.) && !Wide.IsOpen(503.) && Wide.IsOpen(645.));
+	for (double H = Arris; H <= Fold; H += 5.)
+	{
+		const auto Gap = Wide.Section(Wide.MouthX(H), H);
+		if (Wide.IsOpen(H) || Gap.Y != Gap.X || Slope(H - 5., H) < (H == Arris ? -.05 : .36))
+			return TestTrue(TEXT("The slab has no hidden slot or continuous bevel"), false);
+	}
+	for (double H = Fold + 50.; H <= Wide.Height; H += 50.)
 	{
 		const auto Gap = Wide.Section(Wide.MouthX(H) + 1.5, H);
-		if (Wide.MouthX(H) >= Wide.MouthX(H - 50.) || Gap.Y - Gap.X < 8.55)
-			return TestTrue(TEXT("Online overhangs and stays wider than a fist from the toe to the rim"), false);
+		if (Slope(H - 50., H) > -.4 || Gap.Y - Gap.X < 11.4)
+			return TestTrue(TEXT("The overhang stays wide from the inside corner to the rim"), false);
 	}
-	for (double H : {938., 1470.})
+	for (double H : {1365., 1630.})
 	for (bool Left : {false, true})
 	{
 		auto Jam = [&](double Inset)

@@ -9,6 +9,24 @@ namespace Haller
 using Crag::Noise;
 using Crag::Span;
 
+// Looking up Offline, the outside edge falls to the right. Trace the
+// same two intersections across the face and through the survey so
+// neither corner disappears where the climber steps onto the slab.
+static constexpr float AboveEdge(float Y, float Z) { return Z - OnlineEdge + .29f * (Y - 56.f); }
+static constexpr float AboveFold(float Y, float Z) { return Z - OnlineFold + .17f * (Y + 243.f); }
+
+static constexpr float OnlinePlane(float Y, float Z)
+{
+	const float Edge = AboveEdge(Y, Z);
+	const float Fold = AboveFold(Y, Z);
+	return -.012f * Z + .70f * (Edge > 0 ? Edge : 0) - 1.195f * (Fold > 0 ? Fold : 0);
+}
+
+static constexpr FClimbCrack::FStation OnlinePoint(float Z, float Y, float Width, float Flare = 0.f)
+{
+	return {Z, Y, Width, OnlinePlane(Y, Z), 0, 0, Flare};
+}
+
 // Modelled from approach and climbing footage. Distances are
 // game dimensions, not a measured topo. Each section gives rise from the
 // start, traverse, jaw width and setback in cm. A negative setback leans out.
@@ -59,17 +77,22 @@ TConstArrayView<FClimbCrack> Survey()
 		{5110,-371,3.3f,-248}, {5410,-399,5,-214}, {5500,-400,4.6f,-214}
 	};
 	static constexpr F::FOpening RoofRuns[] = {{-30,2200},{2204,5500}};
-	// Online leans out continuously. The two broad mouths pinch in
-	// behind the lips, so the way through is a deeper thumb-fist stack.
+	// Offline, Häller. The climber moves left over the edge and up
+	// the grey slab. The upper joint kicks right across a short step
+	// before turning upright again. Its mouths flare over the throats.
 	static constexpr F::FStation Wide[] = {
-		{0,0,8.8f,0}, {183,0,9.f,-19}, {332,-23,9.4f,-40,0,0,1.4f},
-		{481,-36,8.8f,-78,0,0,.7f}, {598,-19,9.1f,-94,0,0,1.6f},
-		{785,32,8.9f,-129,0,0,.5f}, {871,44,9.2f,-151,0,0,1.9f},
-		{938,45,9.5f,-170,0,0,3.2f}, {1040,54,9.1f,-194,0,0,1.2f},
-		{1198,91,8.8f,-217}, {1344,102,9.3f,-248,0,0,1.7f},
-		{1470,89,9.6f,-281,0,0,3.f}, {1625,67,9.1f,-312,0,0,.9f},
-		{1740,58,8.8f,-327}, {1900,66,9.3f,-344,0,0,1.3f}, {2000,70,8.9f,-350}
+		OnlinePoint(0,0,3.2f), OnlinePoint(152,0,3.8f), OnlinePoint(237,-9,4.2f),
+		OnlinePoint(361,25,2.1f), OnlinePoint(412,21,2.8f), OnlinePoint(558,49,3.8f),
+		OnlinePoint(652,64,5.2f), OnlinePoint(OnlineEdge,56,3.5f),
+		OnlinePoint(838,15,2), OnlinePoint(960,-71,2), OnlinePoint(1105,-164,2),
+		OnlinePoint(OnlineFold,-243,9.8f,2.3f), OnlinePoint(1365,-218,10.f,2.1f),
+		OnlinePoint(1440,-213,9.7f,2.4f), OnlinePoint(1455,-208,10.8f,2.7f),
+		OnlinePoint(1461,-202,14.1f,3.2f), OnlinePoint(1525,-133,14.2f,3.2f),
+		OnlinePoint(1535,-123,13.7f,3.f), OnlinePoint(1541,-117,11.1f,2.3f),
+		OnlinePoint(1630,-112,9.8f,1.9f), OnlinePoint(1735,-94,10.f,2.3f),
+		OnlinePoint(1890,-47,10.1f,2.2f), OnlinePoint(2000,0,10.3f,2.4f)
 	};
+	static constexpr F::FOpening WideRuns[] = {{93,257},{334,457},{538,732},{OnlineFold,2040}};
 	// Alvedon's opening slab, a long flake above a shelf, then the
 	// leftward sidestep round the overlap before the last rising diagonal.
 	static constexpr F::FStation Flake[] = {
@@ -99,7 +122,7 @@ TConstArrayView<FClimbCrack> Survey()
 		{-80,-3190,3500,P::Stepped,Spring,0,0,SpringRuns,{},true},
 		{-103,-1680,5200,P::Flare,Rib,0,0,RibRuns,{},true},
 		{0,0,HighPoint,P::Splitter,Roof,0,0,RoofRuns,{},true,false,0,nullptr,0,UpperCorner},
-		{72,1190,2000,P::Offwidth,Wide,0,0,{},{},true},
+		{72,1190,2000,P::Offwidth,Wide,0,0,WideRuns,{},true},
 		{10,2190,4000,P::Stepped,Flake,0,0,FlakeRuns,{},true,false,0,nullptr,0,LowerCorner},
 		{140,4370,4000,P::Fingers,Couch,0,0,CouchRuns,{},true}
 	};
@@ -416,6 +439,40 @@ static Crag::FJoint FinJoint(float Across, float H, TConstArrayView<float> Joint
 	return {H + Dip, Lip, 0, 0};
 }
 
+// Short fractures on the toe block and the slab. One picked row per
+// fracture, tilted into the bank, with both ends tapering into the rock.
+// The two broad faces above the inside corner stay intact.
+static Crag::FJoint OnlineJoint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 Layer, float H)
+{
+	struct FScar { float Z, Across, Half, Throw, Dip; };
+	static constexpr FScar Scars[] = {
+		{97,31,34,8,-.13f}, {174,-35,16,6,.22f}, {223,22,17,5,.12f},
+		{263,21,24,8,-.09f}, {303,-16,20,6,.17f}, {344,-28,18,8,-.14f},
+		{390,39,26,4,.21f}, {448,-18,18,7,.16f}, {486,19,21,9,-.08f},
+		{524,-21,23,5,-.21f}, {572,25,26,7,.09f}, {682,-31,30,6,-.13f},
+		{725,24,23,9,-.17f}, {759,-15,29,6,-.22f},
+		{802,18,16,2.4f,.13f}, {843,-21,18,2.7f,-.2f}, {885,23,15,2.3f,-.17f},
+		{931,-14,11,2.6f,.11f}, {964,17,12,2.4f,-.09f}, {1008,-23,18,2.6f,-.16f},
+		{1041,25,13,2.3f,.21f}, {1082,-16,15,2.6f,-.19f}, {1113,18,12,2.5f,-.14f},
+		{1151,-14,17,2.7f,.18f}, {1195,16,11,2.4f,.18f}, {1231,-24,22,3.8f,-.16f}
+	};
+	const float Y = C.Y - C.Crack->Y;
+	if (H >= OnlineFold || FMath::Abs(Y) > 85.f) return {H, 0, 0, 0};
+	const float Scale = C.Rim / HighPoint;
+	const float Before = Scale * (Joints[Layer] - Joints[Layer - 1]);
+	const float After = Scale * (Joints[Layer + 1] - Joints[Layer]);
+	const int32 I = Algo::LowerBoundBy(Scars, H - .5f * Before, &FScar::Z);
+	if (I >= UE_ARRAY_COUNT(Scars) || Scars[I].Z >= H + .5f * After) return {H, 0, 0, 0};
+	const auto& Cut = Scars[I];
+	const float Along = Y - Cut.Across;
+	const float Ends = 1.f - FMath::SmoothStep(.54f * Cut.Half, Cut.Half + 5.f, FMath::Abs(Along));
+	const float Strength = Ends * FMath::SmoothStep(2.f, 12.f, FMath::Abs(Y));
+	const float MaxDip = .26f * FMath::Min(Before, After);
+	const float Chip = Noise(.05f * Y, .023f * H);
+	const float Dip = FMath::Clamp(Cut.Dip * Along + 1.4f * Chip, -MaxDip, MaxDip);
+	return {H + Strength * Dip, Strength * Cut.Throw * (1.f + .19f * Chip), 0, 0};
+}
+
 Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 Layer)
 {
 	const float Z = Joints[Layer];
@@ -432,8 +489,8 @@ Crag::FJoint Joint(const Crag::FColumn& C, TConstArrayView<float> Joints, int32 
 		H = FMath::Lerp(Bed, H, FMath::SmoothStep(142.f, 240.f, D));
 		if (Z == TorBelay && D < 142.f) return {Break, 4.f, 0, 0};
 	}
-	// The two unbroken faces of Online have no transverse bedding.
-	if (bBoundary || C.Crack == &Survey()[Offline]) return {H, 0, 0, 0};
+	if (bBoundary) return {H, 0, 0, 0};
+	if (C.Crack == &Survey()[Offline]) return OnlineJoint(C, Joints, Layer, H);
 	if (C.Crack == &Survey()[Minaret] && D <= 160.f)
 		return FinJoint(Y - C.Crack->Y, H, Joints, Layer);
 
@@ -689,11 +746,28 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 	float Near = 63.f, Far = 223.f;
 	if (Line == Offline)
 	{
-		// Online has no transverse holds, only two long, overhanging
-		// faces and the flared openings in the underlying offwidth.
-		Relief = D * Angle + Exposed * (6.f * Face + 2.5f * Weather);
-		Near = 142.f;
-		Far = 272.f;
+		// Measure across the wall in the fixed frame. Moving the two
+		// breaks with the drifting seam would turn the slab into a tube.
+		const float Y = P.Y - S.Y;
+		const float Slab = Span(Z, OnlineEdge, OnlineFold - 66.f, 59.f);
+		const float EdgeHeight = AboveEdge(Y, Z);
+		const float FootBlock = FMath::Clamp(-EdgeHeight / 57.f, 0.f, 1.f);
+		const float Split = FMath::Abs(Y + 182.f - .094f * Z);
+		const float Beak = FMath::Max(0.f, FMath::Min(77.f - .52f * Split, .8f * (Z - 295.f) - .16f * Y));
+		const float Rib = FMath::Max(0.f, FMath::Min(42.f - .21f * Split, 21.f - .53f * FMath::Abs(EdgeHeight + 192.f)));
+		const float Inward = FMath::Max(0.f, AboveFold(Y, Z));
+		const float Turn = FMath::Clamp(Inward / 44.f, 0.f, 1.f);
+		Relief = OnlinePlane(Y, Z) - OnlinePlane(S.PathOffset(Z), Z);
+		Relief += Exposed * (5.f * Face + 2.3f * Weather - FootBlock * (Beak + Rib));
+		Relief += Turn * Angle * D;
+		// Shallow, oblique spalls on the ramp present sloping facets
+		// between the narrow exposed edges of the sheet.
+		Relief += Slab * FMath::SmoothStep(2.f, 17.f, D) *
+			(2.4f * Grain + 4.5f * Noise(.021f * Y, .009f * Z));
+		Light *= 1.f - .1f * Slab - .16f * (1.f - FMath::SmoothStep(0.f, 26.f, Inward)) *
+			FMath::SmoothStep(OnlineFold - 45.f, OnlineFold, Z);
+		Near = 182.f;
+		Far = 394.f;
 	}
 	else if (Line == Minaret)
 	{
@@ -764,6 +838,20 @@ void SetPoint(const Crag::FSurface& Mesh, FProcMeshVertex& Vertex, const Crag::F
 	const float Shoulder = Line == Offline ? 169.f : 71.f;
 	Relief += Splinter(C.Y, Z, FMath::SmoothStep(Shoulder, Shoulder + 102.f, D) * Apron, Light);
 	FLinearColor Rock = Haller::Granite(P.Y,Z);
+	if (Line == Offline)
+	{
+		// The dark grey ramp runs under a freshly split, paler wall.
+		// The right jaw is cleanest above the fold in the footage.
+		const float Y = P.Y - S.Y;
+		const float High = FMath::SmoothStep(-6.f, 10.f, AboveFold(Y, Z));
+		const float Ramp = FMath::SmoothStep(-5.f, 8.f, AboveEdge(Y, Z));
+		const float Jaw = Side > 0.f ? 1.f : .53f;
+		const float Fresh = (.16f + .22f * Ramp + .39f * High * Jaw) *
+			(1.f - FMath::SmoothStep(154.f, 335.f, D)) * FMath::SmoothStep(0.f, 14.f, D);
+		const FLinearColor GrainTint = FMath::Lerp(FLinearColor(.29f,.274f,.26f),
+			FLinearColor(.526f,.458f,.384f), High);
+		Rock = FMath::Lerp(Rock, GrainTint * (1.f + .29f * Face + .15f * Grain), Fresh);
+	}
 	if (Line == Tor && D < 140.f && Z > RoofHeel - 43.f && Z < RoofLip + 131.f)
 		RoofBanks(Across, Z, Weather, P, Relief, Rock);
 	P.X += (Relief - Projection) * (1.f - StanceMask);

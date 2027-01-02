@@ -43,6 +43,7 @@ struct FRun
 	int32 LastFingers = 0;
 	int32 Fists = 0, TwinJams = 0, CruxEdges = 0, RoofJams = 0, Stacks = 0;
 	int32 Crimps = 0;
+	int32 ToeJams = 0, ToeJugs = 0, SlabCrimps = 0, SlabSlopers = 0, HighStacks = 0;
 
 	FRun(const AClimbingCrag& InWall, int32 Choice)
 		: Wall(InWall), Line(ClimbRoutes::For(Wall.GetClimbLevel())[Choice])
@@ -204,6 +205,20 @@ struct FRun
 				++Jugs;
 			}
 			if (Hold.Grip == EClimbGrip::ThumbFistStack) ++Stacks;
+			if (Line.Level == EClimbLevel::Haller && Line.Seam == Haller::Offline && !bLip)
+			{
+				if (Contact.Z < Haller::OnlineEdge)
+				{
+					if (IsJam(Hold.Grip)) ++ToeJams;
+					if (Hold.Grip == EClimbGrip::Ledge && Hold.Contact.DepthCm > 3.5f) ++ToeJugs;
+				}
+				else if (Contact.Z < Haller::OnlineFold)
+				{
+					if (Hold.Contact.IsCrimp(Hold.Grip)) ++SlabCrimps;
+					if (Hold.Grip == EClimbGrip::Sloper) ++SlabSlopers;
+				}
+				else if (Hold.Grip == EClimbGrip::ThumbFistStack) ++HighStacks;
+			}
 			if (IsFist(Hold.Grip)) ++Fists;
 			if (Line.Partner != INDEX_NONE)
 			{
@@ -274,8 +289,10 @@ struct FRun
 				for (const FQuat& Axis : {Into.ToOrientationQuat(), Tilt})
 				{
 					const FRotator Pose = bWide ? FRotator(73., 0., 0.) : FRotator(bThin ? 0. : 19., 0., Side * 90.);
-					const double Depth = Seam.Profile == FClimbCrack::EProfile::Offwidth ? 10. : bThin ? -6. : 7.;
+					const double Depth = Seam.Profile == FClimbCrack::EProfile::Offwidth && bWide ? 10. : bThin ? -6. : 7.;
 					if (Try(P + Depth * Into, Axis * Pose.Quaternion())) return true;
+					if (Seam.Profile == FClimbCrack::EProfile::Offwidth && bWide &&
+						Try(P + 14. * Into, Axis * Pose.Quaternion())) return true;
 				}
 			}
 		}
@@ -473,8 +490,12 @@ bool FClimbRouteHoldTest::RunTest(const FString& Parameters)
 					TestTrue(TEXT("Jam by hand through the underside of Odin Line"), Run.RoofJams == 5);
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Offline)
 				{
-					AddInfo(FString::Printf(TEXT("Online used %d stacked fists in %d moves before the rim"), Run.Stacks, Run.Moves - 1));
-					TestEqual(TEXT("Online climbs entirely on stacked fists until the mantle"), Run.Stacks, Run.Moves - 1);
+					AddInfo(FString::Printf(TEXT("Online: %d low jams, %d jugs, %d crimps and %d slopers on slab, %d high stacks"),
+						Run.ToeJams, Run.ToeJugs, Run.SlabCrimps, Run.SlabSlopers, Run.HighStacks));
+					TestTrue(TEXT("Alternate cracks and jugs below the outside edge"), Run.ToeJams > 0 && Run.ToeJugs > 0);
+					TestTrue(TEXT("Use crimps and slopers on the slab"),
+						Run.SlabCrimps > 0 && Run.SlabSlopers > 0 && Run.SlabCrimps + Run.SlabSlopers >= 6);
+					TestTrue(TEXT("Stack in the overhang only"), Run.HighStacks >= 8 && Run.HighStacks == Run.Stacks);
 				}
 				if (Level == EClimbLevel::Haller && Run.Line.Seam == Haller::Minaret)
 					TestTrue(TEXT("Dinaret relies mostly on shallow crimps"), Run.Crimps * 2 > Run.Moves);

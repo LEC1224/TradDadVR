@@ -106,7 +106,8 @@ bool FGearSkidTest::RunTest(const FString& Parameters)
 // between adjacent seams, crossing joints, wire pull, release and gravity.
 // The rack shortcut supplies only the selected size. Move the resulting
 // full-size head from air using an ordinary right-hand controller pose.
-static bool SeatFromRack(const AClimbingCrag& Wall, int32 Id, const FTransform& Aim, const FVector& Into = FVector::ForwardVector)
+static bool SeatFromRack(const AClimbingCrag& Wall, int32 Id, const FTransform& Aim,
+	const FVector& Into = FVector::ForwardVector, double* SeatedZ = nullptr)
 {
 	using namespace Protection;
 	FLoadout Kit;
@@ -136,6 +137,7 @@ static bool SeatFromRack(const AClimbingCrag& Wall, int32 Id, const FTransform& 
 	const auto& Placed = Gear.Pieces[Copy];
 	for (int32 J = 0; J < 30 && Placed.Location == ELocation::Sliding; ++J)
 		Step(0., 0.f, 0.f);
+	if (SeatedZ) *SeatedZ = Placed.Head.GetLocation().Z;
 	return Placed.Location == ELocation::Placed && Placed.Fit.Grade() >= EGrade::Good &&
 		Placed.Hanging.IsSet() && Placed.Draw().Basket().X < Wall.RockFront(Placed.Draw().Basket()) &&
 		(Into.Z < .9 || FClimbRope::Accessible(Placed.Draw(), Wall));
@@ -196,6 +198,10 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 		FString Found;
 		const double Changeover = Route.HasMiddleBelay() ? Route.MiddleHeight() : Crack.Height;
 		bool bFirst = false, bSecond = false;
+		const bool bOnline = Level == L::Haller && Route.Seam == Haller::Offline;
+		constexpr int32 LargePurple = 19;
+		constexpr double SteepStart = Haller::OnlineFold + 30.f;
+		bool bLowerSeat = false;
 		double Below = Width(Crack, Crack.BaseZ + 85.);
 		for (double Z = Crack.BaseZ + 87.; Z < Crack.Height - 25.; Z += 2.)
 		{
@@ -210,6 +216,11 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 				if (Level == L::IndianCreek)
 				{
 					if (Last[Id] > 0. && (Z < Changeover || Last[Id] > Changeover)) continue;
+				}
+				else if (bOnline && Id == LargePurple)
+				{
+					// A lower placement cannot stand in for the steep offwidth.
+					if (Last[Id] > SteepStart || (Last[Id] > 0. && Z <= SteepStart)) continue;
 				}
 				else if (Last[Id] > 0. && (Level == L::Haller || Counts[Id] >= 2 || Z - Last[Id] < 60.)) continue;
 				const auto& Size = Sizes[Id];
@@ -228,15 +239,18 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 				FTransform Insertion;
 				if (!Place(Crack, Size, Z, bWide, Piece, &Insertion) || Piece.Fit.Grade() < EGrade::Good) continue;
 				const auto P = Piece.Head.GetLocation();
+				double SeatedZ = P.Z;
 				if (&Wall->CrackAt(P) != &Crack || !Route.OnLine(P) ||
-					!SeatFromRack(*Wall, Id, Insertion, Crack.InsertionAxis(Insertion.GetLocation().Z))) continue;
+					!SeatFromRack(*Wall, Id, Insertion, Crack.InsertionAxis(Insertion.GetLocation().Z),
+						bOnline ? &SeatedZ : nullptr)) continue;
 				// Extra seats on the new crag must not hide a regression in
 				// catalogue coverage on the three established small crags.
 				if (Level != L::Haller && Level != L::IndianCreek) ++Counts[Id];
 				bFirst |= P.Z < Changeover;
 				bSecond |= P.Z > Changeover;
-				Last[Id] = P.Z;
-				Found += FString::Printf(TEXT(" %d@%.2fm"), Id, (P.Z - Crack.BaseZ) / 100.);
+				if (bOnline && SeatedZ > 0. && SeatedZ < Haller::OnlineEdge) bLowerSeat = true;
+				Last[Id] = SeatedZ;
+				Found += FString::Printf(TEXT(" %d@%.2fm"), Id, (SeatedZ - Crack.BaseZ) / 100.);
 			}
 			Below = Here;
 		}
@@ -264,7 +278,10 @@ bool FRouteGearTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("A hand-size cam fits on the first pitch of Odin Line"),
 					(Last[15] > 0. && Last[15] < Haller::TorBelay) || (Last[16] > 0. && Last[16] < Haller::TorBelay));
 			if (Route.Seam == Haller::Offline)
-				TestTrue(TEXT("A large cam fits the offwidth on Online"), Last[18] > 0. || Last[19] > 0. || Last[20] > 0.);
+			{
+				TestTrue(TEXT("Online takes protection below the outside corner"), bLowerSeat);
+				TestTrue(TEXT("Online takes the large purple cam above the inside corner"), Last[LargePurple] > SteepStart);
+			}
 		}
 		if (Level == L::Hallinden && Route.Seam == 5)
 			for (int32 Id : {18, 19, 20})

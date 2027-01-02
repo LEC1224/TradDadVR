@@ -17,6 +17,8 @@ inline constexpr float Terrace = 1200.f;
 inline constexpr float CanapeBelay = 2000.f;
 inline constexpr float RoofHeel = 1494.f, RoofLip = 1506.f;
 inline constexpr float TorBelay = 2200.f;
+// Online crosses a convex arris and then an inside fold, in cm.
+inline constexpr float OnlineEdge = 750.f, OnlineFold = 1250.f;
 inline constexpr int32 Minaret = 0, Ratt = 1, Trampoline = 2, Tor = 4, Offline = 5, Mallorol = 6, Canape = 7;
 
 TConstArrayView<FClimbCrack> Survey();

@@ -57,7 +57,7 @@ TConstArrayView<FRoute> For(EClimbLevel Level)
 		{TEXT("Right Lite"), TEXT("7c+"), TEXT("Low crux, runout"), L::Haller, 1, 18},
 		{TEXT("Trampolin"), TEXT("6c+"), TEXT("Bulge to traverse"), L::Haller, 2, 19},
 		{TEXT("Odin Line"), TEXT("6c+"), TEXT("Hand jam roof"), L::Haller, 4, 20},
-		{TEXT("Online"), TEXT("7a"), TEXT("Steep offwidth"), L::Haller, 5, 21},
+		{TEXT("Online"), TEXT("7a"), TEXT("Slab to steep offwidth"), L::Haller, 5, 21},
 		{TEXT("Alvedon"), TEXT("6a"), TEXT("Left-facing flake"), L::Haller, 6, 22},
 		{TEXT("Canopy"), TEXT("7a"), TEXT("Slab to cracks"), L::Haller, 7, 23}
 	};

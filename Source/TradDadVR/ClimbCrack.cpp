@@ -673,7 +673,7 @@ FVector2D FClimbCrack::Section(double WorldX, double Z) const
 		// The mesh has rows at 1.5 and 10 cm. Taper between them so
 		// cams and knuckles bear on the same banks the climber sees.
 		const float Flare = FMath::Clamp((10.f - Recess) / 8.5f, 0.f, 1.f);
-		const float Half = .5f * Exposed * (S.Width + S.Widen * Flare) + Bevel;
+		const float Half = Exposed * (.5f * (S.Width + S.Widen * Flare) + Bevel);
 		return {Center - Half, Center + Half};
 	}
 	if (Profile == EProfile::Wingate)

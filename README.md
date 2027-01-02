@@ -243,7 +243,7 @@ The seven lines follow [TheTopo’s route list](https://thetopo.com/topos/haller
 | Right Lite | 7c+ | 25 m | A steep face crux low down, then a broken corner that trends right. |
 | Trampolin | 6c+ | 35 m | Cross the bulge into a finger crack. Traverse right and come back left. |
 | Odin Line | 6c+ | 55 m | Jam upward and pull out under the nearly horizontal 1.28 m roof on pitch one. Change over at 22 m and follow the upper corner left. |
-| Online | 7a | 20 m | An overhanging offwidth from the ground to the rim. Use thumb-fist stacks. At the flares around 9 and 15 m, reach deeper into the crack to find the narrower section. |
+| Online | 7a | 20 m | Link short cracks and jugs on the vertical start. Cross the slanting edge and move left on crimps and slopers. At the inside corner, follow the steep offwidth through a rightward bend to the top. It takes the large purple cam. |
 | Alvedon | 6a | 40 m | Start on the slab. Above the large shelf, follow the flake and skirt the overlap on its left. |
 | Canopy | 7a | 40 m | Clip the fixed draws on the first pitch, change over at 20 m and finish up the cracks. |
 
