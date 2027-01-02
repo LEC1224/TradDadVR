@@ -1608,8 +1608,10 @@ bool FClimbRopeRipTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("Slack is paid out before each separate failure"),
 					Rig.Tie().Z < FirstZ && Rig.Motion.Origin.Z < LastSnap - 75.);
 				LastSnap = Rig.Motion.Origin.Z;
-				TestTrue(TEXT("Rip leaves a falling copy and no stale clip"),
-					Rack.Pieces[15-Snaps].Location == ELocation::Lost && !Rack.Pieces[15-Snaps].bClipped);
+				const auto& Loose = Rack.Pieces[15-Snaps];
+				TestTrue(TEXT("A ripped copy stays on the lead without guiding or holding it"),
+					Loose.Location == ELocation::OnRope && Loose.bClipped && !Loose.Fit.bSeated &&
+					!Rope.Clips.Contains(15-Snaps) && Rope.Spans[16-Snaps].Nodes.IsEmpty());
 				++Snaps;
 			}
 		}
@@ -1619,8 +1621,18 @@ bool FClimbRopeRipTest::RunTest(const FString& Parameters)
 		{
 			TestTrue(TEXT("Highest surviving backup catches without a restart"),
 				Next == EClimbTransition::None && Rope.bHanging && Rope.AnchorClip == 15 - Failures);
-			TestTrue(TEXT("Payout includes the spans between lost placements"),
+			TestTrue(TEXT("Payout includes the spans between pulled placements"),
 				Rope.LeadLength >= InitialLength + 75. * Failures);
+			for (int32 I = 0; I < Failures; ++I)
+			{
+				const auto& Piece = Rack.Pieces[15-I];
+				const auto Draw = Piece.Draw();
+				TestTrue(TEXT("The rope-side basket stops at the knot and the hardware hangs below"),
+					Piece.Location == ELocation::OnRope && Piece.bClipped && Piece.Speed == 0. &&
+					FVector::Dist(Draw.Basket(), Rig.Tie()) < 8. && Piece.Head.GetLocation().Z < Rig.Tie().Z - 24.);
+				TestTrue(TEXT("Each attached quickdraw remains connected to its original piece"),
+					Draw.Top.Equals(Piece.Head.TransformPosition(FQuickdraw::Eye), .001));
+			}
 		}
 		else
 		{
@@ -1646,7 +1658,123 @@ bool FClimbRopeRipTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The same load cannot reroll on a bounce"), Once.Rope.bHanging && Once.Rope.AnchorClip == 15);
 	Once.Rope.Unload();
 	for (int32 I = 0; I < 100 && Once.Rope.AnchorClip != INDEX_NONE; ++I) Once.Update(true);
-	TestTrue(TEXT("A later load tests the placement again"), Once.Rack.Pieces[15].Location == ELocation::Lost);
+	TestTrue(TEXT("A later load tests the placement again"), Once.Rack.Pieces[15].Location == ELocation::OnRope);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbRopeRipRecoveryTest, "TradDadVR.Climbing.Rope.RipRecovery",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbRopeRipRecoveryTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	const auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("In game wall"), Wall)) return false;
+	{
+		FRack Rack{TestRackKit()};
+		const FVector Lead[] = {{0., 0., 0.}, {0., 0., 70.}, {0., 60., 70.}};
+		auto& First = Rack.Pieces[15];
+		auto& Second = Rack.Pieces[3];
+		First.PullFree(110.);
+		Second.PullFree(125.);
+		Rack.SlideOnRope(Lead, FQuat::Identity, .1f);
+		TestTrue(TEXT("A sliding basket follows the bend and stays threaded across its opening"),
+			First.Draw().Basket().Equals(FVector(0., First.FromKnot - 70., 70.), .001) &&
+			FMath::Abs((First.Draw().Pin(1.) - First.Draw().Pin(-1.)).Y) > 1.69);
+		for (int32 Frame = 0; Frame < 90; ++Frame) Rack.SlideOnRope(Lead, FQuat::Identity, 1.f / 90.f);
+		TestTrue(TEXT("The two baskets stop in order beyond the knot"),
+			First.FromKnot > 0. && Second.FromKnot > First.FromKnot + 2. && Second.FromKnot < 7.);
+		const FVector Before = Second.Head.GetLocation();
+		First = {};
+		for (int32 Frame = 0; Frame < 90; ++Frame) Rack.SlideOnRope(Lead, FQuat::Identity, 1.f / 90.f);
+		TestTrue(TEXT("Removing the first draw lets the other settle on the same side"),
+			Second.Head.GetLocation().Z < Before.Z && FVector::Dist(Before, Second.Head.GetLocation()) < 3.);
+	}
+	for (int32 Hz : {45, 90, 120})
+	{
+		FRopeRig Rig(*Wall);
+		Rig.Dt = 1.f / Hz;
+		auto& Rack = Rig.Rack;
+		auto& Rope = Rig.Rope;
+		Rack.Rules = FClimbDifficulty::Preset(FClimbDifficulty::EMode::TradDad);
+		Rack.Rules.Worst = Rack.Rules.Yellow = 0;
+		Rack.Loadout.Remove(0); // room for a cross-body return
+		Rig.Lead(710., 85.);
+		for (int32 J : {3, 13})
+		{
+			Rig.Place(J, J == 3 ? 667.7 : 587.7);
+			Rope.Clips.Add(J);
+			Rack.Pieces[J].bClipped = true;
+		}
+		for (int32 J : {15, 3, 13})
+		{
+			auto& Fit = Rack.Pieces[J].Fit;
+			Fit.bSeated = true;
+			Fit.Size = Fit.Contact = Fit.Depth = 1.;
+			Fit.Alignment = J == 13 ? 1. : .14;
+		}
+		Rig.Update();
+		int32 Sliding = 0;
+		double Last = UE_DOUBLE_BIG_NUMBER;
+		for (int32 Frame = 0; Frame < 3 * Hz; ++Frame)
+		{
+			if (Rig.Update(true) != EClimbTransition::None)
+				return TestTrue(TEXT("The third placement catches the fall"), false);
+			const auto& Cam = Rack.Pieces[15];
+			if (Cam.Location != ELocation::OnRope) continue;
+			if (Cam.FromKnot > 8. && Cam.FromKnot < Last) ++Sliding;
+			Last = Cam.FromKnot;
+		}
+		const auto& Nut = Rack.Pieces[3];
+		const auto& Cam = Rack.Pieces[15];
+		if (!TestTrue(TEXT("The cam visibly travels down the lead before settling"), Sliding > Hz / 6 &&
+			Cam.Location == ELocation::OnRope && Cam.bClipped && Nut.Location == ELocation::OnRope && Nut.bClipped &&
+			FVector::Dist(Cam.Head.GetLocation(), Nut.Head.GetLocation()) > 7.)) return false;
+		TestTrue(TEXT("Only the backup carries the climber"), Rope.bHanging && Rope.AnchorClip == 13 &&
+			Rope.Clips.Num() == 1 && Rope.Clips[0] == 13);
+		const double Paid = Rope.LeadLength;
+		Rack.Reset(true, true);
+		Rig.Motion.BodyRotation = FRotator(0., 48., 0.).Quaternion();
+		for (int32 Frame = 0; Frame < Hz; ++Frame) Rig.Update();
+		for (int32 J : {3, 15})
+		{
+			const auto& Piece = Rack.Pieces[J];
+			TestTrue(TEXT("The same pieces follow the moving tie-in after a catch"),
+				Piece.Location == ELocation::OnRope && FVector::Dist(Piece.Draw().Basket(), Rig.Tie()) < 7.);
+		}
+		Rig.Grip(0, Rig.Tie());
+		Rig.Update(true);
+		TestTrue(TEXT("The knot still supplies rope with two pieces hanging from it"),
+			Rope.Hands[0].IsHolding() && !Rack.Hands[0].IsCarrying());
+		Rig.Grip(0, Rig.Tie(), 0.f);
+		Rig.Update(true);
+		for (int32 I : {0, 1})
+		{
+			const int32 J = I ? 15 : 3;
+			const auto& Piece = Rack.Pieces[J];
+			const FVector Target = I ? Piece.Head.GetLocation() : Piece.Draw().UpperEye();
+			Rig.Grip(I, Target, 0.f, 1.f);
+			Rig.Update(true);
+			TestTrue(TEXT("The trigger alone leaves the piece clipped"), Piece.bClipped && Rack.Hands[I].Near == J);
+			Rig.Grip(I, Target);
+			Rig.Update(true);
+			if (!TestTrue(TEXT("Grip unclips the selected copy and leaves the lead alone"),
+				Rack.Hands[I].Held == J && Piece.Hand == I && Piece.Location == ELocation::InHand &&
+				!Piece.bClipped && !Rope.Hands[I].IsHolding() && Rope.AnchorClip == 13)) return false;
+			const int32 Before = Rack.OnLoop(I);
+			auto AtHip = [&]() { return Rig.Motion.Origin + Rig.Head +
+				Rig.Motion.BodyRotation.RotateVector(FRack::LoopPoint(I, Before, .5)); };
+			Rig.Grip(I, AtHip());
+			Rig.Update(true);
+			Rig.Grip(I, AtHip(), 0.f);
+			Rig.Update(true);
+			TestTrue(TEXT("Re-rack the recovered copy while hanging in Trad Dad"),
+				Piece.Location == ELocation::Rack && !Rack.Hands[I].IsCarrying() &&
+				Rack.OnLoop(I) == Before + 1 && Rack.Loadout[J].Side == I && Rack.Loadout[J].Size == J);
+		}
+		TestTrue(TEXT("Recovery never pays out extra slack or unloads the backup"), Rope.bHanging &&
+			Rope.Clips.Num() == 1 && Rope.AnchorClip == 13 && FMath::IsNearlyEqual(Paid, Rope.LeadLength, .01));
+	}
 	return true;
 }
 

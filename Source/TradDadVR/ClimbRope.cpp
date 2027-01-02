@@ -306,7 +306,14 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	{
 		auto& Piece = Rack.Pieces[J];
 		Rack.Sounds.Add({Protection::EGearSound::Rip, Piece.Head.GetLocation()});
-		Piece.KnockLoose();
+		// Release the pinned basket, preserving the loop of slack between
+		// it and the backup. TakeLoad already paid that length out once.
+		auto& LeadNodes = Spans[0].Nodes;
+		double Along = 0.;
+		for (int32 K = 1; K < LeadNodes.Num(); ++K)
+			Along += FVector::Distance(LeadNodes[K - 1].P, LeadNodes[K].P);
+		Piece.PullFree(Along);
+		LeadNodes.Append(Spans[J + 1].Nodes);
 		for (auto& Hand : Rack.Hands)
 		{
 			if (Hand.Near == J) Hand.Near = INDEX_NONE;
@@ -476,7 +483,7 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	{
 		bReachedSummit |= Motion.bOnTop;
 		RouteTopRope(Lead, Wall, Dt);
-		Draw(Belt, Wall);
+		Draw(Belt, Wall, Rack, Dt);
 		return;
 	}
 	if (Spans.IsEmpty())
@@ -490,7 +497,9 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 	// re-racked or cleared by the start of a fall.
 	Clips.RemoveAll([&](int32 J)
 	{
-		if (!Rack.Pieces.IsValidIndex(J) || Rack.Pieces[J].bClipped) return false;
+		if (!Rack.Pieces.IsValidIndex(J)) return false;
+		const auto& Piece = Rack.Pieces[J];
+		if (Piece.bClipped && Piece.Location != Protection::ELocation::OnRope) return false;
 		Spans[J + 1] = {};
 		for (int32 I : {0, 1}) if (Hands[I].Span == J + 1) ReleaseStrand(I);
 		return true;
@@ -630,5 +639,5 @@ void FClimbRope::Update(FClimbMotion& Motion, Protection::FRack& Rack, const ACl
 		Span.Simulate(Guides, Length, Wall, Dt, Palms);
 		From = NextFrom;
 	}
-	Draw(Belt, Wall);
+	Draw(Belt, Wall, Rack, Dt);
 }

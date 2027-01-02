@@ -49,7 +49,7 @@ struct FClimbRope
 	int32 Belay = INDEX_NONE; // current pitch's lower station, or the ground
 	int32 FinishIndex = INDEX_NONE; // summit locker, separate from resumable pitch clips
 	int32 RequiredFinish = INDEX_NONE; // a guided lead ends at its own station
-	TArray<int32> Clips; // from the knot to the belayer, including draws being bumped
+	TArray<int32> Clips; // guides in rope order, including bumps but excluding free-sliding draws
 	int32 AnchorClip = INDEX_NONE; // first seated draw along the rope from the knot
 	float Confidence = 0.f; // how reassuring the lead and its immediate backup are
 	TArray<FRopeSpan> Spans; // Lead clips feed J + 1. On top rope the master feeds span 1.
@@ -129,7 +129,7 @@ private:
 	TWeakObjectPtr<UMaterialInterface> StationMaterial;
 	int32 Find(const FVector& Grip, double& Along) const;
 	static TOptional<FVector> BelayBend(const FVector& From, const FVector& Basket, const FVector& Shelf);
-	void Draw(const FTransform& Belt, const AClimbingCrag& Wall);
+	void Draw(const FTransform& Belt, const AClimbingCrag& Wall, Protection::FRack& Rack, float Dt);
 	struct FDrawBuffers;
 	TPimplPtr<FDrawBuffers> DrawBuffers;
 };

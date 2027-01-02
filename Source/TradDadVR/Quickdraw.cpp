@@ -2,6 +2,68 @@
 
 namespace Protection
 {
+void FRack::SlideOnRope(TConstArrayView<FVector> Lead, const FQuat& Body, float Dt)
+{
+	if (Lead.Num() < 2) return;
+	TArray<int32, TInlineAllocator<4>> Loose;
+	for (int32 J = 0; J < Pieces.Num(); ++J)
+		if (Pieces[J].Location == ELocation::OnRope) Loose.Add(J);
+	Loose.Sort([&](int32 A, int32 B) { return Pieces[A].FromKnot < Pieces[B].FromKnot; });
+
+	// Advance in centimetres along the moving strand, not in particle
+	// indices. Paying out rope can change the number of links every frame.
+	int32 End = 1;
+	double Start = 0., Stop = 3.;
+	const double Blend = 1. - FMath::Exp(-12. * Dt);
+	for (int32 J : Loose)
+	{
+		auto& Piece = Pieces[J];
+		Piece.FromKnot = FMath::Max(Stop, Piece.FromKnot - (Piece.Speed + 490.5 * Dt) * Dt);
+		Piece.Speed = Piece.FromKnot > Stop ? Piece.Speed + 981. * Dt : 0.;
+		double Length = FVector::Dist(Lead[End - 1], Lead[End]);
+		while (End + 1 < Lead.Num() && Start + Length < Piece.FromKnot)
+		{
+			Start += Length;
+			++End;
+			Length = FVector::Dist(Lead[End - 1], Lead[End]);
+		}
+		Piece.FromKnot = FMath::Min(Piece.FromKnot, Start + Length);
+		Stop = Piece.FromKnot + 2.2; // The next carabiner rests against this one.
+		const FVector Tangent = (Lead[End] - Lead[End - 1]).GetSafeNormal(UE_SMALL_NUMBER, Body.GetAxisX());
+		const FVector Basket = Lead[End - 1] + Tangent * (Piece.FromKnot - Start);
+
+		// Invert the assembly around the rope-side carabiner. Its opening
+		// follows the strand while the sling, stem and head swing below it.
+		// Spread multiple pieces so each wire or trigger is reachable.
+		if (Piece.HangSlot == INDEX_NONE)
+		{
+			int32 Slot = 0;
+			while (Loose.ContainsByPredicate([&](int32 Other) { return Pieces[Other].HangSlot == Slot; })) ++Slot;
+			Piece.HangSlot = Slot;
+		}
+		const double Side = Piece.HangSlot % 2 ? -1. : 1.;
+		const double Fan = Side * FMath::Min(.18 + .32 * (Piece.HangSlot / 2), .85);
+		const FVector Down = Body.RotateVector({-.04, Fan, -1.}).GetSafeNormal();
+		const FQuat Rest = FRotationMatrix::MakeFromZX(Down, Body.GetAxisX()).ToQuat();
+		const FQuat Swing = FQuat::Slerp(Piece.Head.GetRotation(), Rest, Blend);
+		FQuickdraw& Draw = Piece.Hanging.GetValue();
+		// Follow a new bend immediately, but allow the basket to roll about
+		// the strand gradually. A vertical lead has no unique low side.
+		const FVector OldAxis = Draw.Rotation.RotateVector(FQuickdraw::Front);
+		const FVector Axis = (OldAxis | Tangent) < 0. ? -Tangent : Tangent;
+		const FQuat Aligned = FQuat::FindBetweenNormals(OldAxis, Axis) * Draw.Rotation;
+		const FQuat Hanging = FRotationMatrix::MakeFromXZ(Axis, Down + .55 * Side * Body.GetAxisY()).ToQuat()
+			* FQuickdraw::Front.Rotation().Quaternion().Inverse();
+		Draw.Rotation = FQuat::Slerp(Aligned, Hanging, Blend);
+		Draw.Upper = FQuat::Slerp(Draw.Upper, Rest, Blend);
+		Draw.Sling = FQuat::Slerp(Draw.Sling, Rest, Blend);
+		Draw.Top = Basket + Draw.Rotation.GetAxisZ() * FQuickdraw::ToBasket
+			+ Draw.Sling.GetAxisZ() * FQuickdraw::Web + Draw.Upper.GetAxisZ() * FQuickdraw::Bar;
+		Piece.Head = FTransform(Swing, Draw.Top - Swing.RotateVector(FQuickdraw::Eye));
+		if (Models.IsValidIndex(J)) Models[J].Draw(Size(J), Piece, Hands[0].Near == J || Hands[1].Near == J, true);
+	}
+}
+
 namespace
 {
 // The end of the cable must reach the mouth before a full-width carabiner

@@ -56,6 +56,18 @@ void FPiece::KnockLoose()
 	Location = ELocation::Lost;
 }
 
+void FPiece::PullFree(double LeadCm)
+{
+	const FTransform From = Head;
+	const FQuickdraw DrawAtRip = Draw();
+	*this = {};
+	Head = From;
+	Hanging = DrawAtRip;
+	Location = ELocation::OnRope;
+	bClipped = true;
+	FromKnot = LeadCm;
+}
+
 void FPiece::FallToGround(const AClimbingCrag& Wall, float Dt)
 {
 	if (Speed < 0.) return; // settled, unavailable until recovery
@@ -203,7 +215,7 @@ void FRack::Reset(bool bKeepPlaced, bool bKeepDropped)
 			Piece.KnockLoose();
 			continue;
 		}
-		if (bKeepPlaced && Piece.Location == ELocation::Placed)
+		if (bKeepPlaced && (Piece.Location == ELocation::Placed || Piece.Location == ELocation::OnRope))
 		{
 			Piece.Hand = INDEX_NONE;
 			Piece.CamGrab.Reset();
@@ -325,6 +337,17 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 				const FPiece& Piece = Pieces[J];
 				if (Loadout[J].Size == INDEX_NONE) continue;
 				const bool bRack = Piece.Location == ELocation::Rack;
+				if (Piece.Location == ELocation::OnRope)
+				{
+					// Leave the knot and the rope-side carabiner free for taking
+					// a bight. The stem, wire and hanging draw are grab targets.
+					const FQuickdraw Draw = Piece.Draw();
+					if (FVector::DistSquared(Grip, Draw.Basket()) < FMath::Square(9.)) continue;
+					const double Gap = FMath::Min(FMath::PointDistToSegment(Grip, Piece.Head.GetLocation(), Draw.Top),
+						FMath::PointDistToSegment(Grip, Draw.Top, (Draw.UpperEye() + Draw.LowerEye()) * .5));
+					if (!bOccupied && Gap < Closest) { Closest = Gap; Near = J; }
+					continue;
+				}
 				if (!bRack && Piece.Location != ELocation::Placed) continue;
 				const FTransform Frame = bRack ? Slot(J, Motion.Origin + Head, Motion.BodyRotation) : Piece.Head;
 				const FVector End = bRack ? Frame.TransformPosition(FQuickdraw::Eye * RackScale(Size(J))) : Piece.Draw().Top;
@@ -360,12 +383,12 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 				FPiece& Piece = Pieces[Near];
 				const FTransform Aim = Tool(Palm, I);
 				Hand.Held = Near;
-				Piece.Hand = I;
 				Hand.Pulse = .28f;
-				if (Piece.Location == ELocation::Rack)
+				if (Piece.Location == ELocation::Rack || Piece.Location == ELocation::OnRope)
 				{
-					// The scaled loop model is not a valid collision pose for the
-					// full-size tool, especially with a hip against the wall.
+					// Take the actual copy off its loop or strand. Use the same
+					// full-size tool pose in either case, clear of the old draw.
+					Piece = {};
 					Piece.Head = Aim;
 					Piece.Location = ELocation::InHand;
 					Hand.Offset = FTransform::Identity;
@@ -375,6 +398,7 @@ void FRack::Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&
 					Hand.Offset = Piece.Head.GetRelativeTransform(Aim);
 					if (Size(Near).bCam) Piece.CamGrab = Motion.Origin + Sample.Palm + Sample.GripOffset;
 				}
+				Piece.Hand = I;
 				Hand.PalmOnPiece = Palm.GetRelativeTransform(Piece.Head);
 			}
 		}
@@ -572,6 +596,8 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 		}
 		FPiece& Piece = Pieces[J];
 		if (Piece.Location == ELocation::Rack) Piece.Head = Slot(J, Motion.Origin + Head, Motion.BodyRotation);
+		// The updated lead determines this pose later in the same frame.
+		if (Piece.Location == ELocation::OnRope) continue;
 		if (!Models.IsValidIndex(J)) continue;
 		const bool bHighlight = Piece.Location == ELocation::Rack && (Hands[0].Near == J || Hands[1].Near == J);
 		Models[J].Draw(Size(J), Piece, bHighlight, Piece.Hand == INDEX_NONE || Input[Piece.Hand].bTracked,

@@ -377,17 +377,26 @@ void FClimbRope::Initialize(AActor* Owner, UMaterialInterface* Hardware, UMateri
 	DrawBuffers->Mesh.Upload(*Knot.Mesh.Get());
 }
 
-void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
+void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall, Protection::FRack& Rack, float Dt)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(Climb_RopeMesh);
-	if (!Line.Mesh.IsValid()) return;
+	const bool bRender = Line.Mesh.IsValid();
+	const bool bPulled = !IsTopRope() && Rack.Pieces.ContainsByPredicate([](const auto& Piece)
+	{
+		return Piece.Location == Protection::ELocation::OnRope;
+	});
+	if (!bRender && !bPulled) return;
 	const FVector Eye = Belt.GetLocation();
-	Knot.Mesh->SetVisibility(!Device.bMounted);
-	if (!Device.bMounted) Knot.Mesh->SetWorldTransform(Belt);
+	if (bRender)
+	{
+		Knot.Mesh->SetVisibility(!Device.bMounted);
+		if (!Device.bMounted) Knot.Mesh->SetWorldTransform(Belt);
+	}
 	const FVector Exit = Belt.TransformPosition(Tie(FVector::ZeroVector) + TailOffset);
 	const double Clearance = Device.bMounted ? 0. : FMath::Clamp((Wall.RockFront(Exit) - Exit.X - RopeRadius - .1)
 		/ FMath::Max(.1, Belt.GetUnitAxis(EAxis::X).X), 0., 10.);
-	auto& Path = DrawBuffers->Path;
+	TArray<FVector> Scratch;
+	auto& Path = bRender ? DrawBuffers->Path : Scratch;
 	Path.Reset();
 	// Only the extra rings introduced by smoothing need a second check.
 	// The solver has already cleared the links and owns all the pins.
@@ -396,7 +405,7 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 		P.X = FMath::Min(P.X, Wall.RockFront(P) - .55);
 		Path.Add(P);
 	};
-	if (Device.bMounted) BrakeStrand(Path, Belt, Wall);
+	if (Device.bMounted && bRender) BrakeStrand(Path, Belt, Wall);
 	const int32 LeadRing = Path.Num();
 	double PaidCm = 0.;
 	const int32 Passes = IsTopRope() ? 1 : Clips.Num();
@@ -440,6 +449,13 @@ void FClimbRope::Draw(const FTransform& Belt, const AClimbingCrag& Wall)
 				else ClearRing(FMath::CubicInterp(A, TA, B, TB, T));
 			}
 			Path.Add(B);
+		}
+		// The first span includes the rounded exit from the knot and any
+		// hand-held bight. Loose draws follow it without pinning the rope.
+		if (K == 0 && bPulled)
+		{
+			Rack.SlideOnRope(MakeConstArrayView(Path).RightChop(LeadRing), Belt.GetRotation(), Dt);
+			if (!bRender) return;
 		}
 	}
 	if (Belay == INDEX_NONE)

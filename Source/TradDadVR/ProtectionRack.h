@@ -33,7 +33,7 @@ private:
 	FItem Items[Capacity];
 };
 
-enum class ELocation : uint8 { Rack, InHand, Sliding, Placed, Dropped, Lost };
+enum class ELocation : uint8 { Rack, InHand, Sliding, Placed, OnRope, Dropped, Lost };
 enum class EGearSound : uint8 { NutContact, CamContact, Retract, Clip, RopeClip, Rip, RackClip };
 
 struct FGearSound
@@ -60,7 +60,8 @@ struct FQuickdraw
 	FVector UpperEye() const { return Top - Bar * Upper.GetAxisZ(); }
 	FVector LowerEye() const { return UpperEye() - Web * Sling.GetAxisZ(); }
 	FVector Gate() const { return LowerEye() + Rotation.RotateVector(-1.4 * Side + FVector::DownVector * (Bar - 3.3)); }
-	FVector Basket() const { return LowerEye() - (Bar - 1.15) * Rotation.GetAxisZ(); }
+	static constexpr double ToBasket = Bar - 1.15;
+	FVector Basket() const { return LowerEye() - ToBasket * Rotation.GetAxisZ(); }
 	FVector Pin(double Sign) const { return Basket() + (.85 * Sign) * Rotation.RotateVector(Front); }
 	FVector Top;
 	FQuat Upper = FQuat::Identity, Sling = FQuat::Identity, Rotation = FQuat::Identity;
@@ -80,6 +81,8 @@ struct FPiece
 	float FlashTime = 0.f;
 	double Drop = 0.;
 	double Speed = 0.;
+	double FromKnot = 0.; // Arc length along the lead, in cm, for pulled protection.
+	int32 HangSlot = INDEX_NONE; // Keep each piece on its side when another is removed.
 	bool bRetracted = false;
 	bool bTouching = false;
 	bool bTriggerDown = false;
@@ -87,10 +90,15 @@ struct FPiece
 	float ContactCooldown = 0.f;
 	TOptional<FQuickdraw> Hanging;
 
-	FQuickdraw Draw() const { return Hanging.IsSet() && Location == ELocation::Placed ? *Hanging : FQuickdraw(Head); }
+	FQuickdraw Draw() const
+	{
+		return Hanging.IsSet() && (Location == ELocation::Placed || Location == ELocation::OnRope)
+			? *Hanging : FQuickdraw(Head);
+	}
 	void ResolveDraw(const AClimbingCrag& Wall);
 	void Release(const FSize& Size, const FClimbCrack& Crack, bool bDropOnMiss = false);
 	void KnockLoose();
+	void PullFree(double LeadCm);
 	void FallToGround(const AClimbingCrag& Wall, float Dt);
 	void Fall(const FSize& Size, const FClimbCrack& Crack, float Dt);
 	void Seat();
@@ -224,6 +232,7 @@ struct FRack
 	void HideHeld();
 	void Read(const FClimbMotion& Motion, const FVector& Head, FClimbInput (&Input)[2], int32 Shortcut = INDEX_NONE);
 	void Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput (&Input)[2], const AClimbingCrag& Wall, float Dt);
+	void SlideOnRope(TConstArrayView<FVector> Lead, const FQuat& Body, float Dt);
 
 	const FSize& Size(int32 J) const { return Catalogue()[Loadout[J].Size]; }
 	int32 OnLoop(int32 Side) const;
