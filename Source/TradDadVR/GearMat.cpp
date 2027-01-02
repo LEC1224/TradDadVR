@@ -439,7 +439,6 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 	const bool bAtTable = Motion.CanWalk() && !Motion.bOnLedge && !Motion.bOnTop &&
 		FVector::DistSquared2D(Eye, Mat.Frame.GetLocation()) < FMath::Square(185.);
 	const FTransform BeltFrame(Motion.BodyRotation, Eye);
-	const FLinearColor Ready(.06f, .43f, .21f, .3f), Full(.64f, .04f, .025f, .5f);
 	int32 Hover = INDEX_NONE;
 	for (int32 I = 0; I < 2; ++I)
 	{
@@ -454,17 +453,15 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 
 		const FTransform& Palm = Motion.Hands[I].PalmWorld;
 		const FVector Grip = Palm.TransformPosition(FVector(2.4, 0., -3.1));
-		const FVector P = BeltFrame.InverseTransformPosition(Grip);
-		const int32 Side = P.Y > 0. ? 1 : 0;
-		const bool bAtHip = bAtTable && FMath::Abs(FMath::Abs(P.Y) - 25.) < 13. &&
-			P.X > -24. && P.X < 25. && FMath::Abs(P.Z + 55.) < 17.;
-		const bool bFull = Loadout.Count(Side) >= Loadout.LoopLimit && (bNew || Loadout[Hand.Held].Side != Side);
+		const int32 Side = bAtTable ? LoopAt(BeltFrame.InverseTransformPosition(Grip)) : INDEX_NONE;
+		const bool bAtHip = Side != INDEX_NONE;
+		const bool bFull = bAtHip && Loadout.Count(Side) >= Loadout.LoopLimit && (bNew || Loadout[Hand.Held].Side != Side);
 		if (Hand.bGripping)
 		{
 			if (bNew && Copy.Mesh.IsValid())
 			{
 				Copy.Preview(Hand.Supply, Tool(Palm, I), 1.f, FMath::Clamp(Input[I].Trigger, 0.f, 1.f));
-				Copy.Highlight(bAtHip ? (bFull ? Full : Ready) : FLinearColor::Transparent);
+				Copy.Highlight(bAtHip ? FModel::LoopColor(bFull) : FLinearColor::Transparent);
 			}
 			if (bAtHip && bFull) { Mat.FullSide = Side; Mat.FullTime = .75f; }
 			continue;
@@ -478,12 +475,12 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 			Loadout.Remove(Hand.Held);
 			bSuccess = true;
 		}
-		else if (bAtHip)
+		else if (bNew && bAtHip)
 		{
-			bSuccess = bNew ? Loadout.Add(Hand.Supply, Side) != INDEX_NONE : Loadout.Move(Hand.Held, Side);
+			bSuccess = Loadout.Add(Hand.Supply, Side) != INDEX_NONE;
 			if (!bSuccess) { Mat.FullSide = Side; Mat.FullTime = 1.2f; }
 		}
-		else if (!bNew) continue; // normal placement or automatic return
+		else if (!bNew) continue; // FRack::Update handles re-racking and placement everywhere.
 		if (bNew && (!bSuccess || Mat.Owned.IsEmpty()))
 			Mat.Drop(Hand.Supply, Mat.Over(Grip) ? &Grip : nullptr);
 		if (!bNew) Pieces[Hand.Held] = {};
@@ -491,7 +488,7 @@ void FRack::RackAtMat(const FClimbMotion& Motion, const FVector& Eye, const FCli
 		Hand.Held = Hand.Supply = Hand.Near = INDEX_NONE;
 		Hand.bWaitForRelease = Input[I].Trigger >= .26f;
 		Hand.Pulse = bSuccess ? .45f : .14f;
-		if (bSuccess) Sounds.Add({EGearSound::Clip, Grip});
+		if (bSuccess) Sounds.Add({bNew ? EGearSound::RackClip : EGearSound::Clip, Grip});
 	}
 
 	Mat.Animate(Dt);

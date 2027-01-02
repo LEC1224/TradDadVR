@@ -386,7 +386,7 @@ void FModel::Highlight(FLinearColor Color)
 	}
 }
 
-bool FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible)
+bool FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible, FLinearColor LoopGlow)
 {
 	if (!Mesh.IsValid()) return false;
 	Mesh->SetVisibility(bVisible);
@@ -396,7 +396,7 @@ bool FModel::Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool 
 	if (bRacked) Pose.SetScale3D(FVector(FRack::RackScale(Size)));
 	Mesh->SetWorldTransform(Pose);
 	const FLinearColor Color = Piece.FlashTime > 0.f ? Flash(Piece.Fit.Grade(), Piece.FlashTime)
-		: bHighlight ? FLinearColor(.29f, .19f, .065f, .12f) : FLinearColor::Transparent;
+		: bHighlight ? FLinearColor(.29f, .19f, .065f, .12f) : LoopGlow;
 	Highlight(Color);
 	// Racked pieces turn with the belt, which only rotates around vertical.
 	// In hand and on the wall the draw must match the world-space clip gate.

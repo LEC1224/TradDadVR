@@ -73,15 +73,20 @@ void FPiece::FallToGround(const AClimbingCrag& Wall, float Dt)
 	Head.SetLocation(P);
 }
 
+static bool InsideSlot(const FClimbCrack& Crack, const FVector& Head)
+{
+	const FVector P = Crack.Frame().InverseTransformPosition(Head);
+	const double D = Crack.Inset(P);
+	return D > 0. && D <= Crack.DepthAt(P.Z) && P.Z > 0. && P.Z < Crack.Height &&
+		Crack.IsOpen(P.Z) && FMath::Abs(Crack.OffsetFromSlot(P)) <= 10.;
+}
+
 void FPiece::Release(const FSize& Size, const FClimbCrack& Crack, bool bDropOnMiss)
 {
 	Hand = INDEX_NONE;
 	CamGrab.Reset();
 	if (Location == ELocation::Placed) return;
-	const FVector P = Crack.Frame().InverseTransformPosition(Head.GetLocation());
-	const double D = Crack.Inset(P);
-	if (D <= 0. || D > Crack.DepthAt(P.Z) || P.Z <= 0. || P.Z >= Crack.Height ||
-		!Crack.IsOpen(P.Z) || FMath::Abs(Crack.OffsetFromSlot(P)) > 10.)
+	if (!InsideSlot(Crack, Head.GetLocation()))
 	{
 		if (bDropOnMiss) KnockLoose();
 		else *this = {};
@@ -239,6 +244,19 @@ FVector FRack::LoopPoint(int32 Side, int32 Count, double T)
 	return {14. - Length * T, (Side ? 1. : -1.) * (23. + 4. * Curve), -55.5 - 2. * Curve};
 }
 
+int32 FRack::LoopAt(const FVector& LocalGrip) const
+{
+	// Follow the belt as it turns and the loop shortens. Measure the fingers,
+	// since the head of a long cam can still be pointing away from the hip.
+	const int32 Side = LocalGrip.Y > 0. ? 1 : 0;
+	const int32 Count = OnLoop(Side);
+	const double Front = LoopPoint(Side, Count, 0.).X;
+	const double Back = LoopPoint(Side, Count, 1.).X;
+	const double T = FMath::Clamp((Front - LocalGrip.X) / (Front - Back), 0., 1.);
+	const FVector Delta = LocalGrip - LoopPoint(Side, Count, T);
+	return Delta.SizeSquared2D() <= 13. * 13. && FMath::Abs(Delta.Z) <= 17. ? Side : INDEX_NONE;
+}
+
 FTransform FRack::Slot(int32 Index, const FVector& Eye, const FQuat& Body) const
 {
 	const int32 Side = Loadout[Index].Side;
@@ -388,6 +406,7 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 		else Mat.Label.Show(Mat.Status, Mat.Frame.TransformPosition(FVector(28., 0., 10.)), Eye, 5.);
 	}
 	const bool bDropOnMiss = Rules.bDrop && Motion.Origin.Z > Motion.GroundZ + .01;
+	FLinearColor LoopGlow[2] = {FLinearColor::Transparent, FLinearColor::Transparent};
 	// Complete both exchanges before updating any mesh or contact state.
 	for (int32 I = 0; I < 2; ++I) Browse(I, Input[I], Wall, Dt);
 	for (int32 J = 0; J < Pieces.Num(); ++J)
@@ -489,15 +508,32 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 				if (Piece.Fit.bSeated && !bTouch) Hand.Pulse = .35f;
 				if (Size.bCam && Piece.bRetracted && Piece.Fit.bSeated) Piece.Seat();
 			}
+			// A crack at waist height still takes the placement. Once the head
+			// is clear, the same loop gesture works anywhere on the climb.
+			const FVector Grip = Palm.TransformPosition(FVector(2.4, 0., -3.1));
+			int32 Side = Piece.Location == ELocation::InHand ?
+				LoopAt(Motion.BodyRotation.UnrotateVector(Grip - (Motion.Origin + Head))) : INDEX_NONE;
+			if (Side != INDEX_NONE && InsideSlot(Crack, Piece.Head.GetLocation())) Side = INDEX_NONE;
 			if (!Hand.bGripping)
 			{
-				Piece.Release(Size, Crack, bDropOnMiss);
+				if (Side == INDEX_NONE) Piece.Release(Size, Crack, bDropOnMiss);
+				else
+				{
+					// The original slot stays reserved even if the other loop is full.
+					const bool bMoved = Loadout.Move(J, Side);
+					Piece = {};
+					Hand.Near = INDEX_NONE;
+					Hand.Pulse = bMoved ? .45f : .14f;
+					if (bMoved) Sounds.Add({EGearSound::RackClip, Grip});
+				}
 				Hand.Held = INDEX_NONE;
 				Hand.bWaitForRelease = Input[I].Trigger >= .26f;
 			}
 			else
 			{
 				// The rendered hand stops with the hardware on contact.
+				if (Side != INDEX_NONE)
+					LoopGlow[I] = FModel::LoopColor(Loadout[J].Side != Side && Loadout.Count(Side) >= Loadout.LoopLimit);
 				Palm = Hand.PalmOnPiece * Piece.Head;
 			}
 		}
@@ -538,7 +574,8 @@ void FRack::Update(FClimbMotion& Motion, const FVector& Head, const FClimbInput 
 		if (Piece.Location == ELocation::Rack) Piece.Head = Slot(J, Motion.Origin + Head, Motion.BodyRotation);
 		if (!Models.IsValidIndex(J)) continue;
 		const bool bHighlight = Piece.Location == ELocation::Rack && (Hands[0].Near == J || Hands[1].Near == J);
-		Models[J].Draw(Size(J), Piece, bHighlight, Piece.Hand == INDEX_NONE || Input[Piece.Hand].bTracked);
+		Models[J].Draw(Size(J), Piece, bHighlight, Piece.Hand == INDEX_NONE || Input[Piece.Hand].bTracked,
+			Piece.Hand == INDEX_NONE ? FLinearColor::Transparent : LoopGlow[Piece.Hand]);
 	}
 	for (int32 I = 0; I < 2; ++I) DrawPicker(I, Motion.Origin + Head);
 }

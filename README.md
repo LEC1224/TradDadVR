@@ -303,7 +303,9 @@ If you miss the crack, keep pressing and slide the head along the rock. You can 
 - **Horizontal cracks** — Turn the axle along the seam so the cam opens against the floor and roof. Aim the stem out over the lower lip. Slide a nut in from a wider pocket, pull outward into the narrowing and push back in to free it.
 - **Thin seams** — Look for short cracks that taper to a hairline at both ends. Try the smallest nuts just above the middle. At Lindhallen there's one around chest height about 1.6 m left of the starting crack.
 
-In Boulder Bro and Sport Climber, loose gear returns to your harness. In Trad Dad or with **Dropped gear stays down** enabled, a piece you drop above the ground falls away. A catch or the next belay won’t bring it back. You recover it on finishing, rappelling to the ground or starting a new attempt.
+**To re-rack a cam or nut mid-climb**, hold the grip and pull the piece clear of the crack. Bring your hand to either gear loop and release when the piece glows green. A click and a pulse confirm it’s on the harness. Red at the loop means it’s full. Releasing there sends the piece back to its original side. This works on every difficulty, even with the cam trigger squeezed.
+
+If you let go away from both loops, loose gear returns automatically in Boulder Bro and Sport Climber. In Trad Dad or with **Dropped gear stays down** enabled, the piece falls to the ground. A catch or the next belay won’t bring it back. You recover it on finishing, rappelling to the ground or starting a new attempt.
 
 A metal tap means the piece touched rock. The carabiner clicks when the piece seats, including when a nut settles after sliding. Use the flash to judge the fit.
 

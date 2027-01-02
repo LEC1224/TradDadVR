@@ -34,7 +34,7 @@ private:
 };
 
 enum class ELocation : uint8 { Rack, InHand, Sliding, Placed, Dropped, Lost };
-enum class EGearSound : uint8 { NutContact, CamContact, Retract, Clip, RopeClip, Rip };
+enum class EGearSound : uint8 { NutContact, CamContact, Retract, Clip, RopeClip, Rip, RackClip };
 
 struct FGearSound
 {
@@ -111,7 +111,12 @@ struct FModel
 	void BuildBelt(int32 Left, int32 Right);
 	void BuildBolt(const FVector& Stud, const FQuickdraw& Pose);
 	// Returns true when the local hardware required a vertex upload.
-	bool Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible);
+	bool Draw(const FSize& Size, const FPiece& Piece, bool bHighlight, bool bVisible,
+		FLinearColor LoopGlow = FLinearColor::Transparent);
+	static FLinearColor LoopColor(bool bFull)
+	{
+		return bFull ? FLinearColor(.64f, .04f, .025f, .5f) : FLinearColor(.06f, .43f, .21f, .3f);
+	}
 	void Preview(int32 Index, const FTransform& Pose, float Opacity, double Trigger = .22);
 	void Highlight(FLinearColor Color);
 };
@@ -223,6 +228,7 @@ struct FRack
 	const FSize& Size(int32 J) const { return Catalogue()[Loadout[J].Size]; }
 	int32 OnLoop(int32 Side) const;
 	static FVector LoopPoint(int32 Side, int32 Count, double T);
+	int32 LoopAt(const FVector& LocalGrip) const;
 	FTransform Slot(int32 Index, const FVector& Eye, const FQuat& Body = FQuat::Identity) const;
 	static double RackScale(const FSize& Size) { return Size.bCam ? .55 : .74; }
 	static FTransform Tool(const FTransform& Palm, int32 I);

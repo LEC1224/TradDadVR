@@ -320,9 +320,11 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 			continue;
 		}
 		const bool bRope = Sound.Type == Protection::EGearSound::RopeClip;
-		if (!bRope && Sound.Type != Protection::EGearSound::Clip) continue;
+		const bool bRack = Sound.Type == Protection::EGearSound::RackClip;
+		if (!bRope && !bRack && Sound.Type != Protection::EGearSound::Clip) continue;
+		const float Pitch = bRack ? FMath::FRandRange(1.16f, 1.22f) : FMath::FRandRange(.97f, 1.03f);
 		Gate = UGameplayStatics::SpawnSound2D(this, bRope ? RopeClip.Get() : Clip.Get(),
-			bRope ? 1.16f : 1.06f, FMath::FRandRange(.97f, 1.03f), bRope ? .060f : .095f);
+			bRack ? .72f : bRope ? 1.16f : 1.06f, Pitch, bRope ? .060f : .095f);
 		GateTime = .32f;
 	}
 	if (Motion.IsFalling())
@@ -409,6 +411,7 @@ void UClimbAudioComponent::Update(const FClimbMotion& Motion, const float (&Prev
 		case Protection::EGearSound::NutContact: At(NutRock, Sound.Position, Bed * .34f); break;
 		case Protection::EGearSound::Retract: At(Trigger, Sound.Position, Bed * .21f); break;
 		case Protection::EGearSound::Rip:
+		case Protection::EGearSound::RackClip:
 		case Protection::EGearSound::Clip:
 		case Protection::EGearSound::RopeClip: break; // already played above
 		}

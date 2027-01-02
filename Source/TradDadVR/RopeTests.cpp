@@ -102,6 +102,70 @@ struct FRopeRig
 };
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRerackGearTest, "TradDadVR.Climbing.Rope.RerackGear",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FRerackGearTest::RunTest(const FString& Parameters)
+{
+	using namespace Protection;
+	using M = FClimbDifficulty::EMode;
+	const auto* Wall = RopeWall();
+	if (!TestNotNull(TEXT("Test wall"), Wall)) return false;
+	for (auto Mode : {M::BoulderBro, M::SportClimber, M::TradDad, M::Custom})
+	for (int32 I : {0, 1})
+	for (int32 Size : {3, NutCount + 4})
+	{
+		FRopeRig Rig(*Wall);
+		auto& Rack = Rig.Rack;
+		Rack.Rules = FClimbDifficulty::Preset(Mode);
+		if (Mode == M::Custom) Rack.Rules.bDrop = true;
+		Rack.Loadout = {};
+		const int32 J = Rack.Loadout.Add(Size, I);
+		auto& Motion = Rig.Motion;
+		Motion.Origin = FVector(-160., 0., 500.);
+		Motion.BodyRotation = FRotator(0., I ? -75. : 75., 0.).Quaternion();
+		const FTransform Belt(Motion.BodyRotation, Motion.Origin + Rig.Head);
+		auto Grip = [&](FVector At, float Squeeze, float Trigger = 0.f)
+		{
+			auto& Sample = Rig.Input[I];
+			Sample = {At - Motion.Origin - FVector(2.4, 0., -3.1), Squeeze, true};
+			Sample.Trigger = Trigger;
+			Motion.Hands[I].PalmWorld = FTransform(Motion.Origin + Sample.Palm);
+			Rig.Update();
+		};
+		const FVector Pick = Rack.Slot(J, Belt.GetLocation(), Motion.BodyRotation).GetLocation();
+		Grip(Pick, 1.f);
+		if (!TestEqual(TEXT("Take the copy from the loop"), Rack.Hands[I].Held, J)) return false;
+		const float Trigger = Size >= NutCount ? 1.f : 0.f;
+		Grip(Belt.TransformPosition({40., 0., -20.}), 1.f, Trigger);
+		const FVector Hip = Belt.TransformPosition(FRack::LoopPoint(1-I, 0, .5) + FVector(0., 3., 6.));
+		Grip(Hip, 1.f, Trigger);
+		TestTrue(TEXT("Carrying past the belt does not transfer gear"), Rack.Pieces[J].Location == ELocation::InHand);
+		Grip(Hip, 0.f, Trigger);
+		TestTrue(TEXT("Cross-body release racks the same copy without a mat or a free trigger"),
+			!Rack.Hands[I].IsCarrying() && Rack.Pieces[J].Location == ELocation::Rack &&
+			Rack.Loadout[J].Side == 1-I && Rack.Loadout[J].Size == Size && Rack.OnLoop(1-I) == 1 && Rack.OnLoop(I) == 0 &&
+			Rack.Hands[I].Pulse > 0.f && Rack.Sounds.Num() == 1 && Rack.Sounds[0].Type == EGearSound::RackClip);
+		Grip(Hip, 0.f);
+		TestTrue(TEXT("One clip per return"), Rack.Sounds.IsEmpty());
+		for (int32 N = 0; N < Rack.Loadout.LoopLimit; ++N) Rack.Loadout.Add(0, I);
+		Grip(Rack.Slot(J, Belt.GetLocation(), Motion.BodyRotation).GetLocation(), 1.f);
+		const FVector Back = Belt.TransformPosition(FRack::LoopPoint(I, Rack.OnLoop(I), 1.));
+		Grip(Back, 0.f);
+		TestTrue(TEXT("A full opposite loop keeps the original slot without losing the gear"),
+			Rack.OnLoop(I) == Rack.Loadout.LoopLimit && Rack.OnLoop(1-I) == 1 && Rack.Loadout[J].Side == 1-I &&
+			Rack.Hands[I].Pulse > 0.f && Rack.Sounds.IsEmpty());
+		Grip(Hip, 1.f);
+		// Once withdrawn, a previously clipped piece can also be cleaned at the belt.
+		Rack.Pieces[J].bClipped = true;
+		Rig.Rope.Clips.Add(J);
+		Grip(Hip, 0.f);
+		TestTrue(TEXT("Returning to the original loop also removes the old rope clip"),
+			Rack.OnLoop(1-I) == 1 && Rack.Sounds.Num() == 1 && !Rack.Pieces[J].bClipped && Rig.Rope.Clips.IsEmpty());
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDroppedGearTest, "TradDadVR.Climbing.Rope.DroppedGear",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 

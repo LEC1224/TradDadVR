@@ -38,7 +38,7 @@ The bevel is about 1.5 cm deep in the game. Depth credit increases through the f
 
 ## Size colours
 
-Each hip loop sorts nuts and cams together by head width, smallest first. The in-hand picker steps through distinct sizes of the held type on either loop. Some colours recur on larger pieces.
+Each hip loop sorts nuts and cams together by head width, smallest first. The in-hand picker steps through distinct sizes of the held type on either loop. Some colours recur on larger pieces. To return a loose nut or cam mid-climb, pull it clear of the crack and release at either hip. Green means the loop accepts the piece. Red means the loop is full and the piece will return to its original side. Re-racking a withdrawn, clipped piece removes its rope clip.
 
 - **Nuts** — purple, green, silver, pale gold, dark blue, red, graphite, turquoise, gold, silver, mint green.
 - **Cams** — orange, mint green, blue, silver, purple, green, red, yellow, blue, grey, violet, green.
